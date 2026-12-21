@@ -54252,7 +54252,7 @@
             "bearer": []
           }
         ],
-        "summary": "«Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the\nsupplier's products sold by others, and its products that went into the halls. No costs.",
+        "summary": "«Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the\nsupplier's products sold by others, and its transfers into the halls (their unit prices are\ncosts, so only with `reports.margins.view`).",
         "tags": [
           "reports"
         ]
@@ -129043,38 +129043,26 @@
             "type": "string",
             "nullable": true
           },
+          "creatorId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Who wrote the order (others only)"
+          },
+          "creatorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "app": {
+            "type": "boolean",
+            "description": "An order of the customer app"
+          },
           "qty": {
             "type": "string",
-            "description": "Base units: sold, or (store) received into the halls"
+            "description": "Base units"
           },
           "sales": {
             "type": "string",
             "description": "Net of VAT"
-          },
-          "wholesaleQty": {
-            "type": "string"
-          },
-          "wholesaleSales": {
-            "type": "string"
-          },
-          "posQty": {
-            "type": "string"
-          },
-          "posSales": {
-            "type": "string"
-          },
-          "transferQty": {
-            "type": "string"
-          },
-          "receiptQty": {
-            "type": "string"
-          },
-          "conversionQty": {
-            "type": "string"
-          },
-          "hallStock": {
-            "type": "string",
-            "description": "In the halls now"
           }
         },
         "required": [
@@ -129082,16 +129070,11 @@
           "sku",
           "name",
           "unit",
+          "creatorId",
+          "creatorName",
+          "app",
           "qty",
-          "sales",
-          "wholesaleQty",
-          "wholesaleSales",
-          "posQty",
-          "posSales",
-          "transferQty",
-          "receiptQty",
-          "conversionQty",
-          "hallStock"
+          "sales"
         ]
       },
       "SupplierSalesTotals": {
@@ -129101,20 +129084,77 @@
             "type": "string"
           },
           "sales": {
-            "type": "string"
-          },
-          "wholesaleSales": {
-            "type": "string"
-          },
-          "posSales": {
-            "type": "string"
+            "type": "string",
+            "description": "Sales, or the moves' amount"
           }
         },
         "required": [
           "qty",
-          "sales",
-          "wholesaleSales",
-          "posSales"
+          "sales"
+        ]
+      },
+      "SupplierSalesMove": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string"
+          },
+          "sourceWarehouse": {
+            "type": "string",
+            "nullable": true
+          },
+          "destWarehouse": {
+            "type": "string",
+            "nullable": true
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "qty": {
+            "type": "string",
+            "description": "Received in base units"
+          },
+          "unitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Per base unit: the moved cost, else the last receipt price (Bto, then Erkhet)"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null without margins"
+          }
+        },
+        "required": [
+          "transferId",
+          "number",
+          "date",
+          "sourceWarehouse",
+          "destWarehouse",
+          "productId",
+          "sku",
+          "name",
+          "unit",
+          "qty",
+          "unitPrice",
+          "amount"
         ]
       },
       "SupplierSalesReport": {
@@ -129170,13 +129210,13 @@
           "otherProductsTotals": {
             "$ref": "#/components/schemas/SupplierSalesTotals"
           },
-          "storeProducts": {
+          "moves": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SupplierSalesProduct"
+              "$ref": "#/components/schemas/SupplierSalesMove"
             }
           },
-          "storeProductsTotals": {
+          "movesTotals": {
             "$ref": "#/components/schemas/SupplierSalesTotals"
           },
           "truncated": {
@@ -129194,8 +129234,8 @@
           "repProductsTotals",
           "otherProducts",
           "otherProductsTotals",
-          "storeProducts",
-          "storeProductsTotals",
+          "moves",
+          "movesTotals",
           "truncated"
         ]
       },

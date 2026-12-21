@@ -1,6 +1,8 @@
-import { Factory } from 'lucide-react';
+import { Factory, FileDown } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { useAuthState } from '@/app/auth-context';
 import { Combobox } from '@/components/combobox';
 import {
   EmptyState,
@@ -13,6 +15,7 @@ import {
 } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
+import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -21,63 +24,248 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useCompany } from '@/features/company/api';
+import { useOrgDetails } from '@/features/documents/storage';
 import { DateRangeFilter } from '@/features/finance/date-range-filter';
-import type { ColumnSpec } from '@/lib/column-layout';
-import { formatQty } from '@/lib/money';
+import type { ColumnKind, ColumnSpec } from '@/lib/column-layout';
+import { formatUbMinute } from '@/lib/dayjs';
+import { saveBlob } from '@/lib/download';
+import { formatMnt, formatQty } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
-import {
-  type SupplierSalesDocument,
-  type SupplierSalesProduct,
-  type SupplierSalesReport,
-  useSupplierSales,
-} from './api';
+import { useAction } from '@/lib/use-action';
+import { type SupplierSalesDocument, type SupplierSalesReport, useSupplierSales } from './api';
 import { useBookOptions } from './books/book-api';
 import { PeekLink } from './books/record-peek';
 import { usePeek } from './books/use-peek';
 import { idParam, useRange } from './report-helpers';
-import { AmountCell, RefreshControl } from './report-kit';
+import { RefreshControl } from './report-kit';
+import { type PdfColumn, reportPdf } from './report-pdf';
 
-const TABS = ['repDocuments', 'repProducts', 'otherProducts', 'store'] as const;
+const TABS = ['repDocuments', 'repProducts', 'otherProducts', 'moves'] as const;
 type Tab = (typeof TABS)[number];
 
-const L = 'reports.supplierSales';
+type ColumnKey =
+  | 'date'
+  | 'number'
+  | 'order'
+  | 'customer'
+  | 'lines'
+  | 'sales'
+  | 'creator'
+  | 'code'
+  | 'name'
+  | 'unit'
+  | 'qty'
+  | 'from'
+  | 'to'
+  | 'confirmedQty'
+  | 'unitPrice'
+  | 'amount';
 
-function QtyCell(props: { value: string }) {
-  return (
-    <TableCell className="text-right font-mono whitespace-nowrap">
-      {props.value === '0.000' ? '' : formatQty(props.value)}
-    </TableCell>
-  );
+interface Column {
+  key: ColumnKey;
+  kind: ColumnKind;
+  /** On paper, in mm (shared in proportion over the page). */
+  mm: number;
+  weight?: number;
+  drop?: number;
 }
 
-const DOCUMENT_COLUMNS: readonly ColumnSpec[] = [
-  { key: 'date', kind: 'date' },
-  { key: 'number', kind: 'number' },
-  { key: 'order', kind: 'number', drop: 1 },
-  { key: 'customer', kind: 'text', weight: 3, min: 12 },
-  { key: 'lines', kind: 'count' },
-  { key: 'sales', kind: 'money', width: 10 },
-];
+const L = 'reports.supplierSales' as const;
+const RIGHT = new Set<ColumnKind>(['money', 'qty', 'count']);
 
-function DocumentsTable(props: { report: SupplierSalesReport }) {
+/** The columns of each tab, on screen and on paper. */
+const COLUMNS: Record<Tab, readonly Column[]> = {
+  repDocuments: [
+    { key: 'date', kind: 'date', mm: 20 },
+    { key: 'number', kind: 'number', mm: 30 },
+    { key: 'order', kind: 'number', mm: 30, drop: 1 },
+    { key: 'customer', kind: 'text', mm: 70, weight: 3 },
+    { key: 'lines', kind: 'count', mm: 12 },
+    { key: 'sales', kind: 'money', mm: 26 },
+  ],
+  repProducts: [
+    { key: 'code', kind: 'code', mm: 24 },
+    { key: 'name', kind: 'text', mm: 90, weight: 3 },
+    { key: 'unit', kind: 'status', mm: 16, drop: 1 },
+    { key: 'qty', kind: 'qty', mm: 24 },
+    { key: 'sales', kind: 'money', mm: 30 },
+  ],
+  otherProducts: [
+    { key: 'creator', kind: 'text', mm: 40, weight: 2 },
+    { key: 'code', kind: 'code', mm: 22 },
+    { key: 'name', kind: 'text', mm: 66, weight: 3 },
+    { key: 'unit', kind: 'status', mm: 14, drop: 1 },
+    { key: 'qty', kind: 'qty', mm: 18 },
+    { key: 'sales', kind: 'money', mm: 26 },
+  ],
+  moves: [
+    { key: 'date', kind: 'date', mm: 18 },
+    { key: 'number', kind: 'number', mm: 26 },
+    { key: 'from', kind: 'text', mm: 24, drop: 2 },
+    { key: 'to', kind: 'text', mm: 20, drop: 1 },
+    { key: 'code', kind: 'code', mm: 18 },
+    { key: 'name', kind: 'text', mm: 48, weight: 3 },
+    { key: 'unit', kind: 'status', mm: 11, drop: 1 },
+    { key: 'confirmedQty', kind: 'qty', mm: 16 },
+    { key: 'unitPrice', kind: 'money', mm: 20 },
+    { key: 'amount', kind: 'money', mm: 24 },
+  ],
+};
+
+const qtyText = (value: string) => (value === '0.000' ? '' : formatQty(value));
+const moneyText = (value: string | null) => (value === null ? '' : formatMnt(value));
+
+interface RowTexts {
+  creditNote: string;
+  app: string;
+  unknown: string;
+}
+
+/** A tab's rows as plain text cells, the same on screen and on paper, and its total's cells. */
+function tableOf(
+  tab: Tab,
+  report: SupplierSalesReport,
+  texts: RowTexts,
+): { rows: string[][]; total: string[] } {
+  switch (tab) {
+    case 'repDocuments':
+      return {
+        rows: report.repDocuments.map((doc) => [
+          doc.date,
+          `${doc.number ?? `#${doc.id}`}${doc.kind === 'CREDIT_NOTE' ? ` (${texts.creditNote})` : ''}`,
+          doc.orderNumber ?? '',
+          doc.customerName ?? '',
+          String(doc.lines),
+          formatMnt(doc.sales),
+        ]),
+        total: [String(report.repDocuments.length), '', formatMnt(report.repDocumentsTotal)],
+      };
+    case 'repProducts':
+      return {
+        rows: report.repProducts.map((row) => [
+          row.sku,
+          row.name,
+          row.unit ?? '',
+          qtyText(row.qty),
+          formatMnt(row.sales),
+        ]),
+        total: ['', formatMnt(report.repProductsTotals.sales)],
+      };
+    case 'otherProducts':
+      return {
+        rows: report.otherProducts.map((row) => [
+          row.app ? texts.app : (row.creatorName ?? texts.unknown),
+          row.sku,
+          row.name,
+          row.unit ?? '',
+          qtyText(row.qty),
+          formatMnt(row.sales),
+        ]),
+        total: ['', formatMnt(report.otherProductsTotals.sales)],
+      };
+    case 'moves': {
+      const priced = report.moves.some((move) => move.amount !== null);
+      return {
+        rows: report.moves.map((move) => [
+          move.date,
+          move.number ?? `#${move.transferId}`,
+          move.sourceWarehouse ?? '',
+          move.destWarehouse ?? '',
+          move.sku,
+          move.name,
+          move.unit ?? '',
+          qtyText(move.qty),
+          moneyText(move.unitPrice),
+          moneyText(move.amount),
+        ]),
+        total: ['', '', priced ? formatMnt(report.movesTotals.sales) : ''],
+      };
+    }
+  }
+}
+
+function rowCount(tab: Tab, report: SupplierSalesReport): number {
+  return {
+    repDocuments: report.repDocuments.length,
+    repProducts: report.repProducts.length,
+    otherProducts: report.otherProducts.length,
+    moves: report.moves.length,
+  }[tab];
+}
+
+function useRowTexts(): RowTexts {
+  const { t } = useTranslation();
+  return {
+    creditNote: t(`${L}.creditNote`),
+    app: t(`${L}.customerApp`),
+    unknown: t(`${L}.unknownCreator`),
+  };
+}
+
+function ReportTable(props: { tab: Tab; report: SupplierSalesReport }) {
   const { t } = useTranslation();
   const peek = usePeek();
-  const open = (doc: SupplierSalesDocument) =>
+  const texts = useRowTexts();
+  const columns = COLUMNS[props.tab];
+  const specs: ColumnSpec[] = columns.map((column) => ({
+    key: column.key,
+    kind: column.kind,
+    ...(column.weight ? { weight: column.weight } : {}),
+    ...(column.drop ? { drop: column.drop } : {}),
+  }));
+  const table = tableOf(props.tab, props.report, texts);
+  const openDoc = (doc: SupplierSalesDocument) =>
     doc.kind === 'CREDIT_NOTE'
       ? { kind: 'creditNote' as const, id: doc.id }
       : doc.orderId
         ? { kind: 'order' as const, id: doc.orderId }
         : { kind: 'invoice' as const, id: doc.id };
+  /** A cell on screen: a sales document's number opens its record. */
+  const cell = (rowIndex: number, index: number, text: string): ReactNode => {
+    const column = columns[index];
+    if (!column) return null;
+    const doc = props.tab === 'repDocuments' ? props.report.repDocuments[rowIndex] : undefined;
+    if (doc && column.key === 'number') {
+      return (
+        <TableCell key={column.key} className="font-mono">
+          <PeekLink peek={openDoc(doc)} onOpen={peek.open}>
+            {text}
+          </PeekLink>
+        </TableCell>
+      );
+    }
+    if (column.kind === 'text') {
+      return (
+        <TruncateCell key={column.key} text={text}>
+          {text}
+        </TruncateCell>
+      );
+    }
+    const mono = column.kind !== 'status';
+    const right = RIGHT.has(column.kind);
+    return (
+      <TableCell
+        key={column.key}
+        className={`${mono ? 'font-mono' : ''} ${right ? 'text-right whitespace-nowrap' : ''}`}
+      >
+        {text}
+      </TableCell>
+    );
+  };
+  const lead = columns.length - table.total.length;
   return (
     <>
-      <ListTable columns={DOCUMENT_COLUMNS}>
+      <ListTable columns={specs}>
         <TableHeader>
           <TableRow>
-            {DOCUMENT_COLUMNS.map((column) => (
+            {columns.map((column) => (
               <TableHead
                 key={column.key}
-                className={column.kind === 'money' || column.kind === 'count' ? 'text-right' : ''}
+                className={
+                  RIGHT.has(column.kind) ? 'text-right leading-tight whitespace-normal' : ''
+                }
               >
                 {t(`${L}.columns.${column.key}`)}
               </TableHead>
@@ -85,30 +273,20 @@ function DocumentsTable(props: { report: SupplierSalesReport }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {props.report.repDocuments.map((doc) => (
-            <TableRow key={`${doc.kind}-${doc.id}`}>
-              <TableCell className="font-mono">{doc.date}</TableCell>
-              <TableCell className="font-mono">
-                <PeekLink peek={open(doc)} onOpen={peek.open}>
-                  {doc.number ?? `#${doc.id}`}
-                </PeekLink>
-                {doc.kind === 'CREDIT_NOTE' ? (
-                  <span className="ml-2 text-muted-foreground">{t(`${L}.creditNote`)}</span>
-                ) : null}
-              </TableCell>
-              <TableCell className="font-mono">{doc.orderNumber ?? ''}</TableCell>
-              <TruncateCell text={doc.customerName ?? ''}>{doc.customerName ?? ''}</TruncateCell>
-              <TableCell className="text-right font-mono">{doc.lines}</TableCell>
-              <AmountCell value={doc.sales} />
+          {table.rows.map((cells, rowIndex) => (
+            <TableRow key={rowIndex}>
+              {cells.map((text, index) => cell(rowIndex, index, text))}
             </TableRow>
           ))}
           <TableRow className="font-semibold">
-            <TableCell />
-            <TableCell>{t('reports.common.total')}</TableCell>
-            <TableCell />
-            <TableCell>{props.report.repDocuments.length}</TableCell>
-            <TableCell />
-            <AmountCell value={props.report.repDocumentsTotal} />
+            {columns.slice(0, lead).map((column, index) => (
+              <TableCell key={column.key}>{index === 0 ? t('reports.common.total') : ''}</TableCell>
+            ))}
+            {table.total.map((text, index) => (
+              <TableCell key={index} className="text-right font-mono whitespace-nowrap">
+                {text}
+              </TableCell>
+            ))}
           </TableRow>
         </TableBody>
       </ListTable>
@@ -117,150 +295,23 @@ function DocumentsTable(props: { report: SupplierSalesReport }) {
   );
 }
 
-type ProductColumn =
-  | 'qty'
-  | 'sales'
-  | 'wholesaleQty'
-  | 'wholesaleSales'
-  | 'posQty'
-  | 'posSales'
-  | 'received'
-  | 'transferQty'
-  | 'receiptQty'
-  | 'conversionQty'
-  | 'hallStock';
-
-/** The figures each product tab shows after the code, name and unit. */
-const PRODUCT_FIGURES: Record<Exclude<Tab, 'repDocuments'>, readonly ProductColumn[]> = {
-  repProducts: ['qty', 'sales'],
-  otherProducts: ['wholesaleQty', 'wholesaleSales', 'posQty', 'posSales', 'qty', 'sales'],
-  store: [
-    'received',
-    'transferQty',
-    'receiptQty',
-    'conversionQty',
-    'posQty',
-    'posSales',
-    'hallStock',
-  ],
-};
-
-const MONEY_COLUMNS = new Set<ProductColumn>(['sales', 'wholesaleSales', 'posSales']);
-
-function figureOf(row: SupplierSalesProduct, column: ProductColumn): string {
-  return column === 'received' ? row.qty : row[column];
-}
-
-function ProductsTable(props: {
-  tab: Exclude<Tab, 'repDocuments'>;
-  rows: readonly SupplierSalesProduct[];
-  totals: SupplierSalesReport['repProductsTotals'];
-}) {
-  const { t } = useTranslation();
-  const figures = PRODUCT_FIGURES[props.tab];
-  const columns: ColumnSpec[] = [
-    { key: 'code', kind: 'code' },
-    { key: 'name', kind: 'text', weight: 3, min: 14 },
-    { key: 'unit', kind: 'status', drop: 1 },
-    ...figures.map((key): ColumnSpec =>
-      MONEY_COLUMNS.has(key) ? { key, kind: 'money' } : { key, kind: 'qty' },
-    ),
-  ];
-  const totalOf = (column: ProductColumn): string | null => {
-    if (column === 'sales') return props.totals.sales;
-    if (column === 'wholesaleSales') return props.totals.wholesaleSales;
-    if (column === 'posSales') return props.totals.posSales;
-    return null;
-  };
-  return (
-    <ListTable columns={columns}>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t(`${L}.columns.code`)}</TableHead>
-          <TableHead>{t(`${L}.columns.name`)}</TableHead>
-          <TableHead>{t(`${L}.columns.unit`)}</TableHead>
-          {figures.map((key) => (
-            <TableHead key={key} className="text-right leading-tight whitespace-normal">
-              {t(`${L}.columns.${key}`)}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {props.rows.map((row) => (
-          <TableRow key={row.productId}>
-            <TableCell className="font-mono">{row.sku}</TableCell>
-            <TruncateCell text={row.name}>{row.name}</TruncateCell>
-            <TableCell>{row.unit ?? ''}</TableCell>
-            {figures.map((key) =>
-              MONEY_COLUMNS.has(key) ? (
-                <AmountCell key={key} value={figureOf(row, key)} />
-              ) : (
-                <QtyCell key={key} value={figureOf(row, key)} />
-              ),
-            )}
-          </TableRow>
-        ))}
-        <TableRow className="font-semibold">
-          <TableCell />
-          <TableCell>{t('reports.common.total')}</TableCell>
-          <TableCell />
-          {figures.map((key) => {
-            const total = totalOf(key);
-            return total === null ? (
-              <TableCell key={key} />
-            ) : (
-              <AmountCell key={key} value={total} />
-            );
-          })}
-        </TableRow>
-      </TableBody>
-    </ListTable>
-  );
-}
-
-function TabBody(props: { tab: Tab; report: SupplierSalesReport }) {
-  const { report } = props;
-  switch (props.tab) {
-    case 'repDocuments':
-      return report.repDocuments.length ? <DocumentsTable report={report} /> : null;
-    case 'repProducts':
-      return report.repProducts.length ? (
-        <ProductsTable
-          tab="repProducts"
-          rows={report.repProducts}
-          totals={report.repProductsTotals}
-        />
-      ) : null;
-    case 'otherProducts':
-      return report.otherProducts.length ? (
-        <ProductsTable
-          tab="otherProducts"
-          rows={report.otherProducts}
-          totals={report.otherProductsTotals}
-        />
-      ) : null;
-    case 'store':
-      return report.storeProducts.length ? (
-        <ProductsTable
-          tab="store"
-          rows={report.storeProducts}
-          totals={report.storeProductsTotals}
-        />
-      ) : null;
-  }
-}
-
 /**
  * «Тайлан → Милко нийлүүлэгч» (owner 2026-12-21): the supplier's rep's sales by document and by
- * product, the supplier's products sold by anyone else, and what went into the supermarket's
- * halls — for one day or a period. Milko and its rep by default; both can be changed.
+ * product, the supplier's products sold through anyone else's orders (by who wrote the order),
+ * and its transfers into the supermarket's halls at their unit price — for one day or a period,
+ * each tab also as a PDF with the organisation, the conditions and who made it. No till sales.
  */
 export function SupplierSalesPage() {
   const { t } = useTranslation();
   const [search] = useSearchParams();
   const setParam = useSetParam();
   const range = useRange();
+  const action = useAction();
+  const [busy, setBusy] = useState(false);
+  const auth = useAuthState();
+  const company = useCompany();
+  const [org] = useOrgDetails();
+  const texts = useRowTexts();
   const tabParam = search.get('tab');
   const tab: Tab = TABS.find((value) => value === tabParam) ?? 'repDocuments';
   const supplierId = idParam(search.get('supplier'));
@@ -272,20 +323,88 @@ export function SupplierSalesPage() {
   const data = report.data;
   const shownSupplier = supplierId ?? data?.supplier?.id;
   const repNames = data?.reps.map((rep) => rep.name).join(', ') ?? '';
-  const hasRows = (value: SupplierSalesReport) =>
-    ({
-      repDocuments: value.repDocuments.length,
-      repProducts: value.repProducts.length,
-      otherProducts: value.otherProducts.length,
-      store: value.storeProducts.length,
-    })[tab] > 0;
   const needsRep = tab === 'repDocuments' || tab === 'repProducts';
+  const noPrices =
+    tab === 'moves' && data !== undefined && data.moves.some((move) => move.amount === null);
+
+  const downloadPdf = async (value: SupplierSalesReport) => {
+    setBusy(true);
+    await action.run(async () => {
+      const table = tableOf(tab, value, texts);
+      const legal = company.data;
+      const registerNo = legal?.registerNo || org.registerNo;
+      const orgLines = [
+        legal?.legalName ?? org.name ?? t('brand.company'),
+        [
+          registerNo ? t(`${L}.pdf.register`, { value: registerNo }) : '',
+          legal?.tin ? t(`${L}.pdf.tin`, { value: legal.tin }) : '',
+        ]
+          .filter(Boolean)
+          .join('   '),
+        org.address ?? '',
+        [
+          org.phone ? t(`${L}.pdf.phone`, { value: org.phone }) : '',
+          org.email ? t(`${L}.pdf.email`, { value: org.email }) : '',
+        ]
+          .filter(Boolean)
+          .join('   '),
+      ];
+      const period =
+        value.from === value.to
+          ? value.from
+          : t('reports.common.range', { from: value.from, to: value.to });
+      const facts: [string, string][] = [
+        [t(`${L}.pdf.period`), period],
+        [t(`${L}.supplier`), value.supplier?.name ?? ''],
+      ];
+      if (value.reps.length) facts.push([t(`${L}.rep`), repNames]);
+      facts.push([t(`${L}.pdf.section`), t(`${L}.tabs.${tab}`)]);
+      const name = auth.status === 'authenticated' ? auth.me.fullName : '';
+      const pdfColumns: PdfColumn[] = COLUMNS[tab].map((column) => ({
+        label: t(`${L}.columns.${column.key}`),
+        mm: column.mm,
+        right: RIGHT.has(column.kind),
+      }));
+      const blob = await reportPdf({
+        org: orgLines,
+        title: `${t(`${L}.title`)} — ${t(`${L}.tabs.${tab}`)}`,
+        facts,
+        madeBy: t(`${L}.pdf.madeBy`, {
+          name,
+          time: formatUbMinute(new Date().toISOString()),
+        }),
+        columns: pdfColumns,
+        rows: table.rows,
+        total: { label: t('reports.common.total'), cells: table.total },
+        empty: t(`${L}.empty`),
+        page: (page, pages) => t(`${L}.pdf.page`, { page, pages }),
+      });
+      saveBlob(blob, `milko-${tab}-${value.from}-${value.to}.pdf`);
+    });
+    setBusy(false);
+  };
+
   return (
     <div>
       <PageHeader
         title={t(`${L}.title`)}
         description={t(`${L}.description`)}
-        actions={<RefreshControl />}
+        actions={
+          <>
+            <RefreshControl />
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!data || busy}
+              onClick={() => {
+                if (data) void downloadPdf(data);
+              }}
+            >
+              <FileDown />
+              {t(`${L}.pdf.download`)}
+            </Button>
+          </>
+        }
       />
       <FilterBar>
         <DateRangeFilter
@@ -330,13 +449,20 @@ export function SupplierSalesPage() {
           onChange={(value) => setParam('tab', value === 'repDocuments' ? null : value)}
         />
         <span className="text-[0.8125rem] text-muted-foreground">
-          {t(`${L}.hints.${tab}`)} · {t(`${L}.netNote`)}
-          {repNames ? ` · ${t(`${L}.reps`, { names: repNames })}` : ''}
+          {t(`${L}.hints.${tab}`)}
+          {tab === 'moves' ? '' : ` · ${t(`${L}.netNote`)}`}
+          {repNames && tab !== 'moves' ? ` · ${t(`${L}.reps`, { names: repNames })}` : ''}
         </span>
       </div>
-      <ProblemAlert problem={problemFromError(report.error)} onRetry={report.refetch} />
+      <ProblemAlert
+        problem={action.problem ?? problemFromError(report.error)}
+        onRetry={report.refetch}
+      />
       {data?.truncated ? (
         <p className="mb-2 text-[0.8125rem] text-warning">{t(`${L}.truncated`)}</p>
+      ) : null}
+      {noPrices ? (
+        <p className="mb-2 text-[0.8125rem] text-muted-foreground">{t(`${L}.noPrices`)}</p>
       ) : null}
       <ListCard scroll>
         {report.isPending && range.valid ? (
@@ -345,8 +471,8 @@ export function SupplierSalesPage() {
               <SkeletonRows columns={6} />
             </TableBody>
           </Table>
-        ) : data && hasRows(data) ? (
-          <TabBody tab={tab} report={data} />
+        ) : data && rowCount(tab, data) > 0 ? (
+          <ReportTable tab={tab} report={data} />
         ) : (
           <EmptyState
             icon={Factory}
