@@ -225,7 +225,7 @@ function RegulationSheet({ values, org }: Props) {
           <div key={index} className="space-y-1">
             {chapter.title === null ? null : (
               <div className="break-after-avoid pb-1 text-center font-bold">
-                <p>{chapterName(t, index + 1)}</p>
+                <ChapterName n={index + 1} />
                 <p className="uppercase">{chapter.title}</p>
               </div>
             )}
@@ -237,23 +237,19 @@ function RegulationSheet({ values, org }: Props) {
   );
 }
 
-function chapterName(t: ReturnType<typeof useTranslation>['t'], n: number): string {
-  const ordinals: Record<number, string> = {
-    1: t('officeDocs.text.chapterOrdinals.1'),
-    2: t('officeDocs.text.chapterOrdinals.2'),
-    3: t('officeDocs.text.chapterOrdinals.3'),
-    4: t('officeDocs.text.chapterOrdinals.4'),
-    5: t('officeDocs.text.chapterOrdinals.5'),
-    6: t('officeDocs.text.chapterOrdinals.6'),
-    7: t('officeDocs.text.chapterOrdinals.7'),
-    8: t('officeDocs.text.chapterOrdinals.8'),
-    9: t('officeDocs.text.chapterOrdinals.9'),
-    10: t('officeDocs.text.chapterOrdinals.10'),
-  };
-  const ordinal = ordinals[n];
-  return ordinal
-    ? t('officeDocs.text.chapter', { ordinal })
-    : t('officeDocs.text.chapterNumber', { n });
+const ORDINALS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] as const;
+
+/** «Нэгдүгээр бүлэг» … «Аравдугаар бүлэг», then «11-р бүлэг». */
+function ChapterName({ n }: { n: number }) {
+  const { t } = useTranslation();
+  const key = ORDINALS[n - 1];
+  return (
+    <p>
+      {key
+        ? t('officeDocs.text.chapter', { ordinal: t(`officeDocs.text.chapterOrdinals.${key}`) })
+        : t('officeDocs.text.chapterNumber', { n })}
+    </p>
+  );
 }
 
 /** «Label: value» lines; an empty value leaves a line to write on. */
