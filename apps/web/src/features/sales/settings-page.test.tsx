@@ -160,6 +160,7 @@ describe('boards and pipelines settings', () => {
       transferWarehouseId: null,
       pickListTemplateId: null,
       deliveryNoteTemplateId: null,
+      keeperWarehouseId: null,
       roles: { VIEW: [2], MANAGE: [], ALL_ORDERS: [4] },
       stages: [
         {
@@ -167,14 +168,14 @@ describe('boards and pipelines settings', () => {
           action: 'CONFIRM',
           printPickList: false,
           printDeliveryNote: false,
-          roles: { VIEW: [], EDIT: [], MOVE: [] },
+          roles: { VIEW: [], EDIT: [], MOVE: [], HIDE: [] },
         },
         {
           name: 'Ирсэн',
           action: 'NONE',
           printPickList: false,
           printDeliveryNote: false,
-          roles: { VIEW: [], EDIT: [], MOVE: [] },
+          roles: { VIEW: [], EDIT: [], MOVE: [], HIDE: [] },
         },
       ],
     });
