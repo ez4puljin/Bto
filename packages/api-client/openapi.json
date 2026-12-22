@@ -102396,6 +102396,13 @@
           "ownOrdersOnly": {
             "type": "boolean"
           },
+          "kind": {
+            "enum": [
+              "SALES",
+              "TRANSFER"
+            ],
+            "type": "string"
+          },
           "archivedAt": {
             "type": "string",
             "nullable": true,
@@ -102421,6 +102428,7 @@
           "position",
           "visibility",
           "ownOrdersOnly",
+          "kind",
           "archivedAt",
           "createdAt",
           "createdByName",

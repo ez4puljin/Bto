@@ -27414,6 +27414,8 @@ export interface components {
             /** @enum {string} */
             visibility: "PUBLIC" | "PRIVATE";
             ownOrdersOnly: boolean;
+            /** @enum {string} */
+            kind: "SALES" | "TRANSFER";
             /** Format: date-time */
             archivedAt: string | null;
             /** Format: date-time */

@@ -28,6 +28,7 @@ const summary = (id: number, name: string): Schemas['SalesPipelineSummary'] => (
   position: id,
   visibility: 'PUBLIC',
   ownOrdersOnly: false,
+  kind: 'SALES',
   archivedAt: null,
   createdAt: STAMP,
   createdByName: 'Админ',

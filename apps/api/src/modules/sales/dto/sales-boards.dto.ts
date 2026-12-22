@@ -77,6 +77,7 @@ export class SalesPipelineSummaryDto {
   @ApiProperty() position: number;
   @ApiProperty({ enum: PIPELINE_VISIBILITIES }) visibility: PipelineVisibility;
   @ApiProperty() ownOrdersOnly: boolean;
+  @ApiProperty({ enum: PIPELINE_KINDS }) kind: PipelineKind;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) archivedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
