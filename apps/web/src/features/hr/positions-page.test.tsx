@@ -147,6 +147,34 @@ describe('position salary and access catalog', () => {
     });
   });
 
+  it('finds a position by the name of a person who holds it', async () => {
+    const other = { ...POSITION, id: 2, name: 'Cashier' };
+    renderApp(
+      '/hr/positions',
+      signedIn(ADMIN_ME, {
+        ...routes,
+        'GET /api/v1/hr/positions': () => json([other, POSITION]),
+        'GET /api/v1/hr/staff': () => json([HOLDER]),
+      }),
+    );
+    const user = userEvent.setup();
+    const list = within(await screen.findByRole('navigation', { name: mn.hr.positions.title }));
+    expect(await list.findByRole('button', { name: /Cashier/ })).toBeInTheDocument();
+    const box = screen.getByRole('searchbox', { name: mn.hr.positions.searchPositions });
+    await user.type(box, 'holder');
+    // The staff list may arrive after the first letters: wait for the person's name.
+    await user.click(await list.findByRole('button', { name: /Warehouse.*Holder Person/ }));
+    expect(list.queryByRole('button', { name: /Cashier/ })).toBeNull();
+    expect(await screen.findByRole('heading', { name: POSITION.name })).toBeInTheDocument();
+    // A position's own name still finds it, without naming anyone.
+    await user.clear(box);
+    await user.type(box, 'warehouse');
+    expect(list.getByRole('button', { name: /Warehouse/ })).not.toHaveTextContent('Holder Person');
+    await user.clear(box);
+    await user.type(box, 'nobody');
+    expect(list.getByText(mn.hr.positions.noPositionMatch)).toBeInTheDocument();
+  });
+
   it('explains an own-position rights refusal without exposing the raw field path', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes,

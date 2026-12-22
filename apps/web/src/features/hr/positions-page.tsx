@@ -8,6 +8,7 @@ import {
   Plus,
   ShieldCheck,
   Undo2,
+  UserRound,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -67,6 +68,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 
 function PositionList(props: {
   positions: readonly HrPosition[];
+  staff: readonly HrStaff[];
   selectedId: number | null;
   archived: boolean;
   onArchived: (value: boolean) => void;
@@ -86,8 +88,22 @@ function PositionList(props: {
     if (top < nav.scrollTop || top + item.offsetHeight > nav.scrollTop + nav.clientHeight)
       nav.scrollTop = top - nav.clientHeight / 2 + item.offsetHeight / 2;
   }, [props.selectedId, props.loading]);
+  // A person's name finds the position they hold; who matched is written under it.
+  const matchedStaff = useMemo(() => {
+    const found = new Map<number, HrStaff[]>();
+    if (terms.length === 0) return found;
+    for (const person of props.staff) {
+      if (person.positionId === null) continue;
+      if (!matchesQuery(searchKeys(person.fullName), terms)) continue;
+      found.set(person.positionId, [...(found.get(person.positionId) ?? []), person]);
+    }
+    return found;
+  }, [props.staff, terms]);
   const shown = props.positions.filter(
-    (position) => terms.length === 0 || matchesQuery(searchKeys(position.name), terms),
+    (position) =>
+      terms.length === 0 ||
+      matchedStaff.has(position.id) ||
+      matchesQuery(searchKeys(position.name), terms),
   );
   return (
     <Card className="gap-0 overflow-hidden py-0">
@@ -125,6 +141,7 @@ function PositionList(props: {
             {shown.map((position) => {
               const selected = position.id === props.selectedId;
               const rights = new Set(position.permissions).size;
+              const people = matchedStaff.get(position.id) ?? [];
               return (
                 <li key={position.id}>
                   <button
@@ -166,6 +183,12 @@ function PositionList(props: {
                             : t('hr.positions.rightsCount', { count: rights }),
                       })}
                     </span>
+                    {people.length > 0 ? (
+                      <span className="mt-0.5 flex items-start gap-1.5 text-[0.8125rem] font-medium text-link">
+                        <UserRound aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                        <span>{people.map((person) => person.fullName).join(', ')}</span>
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               );
@@ -718,6 +741,7 @@ export function PositionsPage() {
       <div className="grid items-start gap-4 @3xl/page:grid-cols-[minmax(15rem,19rem)_minmax(0,1fr)]">
         <PositionList
           positions={list}
+          staff={staff.data ?? []}
           selectedId={selected?.id ?? null}
           archived={archived}
           loading={positions.isPending}
