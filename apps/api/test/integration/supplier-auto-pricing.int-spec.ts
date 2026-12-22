@@ -5,7 +5,12 @@ import { PriceChangesService } from '../../src/modules/pricing';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, postReceipt } from '../harness/inventory';
+import {
+  costReceiptAsTyped,
+  expectReconciled,
+  inventoryApi,
+  postReceipt,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface SettingsJson {
@@ -55,6 +60,7 @@ describe('automatic prices from supplier rules', () => {
       .expect(201);
     const id = (draft.body as { id: number }).id;
     await postReceipt(app, admin, id);
+    await costReceiptAsTyped(app, admin, id);
     return id;
   };
   const state = async (productId: number) =>

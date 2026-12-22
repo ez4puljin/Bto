@@ -283,8 +283,9 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
     ).body as ReceiptJson;
     expect(publicView.lines[0]).not.toHaveProperty('printedUnitPrice');
     await postReceipt(app, admin, receipt.id);
-    expect((await base(item.id)).basePrice).toBe('1100');
+    expect((await base(item.id)).basePrice).toBeNull();
     await costReceiptAsTyped(app, admin, receipt.id);
+    expect((await base(item.id)).basePrice).toBe('1100');
     const costs = (
       await http()
         .get('/api/v1/receipts/' + receipt.id + '/costing')
@@ -308,14 +309,12 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
     expect((await inbox(keeper)).filter((row) => row.kind === 'PRICE_CHANGED')).toHaveLength(0);
   });
 
-  it('retains a missing-reference warning and then notifies the first checked printed price once', async () => {
+  it('notifies the first checked printed price once, and nothing at the posting', async () => {
     const item = await product();
     const receipt = await draft(item, { freeGoods: true });
     await postReceipt(app, admin, receipt.id);
     expect((await base(item.id)).basePrice).toBeNull();
-    const first = await receiptNotes(receipt.id);
-    expect(first).toHaveLength(1);
-    expect(first[0]?.priceChange?.warnings[0]?.reason).toBe('PRINTED_PRICE_MISSING');
+    expect(await receiptNotes(receipt.id)).toHaveLength(0);
     const key = idempotency();
     const body = {
       costingVersion: 0,
@@ -331,9 +330,8 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
         .expect(200);
     expect((await base(item.id)).basePrice).toBe('1100');
     const notes = await receiptNotes(receipt.id);
-    expect(notes).toHaveLength(2);
-    expect(notes.some((row) => row.priceChange?.changeCount === 1)).toBe(true);
-    expect(notes.some((row) => row.priceChange?.warningCount === 1)).toBe(true);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.priceChange).toMatchObject({ changeCount: 1, warningCount: 0 });
     const read = await http()
       .post('/api/v1/me/notifications/read')
       .set(auth())
@@ -354,10 +352,11 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
     expect((await base(item.id)).basePrice).toBe('1100');
   });
 
-  it('reports replacement of a manual base price by the next posted delivery note', async () => {
+  it('reports replacement of a manual base price by the next checked delivery note', async () => {
     const item = await product();
     const receipt = await draft(item, { docUnitPrice: '12000' });
     await postReceipt(app, admin, receipt.id);
+    await costReceiptAsTyped(app, admin, receipt.id);
     const before = await base(item.id);
     await http()
       .put('/api/v1/pricing/base-prices/' + item.id)
@@ -372,6 +371,7 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
       .expect(200);
     const next = await draft(item, { docUnitPrice: '24000' });
     await postReceipt(app, admin, next.id);
+    await costReceiptAsTyped(app, admin, next.id);
     expect((await base(item.id)).basePrice).toBe('2200');
     expect((await receiptNotes(next.id))[0]?.priceChange?.changes[0]).toMatchObject({
       oldBasePrice: '2000',
@@ -380,15 +380,16 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
     });
   });
 
-  it('rolls stock, prices and the receipt back when the mandatory notification write fails', async () => {
+  it('rolls the price check and the prices back when the mandatory notification write fails', async () => {
     const item = await product();
     const receipt = await draft(item, { docUnitPrice: '12000' });
+    await postReceipt(app, admin, receipt.id);
     const notifier = app.get<PriceChangeNotifier>(PRICE_CHANGE_NOTIFIER);
     const spy = jest
       .spyOn(notifier, 'notifyInTx')
       .mockRejectedValueOnce(new Error('Synthetic notification failure'));
     try {
-      await postReceipt(app, admin, receipt.id, { status: 500 });
+      await costReceiptAsTyped(app, admin, receipt.id, { status: 500 });
     } finally {
       spy.mockRestore();
     }
@@ -397,17 +398,9 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
         .get('/api/v1/receipts/' + receipt.id)
         .set(auth())
         .expect(200)
-    ).body as ReceiptJson;
-    expect(saved.status).toBe('DRAFT');
+    ).body as ReceiptJson & { costingStatus: string };
+    expect(saved).toMatchObject({ status: 'POSTED', costingStatus: 'PENDING' });
     expect((await base(item.id)).basePrice).toBeNull();
-    expect(
-      (
-        await sql.query<{ n: number }>(
-          "SELECT count(*)::int n FROM stock_ledger WHERE doc_type='GR' AND doc_id=$1",
-          [receipt.id],
-        )
-      ).rows[0]?.n,
-    ).toBe(0);
     expect(await receiptNotes(receipt.id)).toHaveLength(0);
   });
 
@@ -497,8 +490,6 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
         });
       }
       await postReceipt(app, admin, receipt.id);
-      // 100 / 3 * 1.005 = 33.5; the single final HALF_UP must yield 34, never 33.
-      expect((await base(item.id)).basePrice).toBe('34');
       const checked =
         source === 'UNIT'
           ? await http()
@@ -515,6 +506,7 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
         printedUnitPrice: '100.00',
         printedPriceFactor: '3',
       });
+      // 100 / 3 * 1.005 = 33.5; the single final HALF_UP must yield 34, never 33.
       expect((await base(item.id)).basePrice).toBe('34');
     },
   );
@@ -528,7 +520,7 @@ describe('supplier pricing receipt, inbox and till adapters', () => {
         source === 'UNIT' ? { docUnitPrice: '12000' } : { docAmount: '12000' },
       );
       await postReceipt(app, admin, receipt.id);
-      expect((await base(item.id)).basePrice).toBe('1100');
+      expect((await base(item.id)).basePrice).toBeNull();
       const checked = await http()
         .put('/api/v1/receipts/' + receipt.id + '/costs')
         .set(auth())

@@ -9,7 +9,7 @@ import {
   PRICE_ROUNDINGS,
 } from '@tugeel/shared/pricing';
 import { businessDate } from '@tugeel/shared/time';
-import { and, asc, desc, eq, gt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -131,6 +131,15 @@ export class SupplierPricingService
       .from(supplierPriceRules)
       .where(eq(supplierPriceRules.supplierId, supplierId));
     return rule?.enabled === true;
+  }
+
+  async pricedInTx(tx: Tx, receiptId: number): Promise<boolean> {
+    const [event] = await tx
+      .select({ id: basePriceEvents.id })
+      .from(basePriceEvents)
+      .where(eq(basePriceEvents.receiptId, receiptId))
+      .limit(1);
+    return event !== undefined;
   }
 
   async supplierRules(): Promise<SupplierPriceRuleDto[]> {
@@ -477,8 +486,11 @@ export class SupplierPricingService
   }
 
   /**
-   * A receipt's supplier prices become base prices or wait for review: at its posting (POST), at
-   * its first costing (FIRST_PRICED) and after an edit of the posted receipt (REVISED, ADR-0363).
+   * A receipt's supplier prices become base prices or wait for review at the accountant's first
+   * price check (FIRST_PRICED, ADR-0384) and after an edit of the receipt since (REVISED,
+   * ADR-0363); an edit before that check prices nothing. Receipts posted before ADR-0384 did it at
+   * their posting (POST) and only follow a changed price here. The order of the receipts is the
+   * order of their postings, whichever is checked first.
    * REVISED works a product only when the supplier's price really changed. The new event replaces
    * the receipt's earlier one as the product's latest, so «Үнэ хянах» shows the corrected price. A
    * product the edit added is priced as at a posting. Once a person has set the price, a changed
@@ -488,6 +500,12 @@ export class SupplierPricingService
    */
   async applyInTx(tx: Tx, actor: Actor, facts: SupplierReceiptPricingFacts): Promise<void> {
     await this.lockInTx(tx);
+    if (
+      facts.phase === 'REVISED' &&
+      (await this.receiptPrices.awaitsPriceCheck(facts.receiptId, tx)) &&
+      !(await this.pricedInTx(tx, facts.receiptId))
+    )
+      return;
     if (facts.phase === 'REVISED') await this.removedInTx(tx, actor, facts);
     const [currentRule] = await tx
       .select()
@@ -533,22 +551,25 @@ export class SupplierPricingService
       const before =
         (await this.prices.inForce([productId], businessDate(), tx)).get(productId)
           ?.warehousePrice ?? null;
-      if (facts.phase === 'FIRST_PRICED' && !previous) continue;
       // This receipt still holds the product's price, or the product is new on it.
       const holds = previous?.lastReceiptId === facts.receiptId;
       const replaced =
         !holds &&
-        (facts.phase === 'FIRST_PRICED' ||
-          (facts.phase === 'REVISED' &&
-            previous?.lastReceiptPostedAt != null &&
-            previous.lastReceiptPostedAt > facts.postedAt));
+        facts.phase !== 'POST' &&
+        previous?.lastReceiptPostedAt != null &&
+        previous.lastReceiptPostedAt > facts.postedAt;
       // A person (or a price list) set the price since: the receipt no longer changes it by itself.
       const personSet =
         facts.phase !== 'POST' &&
         holds &&
         (previous?.manualAfterReceipt === true ||
           !samePrice(before, previous?.postingPrice ?? null));
-      const asPosting = facts.phase === 'POST' || (facts.phase === 'REVISED' && !holds);
+      const asPosting = facts.phase === 'POST' || !holds;
+      // A person priced the product between the goods' arrival and the price check: theirs stands.
+      const pricedSince =
+        asPosting && facts.phase !== 'POST' && !replaced
+          ? await this.pricedByPersonSinceInTx(tx, productId, facts.postedAt)
+          : false;
       const line = resolved.get(productId) ?? null;
       const rule = asPosting
         ? currentRule?.enabled && line
@@ -621,9 +642,8 @@ export class SupplierPricingService
           })
         )
           continue;
-        // A first costing of a receipt that no longer decides the price: only a changed price counts.
-        if (facts.phase === 'FIRST_PRICED' && (replaced || personSet) && (!last || !onePrice))
-          continue;
+        // A first costing of a receipt that no longer decides the price: only one clear price counts.
+        if (facts.phase === 'FIRST_PRICED' && (replaced || personSet) && !onePrice) continue;
       }
       if (replaced) {
         if (onePrice) await this.replacedInTx(tx, actor, facts, productId, before, lines[0]);
@@ -652,7 +672,7 @@ export class SupplierPricingService
         proposed = next;
         next = null;
         reason = 'PRICE_DECREASE';
-      } else if (next && (personSet || facts.recheck) && !samePrice(next, before)) {
+      } else if (next && (personSet || pricedSince || facts.recheck) && !samePrice(next, before)) {
         proposed = next;
         next = null;
         reason = 'RECEIPT_REPRICED';
@@ -704,7 +724,7 @@ export class SupplierPricingService
         ? {
             lastReceiptId: facts.receiptId,
             lastReceiptPostedAt: facts.postedAt,
-            manualAfterReceipt: false,
+            manualAfterReceipt: pricedSince,
             receiptRuleVersion: rule?.version ?? null,
             receiptMarkupPct: rule?.markupPct ?? null,
             receiptMarkupAmount: rule?.markupAmount ?? null,
@@ -760,6 +780,28 @@ export class SupplierPricingService
     if (priced.length > 0) await this.readiness.completeManyInTx(tx, actor, priced);
     if (summary.changes.length + summary.warnings.length > 0 && this.notifier)
       await this.notifier.notifyInTx(tx, actor, summary);
+  }
+
+  /**
+   * A person's own price since `since`: not the supplier's lines worked out again, nor an answer in
+   * the price review, which is about an earlier receipt.
+   */
+  private async pricedByPersonSinceInTx(tx: Tx, productId: number, since: Date): Promise<boolean> {
+    const [event] = await tx
+      .select({ id: basePriceEvents.id })
+      .from(basePriceEvents)
+      .where(
+        and(
+          eq(basePriceEvents.productId, productId),
+          eq(basePriceEvents.kind, 'MANUAL'),
+          isNotNull(basePriceEvents.createdBy),
+          gt(basePriceEvents.createdAt, since),
+          sql`${basePriceEvents.reason} IS DISTINCT FROM ${RULE_CHANGE_REASON}`,
+          sql`${basePriceEvents.reason} IS DISTINCT FROM ${PRICE_REVIEW_REASON}`,
+        ),
+      )
+      .limit(1);
+    return event !== undefined;
   }
 
   /** A changed price of a receipt a later one replaced: history only, the state stays. */

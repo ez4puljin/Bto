@@ -602,7 +602,9 @@ describe('receipt prices and payment', () => {
     expect(typed.lines[0]?.salePrice).toBe('1200');
     expect((await view(water.id)).current).toMatchObject({ warehousePrice: '1000' });
     await post(costClerk, draft.id);
-    // In force from the posting's day, with the profile and whole pack of the terms it replaces;
+    expect((await view(water.id)).current).toMatchObject({ warehousePrice: '1000' });
+    await costReceiptAsTyped(app, costClerk, draft.id);
+    // In force from the price check's day, with the profile and whole pack of the terms it replaces;
     // the terms already scheduled for tomorrow still follow.
     const after = await view(water.id);
     expect(after.current).toMatchObject({
@@ -618,9 +620,16 @@ describe('receipt prices and payment', () => {
 
     // The price in force already: nothing is written.
     const before = await rows();
-    await posted({
+    await costed({
       supplierId: plainSupplier,
-      lines: [{ productUnitId: unitOf(water, 'PCS').id, enteredQty: '1', salePrice: '1200' }],
+      lines: [
+        {
+          productUnitId: unitOf(water, 'PCS').id,
+          enteredQty: '1',
+          docAmount: '1000',
+          salePrice: '1200',
+        },
+      ],
     });
     expect(await rows()).toBe(before);
 
