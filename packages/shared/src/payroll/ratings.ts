@@ -153,6 +153,10 @@ export const KPI_BASIS_KINDS = [
   'SHELF',
   // The days whose camera checks were complete.
   'DAYS_DONE',
+  // ADR-0393: the weeks whose equipment check the floor organiser confirmed.
+  'WEEKS_DONE',
+  // The stocktakes the person was called to, by how they took part.
+  'COUNTS',
 ] as const;
 export type KpiBasisKind = (typeof KPI_BASIS_KINDS)[number];
 
@@ -214,6 +218,19 @@ export interface KpiDaysBasis {
   due: number;
 }
 
+/** ADR-0393: the weekly checks asked for so far, and those the floor organiser confirmed. */
+export interface KpiWeeksBasis {
+  done: number;
+  due: number;
+}
+
+/** The stocktakes the person was called to; how they took part is in `good`, `fair` and `poor`. */
+export interface KpiCountsBasis {
+  /** Those already marked. */
+  all: number;
+  absent: number;
+}
+
 /** What a payslip's KPI item was computed from, kept on the item (jsonb) for whoever asks why. */
 export interface KpiBasis {
   kind: KpiBasisKind;
@@ -238,6 +255,8 @@ export interface KpiBasis {
   accuracy?: KpiAccuracyBasis | null;
   shelf?: KpiShelfBasis | null;
   days?: KpiDaysBasis | null;
+  weeks?: KpiWeeksBasis | null;
+  counts?: KpiCountsBasis | null;
 }
 
 export interface KpiRatingsInput {

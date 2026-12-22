@@ -2,18 +2,29 @@ import { Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import {
   averageKnown,
+  KPI_RATING_PERCENT,
+  KPI_WEEKLY_CHECKS,
   type KpiSource,
   kpiMonthScore,
+  kpiRatingPeriods,
   sharePercent,
   unitCuts,
+  weeklyChecks,
 } from '@tugeel/shared/payroll';
 import { addDays, businessDate } from '@tugeel/shared/time';
-import { type CounterDay, CounterFiguresService } from '../../facility';
+import {
+  type CounterDay,
+  CounterFiguresService,
+  EquipmentService,
+  type EquipmentWeek,
+} from '../../facility';
 import { HrReportsService } from '../../hr';
 import {
+  type CountAttendance,
   type EditedReceiptProduct,
   ReceivingFiguresService,
   type SellerDayLines,
+  StockCountParticipantsService,
 } from '../../inventory';
 import type { KpiMeasured, KpiMeasureRequest } from '../../payroll';
 import { type CameraDay, type CashierDayVoids, PosCheckFiguresService } from '../../pos';
@@ -28,6 +39,8 @@ interface Records {
   lines: SellerDayLines[];
   counters: CounterDay[];
   camera: CameraDay[];
+  equipment: EquipmentWeek[];
+  counts: CountAttendance[];
   /** The days each person punched in. */
   punched: Map<number, Set<string>>;
 }
@@ -35,7 +48,8 @@ interface Records {
 /**
  * The KPI measures of the work itself, read from what Bto already records (ADR-0392): the voids of a
  * cashier, the later edits of the receipts somebody booked, how much of a seller's entry had to be
- * corrected, the seller's counter on the spot and by video, and the camera operators' daily checks.
+ * corrected, the seller's counter on the spot and by video, the camera operators' daily checks, their
+ * weekly equipment check the organiser confirmed and taking part in the stocktakes (ADR-0393).
  * Nothing is stored: every recompute reads the records again.
  */
 @Injectable()
@@ -44,6 +58,8 @@ export class RecordMeasuresService {
     private readonly checks: PosCheckFiguresService,
     private readonly receiving: ReceivingFiguresService,
     private readonly counters: CounterFiguresService,
+    private readonly equipment: EquipmentService,
+    private readonly participants: StockCountParticipantsService,
     private readonly reports: HrReportsService,
   ) {}
 
@@ -79,13 +95,20 @@ export class RecordMeasuresService {
       sources.some((source) => asked.has(source)) && range.from <= range.to
         ? load()
         : Promise.resolve([]);
-    const [voids, edits, lines, counters, camera, days] = await Promise.all([
+    // A week's check stands under its Saturday, which may still lie ahead.
+    const weeks = { from: range.from, to: last };
+    const [voids, edits, lines, counters, camera, equipment, counts, days] = await Promise.all([
       on(['TILL_VOIDS'], () => this.checks.voids(range)),
       on(['RECEIPT_EDITS'], () => this.receiving.receiptEdits(range)),
       on(['RECEIVING_ACCURACY'], () => this.receiving.sellerLines(range)),
       on(['SHELF_REVIEW'], () => this.counters.days(range)),
       on(['CAMERA_CHECKS'], () => this.checks.cameraDays(range)),
-      on(['SHELF_REVIEW', 'CAMERA_CHECKS'], async () => (await this.reports.days(range)).rows),
+      on(['EQUIPMENT_CHECKS'], () => this.equipment.weeks(weeks)),
+      on(['STOCK_COUNTS'], () => this.participants.attendance(range)),
+      on(
+        ['SHELF_REVIEW', 'CAMERA_CHECKS', 'EQUIPMENT_CHECKS'],
+        async () => (await this.reports.days(range)).rows,
+      ),
     ]);
     const punched = new Map<number, Set<string>>();
     for (const row of days) {
@@ -94,7 +117,7 @@ export class RecordMeasuresService {
       own.add(row.date);
       punched.set(row.userId, own);
     }
-    return { voids, edits, lines, counters, camera, punched };
+    return { voids, edits, lines, counters, camera, equipment, counts, punched };
   }
 }
 
@@ -233,10 +256,84 @@ function cameraScore(
   };
 }
 
+/**
+ * The person's weekly equipment checks the organiser confirmed, of the four a month asks for. A
+ * week is theirs once its Saturday has passed, unless they did not come at all; one still waiting
+ * for the organiser holds the month's approval instead of costing them.
+ */
+function equipmentScore(
+  request: KpiMeasureRequest,
+  { equipment, punched }: Records,
+  today: string,
+): Scored {
+  const { span, userId } = request;
+  const own = new Map(
+    equipment.filter((row) => row.userId === userId).map((row) => [row.weekDate, row.status]),
+  );
+  const came = punched.get(userId);
+  let confirmed = 0;
+  let waiting = 0;
+  let weeks = 0;
+  for (const week of kpiRatingPeriods('WEEKLY', span.from!, span.to)) {
+    const status = own.get(week.date);
+    if (status === 'SENT') waiting += 1;
+    else if (status === 'CONFIRMED') {
+      confirmed += 1;
+      weeks += 1;
+    } else if (
+      week.date < today &&
+      (came === undefined || [...came].some((day) => day >= week.from && day <= week.date))
+    ) {
+      weeks += 1;
+    }
+  }
+  const { done, due } = weeklyChecks(confirmed, weeks);
+  const percent = sharePercent(done, due);
+  return {
+    scorePercent: kpiMonthScore(percent, span),
+    basis: basisOf('WEEKS_DONE', request, percent.toString(), {
+      missing: confirmed >= KPI_WEEKLY_CHECKS ? 0 : waiting,
+      weeks: { done, due },
+    }),
+  };
+}
+
+/**
+ * The stocktakes the person was called to in the counted days: the average of how they took part,
+ * «Ирээгүй» worth nothing. Called to none is full; one nobody marked yet holds the approval.
+ */
+function countScore(request: KpiMeasureRequest, { counts }: Records): Scored {
+  const own = counts.filter((row) => row.userId === request.userId && inSpan(request, row.day));
+  const marked = own.filter((row) => row.came !== null);
+  const rated = (rating: 'GOOD' | 'FAIR' | 'POOR') =>
+    marked.filter((row) => row.rating === rating).length;
+  const [good, fair, poor] = [rated('GOOD'), rated('FAIR'), rated('POOR')];
+  const percent = sharePercent(
+    good * KPI_RATING_PERCENT.GOOD +
+      fair * KPI_RATING_PERCENT.FAIR +
+      poor * KPI_RATING_PERCENT.POOR,
+    marked.length * KPI_RATING_PERCENT.GOOD,
+  );
+  return {
+    scorePercent: kpiMonthScore(percent, request.span),
+    basis: {
+      ...basisOf('COUNTS', request, percent.toString(), {
+        missing: own.length - marked.length,
+        counts: { all: marked.length, absent: marked.filter((row) => row.came === false).length },
+      }),
+      good,
+      fair,
+      poor,
+    },
+  };
+}
+
 const MEASURES: Partial<Record<KpiSource, Measure>> = {
   TILL_VOIDS: { kind: 'UNIT_CUTS', score: voidScore },
   RECEIPT_EDITS: { kind: 'UNIT_CUTS', score: editScore },
   RECEIVING_ACCURACY: { kind: 'ACCURACY', score: accuracyScore },
   SHELF_REVIEW: { kind: 'SHELF', score: shelfScore },
   CAMERA_CHECKS: { kind: 'DAYS_DONE', score: cameraScore },
+  EQUIPMENT_CHECKS: { kind: 'WEEKS_DONE', score: equipmentScore },
+  STOCK_COUNTS: { kind: 'COUNTS', score: countScore },
 };

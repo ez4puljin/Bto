@@ -1,5 +1,6 @@
 import {
   ADJUSTMENT_REASON_CODES,
+  COUNT_PARTICIPANT_RATINGS,
   RECEIPT_ORIGINS,
   STORE_RECEIVING_STATUSES,
   STORE_RECEIVING_BATCH_STATUSES,
@@ -1741,6 +1742,45 @@ export const stockCountShares = pgTable(
       'stock_count_shares_values',
       sql`${t.percent} > 0 AND ${t.percent} <= 100 AND ${t.amount} >= 0
         AND ${t.amount} = round(${t.amount}) AND length(${t.userName}) BETWEEN 1 AND 200`,
+    ),
+  ],
+);
+
+/**
+ * Who was called to a product count (ADR-0393), chosen when it is made or later. Whoever runs the
+ * counts marks each: came or not, and how they took part; their KPI «Тооллогын оролцоо» reads it.
+ */
+export const stockCountParticipants = pgTable(
+  'stock_count_participants',
+  {
+    stocktakeId: ref('stocktake_id')
+      .notNull()
+      .references(() => stocktakes.id),
+    userId: userRef('user_id').notNull(),
+    /** NULL until marked. */
+    came: boolean('came'),
+    /** Only of someone who came. */
+    rating: text('rating', { enum: COUNT_PARTICIPANT_RATINGS }),
+    note: text('note'),
+    markedAt: timestamp('marked_at', { withTimezone: true }),
+    markedBy: userRef('marked_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.stocktakeId, t.userId] }),
+    index('stock_count_participants_user_idx').on(t.userId),
+    check(
+      'stock_count_participants_mark',
+      sql`(${t.came} IS NULL) = (${t.markedAt} IS NULL)
+        AND (${t.markedAt} IS NULL) = (${t.markedBy} IS NULL)
+        AND (${t.came} IS TRUE) = (${t.rating} IS NOT NULL)
+        AND (${t.rating} IS NULL OR ${inList(t.rating, COUNT_PARTICIPANT_RATINGS)})
+        AND (${t.markedBy} IS NULL OR ${t.markedBy} <> ${t.userId})`,
+    ),
+    check(
+      'stock_count_participants_note',
+      sql`(${t.note} IS NULL OR length(btrim(${t.note})) BETWEEN 1 AND 300)
+        AND (${t.rating} IS NULL OR ${t.rating} = 'GOOD' OR ${t.note} IS NOT NULL)`,
     ),
   ],
 );

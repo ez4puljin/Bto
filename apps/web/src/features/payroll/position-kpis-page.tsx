@@ -17,10 +17,19 @@ import {
   type PayrollSalaryEffective,
 } from '@tugeel/shared/payroll';
 import type { TFunction } from 'i18next';
-import { BriefcaseBusiness, Download, Pencil, Plus, Trash2, Upload, UserPlus } from 'lucide-react';
+import {
+  BriefcaseBusiness,
+  Download,
+  Pencil,
+  Plus,
+  Printer,
+  Trash2,
+  Upload,
+  UserPlus,
+} from 'lucide-react';
 import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { DialogFormFooter, FormField } from '@/components/form';
 import {
@@ -73,7 +82,7 @@ const COLUMNS: readonly ColumnSpec[] = [
   { key: 'kpi', kind: 'money', width: 9.5 },
   { key: 'total', kind: 'money', width: 9.5, drop: 2 },
   { key: 'people', kind: 'count', width: 6 },
-  { key: 'actions', kind: 'actions', actions: 2 },
+  { key: 'actions', kind: 'actions', actions: 3 },
 ];
 
 /** What may score an item: a person, or one of Bto's own measures (`KPI_SOURCES`). */
@@ -639,6 +648,21 @@ function ApplyDialog(props: { position: PayrollPositionPay; onClose: () => void 
   );
 }
 
+/** The position's pay on one A4, in a tab of its own. */
+function PrintAction({ position }: { position: PayrollPositionPay }) {
+  const { t } = useTranslation();
+  return (
+    <RowAction
+      label={t('payroll.web.print.printFor', { name: position.name })}
+      icon={Printer}
+      disabled={position.items.length === 0}
+      onClick={() =>
+        window.open(`/hr/payroll/positions/print?id=${position.positionId}`, '_blank', 'noopener')
+      }
+    />
+  );
+}
+
 /**
  * «Албан тушаалын KPI» (ADR-0378, hr.payroll.view): each position's base salary and its KPI items —
  * the amount, the threshold below which an item pays nothing, who scores it and how often. A
@@ -680,31 +704,41 @@ export function PayrollPositionKpisPage() {
         title={t('payroll.web.positions.title')}
         description={t('payroll.web.positions.description')}
         actions={
-          canManage ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={rows.every((row) => row.items.length === 0)}
-                onClick={exportFile}
-              >
-                <Download />
-                {t('payroll.web.positions.exportFile')}
+          <>
+            {rows.some((row) => row.items.length > 0) ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/hr/payroll/positions/print" target="_blank">
+                  <Printer />
+                  {t('payroll.web.print.printAll')}
+                </Link>
               </Button>
-              <Button variant="outline" size="sm" onClick={() => chooser.current?.click()}>
-                <Upload />
-                {t('payroll.web.positions.importFile')}
-              </Button>
-              <input
-                ref={chooser}
-                type="file"
-                accept="application/json,.json"
-                hidden
-                aria-label={t('payroll.web.positions.importFile')}
-                onChange={(event) => void read(event.target.files?.[0])}
-              />
-            </>
-          ) : null
+            ) : null}
+            {canManage ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={rows.every((row) => row.items.length === 0)}
+                  onClick={exportFile}
+                >
+                  <Download />
+                  {t('payroll.web.positions.exportFile')}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => chooser.current?.click()}>
+                  <Upload />
+                  {t('payroll.web.positions.importFile')}
+                </Button>
+                <input
+                  ref={chooser}
+                  type="file"
+                  accept="application/json,.json"
+                  hidden
+                  aria-label={t('payroll.web.positions.importFile')}
+                  onChange={(event) => void read(event.target.files?.[0])}
+                />
+              </>
+            ) : null}
+          </>
         }
       />
       <FilterBar>
@@ -772,25 +806,26 @@ export function PayrollPositionKpisPage() {
                       {money(row.monthlyTotal)}
                     </TableCell>
                     <TableCell className="text-right font-mono">{row.employeeCount}</TableCell>
-                    {canManage ? (
-                      <RowActions>
-                        <RowAction
-                          label={t('payroll.web.positions.applyFor', { name: row.name })}
-                          icon={UserPlus}
-                          disabled={
-                            archived || row.employeeCount === 0 || row.baseSalary === '0.00'
-                          }
-                          onClick={() => setApplying(row)}
-                        />
-                        <RowAction
-                          label={t('payroll.web.positions.editFor', { name: row.name })}
-                          icon={Pencil}
-                          onClick={() => setEditing(row)}
-                        />
-                      </RowActions>
-                    ) : (
-                      <TableCell />
-                    )}
+                    <RowActions>
+                      <PrintAction position={row} />
+                      {canManage ? (
+                        <>
+                          <RowAction
+                            label={t('payroll.web.positions.applyFor', { name: row.name })}
+                            icon={UserPlus}
+                            disabled={
+                              archived || row.employeeCount === 0 || row.baseSalary === '0.00'
+                            }
+                            onClick={() => setApplying(row)}
+                          />
+                          <RowAction
+                            label={t('payroll.web.positions.editFor', { name: row.name })}
+                            icon={Pencil}
+                            onClick={() => setEditing(row)}
+                          />
+                        </>
+                      ) : null}
+                    </RowActions>
                   </TableRow>
                 );
               })}

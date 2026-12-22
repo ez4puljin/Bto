@@ -126,6 +126,7 @@ export class StockCountsController {
         ...(dto.showStock === undefined ? {} : { showStock: dto.showStock }),
         ...(dto.requireVideo === undefined ? {} : { requireVideo: dto.requireVideo }),
         ...(dto.note === undefined ? {} : { note: dto.note }),
+        ...(dto.participantIds === undefined ? {} : { participantIds: dto.participantIds }),
       }),
     );
   }

@@ -378,6 +378,27 @@ function basisLines(t: TFunction, basis: NonNullable<PayslipItem['basis']>): str
       days && days.due > 0 ? t('payroll.basis.days', { ...days }) : t('payroll.basis.daysNone'),
     ];
   }
+  if (basis.kind === 'WEEKS_DONE') {
+    const { weeks } = basis;
+    return [
+      weeks && weeks.due > 0
+        ? t('payroll.basis.weeks', { ...weeks })
+        : t('payroll.basis.weeksNone'),
+    ];
+  }
+  if (basis.kind === 'COUNTS') {
+    const { counts, good, fair, poor } = basis;
+    if (!counts || counts.all === 0) return [t('payroll.basis.countsNone')];
+    return [
+      t('payroll.basis.counts', {
+        ...counts,
+        good,
+        fair,
+        poor,
+        percent: `${percentText(basis.measuredPercent) ?? '0'}%`,
+      }),
+    ];
+  }
   if (basis.measuredPercent === null) return [];
   return [
     t('payroll.ratings.basis', {

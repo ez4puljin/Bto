@@ -543,6 +543,19 @@ export class PayrollKpiShareDto {
   @ApiProperty() monthDays: number;
 }
 
+@ApiSchema({ name: 'PayrollKpiWeeksBasis' })
+export class PayrollKpiWeeksBasisDto {
+  @ApiProperty() done: number;
+  @ApiProperty({ description: 'Of the four weekly checks a month asks for, those due so far' })
+  due: number;
+}
+
+@ApiSchema({ name: 'PayrollKpiCountsBasis' })
+export class PayrollKpiCountsBasisDto {
+  @ApiProperty({ description: 'Stocktakes the person was called to and marked on' }) all: number;
+  @ApiProperty() absent: number;
+}
+
 @ApiSchema({ name: 'PayrollKpiBasis' })
 export class PayrollKpiBasisDto {
   @ApiProperty({ enum: KPI_BASIS_KINDS, enumName: 'KpiBasisKind' }) kind: KpiBasisKind;
@@ -578,6 +591,14 @@ export class PayrollKpiBasisDto {
   shelf?: PayrollKpiShelfBasisDto | null;
   @ApiPropertyOptional({ type: PayrollKpiDaysBasisDto, nullable: true })
   days?: PayrollKpiDaysBasisDto | null;
+  @ApiPropertyOptional({ type: PayrollKpiWeeksBasisDto, nullable: true })
+  weeks?: PayrollKpiWeeksBasisDto | null;
+  @ApiPropertyOptional({
+    type: PayrollKpiCountsBasisDto,
+    nullable: true,
+    description: 'How they took part is in good, fair and poor',
+  })
+  counts?: PayrollKpiCountsBasisDto | null;
 }
 
 @ApiSchema({ name: 'PayrollPayslipItem' })

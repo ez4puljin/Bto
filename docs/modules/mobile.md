@@ -212,6 +212,10 @@ For `pos.conversions.manage` (`mayConvert`; «Цэс → Хөрвүүлэлт»,
 
 The staff menu's «Агуулахын буцаалт» for who holds `inventory.customer_returns.enter` or `.confirm` (`mayCustomerReturn`): `app/(staff)/customer-returns/index.tsx` (the list, «Хүлээгдэж буй» first, the status chips and «Нярвын алдаа»), `new.tsx` (the accountant finds the sale by its number, types each line's quantity, marks «Нярвын алдаа», writes the reason) and `[id].tsx` (a card per warehouse: the keeper types what arrived and confirms, or closes the part as «Ирээгүй»; the accountant cancels while nobody answered). The server sends a keeper only their own warehouses' parts. `src/api/customer-returns.ts` holds the calls; nothing is kept on the phone.
 
+## 1u. «Төхөөрөмжийн шалгалт», «Миний оролцоо» (ADR-0393, 2026-12-23)
+
+`/equipment/mine` is the camera operator's sheet of the week (`facility.equipment.check`): every piece «Хэвийн» or «Гэмтэлтэй» with a few words and a photo, sent again until it is confirmed; `/equipment` and `/equipment/:id` are the organiser's month and the decision (`facility.checks.record`). `mayCheckEquipment` (`src/state/phase.ts`) lets the operator into the app; the reminder on «Нүүр» follows `GET /facility/status`. «Тооллого» shows «Миний оролцоо», the counts the person was called to and their mark, under the open counts.
+
 ## 1t. «Борлуулалтын биелэлт» (ADR-0394, 2026-12-23)
 
 `/sales-progress` shows the halls' approved plans, the tills' sales and the best sellers by money and by count. No right names its people: the entry in «Цэс» (`menuOf(me, { salesPlan })`) follows `GET /reports/sales-progress/status`. Code: `src/progress/*`.

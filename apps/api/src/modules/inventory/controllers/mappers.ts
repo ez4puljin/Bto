@@ -691,6 +691,8 @@ export function toStockCountSummaryDto(count: StockCountSummary): StockCountSumm
     effectiveDate: count.effectiveDate,
     lines: count.lines,
     counted: count.counted,
+    participants: count.participants,
+    unmarked: count.unmarked,
   };
 }
 

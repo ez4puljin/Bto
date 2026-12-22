@@ -54,7 +54,9 @@ export function useOrganisation(): Organisation {
   const typed = profile && !hasProfile(profile) ? typedDetails() : null;
   const of = (key: keyof CompanyProfile) => profile?.[key] ?? typed?.[key] ?? '';
   return {
-    ready: !company.isPending,
+    // Not `isPending`: a failed load is pending again when a sheet mounts and asks anew, and a page
+    // that waits on it would take the sheet away and bring it back without end.
+    ready: company.isFetched,
     name,
     registerNo: company.data?.registerNo ?? typed?.registerNo ?? '',
     tin: company.data?.tin ?? '',

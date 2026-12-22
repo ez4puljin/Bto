@@ -48,6 +48,7 @@ import {
   sharesInput,
   sharesValid,
 } from './stock-count-helpers';
+import { ParticipantsDialog, UnmarkedBadge } from './stock-count-participants';
 import { HistoryDialog, RefreshDialog } from './stock-count-refresh';
 import { SettlementFields } from './stock-count-settlement';
 import { ShareFields, SharesTable } from './stock-count-shares';
@@ -76,6 +77,7 @@ export function StockCountPage() {
   const [sharesOpen, setSharesOpen] = useState(false);
   const [refreshOpen, setRefreshOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
 
   const loadProblem = problemFromError(count.error);
   if (loadProblem) return <ProblemAlert problem={loadProblem} />;
@@ -142,6 +144,19 @@ export function StockCountPage() {
             <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
               {t('inventory.counts.history.open')}
             </Button>
+            {/* ADR-0393: who was called, and how they took part, before or after the approval. */}
+            {manages && detail.status !== 'CANCELLED' ? (
+              <Button variant="outline" size="sm" onClick={() => setPeopleOpen(true)}>
+                {t('inventory.counts.people.title')}
+                {!counting && detail.unmarked > 0 ? (
+                  <UnmarkedBadge count={detail.unmarked} />
+                ) : (
+                  <Badge variant="secondary" className="tabular-nums">
+                    {detail.participants}
+                  </Badge>
+                )}
+              </Button>
+            ) : null}
             {counting ? null : (
               <>
                 {detail.shares ? (
@@ -216,6 +231,11 @@ export function StockCountPage() {
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
           {historyOpen ? (
             <HistoryDialog detail={detail} onDone={() => setHistoryOpen(false)} />
+          ) : null}
+        </Dialog>
+        <Dialog open={peopleOpen} onOpenChange={setPeopleOpen}>
+          {peopleOpen ? (
+            <ParticipantsDialog detail={detail} onDone={() => setPeopleOpen(false)} />
           ) : null}
         </Dialog>
         <Dialog open={sessionsOpen} onOpenChange={setSessionsOpen}>

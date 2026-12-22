@@ -142,10 +142,13 @@ export class UserNamesService {
   }
 
   /** Name, login and status by id, for modules that keep a list of staff (the POS cashiers). */
-  async summariesOf(userIds: readonly number[]): Promise<Map<number, UserSummary>> {
+  async summariesOf(
+    userIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, UserSummary>> {
     const ids = [...new Set(userIds)];
     if (ids.length === 0) return new Map();
-    const rows = await this.db
+    const rows = await executor
       .select({
         id: users.id,
         username: users.username,

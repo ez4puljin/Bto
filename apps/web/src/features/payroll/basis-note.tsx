@@ -98,6 +98,20 @@ function dayLines(t: TFunction, { days }: PayrollKpiBasis): string[] {
   return [t('payroll.basis.days', { ...days })];
 }
 
+/** ADR-0393: the confirmed weekly checks of those a month asks for. */
+function weekLines(t: TFunction, { weeks }: PayrollKpiBasis): string[] {
+  if (!weeks || weeks.due === 0) return [t('payroll.basis.weeksNone')];
+  return [t('payroll.basis.weeks', { ...weeks })];
+}
+
+/** The stocktakes the person was called to and how they took part. */
+function countLines(t: TFunction, basis: PayrollKpiBasis): string[] {
+  const { counts, good, fair, poor } = basis;
+  if (!counts || counts.all === 0) return [t('payroll.basis.countsNone')];
+  const share = percent(basis.measuredPercent ?? '0');
+  return [t('payroll.basis.counts', { ...counts, good, fair, poor, percent: share })];
+}
+
 const LINES: Record<PayrollKpiBasis['kind'], (t: TFunction, basis: PayrollKpiBasis) => string[]> = {
   RATINGS: ratingLines,
   SALES_PLAN: planLines,
@@ -106,6 +120,13 @@ const LINES: Record<PayrollKpiBasis['kind'], (t: TFunction, basis: PayrollKpiBas
   ACCURACY: accuracyLines,
   SHELF: shelfLines,
   DAYS_DONE: dayLines,
+  WEEKS_DONE: weekLines,
+  COUNTS: countLines,
+};
+
+/** What the approval waits for, where it is not a rating. */
+const MISSING: Partial<Record<PayrollKpiBasis['kind'], 'payroll.basis.weeksWaiting'>> = {
+  WEEKS_DONE: 'payroll.basis.weeksWaiting',
 };
 
 /** What an item's score was made of, and what is still missing. */
@@ -129,7 +150,7 @@ export function BasisNote({ basis }: { basis: PayrollKpiBasis }) {
       ))}
       {basis.missing > 0 ? (
         <span className="block text-destructive">
-          {t('payroll.ratings.basisMissing', { count: basis.missing })}
+          {t(MISSING[basis.kind] ?? 'payroll.ratings.basisMissing', { count: basis.missing })}
         </span>
       ) : null}
     </span>

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { components } from '@tugeel/api-client';
+import { type components, idempotencyKey } from '@tugeel/api-client';
 import type { FacilityRating } from '@tugeel/shared';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
@@ -75,6 +75,79 @@ export function useHandoverDay(date: string) {
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/facility/handover', { params: { query: { date } }, signal })),
   });
+}
+
+export type EquipmentMonth = components['schemas']['FacilityEquipmentMonthDto'];
+export type EquipmentCheck = components['schemas']['FacilityEquipmentCheckDto'];
+export type EquipmentItem = components['schemas']['FacilityEquipmentItemDto'];
+export type EquipmentItemInput = components['schemas']['FacilityEquipmentItemRequestDto'];
+const EQUIPMENT = ['facility', 'equipment'] as const;
+
+/** The camera operators' weekly equipment checks of a month (ADR-0393). */
+export function useEquipmentMonth(month: string) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...EQUIPMENT, 'month', month],
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/facility/equipment', { params: { query: { month } }, signal })),
+  });
+}
+
+/** What is checked, the archived ones too. */
+export function useEquipmentItems() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...EQUIPMENT, 'items'],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/facility/equipment/items', {
+          params: { query: { includeArchived: 'true' } },
+          signal,
+        }),
+      ),
+  });
+}
+
+export function useEquipmentMutations() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: EQUIPMENT });
+  return {
+    decide: useMutation({
+      mutationFn: async (input: {
+        id: number;
+        status: 'CONFIRMED' | 'RETURNED';
+        note: string | null;
+      }) =>
+        unwrap(
+          await api.PUT('/api/v1/facility/equipment/checks/{id}/decision', {
+            params: { path: { id: input.id } },
+            body: { status: input.status, note: input.note },
+          }),
+        ),
+      onSuccess,
+    }),
+    saveItem: useMutation({
+      mutationFn: async ({
+        id,
+        key,
+        ...body
+      }: EquipmentItemInput & { id: number | null; key: string }) =>
+        unwrap(
+          id === null
+            ? await api.POST('/api/v1/facility/equipment/items', {
+                params: { header: idempotencyKey(key) },
+                body,
+              })
+            : await api.PUT('/api/v1/facility/equipment/items/{id}', {
+                params: { path: { id } },
+                body,
+              }),
+        ),
+      onSuccess,
+    }),
+  };
 }
 
 /** The organiser's rating of a counter video, part of the seller's KPI (ADR-0392). */

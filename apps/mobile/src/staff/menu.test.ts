@@ -64,6 +64,17 @@ describe('the staff menu', () => {
     expect(favouritesOf(null, groups).map((item) => item.key)).toContain('salesProgress');
   });
 
+  it('opens the camera operator’s own equipment sheet, and the organiser’s list of them (ADR-0393)', () => {
+    const itemOf = (permissions: string[]) =>
+      menuOf(person(permissions))
+        .flatMap((group) => group.items)
+        .find((item) => item.key === 'equipmentCheck');
+    expect(itemOf([])).toBeUndefined();
+    expect(itemOf(['facility.equipment.check'])?.href).toBe('/equipment/mine');
+    expect(itemOf(['facility.checks.record'])?.href).toBe('/equipment');
+    expect(itemOf(['facility.checks.record', 'facility.equipment.check'])?.href).toBe('/equipment');
+  });
+
   it('shows «Миний ээлж» to everyone and «Хүсэлт шийдэх» to who leads people (ADR-0391)', () => {
     expect(keysOf([])).toContain('roster');
     expect(keysOf([])).not.toContain('teamRequests');

@@ -74,6 +74,10 @@ export {
   NO_SHELF_CODE,
 } from './services/bins.service';
 export {
+  type CountAttendance,
+  StockCountParticipantsService,
+} from './services/stock-count-participants.service';
+export {
   type EditedReceiptProduct,
   ReceivingFiguresService,
   type SellerDayLines,

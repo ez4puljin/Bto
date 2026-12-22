@@ -1,4 +1,6 @@
 import {
+  FACILITY_EQUIPMENT_STATES,
+  FACILITY_EQUIPMENT_STATUSES,
   FACILITY_MEDIA,
   FACILITY_PHOTO_KINDS,
   FACILITY_POINT_KINDS,
@@ -111,7 +113,7 @@ export const facilityPhotos = pgTable(
   {
     id: id(),
     checkDate: date('check_date', { mode: 'string' }).notNull(),
-    /** CLEANING (a task's), SHELF (a seller's evening shelves) or REVIEW (a handover's evidence). */
+    /** CLEANING (a task's), SHELF (a seller's), REVIEW (a handover's evidence), EQUIPMENT (ADR-0393). */
     kind: text('kind', { enum: FACILITY_PHOTO_KINDS }).notNull().default('CLEANING'),
     taskId: ref('task_id').references(() => facilityCleaningTasks.id),
     /** The handover review an organiser's evidence photo belongs to, once the review is saved. */
@@ -139,7 +141,7 @@ export const facilityPhotos = pgTable(
       .on(t.checkDate)
       .where(sql`${t.rating} IS NULL`),
     index('facility_photos_review_idx').on(t.reviewId),
-    check('facility_photos_kind', sql`${t.kind} IN ('CLEANING', 'SHELF', 'REVIEW')`),
+    check('facility_photos_kind', sql`${t.kind} IN ('CLEANING', 'SHELF', 'REVIEW', 'EQUIPMENT')`),
     check(
       'facility_photos_media',
       sql`${t.media} = 'IMAGE' OR (${t.media} = 'VIDEO' AND ${t.kind} = 'SHELF')`,
@@ -219,5 +221,89 @@ export const facilityShiftReviewScores = pgTable(
   (t) => [
     primaryKey({ columns: [t.reviewId, t.criterionId] }),
     check('facility_shift_review_scores_rating', sql`${t.rating} IN ('GOOD', 'FAIR', 'POOR')`),
+  ],
+);
+
+/**
+ * What the camera operator checks once a week (ADR-0393): «Галын дохиолол», «Гэрэл, цахилгаан», …;
+ * changed in the staff app by the floor organiser.
+ */
+export const facilityEquipmentItems = pgTable(
+  'facility_equipment_items',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('facility_equipment_items_name', sql`length(btrim(${t.name})) BETWEEN 1 AND 60`)],
+);
+
+/**
+ * One person's check of one week, kept under the Saturday closing the week. Sent again it replaces
+ * its answers until the floor organiser confirms it; the audit keeps what was there before.
+ */
+export const facilityEquipmentChecks = pgTable(
+  'facility_equipment_checks',
+  {
+    id: id(),
+    weekDate: date('week_date', { mode: 'string' }).notNull(),
+    userId: userRef('user_id').notNull(),
+    status: text('status', { enum: FACILITY_EQUIPMENT_STATUSES }).notNull().default('SENT'),
+    note: text('note'),
+    sentAt: at('sent_at').notNull().defaultNow(),
+    decidedAt: at('decided_at'),
+    decidedBy: userRef('decided_by'),
+    /** Why it was sent back, or what the organiser adds to a confirmed one. */
+    decisionNote: text('decision_note'),
+  },
+  (t) => [
+    unique('facility_equipment_checks_week').on(t.weekDate, t.userId),
+    index('facility_equipment_checks_user_idx').on(t.userId, t.weekDate),
+    check('facility_equipment_checks_saturday', sql`extract(isodow FROM ${t.weekDate}) = 6`),
+    check(
+      'facility_equipment_checks_status',
+      sql`${t.status} IN ('SENT', 'CONFIRMED', 'RETURNED')`,
+    ),
+    check(
+      'facility_equipment_checks_decided',
+      sql`(${t.status} = 'SENT') = (${t.decidedAt} IS NULL)
+        AND (${t.decidedAt} IS NULL) = (${t.decidedBy} IS NULL)
+        AND (${t.status} <> 'RETURNED' OR ${t.decisionNote} IS NOT NULL)
+        AND (${t.decidedBy} IS NULL OR ${t.decidedBy} <> ${t.userId})`,
+    ),
+    check(
+      'facility_equipment_checks_notes',
+      sql`(${t.note} IS NULL OR length(${t.note}) <= 300)
+        AND (${t.decisionNote} IS NULL OR length(${t.decisionNote}) <= 300)`,
+    ),
+  ],
+);
+
+/** One piece of equipment in a check; what does not work says what is wrong. */
+export const facilityEquipmentAnswers = pgTable(
+  'facility_equipment_answers',
+  {
+    checkId: ref('check_id')
+      .notNull()
+      .references(() => facilityEquipmentChecks.id),
+    itemId: ref('item_id')
+      .notNull()
+      .references(() => facilityEquipmentItems.id),
+    state: text('state', { enum: FACILITY_EQUIPMENT_STATES }).notNull(),
+    note: text('note'),
+    photoId: ref('photo_id').references(() => facilityPhotos.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.checkId, t.itemId] }),
+    unique('facility_equipment_answers_photo').on(t.photoId),
+    check('facility_equipment_answers_state', sql`${t.state} IN ('OK', 'FAULTY')`),
+    check(
+      'facility_equipment_answers_note',
+      sql`(${t.note} IS NULL OR length(btrim(${t.note})) BETWEEN 1 AND 300)
+        AND (${t.state} = 'OK' OR ${t.note} IS NOT NULL)`,
+    ),
   ],
 );

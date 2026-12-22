@@ -1,5 +1,9 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
-import { COUNT_SHARE_PERCENT, MAX_COUNT_SHARES } from '@tugeel/shared/inventory';
+import {
+  COUNT_SHARE_PERCENT,
+  MAX_COUNT_PARTICIPANTS,
+  MAX_COUNT_SHARES,
+} from '@tugeel/shared/inventory';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -99,6 +103,8 @@ export class StockCountSummaryDto {
   @ApiProperty({ type: String, format: 'date', nullable: true }) effectiveDate: string | null;
   @ApiProperty({ description: 'Products on the count' }) lines: number;
   @ApiProperty({ description: 'Products with a sent count' }) counted: number;
+  @ApiProperty({ description: 'People called to the count (ADR-0393)' }) participants: number;
+  @ApiProperty({ description: 'Of them, those nobody marked yet' }) unmarked: number;
 }
 
 @ApiSchema({ name: 'StockCountPage' })
@@ -570,6 +576,17 @@ export class CreateStockCountDto {
   @IsString()
   @MaxLength(500)
   note?: string | null;
+  @ApiPropertyOptional({
+    type: [Number],
+    maxItems: MAX_COUNT_PARTICIPANTS,
+    description: 'Who is called to the count (ADR-0393)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_COUNT_PARTICIPANTS)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  participantIds?: number[];
 }
 
 @ApiSchema({ name: 'StockCountPartyInput' })

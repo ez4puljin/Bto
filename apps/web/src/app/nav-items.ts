@@ -116,6 +116,7 @@ import {
   Wallet,
   WalletCards,
   Warehouse,
+  Wrench,
   Weight,
   DoorOpen,
 } from 'lucide-react';
@@ -594,6 +595,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: '/hr/handover',
         label: 'nav.facilityHandover',
         icon: ClipboardCheck,
+        permission: 'facility.checks.record',
+      },
+      {
+        to: '/hr/equipment',
+        label: 'nav.facilityEquipment',
+        icon: Wrench,
         permission: 'facility.checks.record',
       },
       {

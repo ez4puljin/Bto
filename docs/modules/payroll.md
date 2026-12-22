@@ -29,11 +29,11 @@
 - A `SALES_PLAN` item passes or fails by itself, so `kpiEarned` gets no threshold for it (its threshold lowers the plan's bar). A `SALES_RACE` item keeps `prizes` (by place, the first not smaller than the next, up to 20) and may score up to 999.99; the CHECK `payroll_line_items_score` allows that for this source only.
 - `basis.kind` is RATINGS, SALES_PLAN or SALES_RACE, with `plan` / `race` / `share`. A score typed over a measure needs a note, like one over the ratings. `PayrollRunsService.scoresChanged(ctx, month, userIds?)` recomputes the open run (REVIEW → DRAFT); `isApproved(month)` is what the plans ask before a change.
 
-### Scores read from the records (ADR-0392, migration `0243_kpi_measures`)
+### Scores read from the records (ADR-0392, ADR-0393)
 
-- Five more sources are built (`BUILT_KPI_SOURCES`): TILL_VOIDS, RECEIPT_EDITS, RECEIVING_ACCURACY, SHELF_REVIEW, CAMERA_CHECKS; what each reads is in `docs/modules/store-kpi.md`. Until its position names it with `AUTO`, an item stays as it was.
+- Seven more sources are built (`BUILT_KPI_SOURCES`): TILL_VOIDS, RECEIPT_EDITS, RECEIVING_ACCURACY, SHELF_REVIEW, CAMERA_CHECKS, EQUIPMENT_CHECKS, STOCK_COUNTS; what each reads is in `docs/modules/store-kpi.md`. Until its position names it with `AUTO`, an item stays as it was.
 - `unitCut` on a position's item (jsonb): what one void or edited product takes off, required (above 0, at most the item's amount) for the two sources of `hasKpiUnitCut` and dropped elsewhere. A run reads it from the position, and the line keeps the amount used in `basis.cuts.each`. `unitCuts` (`@tugeel/shared/payroll`) stops at what the counted days are worth.
-- The payslip, the run's line window (`basis-note.tsx`) and the staff app say what a score was made of. `basis.missing` > 0 (unrated counter videos) blocks the approval like a missing rating.
+- The payslip, the run's line window (`basis-note.tsx`) and the staff app say what a score was made of. `basis.missing` > 0 (unrated counter videos, an undecided equipment check, an unmarked participant) blocks the approval like a missing rating.
 
 ### The salary of missed hours (ADR-0391, migration `0242_shift_roster`)
 
@@ -316,5 +316,12 @@ Removed with ADR-0359 (replaced by `payroll-salaries.int-spec.ts`): `payroll-pos
 ## 7. Screens
 
 Web «Хүний нөөц → Цалин» (`apps/web/src/features/payroll`: runs, a run's sheet with scoring, pay terms and templates, advances, settings) and the staff app's «Миний цалин» (`apps/mobile/app/(staff)/payroll`: the payslips, the own sheet, a scorer's screen). Under «Тогтмол цалин» the run's table, the line window (with the monthly salary) and the payslip show «11 / 22 ажлын өдөр» when the salary was split.
+
+Two papers on A4 across (owner 2026-12-22, web only, `hr.payroll.view`; `print-sheet.tsx` holds their frame: `CompanyHead`, «Баталсан» with the director, the signatures at the foot):
+
+- `/hr/payroll/positions/print?id=&from=` (`positions-print-page.tsx`): a sheet per position that has KPI items, from what «Албан тушаалын KPI» holds now: the facts, what the month's most is made of, each item with who rates it, when and how it is computed (with its own threshold, prizes and cut), the deductions and the rules. `from` replaces the date shown as «Хэрэгжих хугацаа» on the paper only.
+- `/hr/payroll/runs/:id/print?position=` (`run-print-page.tsx`): a sheet per position of the run, a row per person with every KPI's amount and percent, the attendance cut, bonus, НДШ, ХХОАТ, advance, deductions and net; below, the reason of each deduction and bonus. A column nobody has is left out; the run's status is printed.
+
+A new measure adds its `payroll.web.print.who|whenOf|howOf.<SOURCE>` texts, which these papers print.
 
 Migration 0124 adds a nullable legacy marker without a default, preserving existing terms as NULL. The new column then defaults to false for future inserts. Existing NULL terms retain legacy salary; a normal save records true. Missing terms are never legacy. No existing business row is rewritten.

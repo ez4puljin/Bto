@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
-import { ClipboardCheck, ClipboardList, CloudOff } from 'lucide-react-native';
+import { ClipboardCheck, ClipboardList, CloudOff, UserCheck } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { type OpenStockCount, useOpenCounts } from '../../../src/api/counts';
+import { type OpenStockCount, useMyParticipation, useOpenCounts } from '../../../src/api/counts';
 import { problemFrom } from '../../../src/api/problem';
 import { useCountQueue } from '../../../src/counts/count-queue';
 import { formatCount } from '../../../src/format/format';
@@ -16,10 +16,21 @@ import { FootNote, Page, SectionHeader } from '../../../src/ui/layout';
 import { Notice, Pill } from '../../../src/ui/staff-kit';
 import { StoreHeader } from '../../../src/ui/store-header';
 
+/** The last counts whose mark the person sees. */
+const MARKS_SHOWN = 10;
+const MARK_TONE = {
+  WAITING: 'neutral',
+  GOOD: 'ok',
+  FAIR: 'warn',
+  POOR: 'bad',
+  ABSENT: 'bad',
+} as const;
+
 /**
  * «Тооллого» (ADR-0176 #4): the counts being counted now in two grouped lists — the ones this
  * person still counts (or has not begun), then the ones they sent — each with their own state in
- * it («Тоолж байна» until they send). A count is made on the web; here it is only counted.
+ * it («Тоолж байна» until they send). A count is made on the web; here it is only counted. Below them, how
+ * the person was marked on the counts they were called to (ADR-0393).
  */
 export default function CountsScreen() {
   const { t } = useTranslation();
@@ -27,6 +38,9 @@ export default function CountsScreen() {
   const insets = useSafeAreaInsets();
   const counts = useOpenCounts();
   const rows = counts.data ?? [];
+  // ADR-0393: how the person took part, part of their KPI; it says nothing without a server.
+  const called = useMyParticipation();
+  const marks = (called.data ?? []).slice(0, MARKS_SHOWN);
   const { pending, ensureCatalogue } = useCountQueue();
   // The product list goes on the phone while there is a server, before the walk into the
   // warehouse (ADR-0366).
@@ -92,7 +106,10 @@ export default function CountsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={counts.isRefetching}
-            onRefresh={() => void counts.refetch()}
+            onRefresh={() => {
+              void counts.refetch();
+              void called.refetch();
+            }}
           />
         }
       >
@@ -137,6 +154,41 @@ export default function CountsScreen() {
             <FootNote center>{t('mobile.counts.emptyHint')}</FootNote>
           </>
         )}
+        {marks.length > 0 ? (
+          <View>
+            <SectionHeader style={styles.head}>
+              {t('mobile.counts.participation.title')}
+            </SectionHeader>
+            <Group inset={ICON_INSET}>
+              {marks.map((mark) => {
+                const state = mark.came === null ? 'WAITING' : (mark.rating ?? 'ABSENT');
+                return (
+                  <Row
+                    key={mark.stocktakeId}
+                    icon={
+                      <IconTile color={colors.tint.gray}>
+                        <UserCheck size={18} strokeWidth={2.2} color={colors.primaryForeground} />
+                      </IconTile>
+                    }
+                    title={mark.warehouseName}
+                    subtitle={[mark.day.replaceAll('-', '.'), mark.note ?? mark.scopeLabel]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    minHeight={56}
+                    right={
+                      <Pill
+                        label={t(`mobile.counts.participation.states.${state}`)}
+                        tone={MARK_TONE[state]}
+                        style={styles.pill}
+                      />
+                    }
+                  />
+                );
+              })}
+            </Group>
+            <FootNote>{t('mobile.counts.participation.hint')}</FootNote>
+          </View>
+        ) : null}
       </ScrollView>
     </Page>
   );
@@ -147,4 +199,5 @@ const styles = StyleSheet.create({
   head: { marginTop: 0 },
   loading: { marginTop: spacing.xl },
   failed: { gap: spacing.md },
+  pill: { alignSelf: 'center' },
 });

@@ -17,6 +17,8 @@ type Schemas = components['schemas'];
 export type StockCountSummary = Schemas['StockCountSummary'];
 export type StockCountDetail = Schemas['StockCountDetail'];
 export type StockCountSession = Schemas['StockCountSession'];
+export type StockCountParticipant = Schemas['StockCountParticipant'];
+export type StockCountMarkInput = Schemas['StockCountMarkInput'];
 export type StockCountLine = Schemas['StockCountLine'];
 export type StockCountEntry = Schemas['StockCountEntry'];
 export type StockCountMovedDocument = Schemas['StockCountMovedDocument'];
@@ -94,6 +96,21 @@ export function useStockCount(id: number) {
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/stock-counts/{id}', { params: { path: { id } }, signal })),
     refetchInterval: (query) => (query.state.data?.status === 'COUNTING' ? 15_000 : false),
+  });
+}
+
+/** Who was called to the count and their marks (ADR-0393). */
+export function useStockCountParticipants(id: number) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...COUNTS, id, 'participants'],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/stock-counts/{id}/participants', {
+          params: { path: { id } },
+          signal,
+        }),
+      ),
   });
 }
 
@@ -360,6 +377,26 @@ export function useStockCountMutations() {
           await api.PUT('/api/v1/stock-counts/{id}/lines/{lineId}/counted', {
             params: { path: { id, lineId } },
             body: { qty },
+          }),
+        ),
+      onSuccess: changed,
+    }),
+    participants: useMutation({
+      mutationFn: async ({ id, userIds }: { id: number; userIds: number[] }) =>
+        unwrap(
+          await api.PUT('/api/v1/stock-counts/{id}/participants', {
+            params: { path: { id } },
+            body: { userIds },
+          }),
+        ),
+      onSuccess: changed,
+    }),
+    marks: useMutation({
+      mutationFn: async ({ id, marks }: { id: number; marks: StockCountMarkInput[] }) =>
+        unwrap(
+          await api.PUT('/api/v1/stock-counts/{id}/participants/marks', {
+            params: { path: { id } },
+            body: { marks },
           }),
         ),
       onSuccess: changed,

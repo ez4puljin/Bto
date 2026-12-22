@@ -29,6 +29,13 @@ export const FACILITY_PHOTO_RIGHT = 'facility.photos.take';
 /** «Лангууны зураг» (ADR-0273): the seller's evening photos and their own handover reviews. */
 export const FACILITY_SHELF_RIGHT = 'facility.shelf.photos';
 
+/** «Төхөөрөмжийн шалгалт» (ADR-0393): the camera operator's weekly check of the store's equipment. */
+export const FACILITY_EQUIPMENT_RIGHT = 'facility.equipment.check';
+
+export function mayCheckEquipment(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(FACILITY_EQUIPMENT_RIGHT);
+}
+
 export function mayRecordFacility(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(FACILITY_RECORD_RIGHT);
 }

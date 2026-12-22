@@ -925,3 +925,16 @@ export function countRefreshExpected(expected: DecimalInput, taken: DecimalInput
   const next = new Decimal(expected).plus(taken);
   return next.lt(0) ? new Decimal(0) : next;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Who was called to a count, and how they took part (ADR-0393)
+
+/** At most this many people are called to one count. */
+export const MAX_COUNT_PARTICIPANTS = 200;
+/** How someone who came took part: «Сайн», «Дунд», «Муу», worth what a KPI rating is. */
+export const COUNT_PARTICIPANT_RATINGS = ['GOOD', 'FAIR', 'POOR'] as const;
+export type CountParticipantRating = (typeof COUNT_PARTICIPANT_RATINGS)[number];
+/** «Дунд» and «Муу» say why; the person reads it. */
+export const countRatingNeedsNote = (rating: CountParticipantRating): boolean => rating !== 'GOOD';
+/** A note on a participant's mark. */
+export const COUNT_PARTICIPANT_NOTE_MAX = 300;

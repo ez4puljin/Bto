@@ -163,6 +163,7 @@ import { AttendanceSetupPage } from '@/features/hr/setup-page';
 import { DivisionsPage } from '@/features/hr/divisions-page';
 import { HrReportPage } from '@/features/hr/report-page';
 import { CleaningMonthPage } from '@/features/facility/cleaning-month-page';
+import { EquipmentPage } from '@/features/facility/equipment-page';
 import { HandoverPage } from '@/features/facility/handover-page';
 import { FacilityMediaPage } from '@/features/facility/media-page';
 import { RequestsPage } from '@/features/hr/requests-page';
@@ -179,7 +180,9 @@ import { SitesPage } from '@/features/hr/community/sites-page';
 import { HrHomePage } from '@/features/hr/home-page';
 import { PayrollAdvancesPage } from '@/features/payroll/advances-page';
 import { PayrollPositionKpisPage } from '@/features/payroll/position-kpis-page';
+import { PositionKpisPrintPage } from '@/features/payroll/positions-print-page';
 import { PayrollRunPage } from '@/features/payroll/run-page';
+import { PayrollRunPrintPage } from '@/features/payroll/run-print-page';
 import { PayrollRunsPage } from '@/features/payroll/runs-page';
 import { PayrollRatingsPage } from '@/features/payroll/ratings-page';
 import { PayrollScoringPage } from '@/features/payroll/scoring-page';
@@ -405,6 +408,30 @@ export const routes: RouteObject[] = [
     element: (
       <RequireAuth>
         <StockCountPrintPage />
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // A position's pay and KPIs on one A4 (owner 2026-12-22).
+    path: '/hr/payroll/positions/print',
+    element: (
+      <RequireAuth>
+        <RequirePermission permission="hr.payroll.view">
+          <PositionKpisPrintPage />
+        </RequirePermission>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // A month's pay by position, each person's KPIs and deductions (owner 2026-12-22).
+    path: '/hr/payroll/runs/:id/print',
+    element: (
+      <RequireAuth>
+        <RequirePermission permission="hr.payroll.view">
+          <PayrollRunPrintPage />
+        </RequirePermission>
       </RequireAuth>
     ),
     errorElement: <RouteErrorBoundary />,
@@ -1595,6 +1622,16 @@ function hrRoutes(): RouteObject[] {
       element: (
         <RequirePermission permission="facility.checks.record">
           <HandoverPage />
+        </RequirePermission>
+      ),
+    },
+    // «Төхөөрөмжийн шалгалт» (ADR-0393): the camera operators' weeks, confirmed or sent back.
+    {
+      path: 'hr/equipment',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="facility.checks.record">
+          <EquipmentPage />
         </RequirePermission>
       ),
     },
