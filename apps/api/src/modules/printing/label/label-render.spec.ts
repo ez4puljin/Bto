@@ -17,14 +17,14 @@ const FACE: LabelFace = {
 
 const SAMPLES = join(__dirname, '../../../../../../tmp/labels');
 
-describe('price label (ADR-0226)', () => {
+describe('price label (ADR-0226, ADR-0342)', () => {
   it('draws the label 576 dots wide with its frame and text, and encodes it for the printer', async () => {
     const bitmap = await renderLabel(FACE);
     expect(bitmap.width).toBe(576);
     expect(bitmap.height).toBeGreaterThan(200);
     expect(bitmap.height).toBeLessThan(500);
-    // The frame: the first and last rows are black across.
-    const row = (y: number) => bitmap.grey.subarray(y * 576, (y + 1) * 576);
+    // The frame: the first and last rows are black across, but for the rounded corners.
+    const row = (y: number) => bitmap.grey.subarray(y * 576 + 20, (y + 1) * 576 - 20);
     expect(row(0).every((value) => value < 150)).toBe(true);
     expect(row(bitmap.height - 1).every((value) => value < 150)).toBe(true);
     // Text inside the frame: dark dots away from the borders.
@@ -51,5 +51,20 @@ describe('price label (ADR-0226)', () => {
     expect(plain.width).toBe(384);
     mkdirSync(SAMPLES, { recursive: true });
     writeFileSync(join(SAMPLES, 'sample-label-58mm.png'), await labelPng(plain));
+  });
+
+  it('draws the offer: the old price struck, the percent and the N+M', async () => {
+    const plain = await renderLabel({ ...FACE, unit: 'ш' });
+    const deal = await renderLabel({
+      ...FACE,
+      unit: 'ш',
+      regularPrice: '33,000',
+      percent: '10',
+      bonus: '1+1',
+    });
+    // One more line for the offer.
+    expect(deal.height).toBeGreaterThan(plain.height);
+    mkdirSync(SAMPLES, { recursive: true });
+    writeFileSync(join(SAMPLES, 'sample-label-deal.png'), await labelPng(deal));
   });
 });

@@ -288,5 +288,6 @@ export function faceOf(item: LabelItem, date: string): LabelFace {
     regularPrice: item.regularPrice ? thousands(item.regularPrice) : '',
     percent: item.percent ? item.percent.toFixed(0) : '',
     bonus: item.bonus ? `${item.bonus.n.toString()}+${item.bonus.m.toString()}` : '',
+    unit: item.unit,
   };
 }

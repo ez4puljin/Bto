@@ -16,7 +16,8 @@ Three places printed a shelf label and they did not agree. The till's «Үнэ �
 2. **One design: the till's.** `PriceLabelCard` (web `components/price-label-card.tsx`) is the label; the till's slip and every office sheet render it, scaled by its font size alone (all sizes in `em`).
 3. **The Xprinter's 80 mm roll** is a fourth sheet, `ROLL_80`: 72 mm wide, the labels one under another, the receipt roll's page rule with black-only ink (`PAGE_RULES.MM80`).
 4. **The right `pricing.labels.print`**: its holder prints labels at every active till's prices, in the staff app and on the office's page, like the holder of `pos.manage`. The system role «Худалдагч» (`SELLER`) holds it; on live it is ticked on the sellers' positions.
-5. «Баркод шалгах» (`/catalog/scan`) opens the label sheet of the scanned product, or of every product scanned.
+5. **The server's label too** (owner 2026-12-22 «худалдагч нарын ажилтны аппаар үнийн шошго хэвлэхэд хуучин загвартай үнийн шошго гарч байна. Үүнийг касс дээр гардаг үнийн шошго гаргадаг болго»): `renderLabel`, which draws the staff app's, the LAN printers' and the PC bridge's labels as ESC/POS, draws the same card instead of the old system's template (ADR-0226 #2), in Inter (`fonts-inter` in the api image). No new APK: the phone prints the bytes the server sends.
+6. «Баркод шалгах» (`/catalog/scan`) opens the label sheet of the scanned product, or of every product scanned.
 
 ## Consequences
 
