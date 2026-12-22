@@ -19,9 +19,15 @@
 - `PayrollKpiRatingsService`: `status`, `mine(ctx, month)`, `all(ctx, month)`, `received(ctx, month)` (the employee’s own), `save(ctx, ratings)`, `addPhoto(ctx, fileId)`, `scoresOf(month)` (what a run takes). `useRatingsChanged` lets `PayrollRunsService` recompute the open run after every save (REVIEW → DRAFT; an APPROVED month answers 409).
 - Routes: `GET /ratings/status` → `{ evaluator, pending }`, `GET /ratings/mine?month=`, `PUT /ratings` `{ ratings: { userId, itemKey, date, outcome, comment?, photoIds? }[] }`, `POST /ratings/photos` (Idem; a `payroll.rating_upload` file), `GET /me/ratings?month=` (signed in; the service checks that the caller is the item's evaluator); `GET /ratings?month=` (view, score or manage), `GET /kpi-settings` (view), `PUT /kpi-settings` `{ kpiFrom }` (manage).
 - A rated item is `MANUAL` with a daily, weekly or two-weekly frequency. Its score follows the ratings until payroll types one with a note. A person who never punched and has no rating in the counted days has no score (nobody is paid 0 in silence).
-- `KPI_SOURCES` is the library of measures; those outside `BUILT_KPI_SOURCES` (today ATTENDANCE only) are typed by hand on the run.
+- `KPI_SOURCES` is the library of measures; those outside `BUILT_KPI_SOURCES` (ATTENDANCE, and since ADR-0386 SALES_PLAN and SALES_RACE) are typed by hand on the run.
 - Screens: web «Хүний нөөц → Цалин → KPI-ийн үнэлгээ» (`ratings-page.tsx`, open to every employee, the list holds only one's own to rate; «Бүх үнэлгээ» for payroll), the home page's «Анхаарах» row, «KPI тооцож эхлэх өдөр» on «Цалингийн тохиргоо», «Файл татах / Файлаас оруулах» on «Албан тушаалын KPI» (`position-kpi-file.ts`); staff app `/ratings`, `/ratings/rate`, `/payroll/ratings`.
 - «KPI үнэлгээ» (the monthly percent) is called «KPI оноо оруулах» now.
+
+### Measures Bto scores by itself (ADR-0386, migration `0240_store_sales_plans`)
+
+- Port `KPI_MEASURES` (`kpi-measures.ts`): `measure(month, requests)` → a score and its `basis` per person and item; bound by module `store-kpi` (`docs/modules/store-kpi.md`). `PayrollKpiScoresService.scoresOf(month)` puts the ratings' and the measures' scores together for a run; without a binding those items are scored by hand.
+- A `SALES_PLAN` item passes or fails by itself, so `kpiEarned` gets no threshold for it (its threshold lowers the plan's bar). A `SALES_RACE` item keeps `prizes` (by place, the first not smaller than the next, up to 20) and may score up to 999.99; the CHECK `payroll_line_items_score` allows that for this source only.
+- `basis.kind` is RATINGS, SALES_PLAN or SALES_RACE, with `plan` / `race` / `share`. A score typed over a measure needs a note, like one over the ratings. `PayrollRunsService.scoresChanged(ctx, month, userIds?)` recomputes the open run (REVIEW → DRAFT); `isApproved(month)` is what the plans ask before a change.
 
 ### Phase 1 on the branch: salaries on the employee (ADR-0359 #1–#3)
 

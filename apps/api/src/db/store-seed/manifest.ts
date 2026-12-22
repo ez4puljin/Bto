@@ -415,6 +415,8 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.facility_shift_reviews': empty(HISTORY),
   'public.facility_shift_review_scores': empty(HISTORY),
   'public.facility_photos': empty(HISTORY),
+  'public.store_sales_plan_places': copy('how each till is planned (ADR-0386)'),
+  'public.store_sales_plans': empty(DOCUMENT),
   'public.report_views': empty('saved report views are made again'),
   'public.screen_usage': empty(HISTORY),
   'public.screen_usage_seen': empty(HISTORY),

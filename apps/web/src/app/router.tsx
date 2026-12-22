@@ -199,6 +199,7 @@ import { PriceLabelsPage } from '@/features/pricing/price-labels-page';
 import { PosSettingsPage } from '@/features/pos/settings-page';
 import { PosTillSettingsPage } from '@/features/pos/till-settings-page';
 import { PosHandinsPage } from '@/features/pos/handins-page';
+import { SalesPlansPage } from '@/features/pos/plans-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
 import { PosConversionDetailPage } from '@/features/pos/conversion-detail-page';
@@ -1266,6 +1267,16 @@ function posRoutes(): RouteObject[] {
     { path: 'pos/sales', handle: { width: 'wide' }, element: read(<PosSalesPage />) },
     // ADR-0310: a month of what the tills handed in against what they sold, with its charts.
     { path: 'pos/handins', handle: { width: 'wide' }, element: read(<PosHandinsPage />) },
+    // ADR-0386: the tills' sales plans of a month, how far each got, and their charts.
+    {
+      path: 'pos/plans',
+      handle: { width: 'record' },
+      element: (
+        <RequirePermission permission={['pos.plans.view', 'pos.plans.manage']}>
+          <SalesPlansPage />
+        </RequirePermission>
+      ),
+    },
     { path: 'pos/voids', handle: { width: 'wide' }, element: read(<PosVoidsPage />) },
     // The sellers' deliveries from suppliers and the floor organizer's review (ADR-0272).
     {

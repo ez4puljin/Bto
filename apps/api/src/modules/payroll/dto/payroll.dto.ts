@@ -1,9 +1,13 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import {
+  KPI_BASIS_KINDS,
   KPI_EVALUATOR_KINDS,
   KPI_FREQUENCIES,
+  KPI_RACE_LIMITS,
+  KPI_RACE_PERCENT_PATTERN,
   KPI_RULES,
   KPI_SOURCES,
+  type KpiBasisKind,
   type KpiEvaluatorKind,
   type KpiFrequency,
   type KpiRule,
@@ -158,6 +162,8 @@ export class PayrollPositionKpiItemDto {
   @ApiProperty({ type: String, nullable: true }) evaluatorName: string | null;
   @ApiProperty({ enum: KPI_FREQUENCIES, enumName: 'KpiFrequency' }) frequency: KpiFrequency;
   @ApiProperty({ enum: KPI_RULES, enumName: 'KpiRule' }) rule: KpiRule;
+  @ApiProperty({ type: [String], description: 'SALES_RACE: the prizes by rank; else empty' })
+  prizes: string[];
 }
 
 @ApiSchema({ name: 'PayrollPositionKpiItemRequest' })
@@ -200,6 +206,16 @@ export class PayrollPositionKpiItemRequestDto {
   @IsOptional()
   @IsIn(KPI_RULES)
   rule?: KpiRule | null;
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'SALES_RACE: the prizes by rank, the first place first (ADR-0386)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(KPI_RACE_LIMITS.maxPrizes)
+  @IsString({ each: true })
+  @Matches(PAYROLL_AMOUNT_PATTERN, { each: true })
+  prizes?: string[];
 }
 
 @ApiSchema({ name: 'PayrollPositionPay' })
@@ -445,9 +461,37 @@ export class PayrollAdvancesQueryDto {
 // ── runs and payslips ──────────────────────────────────────────────────────
 
 /** What Bto computed a KPI item's score from (ADR-0385): the month's ratings, counted. */
+@ApiSchema({ name: 'PayrollKpiPlanBasis' })
+export class PayrollKpiPlanBasisDto {
+  @ApiProperty({ description: 'The till the plan is of' }) place: string;
+  @ApiProperty({ description: 'The person’s own plan, not the whole till’s' }) own: boolean;
+  @ApiProperty() from: string;
+  @ApiProperty() to: string;
+  @ApiProperty(AMOUNT) amount: string;
+  @ApiProperty({ ...AMOUNT, description: 'Net sales in the plan’s days so far' }) actual: string;
+  @ApiProperty({ description: 'Percent of the plan sold, rounded down' }) percent: string;
+  @ApiProperty({ type: Boolean, nullable: true, description: 'Null while the plan still runs' })
+  met: boolean | null;
+}
+
+@ApiSchema({ name: 'PayrollKpiRaceBasis' })
+export class PayrollKpiRaceBasisDto {
+  @ApiProperty() rank: number;
+  @ApiProperty() of: number;
+  @ApiProperty(AMOUNT) sales: string;
+  @ApiProperty(AMOUNT) prize: string;
+  @ApiProperty({ description: 'False while the month still runs' }) final: boolean;
+}
+
+@ApiSchema({ name: 'PayrollKpiShare' })
+export class PayrollKpiShareDto {
+  @ApiProperty() days: number;
+  @ApiProperty() monthDays: number;
+}
+
 @ApiSchema({ name: 'PayrollKpiBasis' })
 export class PayrollKpiBasisDto {
-  @ApiProperty({ enum: ['RATINGS'] }) kind: 'RATINGS';
+  @ApiProperty({ enum: KPI_BASIS_KINDS, enumName: 'KpiBasisKind' }) kind: KpiBasisKind;
   @ApiProperty({ type: String, nullable: true, description: 'The first counted day; null: none' })
   from: string | null;
   @ApiProperty() to: string;
@@ -460,8 +504,18 @@ export class PayrollKpiBasisDto {
   @ApiProperty() notWorked: number;
   @ApiProperty({ description: 'Periods worked and not rated yet; approval needs 0' })
   missing: number;
-  @ApiProperty({ type: String, nullable: true, description: 'The counted days’ average percent' })
+  @ApiProperty({ type: String, nullable: true, description: 'The counted days’ measured percent' })
   measuredPercent: string | null;
+  @ApiPropertyOptional({
+    type: PayrollKpiShareDto,
+    nullable: true,
+    description: 'The workdays of someone who joined or left inside the month, sharing the score',
+  })
+  share?: PayrollKpiShareDto | null;
+  @ApiPropertyOptional({ type: PayrollKpiPlanBasisDto, nullable: true })
+  plan?: PayrollKpiPlanBasisDto | null;
+  @ApiPropertyOptional({ type: PayrollKpiRaceBasisDto, nullable: true })
+  race?: PayrollKpiRaceBasisDto | null;
 }
 
 @ApiSchema({ name: 'PayrollPayslipItem' })
@@ -762,7 +816,8 @@ export class PayrollScoreEntryDto {
   })
   @ValidateIf((_, value) => value !== null)
   @IsString()
-  @Matches(PAYROLL_PERCENT_PATTERN)
+  // Only a race's score passes 100; the service knows which item is one.
+  @Matches(KPI_RACE_PERCENT_PATTERN)
   scorePercent: string | null;
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()

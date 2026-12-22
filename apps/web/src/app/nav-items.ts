@@ -865,6 +865,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: '/pos/sales', label: 'nav.posSales', icon: ShoppingBasket, permission: 'pos.read' },
       // ADR-0310: the tills' hand-ins and differences by month, with the charts.
       { to: '/pos/handins', label: 'nav.posHandins', icon: Scale, permission: 'pos.read' },
+      {
+        // ADR-0386: the tills' monthly sales plans and how far each got.
+        to: '/pos/plans',
+        label: 'nav.posPlans',
+        icon: Target,
+        permission: ['pos.plans.view', 'pos.plans.manage'],
+      },
       { to: '/pos/voids', label: 'nav.posVoids', icon: Undo2, permission: 'pos.read' },
       {
         // A till's sale taken back at the office: money back or other goods (ADR-0350).

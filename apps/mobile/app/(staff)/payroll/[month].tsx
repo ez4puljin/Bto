@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import type { TFunction } from 'i18next';
 import { WalletCards } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -223,16 +224,13 @@ function KpiItem({
           />
         </>
       ) : null}
-      {item.basis && item.basis.measuredPercent !== null ? (
-        <Text style={[type.secondary, styles.basis]}>
-          {t('payroll.ratings.basis', {
-            good: item.basis.good,
-            fair: item.basis.fair,
-            poor: item.basis.poor,
-            percent: `${percentText(item.basis.measuredPercent) ?? '0'}%`,
-          })}
-        </Text>
-      ) : null}
+      {item.basis
+        ? basisLines(t, item.basis).map((line) => (
+            <Text key={line} style={[type.secondary, styles.basis]}>
+              {line}
+            </Text>
+          ))
+        : null}
       {item.basis?.from && item.basis.fullDays > 0 ? (
         <Text style={[type.secondary, styles.basis]}>
           {t('payroll.ratings.basisFull', {
@@ -246,6 +244,52 @@ function KpiItem({
       ) : null}
     </Card>
   );
+}
+
+/** What the score was made of: the ratings, the sales plan or the race (ADR-0385, ADR-0386). */
+function basisLines(t: TFunction, basis: NonNullable<PayslipItem['basis']>): string[] {
+  const day = (date: string) => date.replaceAll('-', '.');
+  if (basis.from === null) return [t('payroll.ratings.basisWhole')];
+  if (basis.kind === 'SALES_PLAN') {
+    const { plan, share } = basis;
+    if (!plan) return [t('payroll.basis.planNone')];
+    return [
+      t('payroll.basis.plan', {
+        place: plan.place,
+        from: day(plan.from),
+        to: day(plan.to),
+        actual: formatMnt(plan.actual),
+        amount: formatMnt(plan.amount),
+        percent: `${percentText(plan.percent) ?? '0'}%`,
+      }),
+      plan.met === null
+        ? t('payroll.basis.planRunning')
+        : t(plan.met ? 'payroll.basis.planMet' : 'payroll.basis.planMissed'),
+      ...(share ? [t('payroll.basis.share', share)] : []),
+    ];
+  }
+  if (basis.kind === 'SALES_RACE') {
+    const { race } = basis;
+    if (!race) return [];
+    return [
+      t('payroll.basis.race', {
+        rank: race.rank,
+        of: race.of,
+        sales: formatMnt(race.sales),
+        prize: formatMnt(race.prize),
+      }),
+      ...(race.final ? [] : [t('payroll.basis.raceRunning')]),
+    ];
+  }
+  if (basis.measuredPercent === null) return [];
+  return [
+    t('payroll.ratings.basis', {
+      good: basis.good,
+      fair: basis.fair,
+      poor: basis.poor,
+      percent: `${percentText(basis.measuredPercent) ?? '0'}%`,
+    }),
+  ];
 }
 
 const styles = StyleSheet.create({

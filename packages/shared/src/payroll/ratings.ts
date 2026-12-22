@@ -121,13 +121,14 @@ export function kpiRatingAverage(outcomes: readonly KpiRatingOutcome[]): Decimal
 /**
  * The month's score from what was measured over its counted days: the days before the company began
  * counting are worth 100 %, the rest what was measured. With 22 of 31 days full and 50 % measured:
- * (22 × 100 + 9 × 50) ÷ 31 = 85.48 %.
+ * (22 × 100 + 9 × 50) ÷ 31 = 85.48 %. Only a race's prize may be worth more than 100 % (`maxPercent`).
  */
 export function kpiMonthScore(
   measuredPercent: DecimalInput,
   span: Pick<KpiCountedSpan, 'fullDays' | 'monthDays'>,
+  maxPercent = 100,
 ): Decimal {
-  const measured = Decimal.max(0, Decimal.min(100, new Decimal(measuredPercent)));
+  const measured = Decimal.max(0, Decimal.min(maxPercent, new Decimal(measuredPercent)));
   if (span.fullDays <= 0) return roundHalfUp(measured, 2);
   if (span.fullDays >= span.monthDays) return new Decimal(100);
   return roundHalfUp(
@@ -139,9 +140,39 @@ export function kpiMonthScore(
   );
 }
 
+/** What the score of a KPI item was computed from: ratings, a sales plan, the cashiers' race. */
+export const KPI_BASIS_KINDS = ['RATINGS', 'SALES_PLAN', 'SALES_RACE'] as const;
+export type KpiBasisKind = (typeof KPI_BASIS_KINDS)[number];
+
+/** The sales plan an item was measured against (ADR-0386). */
+export interface KpiPlanBasis {
+  /** The till's name; `own`: the person's own plan, not the whole till's. */
+  place: string;
+  own: boolean;
+  from: string;
+  to: string;
+  amount: string;
+  /** Net sales in the plan's days so far. */
+  actual: string;
+  /** Percent of the plan sold, rounded down. */
+  percent: string;
+  /** Null while the plan runs and is not reached. */
+  met: boolean | null;
+}
+
+/** The person's place in the race (ADR-0386). */
+export interface KpiRaceBasis {
+  rank: number;
+  of: number;
+  sales: string;
+  prize: string;
+  /** False while the month still runs. */
+  final: boolean;
+}
+
 /** What a payslip's KPI item was computed from, kept on the item (jsonb) for whoever asks why. */
-export interface KpiRatingsBasis {
-  kind: 'RATINGS';
+export interface KpiBasis {
+  kind: KpiBasisKind;
   /** The counted days; null = the whole month came before KPI results are counted. */
   from: string | null;
   to: string;
@@ -153,10 +184,13 @@ export interface KpiRatingsBasis {
   notWorked: number;
   /** Periods the person worked and nobody rated yet: approval waits for them. */
   missing: number;
-  /** The average over the counted days; null while nothing is rated. */
+  /** What was measured over the counted days; null while unknown. */
   measuredPercent: string | null;
+  /** The planned workdays of someone who joined or left inside the month, when they shared the score. */
+  share?: { days: number; monthDays: number } | null;
+  plan?: KpiPlanBasis | null;
+  race?: KpiRaceBasis | null;
 }
-export type KpiBasis = KpiRatingsBasis;
 
 export interface KpiRatingsInput {
   /** Every rating given for the item in the counted days. */
@@ -177,7 +211,7 @@ export interface KpiRatingsInput {
 export function kpiRatingsScore(
   span: KpiCountedSpan,
   input: KpiRatingsInput,
-): { scorePercent: Decimal | null; basis: KpiRatingsBasis } {
+): { scorePercent: Decimal | null; basis: KpiBasis } {
   const count = (outcome: KpiRatingOutcome) =>
     input.outcomes.filter((value) => value === outcome).length;
   const average = kpiRatingAverage(input.outcomes);
@@ -188,7 +222,7 @@ export function kpiRatingsScore(
         ? null
         : new Decimal(0);
   const measured = span.from === null ? null : (average ?? nothing);
-  const basis: KpiRatingsBasis = {
+  const basis: KpiBasis = {
     kind: 'RATINGS',
     from: span.from,
     to: span.to,

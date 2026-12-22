@@ -17872,6 +17872,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store-kpi/sales-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `pos.plans.view` or `manage`, as the chart below. */
+        get: operations["SalesPlans_month"];
+        put: operations["SalesPlans_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-kpi/sales-plans/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesPlans_series"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-kpi/sales-plans/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SalesPlans_savePlaces"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-problems/warehouses": {
         parameters: {
             query?: never;
@@ -18738,7 +18787,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "inventory.customer_returns.enter" | "inventory.customer_returns.confirm" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.boards.overview" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.transfers.check" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.sales.delete" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "hr.payroll.approve" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "inventory.customer_returns.enter" | "inventory.customer_returns.confirm" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.boards.overview" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.transfers.check" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.sales.delete" | "pos.plans.view" | "pos.plans.manage" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "hr.payroll.approve" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -26235,9 +26284,52 @@ export interface components {
         KpiFrequency: "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "QUARTERLY" | "HALF_YEARLY" | "YEARLY";
         /** @enum {string} */
         KpiRule: "SCORE";
+        /** @enum {string} */
+        KpiBasisKind: "RATINGS" | "SALES_PLAN" | "SALES_RACE";
+        PayrollKpiShare: {
+            days: number;
+            monthDays: number;
+        };
+        PayrollKpiPlanBasis: {
+            /** @description The till the plan is of */
+            place: string;
+            /** @description The person’s own plan, not the whole till’s */
+            own: boolean;
+            from: string;
+            to: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            amount: string;
+            /**
+             * @description Net sales in the plan’s days so far
+             * @example 300000.00
+             */
+            actual: string;
+            /** @description Percent of the plan sold, rounded down */
+            percent: string;
+            /** @description Null while the plan still runs */
+            met: boolean | null;
+        };
+        PayrollKpiRaceBasis: {
+            rank: number;
+            of: number;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            sales: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            prize: string;
+            /** @description False while the month still runs */
+            final: boolean;
+        };
         PayrollKpiBasis: {
-            /** @enum {string} */
-            kind: "RATINGS";
+            kind: components["schemas"]["KpiBasisKind"];
             /** @description The first counted day; null: none */
             from: string | null;
             to: string;
@@ -26250,8 +26342,12 @@ export interface components {
             notWorked: number;
             /** @description Periods worked and not rated yet; approval needs 0 */
             missing: number;
-            /** @description The counted days’ average percent */
+            /** @description The counted days’ measured percent */
             measuredPercent: string | null;
+            /** @description The workdays of someone who joined or left inside the month, sharing the score */
+            share?: components["schemas"]["PayrollKpiShare"] | null;
+            plan?: components["schemas"]["PayrollKpiPlanBasis"] | null;
+            race?: components["schemas"]["PayrollKpiRaceBasis"] | null;
         };
         PayrollPayslipItem: {
             id: number;
@@ -26665,6 +26761,8 @@ export interface components {
             evaluatorName: string | null;
             frequency: components["schemas"]["KpiFrequency"];
             rule: components["schemas"]["KpiRule"];
+            /** @description SALES_RACE: the prizes by rank; else empty */
+            prizes: string[];
         };
         PayrollPositionPay: {
             positionId: number;
@@ -26714,6 +26812,8 @@ export interface components {
             evaluatorUserId?: number | null;
             frequency: components["schemas"]["KpiFrequency"];
             rule?: components["schemas"]["KpiRule"] | null;
+            /** @description SALES_RACE: the prizes by rank, the first place first (ADR-0386) */
+            prizes?: string[];
         };
         PayrollPositionPayRequest: {
             /**
@@ -40459,6 +40559,169 @@ export interface components {
             name: string;
             sortOrder: number;
             active: boolean;
+        };
+        /**
+         * @description Null: the till has no plan
+         * @enum {string}
+         */
+        SalesPlanMode: "PLACE" | "PERSON";
+        SalesPlanPosition: {
+            id: number;
+            name: string;
+        };
+        /** @enum {string} */
+        SalesPlanStatus: "DRAFT" | "APPROVED";
+        SalesPlanChange: {
+            /** Format: date-time */
+            at: string;
+            byName: string | null;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            to: string;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            amount: string;
+            status: components["schemas"]["SalesPlanStatus"];
+            reason: string | null;
+        };
+        SalesPlan: {
+            id: number;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            to: string;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            amount: string;
+            status: components["schemas"]["SalesPlanStatus"];
+            approvedByName: string | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            /** @description What it said before, oldest first */
+            history: components["schemas"]["SalesPlanChange"][];
+        };
+        SalesPlanEntry: {
+            /** @description Null: the whole till */
+            userId: number | null;
+            name: string | null;
+            plan: components["schemas"]["SalesPlan"] | null;
+            /**
+             * Format: date
+             * @description The plan’s days, or those a new one would take
+             * @example 2026-12-26
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            to: string;
+            /**
+             * @description Net sales in those days so far
+             * @example 300000.00
+             */
+            actual: string;
+            /** @description Percent sold, rounded down */
+            percent: string | null;
+            /** @description The past pace over those days */
+            suggested: string | null;
+            /** @description Where the running plan ends */
+            forecast: string | null;
+            /** @description The plan’s days still to come, today with them */
+            daysLeft: number;
+            /** @description What each day left must bring */
+            dailyNeeded: string | null;
+        };
+        SalesPlanPlace: {
+            tillId: number;
+            code: string;
+            name: string;
+            /** @description Null: the till has no plan */
+            mode: components["schemas"]["SalesPlanMode"] | null;
+            /** @description Whose KPI the plan is */
+            positions: components["schemas"]["SalesPlanPosition"][];
+            entries: components["schemas"]["SalesPlanEntry"][];
+        };
+        SalesPlanMonth: {
+            month: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            today: string;
+            /** @description The month’s pay is approved: its plans no longer change */
+            locked: boolean;
+            places: components["schemas"]["SalesPlanPlace"][];
+            /** @description Those a plan may be measured for */
+            positions: components["schemas"]["SalesPlanPosition"][];
+        };
+        /** @enum {string} */
+        SalesPlanUnit: "DAY" | "MONTH" | "YEAR";
+        SalesPlanPoint: {
+            /** @description `YYYY-MM-DD`, `YYYY-MM` or `YYYY` */
+            period: string;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            net: string;
+            /** @description The period’s approved plan */
+            plan: string | null;
+        };
+        SalesPlanSeries: {
+            points: components["schemas"]["SalesPlanPoint"][];
+        };
+        SalesPlanRequest: {
+            /** @example 2026-12 */
+            month: string;
+            tillId: number;
+            /** @description The cashier, else the till */
+            userId?: number | null;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            to: string;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            amount: string;
+            status: components["schemas"]["SalesPlanStatus"];
+            /** @description Required when an approved plan changes */
+            reason?: string | null;
+        };
+        SalesPlanPlaceRequest: {
+            tillId: number;
+            mode: components["schemas"]["SalesPlanMode"] | null;
+            /** @description The positions the plan is measured for */
+            positionIds: number[];
+        };
+        SalesPlanPlacesRequest: {
+            /** @description A till left out stays as it is */
+            places: components["schemas"]["SalesPlanPlaceRequest"][];
         };
         StockProblemWarehouseDto: {
             warehouseId: number;
@@ -82256,6 +82519,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacilityTaskDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesPlans_month: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesPlanMonth"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesPlans_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesPlanRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesPlanMonth"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesPlans_series: {
+        parameters: {
+            query: {
+                month: string;
+                tillId: number;
+                /** @description One cashier of the till */
+                userId?: number;
+                /** @description The month by day, its year by month, or the years */
+                unit: components["schemas"]["SalesPlanUnit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesPlanSeries"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesPlans_savePlaces: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesPlanPlacesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesPlanMonth"];
                 };
             };
             /** @description RFC 9457 problem details */

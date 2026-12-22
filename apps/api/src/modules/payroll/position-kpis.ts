@@ -12,6 +12,7 @@ import {
   type KpiSource,
   kpiDueInMonth,
   kpiPaidMonthly,
+  KPI_RACE_LIMITS,
   PAYROLL_LIMITS,
   PAYROLL_PERCENT_PATTERN,
   splitKpiAmount,
@@ -38,6 +39,8 @@ export interface PositionKpiItem {
   evaluatorUserId: number | null;
   frequency: KpiFrequency;
   rule: KpiRule;
+  /** SALES_RACE: the prizes by rank, money as text (ADR-0386 #5); empty for every other source. */
+  prizes: string[];
 }
 
 export interface PositionKpiItemInput {
@@ -51,6 +54,7 @@ export interface PositionKpiItemInput {
   evaluatorUserId?: number | null;
   frequency: KpiFrequency;
   rule?: KpiRule | null;
+  prizes?: readonly string[] | null;
 }
 
 /**
@@ -100,6 +104,7 @@ export function checkedPositionItems(
     if (automatic && item.frequency !== 'MONTHLY') {
       throw invalid(`${at}.frequency`, 'monthlyOnly', 'an automatic item is scored every month');
     }
+    const prizes = checkedPrizes(`${at}.prizes`, item);
     if (item.source === 'ATTENDANCE') attendance += 1;
     let evaluatorUserId: number | null = null;
     if (item.evaluatorKind === 'USER') {
@@ -130,6 +135,7 @@ export function checkedPositionItems(
       evaluatorUserId,
       frequency: item.frequency,
       rule,
+      prizes,
     };
   });
   if (attendance > 1) {
@@ -139,6 +145,28 @@ export function checkedPositionItems(
     .map((item, index) => ({ item, index }))
     .sort((a, b) => a.item.sort - b.item.sort || a.index - b.index)
     .map(({ item }) => item);
+}
+
+/** A race's prizes, the first place first and none bigger than the one before; nothing else has any. */
+function checkedPrizes(at: string, item: PositionKpiItemInput): string[] {
+  const given = item.prizes ?? [];
+  if (item.source !== 'SALES_RACE') return [];
+  if (given.length === 0) throw invalid(at, 'arrayNotEmpty', 'a race pays at least one prize');
+  if (given.length > KPI_RACE_LIMITS.maxPrizes) {
+    throw invalid(at, 'arrayMaxSize', `at most ${KPI_RACE_LIMITS.maxPrizes} prizes`);
+  }
+  const own = amountOf(`${at}.amount`, item.amount);
+  const amounts = given.map((prize, index) => amountOf(`${at}[${index}]`, prize));
+  amounts.forEach((amount, index) => {
+    const before = amounts[index - 1];
+    if (before && amount.gt(before)) {
+      throw invalid(`${at}[${index}]`, 'descending', 'a lower place never pays more');
+    }
+    if (amount.times(100).gt(own.times(KPI_RACE_LIMITS.maxPercent))) {
+      throw invalid(`${at}[${index}]`, 'max', 'a prize is under ten times the item’s amount');
+    }
+  });
+  return amounts.map((amount) => amount.toFixed(2));
 }
 
 /** The stored jsonb read back; rows written by this module only, so a light shape check suffices. */
@@ -155,6 +183,7 @@ export function storedPositionItems(value: unknown): PositionKpiItem[] {
     evaluatorUserId: item.evaluatorUserId ?? null,
     frequency: item.frequency,
     rule: item.rule ?? 'SCORE',
+    prizes: (item.prizes ?? []).map(String),
   }));
 }
 

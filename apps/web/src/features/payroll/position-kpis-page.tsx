@@ -3,6 +3,7 @@ import {
   isAutomaticKpiSource,
   isBuiltKpiSource,
   KPI_FREQUENCIES,
+  KPI_RACE_LIMITS,
   KPI_SOURCES,
   kpiPaidMonthly,
   type KpiEvaluatorKind,
@@ -91,6 +92,8 @@ interface KpiDraft {
   evaluatorKind: KpiEvaluatorKind;
   evaluatorUserId: string;
   frequency: KpiFrequency;
+  /** The race's prizes by rank; an empty text at the end is not sent. */
+  prizes: string[];
 }
 
 const draftOf = (item: PayrollPositionKpiItem): KpiDraft => ({
@@ -103,6 +106,7 @@ const draftOf = (item: PayrollPositionKpiItem): KpiDraft => ({
   evaluatorKind: item.evaluatorKind,
   evaluatorUserId: item.evaluatorUserId === null ? '' : String(item.evaluatorUserId),
   frequency: item.frequency,
+  prizes: item.prizes.map(plain),
 });
 
 const emptyDraft = (): KpiDraft => ({
@@ -115,7 +119,13 @@ const emptyDraft = (): KpiDraft => ({
   evaluatorKind: 'MANAGER',
   evaluatorUserId: '',
   frequency: 'MONTHLY',
+  prizes: [],
 });
+
+const prizesOf = (draft: KpiDraft): string[] =>
+  draft.source === 'SALES_RACE'
+    ? draft.prizes.slice(0, draft.prizes.findLastIndex((prize) => prize !== '') + 1)
+    : [];
 
 /** The first thing wrong with the items as an i18n key, or null. */
 function draftsProblem(drafts: readonly KpiDraft[]): string | null {
@@ -127,6 +137,14 @@ function draftsProblem(drafts: readonly KpiDraft[]): string | null {
     if (!PAYROLL_PERCENT_PATTERN.test(draft.threshold)) return 'validation.percent';
     if (draft.evaluatorKind === 'USER' && draft.evaluatorUserId === '') {
       return 'validation.kpiEvaluator';
+    }
+    if (draft.source === 'SALES_RACE') {
+      const prizes = prizesOf(draft);
+      if (prizes.length === 0) return 'validation.kpiPrizes';
+      if (prizes.some((prize) => !PAYROLL_AMOUNT_PATTERN.test(prize))) return 'validation.money';
+      if (prizes.some((prize, index) => index > 0 && new Decimal(prize).gt(prizes[index - 1]!))) {
+        return 'validation.kpiPrizesOrder';
+      }
     }
   }
   if (drafts.filter((draft) => draft.source === 'ATTENDANCE').length > 1) {
@@ -147,6 +165,7 @@ const requestOf = (drafts: readonly KpiDraft[]): PayrollPositionKpiItemRequest[]
     evaluatorUserId: draft.evaluatorKind === 'USER' ? Number(draft.evaluatorUserId) : null,
     // Bto's own score is the month's.
     frequency: draft.evaluatorKind === 'AUTO' ? 'MONTHLY' : draft.frequency,
+    prizes: prizesOf(draft),
   }));
 
 /** The monthly items' sum typed so far, as money text; null while an amount is not valid. */
@@ -158,6 +177,65 @@ function monthlyTotalOf(drafts: readonly KpiDraft[]): string | null {
     total = total.plus(draft.amount);
   }
   return total.toFixed(2);
+}
+
+/** The race's prizes, the first place first; a place left empty is not paid. */
+function PrizesField(props: {
+  index: number;
+  prizes: readonly string[];
+  onChange: (prizes: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const rows = props.prizes.length === 0 ? [''] : props.prizes;
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-md bg-muted/50 p-2 @3xl:col-span-full">
+      <legend className="sr-only">
+        {t('payroll.web.positions.prizesFor', { index: props.index })}
+      </legend>
+      <p className="text-xs text-muted-foreground">{t('payroll.web.positions.prizesHint')}</p>
+      <div className="flex flex-wrap gap-2">
+        {rows.map((prize, place) => (
+          <label key={place} className="flex w-44 flex-col gap-1 text-xs text-muted-foreground">
+            {t('payroll.web.positions.place', { place: place + 1 })}
+            <MoneyInput
+              aria-label={t('payroll.web.positions.prizeFor', {
+                index: props.index,
+                place: place + 1,
+              })}
+              suffix="₮"
+              value={prize}
+              onValueChange={(raw) =>
+                props.onChange(rows.map((value, at) => (at === place ? raw : value)))
+              }
+            />
+          </label>
+        ))}
+        <div className="flex items-end gap-1">
+          {rows.length < KPI_RACE_LIMITS.maxPrizes ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => props.onChange([...rows, ''])}
+            >
+              <Plus />
+              {t('payroll.web.positions.addPlace')}
+            </Button>
+          ) : null}
+          {rows.length > 1 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => props.onChange(rows.slice(0, -1))}
+            >
+              {t('payroll.web.positions.removePlace')}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </fieldset>
+  );
 }
 
 /** The items of a position: name, amount, threshold, who scores and how often; any number of rows. */
@@ -316,6 +394,13 @@ function PositionKpiEditor(props: {
                   >
                     <Trash2 />
                   </Button>
+                  {item.source === 'SALES_RACE' ? (
+                    <PrizesField
+                      index={index + 1}
+                      prizes={item.prizes}
+                      onChange={(prizes) => update(item.rid, { prizes })}
+                    />
+                  ) : null}
                 </li>
               );
             })}

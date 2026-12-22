@@ -26,6 +26,7 @@ const position = (values: Partial<PayrollPositionPay> = {}): PayrollPositionPay 
       evaluatorName: 'Дорж Бат',
       frequency: 'WEEKLY',
       rule: 'SCORE',
+      prizes: [],
     },
   ],
   kpiMonthlyTotal: '200.00',
@@ -45,6 +46,25 @@ describe('positions’ KPI file (ADR-0385)', () => {
     expect(file.positions).toHaveLength(1);
     expect(file.positions[0]?.items[0]?.evaluatorName).toBe('Дорж Бат');
     expect(readPositionKpiFile(JSON.stringify(file))).toEqual(file);
+  });
+
+  it('carries a race’s prizes, and refuses a race without any', () => {
+    const race = {
+      ...position().items[0]!,
+      source: 'SALES_RACE' as const,
+      evaluatorKind: 'AUTO' as const,
+      evaluatorUserId: null,
+      prizes: ['300.00', '100.00'],
+    };
+    const file = positionKpiFile([position({ items: [race] })], new Map());
+    const read = readPositionKpiFile(JSON.stringify(file));
+    expect(read?.positions[0]?.items[0]?.prizes).toEqual(['300.00', '100.00']);
+    expect(importedItems(read!.positions[0]!, position(), PEOPLE).items[0]?.prizes).toEqual([
+      '300.00',
+      '100.00',
+    ]);
+    const bare = positionKpiFile([position({ items: [{ ...race, prizes: [] }] })], new Map());
+    expect(readPositionKpiFile(JSON.stringify(bare))).toBeNull();
   });
 
   it('refuses anything else', () => {
