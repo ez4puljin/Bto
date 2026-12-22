@@ -1,8 +1,13 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Decimal } from '@tugeel/shared/money';
 import type { Client } from 'pg';
 import request from 'supertest';
+import { DB } from '../../src/common/db/db.tokens';
+import type { Db } from '../../src/common/db/db.types';
+import { inTransaction } from '../../src/common/db/transaction';
 import { systemActor } from '../../src/modules/identity';
 import { RevisedReceiptRepairService } from '../../src/modules/pricing/services/revised-receipt-repair.service';
+import { SupplierPricingService } from '../../src/modules/pricing/services/supplier-pricing.service';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
@@ -23,6 +28,7 @@ interface ReviewJson {
 interface ReceiptJson {
   id: number;
   number: string;
+  postedAt: string | null;
   lines: { id: number; productId: number; printedUnitPrice?: string | null }[];
 }
 
@@ -74,7 +80,26 @@ describe('the repair of receipts edited before ADR-0363', () => {
       .expect(201);
     const id = (draft.body as { id: number }).id;
     await postReceipt(app, admin, id);
-    return receipt(id);
+    // Before ADR-0384 the posting itself priced the products; the receipts repaired are of then.
+    const doc = await receipt(id);
+    await inTransaction(app.get<Db>(DB), (tx) =>
+      app.get(SupplierPricingService).applyInTx(tx, actor, {
+        receiptId: id,
+        receiptNumber: doc.number,
+        supplierId,
+        postedAt: new Date(doc.postedAt ?? ''),
+        phase: 'POST',
+        lines: doc.lines.map((line) => ({
+          receiptLineId: line.id,
+          productId: item.id,
+          qtyBase: new Decimal(qty),
+          printedUnitPriceBase: price === undefined ? null : new Decimal(price),
+          printedPriceAmount: price === undefined ? null : new Decimal(price),
+          printedPriceQtyBase: price === undefined ? null : new Decimal(1),
+        })),
+      }),
+    );
+    return doc;
   };
   /** An edit as it was before ADR-0363: the new count and price, the old printed reference. */
   const oldEdit = async (
@@ -101,16 +126,27 @@ describe('the repair of receipts edited before ADR-0363', () => {
     }
     return receipt(doc.id);
   };
-  const waiting = async (item: ProductJson): Promise<ReviewJson | undefined> =>
-    (
-      (
-        await http()
-          .get('/api/v1/pricing/reviews')
-          .query({ limit: 200 })
-          .set(bearer(admin))
-          .expect(200)
-      ).body as { data: ReviewJson[] }
-    ).data.find((row) => row.productId === item.id);
+  /** The product's newest price event, read directly: the review hides unchecked receipts. */
+  const waiting = async (item: ProductJson): Promise<ReviewJson | undefined> => {
+    const { rows } = await sql.query<{
+      id: number;
+      receipt_id: number;
+      printed: string | null;
+    }>(
+      `SELECT e.id::int, e.receipt_id::int, e.printed_unit_price_base::text AS printed
+         FROM base_price_states s JOIN base_price_events e ON e.id = s.last_event_id
+        WHERE s.product_id = $1`,
+      [item.id],
+    );
+    const row = rows[0];
+    if (!row) return undefined;
+    return {
+      eventId: row.id,
+      productId: item.id,
+      receiptId: row.receipt_id,
+      purchasePrice: row.printed === null ? null : new Decimal(row.printed).toFixed(),
+    };
+  };
 
   beforeAll(async () => {
     app = await createHttpApp();

@@ -1163,10 +1163,10 @@ export class ReceiptsService implements OnModuleInit {
   /**
    * DRAFT → POSTED, once every warehouse is confirmed: the note's pieces must equal the lines'
    * (ADR-0115); the arrived lines come in, each on its product's fixed shelf, else the warehouse's
-   * sellable «Тавиургүй» shelf (never the receiving area), at the provisional cost (ADR-0033); the
-   * sale prices come into force from the posting's business date (ADR-0099 #5); each product not
-   * yet linked to the supplier is linked (ADR-0103). The receipt stays PENDING for the
-   * accountant's price check, priced or not (ADR-0115 amends ADR-0078 #3).
+   * sellable «Тавиургүй» shelf (never the receiving area), at the provisional cost (ADR-0033);
+   * each product not yet linked to the supplier is linked (ADR-0103). The receipt stays PENDING for
+   * the accountant's price check, priced or not (ADR-0115 amends ADR-0078 #3), and only that check
+   * lets its prices reach the sale prices and «Үнэ хянах» (ADR-0384).
    */
   private async postLocked(
     tx: Tx,
@@ -1175,8 +1175,6 @@ export class ReceiptsService implements OnModuleInit {
     allLines: readonly LineRow[],
   ): Promise<void> {
     const id = header.id;
-    await this.supplierPrices?.lockInTx(tx);
-    const autoPrices = (await this.supplierPrices?.isEnabledInTx(tx, header.supplierId)) ?? false;
     await this.suppliers.assertActive(tx, header.supplierId);
     if (header.paymentMethod !== 'CREDIT') {
       if (header.moneyAccountId === null) {
@@ -1224,7 +1222,10 @@ export class ReceiptsService implements OnModuleInit {
         await tx.update(goodsReceiptLines).set({ binId }).where(eq(goodsReceiptLines.id, line.id));
       }
     }
-    const salePrices = autoPrices ? [] : salePricesOf(lines);
+    // Refused here, where the line can still be edited; in force from the price check (ADR-0384).
+    const salePrices = salePricesOf(lines);
+    if (salePrices.length > 0)
+      await this.salePrices?.assertTermsInTx(tx, businessDate(), salePrices);
     // The VAT rate is frozen with the posting, on the delivery note's date.
     const vatRatePct = await this.vatRateOf(tx, header.supplierId, header.supplierDocDate);
     await tx.update(goodsReceipts).set({ vatRatePct }).where(eq(goodsReceipts.id, id));
@@ -1262,29 +1263,6 @@ export class ReceiptsService implements OnModuleInit {
         factorSnapshot: line.factorSnapshot,
       })),
     });
-    if (salePrices.length > 0 && this.salePrices) {
-      await this.salePrices.applyInTx(tx, ctx, result.effectiveDate, salePrices);
-    }
-    if (this.supplierPrices) {
-      const [posted] = await tx
-        .select({ postedAt: goodsReceipts.postedAt })
-        .from(goodsReceipts)
-        .where(eq(goodsReceipts.id, id));
-      if (!posted?.postedAt) throw new Error('posted receipt has no posting timestamp');
-      await this.supplierPrices.applyInTx(tx, ctx, {
-        receiptId: id,
-        receiptNumber: result.numbers.get(id) ?? header.number ?? '',
-        supplierId: header.supplierId,
-        postedAt: posted.postedAt,
-        phase: 'POST',
-        lines: lines.map((line) => ({
-          receiptLineId: line.id,
-          productId: line.productId,
-          qtyBase: line.qtyBase,
-          ...ratioFacts(printedBasisOf(line)),
-        })),
-      });
-    }
     await this.linkSupplierInTx(tx, ctx, header.supplierId, lines);
     await this.audit.record(tx, ctx, {
       action: 'POST',
@@ -1707,6 +1685,19 @@ export class ReceiptsService implements OnModuleInit {
       },
     });
     await this.purchases.receiptCostedInTx(tx, ctx, await this.bookFacts(id, tx, previous));
+    // The first price check puts the receipt's prices to work (ADR-0384): the sale prices typed on
+    // it, then the supplier's prices. A receipt posted before ADR-0384 did the first at its posting.
+    if (
+      version === 1 &&
+      this.salePrices &&
+      !(await this.supplierPrices?.isEnabledInTx(tx, header.supplierId)) &&
+      !(await this.supplierPrices?.pricedInTx(tx, id))
+    ) {
+      const salePrices = salePricesOf(lines);
+      if (salePrices.length > 0) {
+        await this.salePrices.applyInTx(tx, ctx, businessDate(), salePrices);
+      }
+    }
     if (version === 1 && this.supplierPrices && header.postedAt) {
       await this.supplierPrices.applyInTx(tx, ctx, {
         receiptId: id,
@@ -3958,6 +3949,24 @@ function draftPrintedBasis(
 ): PrintedBasis {
   const prior = printedBasisOf(line);
   const sameUnit = factor.eq(line.factorSnapshot);
+  // A corrected quantity under an unchanged amount is another price per unit (ADR-0384 #4): a
+  // reference made of the amount follows it. A count of what arrived keeps the invoice's ratio.
+  if (
+    patch.enteredQty !== undefined &&
+    patch.printedUnitPrice === undefined &&
+    (patch.docUnitPrice === undefined || patch.docUnitPrice === null) &&
+    (patch.docAmount === undefined || sameMoney(patch.docAmount, line.docAmount)) &&
+    patch.freeGoods !== true &&
+    !line.freeGoods &&
+    line.docUnitPrice === null &&
+    line.docAmount !== null &&
+    qtyBase.gt(0) &&
+    !qtyBase.eq(line.qtyBase) &&
+    sameMoney(prior.amount, line.docAmount) &&
+    sameMoney(prior.qtyBase, line.qtyBase)
+  ) {
+    return referenceOf({ docAmount: line.docAmount }, factor, qtyBase);
+  }
   if (
     patch.printedUnitPrice !== undefined &&
     (!sameUnit || !sameMoney(patch.printedUnitPrice, line.printedUnitPrice))

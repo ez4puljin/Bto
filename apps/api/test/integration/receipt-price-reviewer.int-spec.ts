@@ -72,6 +72,7 @@ describe('who reviewed a receipt’s prices', () => {
     item: ProductJson,
     qty: string,
     price: string,
+    checked = true,
   ): Promise<ReceiptJson> => {
     const draft = await http()
       .post('/api/v1/receipts')
@@ -84,6 +85,8 @@ describe('who reviewed a receipt’s prices', () => {
       .expect(201);
     const id = (draft.body as { id: number }).id;
     await postReceipt(app, admin, id);
+    // The accountant's price check, where a receipt's prices start to count (ADR-0384).
+    if (checked) await costReceiptAsTyped(app, admin, id);
     return receipt(id);
   };
   const revise = async (id: number, item: ProductJson, qty: string, unitPrice?: string) => {
@@ -217,12 +220,12 @@ describe('who reviewed a receipt’s prices', () => {
     const salt = await product('RPW давс');
     const doc = await receive(plain, salt, '10', '1000');
     await answer(salt, { action: 'KEPT' });
-    // The first check confirms the reviewed price: nothing waits again.
+    // Another check confirms the reviewed price: nothing waits again.
     await costReceiptAsTyped(app, admin, doc.id);
     expect(await waiting(salt)).toBeUndefined();
     expect(await statusOf(doc.id, salt)).toMatchObject({ status: 'REVIEWED' });
 
-    // A second check at another price.
+    // A check at another price.
     await recost(doc.id, '1200');
     expect(await waiting(salt)).toMatchObject({ receiptId: doc.id, purchasePrice: '1200' });
     expect(await statusOf(doc.id, salt)).toMatchObject({
@@ -242,13 +245,87 @@ describe('who reviewed a receipt’s prices', () => {
     expect(await waiting(salt)).toMatchObject({ purchasePrice: '1300', currentPrice: '1600' });
   });
 
-  it('asks again when the first price check changes a reviewed price', async () => {
+  it('shows and changes nothing before the accountant’s price check (ADR-0384)', async () => {
     const jam = await product('RPW чанамал');
-    const doc = await receive(plain, jam, '10', '2000');
-    await answer(jam, { action: 'SET', price: '3000' });
+    const honey = await product('RPW зөгийн бал');
+    // A wrong price, as a scanned note may be read: the goods are in, their price does not count.
+    const doc = await receive(plain, jam, '10', '20000', false);
+    const sweet = await receive(ruled, honey, '10', '9000', false);
+    expect(await waiting(jam)).toBeUndefined();
+    expect(await statusOf(doc.id, jam)).toBeUndefined();
+    expect(await price(honey)).toBeNull();
+    const events = async (id: number) =>
+      (
+        await sql.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM base_price_events WHERE receipt_id = $1',
+          [id],
+        )
+      ).rows[0]?.n;
+    // An edit before the check prices nothing either.
+    await revise(sweet.id, honey, '10', '8000');
+    expect(await price(honey)).toBeNull();
+    expect(await events(doc.id)).toBe(0);
+    expect(await events(sweet.id)).toBe(0);
+
+    // The check at the right price: only that price is ever seen.
     await recost(doc.id, '2200');
-    expect(await waiting(jam)).toMatchObject({ purchasePrice: '2200', currentPrice: '3000' });
-    expect(await price(jam)).toBe('3000.00');
+    expect(await waiting(jam)).toMatchObject({ receiptId: doc.id, purchasePrice: '2200' });
+    expect(await statusOf(doc.id, jam)).toMatchObject({ status: 'WAITING' });
+    await costReceiptAsTyped(app, admin, sweet.id);
+    expect(await price(honey)).toBe('8800.00');
+    expect(await statusOf(sweet.id, honey)).toMatchObject({ status: 'AUTO' });
+  });
+
+  it('keeps a price a person set between the goods’ arrival and the price check', async () => {
+    const jam = await product('RPW тосон түрхлэг');
+    const doc = await receive(ruled, jam, '10', '1000', false);
+    await http()
+      .put(`/api/v1/pricing/base-prices/${jam.id}`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ expectedPrice: null, expectedEventId: null, price: '1050', reason: 'RPW гараар' })
+      .expect(200);
+    await costReceiptAsTyped(app, admin, doc.id);
+    expect(await price(jam)).toBe('1050.00');
+    expect(await waiting(jam)).toMatchObject({
+      reason: 'RECEIPT_REPRICED',
+      currentPrice: '1050',
+      proposedPrice: '1100',
+    });
+  });
+
+  it('follows the order of the postings, whichever receipt is checked first', async () => {
+    const nuts = await product('RPW самар');
+    const older = await receive(ruled, nuts, '10', '2000', false);
+    const newer = await receive(ruled, nuts, '10', '1000', false);
+    await costReceiptAsTyped(app, admin, newer.id);
+    expect(await price(nuts)).toBe('1100.00');
+    await costReceiptAsTyped(app, admin, older.id);
+    expect(await price(nuts)).toBe('1100.00');
+    expect(await statusOf(older.id, nuts)).toMatchObject({ status: 'REPLACED' });
+    expect(await statusOf(newer.id, nuts)).toMatchObject({ status: 'AUTO' });
+  });
+
+  it('follows a corrected quantity under an unchanged amount', async () => {
+    const eggs = await product('RPW өндөг');
+    const made = await http()
+      .post('/api/v1/receipts')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        supplierId: plain,
+        lines: [{ productUnitId: pcs(eggs), enteredQty: '10', docAmount: '60000' }],
+      })
+      .expect(201);
+    const draft = made.body as ReceiptJson;
+    await http()
+      .patch(`/api/v1/receipt-lines/${draft.lines[0]?.id}`)
+      .set(bearer(admin))
+      .send({ enteredQty: '120' })
+      .expect(200);
+    await postReceipt(app, admin, draft.id);
+    await costReceiptAsTyped(app, admin, draft.id);
+    expect(await waiting(eggs)).toMatchObject({ purchasePrice: '500' });
   });
 
   it('never raises by itself a price a person set', async () => {
@@ -288,7 +365,6 @@ describe('who reviewed a receipt’s prices', () => {
   it('holds a ruled price at a later price check until a person answers', async () => {
     const milk = await product('RPW сүү');
     const doc = await receive(ruled, milk, '10', '1000');
-    await costReceiptAsTyped(app, admin, doc.id);
     expect(await price(milk)).toBe('1100.00');
     await recost(doc.id, '1200');
     expect(await price(milk)).toBe('1100.00');

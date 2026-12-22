@@ -95,8 +95,8 @@ export const ISSUE_ACCOUNTS = Symbol('ISSUE_ACCOUNTS');
 
 /**
  * What inventory asks of pricing (ADR-0099 #5): a receipt line may carry a new warehouse price per
- * base unit, put in force by the receipt's posting from its business date, in the posting's
- * transaction. Pricing binds this token with `useExisting`; with nothing bound (the worker, tests
+ * base unit, put in force by the receipt's first price check from its business date, in the check's
+ * transaction (ADR-0384). Pricing binds this token with `useExisting`; with nothing bound (the worker, tests
  * that load inventory alone) a receipt's sale prices are not applied.
  */
 export interface ReceiptSalePrice {
@@ -106,6 +106,8 @@ export interface ReceiptSalePrice {
 }
 
 export interface ReceiptSalePrices {
+  /** Refuses a product without terms in force (SALE_PRICE_NO_TERMS), asked at the posting. */
+  assertTermsInTx(tx: Tx, date: string, prices: readonly ReceiptSalePrice[]): Promise<void>;
   /**
    * Puts each price in force from `validFrom`, keeping the profile and whole unit of the terms in
    * force; a price equal to the one in force writes nothing. SALE_PRICE_NO_TERMS for a product
@@ -128,6 +130,8 @@ export interface SupplierReceiptPricingFacts {
   supplierId: number;
   postedAt: Date;
   /**
+   * FIRST_PRICED: the accountant's first price check, where a receipt's prices start to count
+   * (ADR-0384). POST: the keepers' posting, only for receipts posted before that decision.
    * REVISED (ADR-0363): an edit of the posted receipt changed these products' lines; `lines` holds
    * what the receipt says about them now.
    */
@@ -154,6 +158,8 @@ export interface SupplierReceiptPricingFacts {
 export interface SupplierReceiptPrices {
   lockInTx(tx: Tx): Promise<void>;
   isEnabledInTx(tx: Tx, supplierId: number): Promise<boolean>;
+  /** Whether the receipt has priced its products already. */
+  pricedInTx(tx: Tx, receiptId: number): Promise<boolean>;
   applyInTx(tx: Tx, actor: Actor, facts: SupplierReceiptPricingFacts): Promise<void>;
 }
 

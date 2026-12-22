@@ -189,6 +189,7 @@ export {
 export {
   type LastReceivedPrice,
   ReceiptPriceQueryService,
+  awaitsPriceCheck,
 } from './services/receipt-price-query.service';
 export {
   ReceiptPrintedRepairService,
