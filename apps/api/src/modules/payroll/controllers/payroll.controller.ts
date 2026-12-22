@@ -32,6 +32,8 @@ import {
   PayrollKpiTemplateDto,
   PayrollKpiTemplateRequestDto,
   PayrollLineDto,
+  PayrollMyKpiDto,
+  PayrollMyKpiQueryDto,
   PayrollMyPendingDeductionDto,
   PayrollMyTermsDto,
   PayrollPayslipDto,
@@ -59,6 +61,7 @@ import {
 import { PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_VIEW } from '../payroll.rights';
 import { type PayrollAdvance, PayrollAdvancesService } from '../services/payroll-advances.service';
 import { PayrollExportsService } from '../services/payroll-exports.service';
+import { PayrollMyKpiService } from '../services/payroll-my-kpi.service';
 import {
   PayrollPositionKpisService,
   type PositionPay,
@@ -231,6 +234,7 @@ export class PayrollController {
     private readonly exports: PayrollExportsService,
     private readonly sources: PayrollSourceDeductionsService,
     private readonly positionKpis: PayrollPositionKpisService,
+    private readonly myKpi: PayrollMyKpiService,
   ) {}
 
   @Get('source-deductions')
@@ -277,6 +281,17 @@ export class PayrollController {
   @ApiOkResponse({ type: [PayrollMyPendingDeductionDto] })
   myPendingDeductions(@CurrentUser() ctx: AuthContext): Promise<PayrollMyPendingDeductionDto[]> {
     return this.sources.mine(ctx.userId);
+  }
+
+  /** «Миний KPI»: the month as it stands today, before anybody approves it. */
+  @Get('me/kpi')
+  @Authenticated()
+  @ApiOkResponse({ type: PayrollMyKpiDto })
+  myKpiMonth(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: PayrollMyKpiQueryDto,
+  ): Promise<PayrollMyKpiDto> {
+    return this.myKpi.month(ctx, query.month);
   }
 
   @Get('me/terms')

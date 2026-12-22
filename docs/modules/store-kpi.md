@@ -28,6 +28,7 @@
 | `POST /stock-decisions` `{ kind: OUTAGE\|OVERSTOCK, items: { warehouseId, productId, outAt? }[], charges: { userId, amount }[], note? }` → `{ skipped }`; idempotent | `pos.stockouts.charge` |
 | `POST /stock-decisions/:id/cancel` | the same |
 | `GET /stock-decisions?month=&charged=` → the month's decisions and each person's total | the same |
+| `GET /stock-decisions/mine?month=` → what the caller was charged, nobody else's name or amount | signed in |
 | `GET /stock-decisions/people` → who may be charged, with what is left of their KPI | the same |
 | `GET /api/v1/reports/overstock?warehouseId=&q=&decided=` → `OverstockReport` | the same |
 
@@ -62,7 +63,7 @@ Only the counted days are read; `kpiPersonScore` blends them with the days earne
 | `STOCK_COUNTS` | `StockCountParticipantsService.attendance` (inventory) | the average of the marks (100, 50, 0; «Ирээгүй» 0) over the counts started on a counted day; called to none is 100; an unmarked one is `basis.missing` |
 | `STOCK_ORDERING` | `PosStockDecisionsService.charges` (pos) | the item's amount for the counted days less what the floor organiser charged the person in them, down to 0; charged nothing is 100; undecided cases hold nothing back |
 
-An item without its `unitCut` (defined before ADR-0392) has no score until somebody types the amount. `basis.kind` is UNIT_CUTS (`cuts`), ACCURACY (`accuracy`), SHELF (`shelf`), DAYS_DONE (`days`), WEEKS_DONE (`weeks`), COUNTS (`counts` beside `good` / `fair` / `poor`) or CHARGES (`charges`, their sum), kept on the run's line for the screens.
+An amount taken off is read against the person's own KPI amount for the item (`PayrollTermsService.kpiItemAmounts`, the split of ADR-0378 #4), not the position's, so what was typed is what is lost. An item without its `unitCut` (defined before ADR-0392) has no score until somebody types the amount. `basis.kind` is UNIT_CUTS (`cuts`), ACCURACY (`accuracy`), SHELF (`shelf`), DAYS_DONE (`days`), WEEKS_DONE (`weeks`), COUNTS (`counts` beside `good` / `fair` / `poor`) or CHARGES (`charges`, their sum), kept on the run's line for the screens.
 
 ## Screens
 
@@ -75,7 +76,3 @@ An item without its `unitCut` (defined before ADR-0392) has no score until someb
 ## Tests
 
 `apps/api/test/integration/store-kpi.int-spec.ts`, `store-kpi-measures.int-spec.ts`, `stock-decisions.int-spec.ts`, `packages/shared/src/payroll/measures.test.ts`, `apps/web/src/features/pos/plans-page.test.tsx`, `progress-page.test.tsx`, `apps/api/src/modules/store-kpi/plan-figures.spec.ts`, `apps/mobile/src/progress/logic.test.ts`.
-
-## Next
-
-The staff app's «Миний KPI»: the month's KPIs as they stand today.

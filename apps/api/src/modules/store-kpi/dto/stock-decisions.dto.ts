@@ -130,6 +130,24 @@ export class StockDecisionDto {
   charges: StockChargeDto[];
 }
 
+export class MyStockChargesQueryDto {
+  @ApiProperty({ example: '2026-12' }) @Matches(PAYROLL_MONTH_PATTERN) month: string;
+}
+
+/** One charge as the person charged reads it: nobody else's name or amount. */
+@ApiSchema({ name: 'MyStockCharge' })
+export class MyStockChargeDto {
+  @ApiProperty({ description: 'The decision' }) id: number;
+  @ApiProperty(KIND) kind: StockDecisionKind;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty() productName: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) outAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty(AMOUNT) amount: string;
+  @ApiProperty({ type: String, nullable: true }) decidedByName: string | null;
+  @ApiProperty({ format: 'date-time' }) decidedAt: string;
+}
+
 @ApiSchema({ name: 'StockChargedPerson' })
 export class StockChargedPersonDto {
   @ApiProperty() userId: number;

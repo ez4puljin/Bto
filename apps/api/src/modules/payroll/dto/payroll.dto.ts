@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, ApiSchema, PickType } from '@nestjs/swagger';
 import {
   ATTENDANCE_CUT_KINDS,
   type AttendanceCutKind,
@@ -648,6 +648,40 @@ export class PayrollPayslipItemDto {
     description: 'What the score was computed from; null when a person typed it',
   })
   basis: PayrollKpiBasisDto | null;
+}
+
+export class PayrollMyKpiQueryDto {
+  @ApiProperty({ example: '2026-12' }) @Matches(PAYROLL_MONTH_PATTERN) month: string;
+}
+
+@ApiSchema({ name: 'PayrollMyKpiItem' })
+export class PayrollMyKpiItemDto extends PickType(PayrollPayslipItemDto, [
+  'key',
+  'name',
+  'source',
+  'amount',
+  'scorePercent',
+  'thresholdPercent',
+  'frequency',
+  'evaluatorName',
+  'basis',
+] as const) {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What it pays as things stand; null while nobody can say',
+  })
+  earned: string | null;
+}
+
+/** An employee's own KPIs of a month as they stand now (the approved month: as it was paid). */
+@ApiSchema({ name: 'PayrollMyKpi' })
+export class PayrollMyKpiDto {
+  @ApiProperty({ example: '2026-12' }) month: string;
+  @ApiProperty() approved: boolean;
+  @ApiProperty(AMOUNT) amount: string;
+  @ApiProperty(AMOUNT) earned: string;
+  @ApiProperty({ type: [PayrollMyKpiItemDto] }) items: PayrollMyKpiItemDto[];
 }
 
 @ApiSchema({ name: 'PayrollPayslipAdjustment' })

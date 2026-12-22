@@ -16,7 +16,7 @@ export interface KpiMeasureRequest {
   positionId: number;
   itemKey: string;
   source: KpiSource;
-  /** The position's amount for a full score. */
+  /** What a full score pays this person: their own KPI amount's share of the position's item. */
   amount: string;
   thresholdPercent: string;
   /** SALES_RACE: the prizes by rank. */

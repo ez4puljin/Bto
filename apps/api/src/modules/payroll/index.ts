@@ -13,6 +13,7 @@ export { PayrollRunsService } from './services/payroll-runs.service';
 // Whose KPI a decision on stock takes from (ADR-0395).
 export { PayrollPositionKpisService } from './services/payroll-position-kpis.service';
 export { PayrollSettingsService } from './services/payroll-settings.service';
+export { PayrollTermsService } from './services/payroll-terms.service';
 export {
   PayrollSourceDeductionsService,
   type PayrollSourceDeductionInput,

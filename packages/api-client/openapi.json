@@ -28871,6 +28871,53 @@
         ]
       }
     },
+    "/api/v1/payroll/me/kpi": {
+      "get": {
+        "operationId": "Payroll_myKpiMonth",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollMyKpi"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Миний KPI»: the month as it stands today, before anybody approves it.",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/me/terms": {
       "get": {
         "operationId": "Payroll_myTerms",
@@ -71148,6 +71195,56 @@
         ]
       }
     },
+    "/api/v1/store-kpi/stock-decisions/mine": {
+      "get": {
+        "operationId": "StockDecisions_mine",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyStockCharge"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What the caller was charged this month, for «Миний KPI» in the staff app.",
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
     "/api/v1/store-kpi/stock-decisions/people": {
       "get": {
         "operationId": "StockDecisions_people",
@@ -102531,6 +102628,112 @@
           "sourceReference",
           "amount",
           "month"
+        ]
+      },
+      "PayrollMyKpiItem": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiSource"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "scorePercent": {
+            "type": "string",
+            "nullable": true,
+            "description": "null: not scored yet"
+          },
+          "thresholdPercent": {
+            "type": "string",
+            "nullable": true,
+            "description": "A score below this percent earns nothing (ADR-0378); null: no threshold"
+          },
+          "evaluatorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "frequency": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiFrequency"
+              }
+            ]
+          },
+          "basis": {
+            "nullable": true,
+            "description": "What the score was computed from; null when a person typed it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiBasis"
+              }
+            ]
+          },
+          "earned": {
+            "type": "string",
+            "nullable": true,
+            "description": "What it pays as things stand; null while nobody can say"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "source",
+          "amount",
+          "scorePercent",
+          "thresholdPercent",
+          "evaluatorName",
+          "frequency",
+          "basis",
+          "earned"
+        ]
+      },
+      "PayrollMyKpi": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "earned": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollMyKpiItem"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "approved",
+          "amount",
+          "earned",
+          "items"
         ]
       },
       "PayrollKpiItem": {
@@ -153505,6 +153708,61 @@
           "locked",
           "rows",
           "people"
+        ]
+      },
+      "MyStockCharge": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "The decision"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockDecisionKind"
+              }
+            ]
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "outAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "15000.00"
+          },
+          "decidedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "warehouseName",
+          "productName",
+          "outAt",
+          "note",
+          "amount",
+          "decidedByName",
+          "decidedAt"
         ]
       },
       "StockLiablePerson": {

@@ -12,6 +12,7 @@ import {
   PayrollPositionKpisService,
   PayrollRunsService,
   PayrollSettingsService,
+  PayrollTermsService,
 } from '../../payroll';
 import {
   PosStockDecisionsService,
@@ -38,6 +39,12 @@ export interface StockDecisionMonth {
   people: { userId: number; name: string; count: number; total: string }[];
 }
 
+/** One charge as the person charged reads it. */
+export type MyStockCharge = Pick<
+  StockDecisionView,
+  'id' | 'kind' | 'warehouseName' | 'productName' | 'outAt' | 'note' | 'decidedByName' | 'decidedAt'
+> & { amount: string };
+
 /** The most decisions a month's list shows. */
 const LIST_LIMIT = 1000;
 
@@ -54,6 +61,7 @@ export class StockDecisionsService {
     private readonly workforce: WorkforceService,
     private readonly positionKpis: PayrollPositionKpisService,
     private readonly settings: PayrollSettingsService,
+    private readonly terms: PayrollTermsService,
     private readonly runs: PayrollRunsService,
   ) {}
 
@@ -81,20 +89,21 @@ export class StockDecisionsService {
   async people(): Promise<StockLiablePerson[]> {
     const month = businessDate().slice(0, 7);
     const range = payrollMonthRange(month);
-    const [employees, items, charges, kpiFrom] = await Promise.all([
+    const [employees, items, charges, kpiFrom, amountOf] = await Promise.all([
       this.workforce.employees(),
       this.positionKpis.itemsByPosition(this.db),
       this.decisions.charges(range),
       this.settings.kpiFrom(),
+      this.terms.kpiItemAmounts(month),
     ]);
     const span = kpiCountedSpan(month, kpiFrom);
     return employees
       .filter((person) => !isEmployeeLeft(person) && person.positionId !== null)
       .flatMap((person) => {
-        const item = items
-          .get(person.positionId!)
-          ?.find((candidate) => candidate.source === 'STOCK_ORDERING');
+        const defined = items.get(person.positionId!) ?? [];
+        const item = defined.find((candidate) => candidate.source === 'STOCK_ORDERING');
         if (!item) return [];
+        const amount = amountOf(person.userId, defined, item);
         const charged = charges
           .filter((charge) => charge.userId === person.userId)
           .reduce((sum, charge) => sum.plus(charge.amount), new Decimal(0));
@@ -103,7 +112,7 @@ export class StockDecisionsService {
             userId: person.userId,
             fullName: person.fullName,
             position: person.position,
-            atStake: amountCut({ amount: item.amount, cut: item.amount, span }).total.toFixed(2),
+            atStake: amountCut({ amount, cut: amount, span }).total.toFixed(2),
             charged: charged.toFixed(2),
           },
         ];
@@ -139,6 +148,25 @@ export class StockDecisionsService {
         .sort(([, a], [, b]) => b.total.cmp(a.total) || a.name.localeCompare(b.name, 'mn'))
         .map(([userId, person]) => ({ userId, ...person, total: person.total.toFixed(2) })),
     };
+  }
+
+  /** What a person was charged in a month: each product, the amount and why. */
+  async mine(ctx: AuthContext, month: string): Promise<MyStockCharge[]> {
+    assertPlanMonth(month);
+    const rows = await this.decisions.list(payrollMonthRange(month), {
+      charged: true,
+      limit: LIST_LIMIT,
+      userId: ctx.userId,
+    });
+    return rows.flatMap((row) => {
+      const own = row.charges.find((charge) => charge.userId === ctx.userId);
+      if (!own) return [];
+      const { id, kind, warehouseName, productName, outAt, note, decidedByName, decidedAt } = row;
+      const amount = own.amount;
+      return [
+        { id, kind, warehouseName, productName, outAt, note, decidedByName, decidedAt, amount },
+      ];
+    });
   }
 
   private async assertOpen(month: string): Promise<void> {
