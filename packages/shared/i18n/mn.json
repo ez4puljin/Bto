@@ -21027,8 +21027,13 @@
         "9": "Есдүгээр",
         "10": "Аравдугаар"
       },
-      "chapterNumber": "{{n}}-р бүлэг"
-    }
+      "chapterNumber": "{{n}}-р бүлэг",
+      "toLabel": "Хэнд:",
+      "fromLabel": "Хэнээс:",
+      "phoneLabel": "Утас:",
+      "dateLabel": "Огноо:"
+    },
+    "paper": "Цаасны хэмжээ"
   },
   "doorLocks": {
     "title": "Хаалганы цоож",
