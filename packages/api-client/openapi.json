@@ -32265,7 +32265,7 @@
             "bearer": []
           }
         ],
-        "summary": "The preparation overview of every board the caller sees (ADR-0386).",
+        "summary": "The preparation overview of every board the caller sees (ADR-0388).",
         "tags": [
           "sales"
         ]
@@ -103795,6 +103795,14 @@
             "items": {
               "type": "number"
             }
+          },
+          "HIDE": {
+            "maxItems": 100,
+            "description": "ADR-0387: roles that do not see the stage at all; absent in a save = kept",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
           }
         },
         "required": [
@@ -103946,6 +103954,11 @@
             "nullable": true,
             "description": "ADR-0179 #3: the stage a loaded, sold order moves into"
           },
+          "keeperWarehouseId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0387: its keepers see the stages hidden from their role"
+          },
           "archivedAt": {
             "type": "string",
             "nullable": true,
@@ -103986,6 +103999,7 @@
           "pickListTemplateId",
           "deliveryNoteTemplateId",
           "loadedStageId",
+          "keeperWarehouseId",
           "archivedAt",
           "createdAt",
           "roles",
@@ -104393,6 +104407,12 @@
             "nullable": true,
             "minimum": 1,
             "description": "ADR-0179 #3: the saved stage, running no action, a loaded sold order moves into; null: none; absent: kept"
+          },
+          "keeperWarehouseId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "ADR-0387: the keepers of this warehouse see the stages hidden from their role; null: none; absent: kept"
           },
           "roles": {
             "$ref": "#/components/schemas/SalesPipelineRoles"

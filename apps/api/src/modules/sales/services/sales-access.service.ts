@@ -61,6 +61,8 @@ export interface PipelineView {
   deliveryNoteTemplateId: number | null;
   /** ADR-0179 #3: the stage a loaded, sold order moves into; null: none. */
   loadedStageId: number | null;
+  /** ADR-0387: its keepers see the stages hidden from their role; null: nobody does. */
+  keeperWarehouseId: number | null;
   archivedAt: Date | null;
   createdBy: number | null;
   createdAt: Date;
@@ -111,7 +113,8 @@ function allowed(roleIds: readonly number[], ctx: AuthContext, permission: strin
  * The caller's rights over every pipeline and stage at one moment, and the one predicate over
  * orders they give (ADR-0057 #2): an order without a pipeline is open to every reader; one in a
  * pipeline needs the stage's VIEW, and in an own-orders-only pipeline the caller must have
- * entered it unless they see all. A manager (or a trusted actor) is unrestricted.
+ * entered it unless they see all. A manager (or a trusted actor) is unrestricted, except on a
+ * stage hidden from their roles (HIDE, ADR-0387).
  */
 export class Access {
   private readonly byId: Map<number, PipelineView>;
@@ -166,7 +169,24 @@ export class Access {
     return { view, manage, seesAll: !pipeline.ownOrdersOnly || manage || allOrders };
   }
 
+  /**
+   * ADR-0387: the stage is hidden from every role the caller has (another role still opens it), and
+   * they are not a keeper of the pipeline's own warehouse. Being scoped to that warehouse is what
+   * makes a keeper: someone who writes every warehouse (no scope) is not one.
+   */
+  private hidden(pipeline: PipelineView, stage: StageView): boolean {
+    const ctx = this.ctx;
+    if (ctx === null || stage.roles.HIDE.length === 0 || ctx.roleIds.length === 0) return false;
+    if (!ctx.roleIds.every((id) => stage.roles.HIDE.includes(id))) return false;
+    return !(
+      pipeline.keeperWarehouseId !== null &&
+      ctx.writableWarehouseIds !== null &&
+      ctx.writableWarehouseIds.has(pipeline.keeperWarehouseId)
+    );
+  }
+
   stageRights(pipeline: PipelineView, stage: StageView): StageRights {
+    if (this.hidden(pipeline, stage)) return { view: false, edit: false, move: false };
     const ctx = this.ctx;
     const rights = this.pipelineRights(pipeline);
     if (ctx === null || this.unrestricted || rights.manage) {
@@ -182,9 +202,10 @@ export class Access {
 
   /** Whether the caller sees an order sitting where `place` says. */
   canSee(place: OrderPlace): boolean {
-    if (this.unrestricted) return true;
+    if (this.ctx === null) return true;
     if (place.pipelineId === null || place.stageId === null) return true;
     const found = this.stage(place.stageId);
+    if (this.unrestricted) return !found || !this.hidden(found.pipeline, found.stage);
     if (!found || found.pipeline.id !== place.pipelineId) return false;
     if (!this.stageRights(found.pipeline, found.stage).view) return false;
     return this.pipelineRights(found.pipeline).seesAll || place.createdBy === this.ctx?.userId;
@@ -192,15 +213,22 @@ export class Access {
 
   /** The caller's EDIT right on an order's stage, or `sales.orders.manage` off any pipeline. */
   canEdit(place: OrderPlace): boolean {
-    if (this.unrestricted) return true;
-    if (place.stageId === null) return this.ctx?.permissions.has(WRITE) ?? false;
+    if (this.ctx === null) return true;
+    if (place.stageId === null) return this.unrestricted || this.ctx.permissions.has(WRITE);
     const found = this.stage(place.stageId);
+    if (!found && this.unrestricted) return true;
     return found ? this.stageRights(found.pipeline, found.stage).edit : false;
   }
 
   /** The same rule as `canSee`, as a condition on `sales_orders`. */
   visibleSql(): SQL {
-    if (this.unrestricted) return sql`true`;
+    if (this.unrestricted) {
+      const hidden = this.pipelines.flatMap((pipeline) =>
+        pipeline.stages.filter((stage) => this.hidden(pipeline, stage)).map((stage) => stage.id),
+      );
+      if (hidden.length === 0) return sql`true`;
+      return sql`(${salesOrders.stageId} IS NULL OR NOT (${idIn(salesOrders.stageId, hidden)}))`;
+    }
     const viewStages: number[] = [];
     const ownOnly: number[] = [];
     for (const pipeline of this.pipelines) {
@@ -283,6 +311,7 @@ export class SalesAccessService {
         pickListTemplateId: row.pickListTemplateId,
         deliveryNoteTemplateId: row.deliveryNoteTemplateId,
         loadedStageId: row.loadedStageId,
+        keeperWarehouseId: row.keeperWarehouseId,
         archivedAt: row.archivedAt,
         createdBy: row.createdBy,
         createdAt: row.createdAt,
@@ -290,7 +319,7 @@ export class SalesAccessService {
         stages: stages
           .filter((stage) => stage.pipelineId === row.id)
           .map((stage) => {
-            const own: Record<StageRight, number[]> = { VIEW: [], EDIT: [], MOVE: [] };
+            const own: Record<StageRight, number[]> = { VIEW: [], EDIT: [], MOVE: [], HIDE: [] };
             for (const entry of stageRoles) {
               if (entry.stageId === stage.id) own[entry.right].push(entry.roleId);
             }
