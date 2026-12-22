@@ -591,7 +591,7 @@ export class PaymentsService implements OnModuleInit {
   /**
    * The document a voucher belongs to, when it is not the accountant's own (ADR-0362 #10): a bank
    * statement line matched to it, a till's hand-in, a shift's handover, an office return's refund,
-   * a rep's collection, a VAT waiver, or a source other than the core's own screens. Such a
+   * a VAT waiver, or a source other than the core's own screens. Such a
    * voucher is undone where it was made.
    */
   private async ownerOf(
@@ -612,8 +612,6 @@ export class PaymentsService implements OnModuleInit {
       SELECT 'pos_shifts' WHERE EXISTS (SELECT 1 FROM pos_shifts WHERE handover_payment_id = ${voucher.id})
       UNION ALL
       SELECT 'pos_office_returns' WHERE EXISTS (SELECT 1 FROM pos_office_returns WHERE payment_id = ${voucher.id})
-      UNION ALL
-      SELECT 'rep_collections' WHERE EXISTS (SELECT 1 FROM rep_collections WHERE payment_id = ${voucher.id})
       UNION ALL
       SELECT 'vat_waivers' WHERE EXISTS (SELECT 1 FROM vat_waivers WHERE document_id = ${voucher.id})`);
     const owners = new Set(rows.map((row) => row.owner));

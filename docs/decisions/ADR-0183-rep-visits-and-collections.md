@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted |
+| Status | Accepted; #5 and #6 (collected money) and «Төлбөр авсан» of #2 and #7 superseded by ADR-0389 |
 | Date | 2026-11-11 |
 | Deciders | Owner (2026-11-11: «Хагас баригдсан хэсгүүдийг надаас асуулт асуухгүйгээр өөрөө мэдэж хий»; the rep app's v1 left out «visit plans» and «payments», ADR-0061), Claude (the shapes below) |
 | Amends | ADR-0061 (the rep app's scope: visits and collected money join it) |

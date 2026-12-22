@@ -233,9 +233,9 @@ Also: the home tile «Хугацаа хэтэрсэн авлагатай хар�
 - Cost of goods sold postings (stock value out of inventory at the sale), customer statements, VAT reports and supplier bills: Finance Core work before go-live now (ADR-0077), supplier bills before procurement (delivery 8).
 - Lots on credit-note returns (returned goods go back without a lot).
 
-## Rep collections (ADR-0183)
+## Rep collections (removed, ADR-0389)
 
-`rep_collections` (migration `0098_rep_visits`, `REVOKE DELETE`): money a rep reports from a store — `PENDING`, then `RECORDED` with `payment_id` / `payment_number` or `REJECTED` with `decision_note`, decided once. `RepCollectionsService`: `create` and `mine` for the rep (`/sales-rep/collections`, `sales.orders.rep`), `list` with the pending totals (`GET /rep-collections`, `finance.read`), `record` — the report `FOR UPDATE`, then `PaymentsService.recordInTx` (a `CUSTOMER_PAYMENT`, `collectedBy` = the rep, key `rep-collection:<id>`) and the mark, one transaction — and `reject` (`finance.payments.record`). A report never changes a balance. Screen `/finance/collections`. Covered by `test/integration/rep-visits.int-spec.ts`.
+Reps no longer report collected money (ADR-0183 #5, #6 were never used). Money a rep brings in is an ordinary customer payment voucher on «Санхүү → Төлбөр» with the rep as `collectedBy`. The empty table `rep_collections` stays until a later migration drops it; nothing reads or writes it.
 
 ## Statements СТ-1 and СТ-2 (ADR-0184)
 

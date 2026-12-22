@@ -128,7 +128,6 @@ import { ErxesPage } from '@/features/erxes/erxes-page';
 import { FinanceSettingsPage } from '@/features/finance/finance-settings-page';
 import { InvoicesPage } from '@/features/finance/invoices-page';
 import { BankStatementsPage } from '@/features/finance/bank-statements-page';
-import { RepCollectionsPage } from '@/features/finance/collections-page';
 import { StatementPrintPage, StatementsPage } from '@/features/finance/statements-page';
 import { RepVisitsPage } from '@/features/sales/visits-page';
 import { TransactionsPage } from '@/features/finance/transactions-page';
@@ -1700,11 +1699,6 @@ function financeRoutes(): RouteObject[] {
     { path: 'finance/invoices', handle: { width: 'wide' }, element: read(<InvoicesPage />) },
     { path: 'finance/payments', handle: { width: 'wide' }, element: read(<PaymentsPage />) },
     { path: 'finance/cash', handle: { width: 'wide' }, element: read(<CashPage />) },
-    {
-      path: 'finance/collections',
-      handle: { width: 'wide' },
-      element: read(<RepCollectionsPage />),
-    },
     {
       path: 'finance/ebarimt-receipts',
       handle: { width: 'wide' },

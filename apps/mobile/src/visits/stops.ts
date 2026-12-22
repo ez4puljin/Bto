@@ -1,5 +1,5 @@
-// «Айлчлал» (ADR-0183), the pure part: the day's stops in the order the rep works them, the
-// counts on the header, and the amount a rep types read as money.
+// «Айлчлал» (ADR-0183), the pure part: the day's stops in the order the rep works them, and
+// the counts on the header.
 
 export interface Stop {
   customerId: number;
@@ -22,14 +22,4 @@ export function progressOf(stops: readonly Stop[]): { visited: number; planned: 
     visited: planned.filter((stop) => stop.visit !== null).length,
     planned: planned.length,
   };
-}
-
-/**
- * The amount as the API takes it, or null when it is not money: digits with optional spaces or
- * commas between thousands, at most two decimals, above zero ("1 500 000" → "1500000").
- */
-export function amountOf(typed: string): string | null {
-  const plain = typed.replace(/[\s,]/g, '');
-  if (!/^[1-9]\d{0,11}(\.\d{1,2})?$/.test(plain)) return null;
-  return plain;
 }

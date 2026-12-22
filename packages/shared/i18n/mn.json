@@ -244,7 +244,6 @@
     "erkhetSync": "Эрхэт тулгалт",
     "expiry": "Хугацааны хяналт",
     "repVisits": "Айлчлал",
-    "repCollections": "Цуглуулсан төлбөр",
     "ebarimtReceipts": "e-Barimt баримт",
     "statements": "Санхүүгийн тайлан",
     "settlementSms": "Тооцооны SMS",
@@ -7919,8 +7918,7 @@
       "results": {
         "ORDERED": "Захиалга авсан",
         "NO_ORDER": "Захиалгагүй",
-        "CLOSED": "Хаалттай байсан",
-        "PAYMENT": "Төлбөр авсан"
+        "CLOSED": "Хаалттай байсан"
       },
       "columns": {
         "visitedAt": "Огноо",
@@ -9308,46 +9306,6 @@
         "PAYMENT_CARD": "Карт",
         "BANK_TRANSFER": "Шилжүүлэг"
       }
-    },
-    "collections": {
-      "title": "Цуглуулсан төлбөр",
-      "pending": "Хүлээгдэж буй {{count}} · {{amount}}",
-      "views": {
-        "PENDING": "Хүлээгдэж буй",
-        "RECORDED": "Бичигдсэн",
-        "REJECTED": "Татгалзсан",
-        "ALL": "Бүгд"
-      },
-      "statuses": {
-        "PENDING": "Хүлээгдэж буй",
-        "RECORDED": "Бичигдсэн",
-        "REJECTED": "Татгалзсан"
-      },
-      "methods": {
-        "CASH": "Бэлэн",
-        "TRANSFER": "Шилжүүлэг"
-      },
-      "columns": {
-        "createdAt": "Огноо",
-        "rep": "Төлөөлөгч",
-        "customer": "Харилцагч",
-        "method": "Хэлбэр",
-        "amount": "Дүн",
-        "status": "Төлөв",
-        "note": "Тайлбар"
-      },
-      "empty": "Төлөөлөгчийн мэдээлсэн төлбөр алга.",
-      "record": "Орлого бичих",
-      "reject": "Татгалзах",
-      "recordTitle": "Орлого бичих",
-      "recordText": "{{rep}} {{name}}-с {{amount}} авсан гэж мэдээлсэн. Мөнгө орсон дансаа сонгоход харилцагчийн төлбөрийн баримт бичигдэж, хамгийн хуучин өрөөс эхлэн хаана.",
-      "moneyAccount": "Мөнгө орсон данс",
-      "chooseAccount": "Данс сонгох",
-      "paidOn": "Огноо",
-      "recorded": "Орлого бичигдлээ: {{number}}",
-      "rejectTitle": "Мэдээллээс татгалзах",
-      "rejectText": "{{name}}-с авсан {{amount}}. Шалтгааныг төлөөлөгч апп дээрээ харна.",
-      "rejected": "Татгалзлаа"
     },
     "statements": {
       "title": "Санхүүгийн тайлан",
@@ -13970,10 +13928,6 @@
     },
     "visits": {
       "title": "Айлчлал",
-      "tabs": {
-        "today": "Өнөөдөр",
-        "money": "Төлбөр"
-      },
       "progress": "{{day}} · {{visited}} / {{planned}} дэлгүүр",
       "progressCount": "{{visited}} / {{planned}} дэлгүүр",
       "open": "Очих ({{n}})",
@@ -13988,30 +13942,12 @@
       "close": "Хаах",
       "save": "Хадгалах",
       "saved": "Айлчлал тэмдэглэгдлээ",
-      "reported": "Төлбөр нягтланд мэдээлэгдлээ",
       "note": "Тэмдэглэл",
       "notePlaceholder": "Заавал биш",
-      "amount": "Авсан дүн",
-      "amountPlaceholder": "500 000",
-      "moneyHint": "Энэ нь зөвхөн мэдээлэл. Нягтлан орлого бичсэний дараа дэлгүүрийн тооцоо буурна.",
-      "noMoney": "Мэдээлсэн төлбөр алга",
-      "noMoneyHint": "Дэлгүүрээс мөнгө авсан бол айлчлалаа «Төлбөр авсан» гэж тэмдэглэнэ.",
-      "recordedAs": "Орлого бичигдсэн: {{number}}",
-      "rejectedWhy": "Татгалзсан: {{reason}}",
       "results": {
         "ORDERED": "Захиалга авсан",
         "NO_ORDER": "Захиалгагүй",
-        "CLOSED": "Хаалттай байсан",
-        "PAYMENT": "Төлбөр авсан"
-      },
-      "methods": {
-        "CASH": "Бэлэн",
-        "TRANSFER": "Шилжүүлэг"
-      },
-      "statuses": {
-        "PENDING": "Нягтлан хүлээж байна",
-        "RECORDED": "Орлого бичигдсэн",
-        "REJECTED": "Татгалзсан"
+        "CLOSED": "Хаалттай байсан"
       }
     },
     "org": {

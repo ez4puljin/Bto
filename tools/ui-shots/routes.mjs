@@ -159,7 +159,6 @@ export const ROUTES = [
   },
   { area: 'finance', name: 'statements-print', path: '/finance/statements/print?kind=BALANCE' },
   { area: 'finance', name: 'ebarimt-receipts', path: '/finance/ebarimt-receipts' },
-  { area: 'finance', name: 'rep-collections', path: '/finance/collections?status=ALL' },
   { area: 'pricing', name: 'price-labels', path: '/pricing/labels/print?ids={labelIds}' },
   { area: 'pricing', name: 'profiles', path: '/pricing/profiles' },
   { area: 'pricing', name: 'profiles-new', path: '/pricing/profiles?new=1', dialog: true },

@@ -48,7 +48,6 @@ const RESULT_TONE: Record<VisitResult, 'success' | 'secondary' | 'warning' | 'de
   ORDERED: 'success',
   NO_ORDER: 'secondary',
   CLOSED: 'warning',
-  PAYMENT: 'default',
 };
 
 /**

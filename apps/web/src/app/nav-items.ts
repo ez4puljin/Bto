@@ -663,12 +663,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { to: '/finance/payments', label: 'nav.payments', icon: Coins, permission: 'finance.read' },
       {
-        to: '/finance/collections',
-        label: 'nav.repCollections',
-        icon: HandCoins,
-        permission: 'finance.read',
-      },
-      {
         to: '/finance/ebarimt-receipts',
         label: 'nav.ebarimtReceipts',
         icon: ReceiptText,
