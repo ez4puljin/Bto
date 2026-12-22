@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import { SYSTEM_ROLE_PERMISSIONS } from '@tugeel/shared/auth';
@@ -271,6 +271,58 @@ describe('warehouse sales page', () => {
     expect(
       within(first).getByText(mn.sales.work.cardCreatedBy.replace('{{name}}', 'Оффис Сараа')),
     ).toBeInTheDocument();
+  });
+
+  it('folds a stage without orders, takes a card dropped on it and remembers what was opened', async () => {
+    const pipeline: Schemas['SalesPipeline'] = {
+      ...PIPELINE,
+      stages: PIPELINE.stages.map((entry) =>
+        entry.id === 2 ? { ...entry, name: 'Хоосон' } : entry,
+      ),
+    };
+    const cards = CARDS.map((entry) =>
+      entry.stageId === 2 ? { stageId: 2, count: 0, total: '0', cards: [] } : entry,
+    );
+    const fetchMock = signedIn(
+      OFFICE_ME,
+      routes({
+        'GET /api/v1/sales-pipelines/10': () => json(pipeline),
+        'GET /api/v1/sales-pipelines/10/cards': () => json(cards),
+        'POST /api/v1/sales-orders/5/move': () =>
+          json({ order: { ...ORDER, id: 5, status: 'CONFIRMED', stageId: 2 }, print: [] }),
+      }),
+    );
+    renderApp('/sales/boards', fetchMock);
+    const user = userEvent.setup();
+    const unfold = `${mn.sales.work.unfoldStage.replace('{{name}}', 'Хоосон')} (0)`;
+    const strip = await screen.findByRole('button', { name: unfold });
+    const region = screen.getByRole('region', { name: 'Хоосон' });
+    expect(region).toHaveAttribute('data-folded', 'true');
+    expect(screen.getByRole('region', { name: 'ХТ Захиалга' })).not.toHaveAttribute('data-folded');
+    // A card is dropped onto the strip as onto an open column.
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? '',
+    };
+    fireEvent.dragStart(screen.getByRole('article', { name: '20261015_0005' }), { dataTransfer });
+    const over = createEvent.dragOver(region, { dataTransfer });
+    fireEvent(region, over);
+    expect(over.defaultPrevented).toBe(true);
+    fireEvent.drop(region, { dataTransfer });
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/sales-orders/5/move')).toHaveLength(1),
+    );
+    // Opened by hand it stays open, on the next visit too, until its menu folds it.
+    await user.click(strip);
+    expect(region).not.toHaveAttribute('data-folded');
+    cleanup();
+    renderApp('/sales/boards', fetchMock);
+    const menuName = mn.sales.work.stageMenu.replace('{{name}}', 'Хоосон');
+    await screen.findByRole('article', { name: '20261015_0005' });
+    await user.click(screen.getByRole('button', { name: menuName }));
+    await user.click(await screen.findByRole('menuitem', { name: mn.sales.work.foldStage }));
+    expect(await screen.findByRole('button', { name: unfold })).toBeInTheDocument();
   });
 
   it('moves a card through its menu with a key and offers the stage’s documents', async () => {

@@ -14,6 +14,7 @@ import {
   Bot,
   Layers,
   CalendarDays,
+  ChevronsRightLeft,
   Clock,
   Ellipsis,
   MessageSquareText,
@@ -95,6 +96,7 @@ import { canMoveTo } from './stage-moves';
 import { StageMark } from './stage-mark';
 import { PLAIN_COLUMN, STAGE_TONES } from './stage-tones';
 import { useMover } from './use-mover';
+import { useStageFolds } from './use-stage-folds';
 
 const DRAG_TYPE = 'application/x-tugeel-order';
 /** Space kept under the board, in rem as the page's bottom padding is (`pb-10`). */
@@ -112,7 +114,9 @@ const BATCH_JOINABLE: readonly OrderCard['status'][] = ['DRAFT', ...PICKING_STAT
  * sort, the cards dragged (or moved through a menu) from stage to stage; a stage header holds its
  * count and total, «+» (a new order in a stage without an action) and the stage's «⋯» menu. The
  * board fits the window (ADR-0066; a tablet too, ADR-0201): each column scrolls its own cards under
- * its header and the sideways scrollbar stays in view.
+ * its header and the sideways scrollbar stays in view. A pipeline has about eleven stages and
+ * orders in one to four of them, so a stage without orders folds into a narrow strip and the others
+ * share the width (owner 2026-12-23, screens of 1920 and less); `useStageFolds` keeps the choices.
  */
 export function BoardView({
   pipeline,
@@ -179,6 +183,7 @@ export function BoardView({
     pipelineId: number;
   } | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  const folds = useStageFolds();
   const [printing, setPrinting] = useState<{ stage: SalesStage; column: StageCards } | null>(null);
   // Owner 2026-12-08: the board archives a stage's orders; a stage itself only in the settings.
   const [archiving, setArchiving] = useState<{ stage: SalesStage; count: number } | null>(null);
@@ -273,163 +278,198 @@ export function BoardView({
           const more = column ? column.count - column.cards.length : 0;
           // ADR-0129 #3: the columns that hold or move stock are tinted, each action marked.
           const tone = STAGE_TONES[stage.action];
-          // An empty column gives its width to the full ones (UI review: on a PC the busy
-          // column sat past the right edge behind five empty ones). Only once the cards have
-          // loaded, so the board does not jump while it loads.
-          const empty = Boolean(cards.data) && (column?.count ?? 0) === 0;
+          const count = column?.count ?? 0;
+          // Only once the cards have loaded, so the board does not jump while it loads.
+          const empty = Boolean(cards.data) && count === 0;
+          const folded = folds.isFolded(stage.id, empty);
+          const dropRefused =
+            dragging !== null &&
+            dragging.stageId !== stage.id &&
+            !(stage.canMove && allows(dragging.stageId, stage));
           return (
             <section
               key={stage.id}
               aria-label={stage.name}
               data-over={over === stage.id ? 'true' : undefined}
               data-action={stage.action}
-              data-empty={empty ? 'true' : undefined}
+              data-folded={folded ? 'true' : undefined}
               className={cn(
-                'flex min-h-0 shrink-0 flex-col rounded-xl p-2 data-[over=true]:ring-2 data-[over=true]:ring-ring/40',
-                empty ? 'w-48' : 'w-72',
+                'flex min-h-0 flex-col rounded-xl transition-opacity data-[over=true]:ring-2 data-[over=true]:ring-ring/60',
+                folded ? 'w-11 shrink-0' : 'max-w-96 min-w-62 flex-1 p-2',
                 tone?.column || PLAIN_COLUMN,
+                dropRefused && 'opacity-40',
               )}
               onDragOver={(event) => {
                 if (!stage.canMove || !dragging || !allows(dragging.stageId, stage)) return;
                 event.preventDefault();
                 if (over !== stage.id) setOver(stage.id);
               }}
-              onDragLeave={() => setOver((current) => (current === stage.id ? null : current))}
+              onDragLeave={(event) => {
+                // Moving onto a child of the column is not leaving it.
+                if (
+                  event.relatedTarget instanceof Node &&
+                  event.currentTarget.contains(event.relatedTarget)
+                ) {
+                  return;
+                }
+                setOver((current) => (current === stage.id ? null : current));
+              }}
               onDrop={stage.canMove ? dropOn(stage) : undefined}
             >
-              <header className="flex min-h-9 shrink-0 items-center justify-between gap-1 pr-0.5 pl-2">
-                <h2
-                  className={cn(
-                    'min-w-0 text-sm font-semibold',
-                    empty ? 'line-clamp-2 break-words' : 'truncate',
-                    tone?.title,
-                  )}
-                  title={stage.name}
-                >
-                  {stage.name}
-                  <span className="ml-2 font-normal text-muted-foreground">
-                    {column?.count ?? 0}
-                  </span>
-                </h2>
-                <div className="flex shrink-0 items-center">
-                  {column && new Decimal(column.total).gt(0) ? (
-                    <span className="mr-1 font-mono text-xs text-muted-foreground">
-                      {formatTugrik(column.total)}
-                    </span>
-                  ) : null}
-                  {canCreate && stage.action === 'NONE' && stage.canMove ? (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`${t('sales.work.addHere')}: ${stage.name}`}
-                      title={`${t('sales.work.addHere')}: ${stage.name}`}
-                      onClick={() => onNew(stage.id)}
-                    >
-                      <Plus />
-                    </Button>
-                  ) : null}
-                  <StageMenu
-                    stage={stage}
-                    onBatch={
-                      stage.canMove
-                        ? () => {
-                            batchAction.clear();
-                            setPicking({ stage, cards: singlesOf(stage), batchId: null });
-                          }
-                        : null
-                    }
-                    onSort={(value) => sort(stage, value)}
-                    onPrint={() =>
-                      setPrinting({
-                        stage,
-                        column: column ?? { stageId: stage.id, count: 0, total: '0', cards: [] },
-                      })
-                    }
-                    onArchiveCards={() => {
-                      action.clear();
-                      setArchiving({ stage, count: column?.count ?? 0 });
-                    }}
-                  />
-                </div>
-              </header>
-              {tone ? (
-                <div className="-mt-1 mb-1.5 flex shrink-0 px-2">
-                  <StageMark action={stage.action} />
-                </div>
-              ) : null}
-              {/* overscroll-y only: shift + wheel chains sideways to the board (ADR-0129 #4). */}
-              <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
-                {columnItems(column?.cards ?? []).map((item) => {
-                  if (item.kind === 'batch') {
-                    return (
-                      <BatchCard
-                        key={`batch-${item.id}`}
-                        id={item.id}
-                        cards={item.cards}
-                        targets={stages.filter((target) => canMoveTo(live, stage, target, moveAny))}
-                        canAdd={stage.canMove}
-                        onOpen={onOpen}
-                        onMove={(target) => batchMover.start(item.id, target)}
-                        onAdd={() => {
-                          batchAction.clear();
-                          setPicking({ stage, cards: singlesOf(stage), batchId: item.id });
-                        }}
-                        onRemove={(orderId) => removeFromBatch(item.id, orderId)}
-                        onDissolve={() => {
-                          batchAction.clear();
-                          setDissolving(item.id);
-                        }}
-                        onEdit={
-                          picks && item.cards.some((card) => card.status === 'PICKING')
-                            ? () => setEditingBatch(item.id)
+              {folded ? (
+                <FoldedStage
+                  stage={stage}
+                  count={count}
+                  onOpen={() => folds.setFolded(stage.id, false, empty)}
+                  onNew={
+                    canCreate && stage.action === 'NONE' && stage.canMove
+                      ? () => onNew(stage.id)
+                      : null
+                  }
+                />
+              ) : (
+                <>
+                  <header className="shrink-0 px-1.5 pt-0.5 pb-2">
+                    <div className="flex items-start gap-1">
+                      <h2
+                        className={cn(
+                          'line-clamp-2 min-w-0 flex-1 pt-0.5 text-sm leading-snug font-semibold break-words',
+                          tone?.title,
+                        )}
+                        title={stage.name}
+                      >
+                        {stage.name}
+                      </h2>
+                      {canCreate && stage.action === 'NONE' && stage.canMove ? (
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`${t('sales.work.addHere')}: ${stage.name}`}
+                          title={`${t('sales.work.addHere')}: ${stage.name}`}
+                          onClick={() => onNew(stage.id)}
+                        >
+                          <Plus className="size-4" />
+                        </Button>
+                      ) : null}
+                      <StageMenu
+                        stage={stage}
+                        onFold={() => folds.setFolded(stage.id, true, empty)}
+                        onBatch={
+                          stage.canMove
+                            ? () => {
+                                batchAction.clear();
+                                setPicking({ stage, cards: singlesOf(stage), batchId: null });
+                              }
                             : null
                         }
-                        onDragStart={() =>
-                          setDragging({
-                            orderId: item.cards[0]?.id ?? 0,
-                            stageId: stage.id,
-                            batchId: item.id,
+                        onSort={(value) => sort(stage, value)}
+                        onPrint={() =>
+                          setPrinting({
+                            stage,
+                            column: column ?? {
+                              stageId: stage.id,
+                              count: 0,
+                              total: '0',
+                              cards: [],
+                            },
                           })
                         }
-                        onDragEnd={() => setDragging(null)}
+                        onArchiveCards={() => {
+                          action.clear();
+                          setArchiving({ stage, count });
+                        }}
                       />
-                    );
-                  }
-                  const card = item.card;
-                  return (
-                    <Card
-                      key={card.id}
-                      card={card}
-                      targets={stages.filter((target) => canMoveTo(live, stage, target, moveAny))}
-                      elsewhere={elsewhere}
-                      onOpen={() => onOpen(card.id)}
-                      onEdit={
-                        canEditLines &&
-                        LINE_EDIT_STATUSES.includes(card.status) &&
-                        (editsAnywhere || stage.action === 'PICK')
-                          ? () => setEditing(card.id)
-                          : null
+                    </div>
+                    {/* The same second line in every column, so the cards start at one height. */}
+                    <div className="mt-1 flex min-h-5.5 flex-wrap items-center gap-x-1.5 gap-y-1">
+                      <StageCount count={count} />
+                      <StageMark action={stage.action} />
+                      {column && new Decimal(column.total).gt(0) ? (
+                        <span className="ml-auto font-mono text-xs font-medium whitespace-nowrap text-muted-foreground">
+                          {formatTugrik(column.total)}
+                        </span>
+                      ) : null}
+                    </div>
+                  </header>
+                  {/* overscroll-y only: shift + wheel chains sideways to the board (ADR-0129 #4). */}
+                  <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
+                    {columnItems(column?.cards ?? []).map((item) => {
+                      if (item.kind === 'batch') {
+                        return (
+                          <BatchCard
+                            key={`batch-${item.id}`}
+                            id={item.id}
+                            cards={item.cards}
+                            targets={stages.filter((target) =>
+                              canMoveTo(live, stage, target, moveAny),
+                            )}
+                            canAdd={stage.canMove}
+                            onOpen={onOpen}
+                            onMove={(target) => batchMover.start(item.id, target)}
+                            onAdd={() => {
+                              batchAction.clear();
+                              setPicking({ stage, cards: singlesOf(stage), batchId: item.id });
+                            }}
+                            onRemove={(orderId) => removeFromBatch(item.id, orderId)}
+                            onDissolve={() => {
+                              batchAction.clear();
+                              setDissolving(item.id);
+                            }}
+                            onEdit={
+                              picks && item.cards.some((card) => card.status === 'PICKING')
+                                ? () => setEditingBatch(item.id)
+                                : null
+                            }
+                            onDragStart={() =>
+                              setDragging({
+                                orderId: item.cards[0]?.id ?? 0,
+                                stageId: stage.id,
+                                batchId: item.id,
+                              })
+                            }
+                            onDragEnd={() => setDragging(null)}
+                          />
+                        );
                       }
-                      onMove={(target) => mover.start(card.id, target)}
-                      onMoveElsewhere={(pipelineId) =>
-                        setElsewhereTarget({ orderId: card.id, pipelineId })
-                      }
-                      onDragStart={() => setDragging({ orderId: card.id, stageId: stage.id })}
-                      onDragEnd={() => setDragging(null)}
-                    />
-                  );
-                })}
-                {more > 0 ? (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-7 shrink-0 self-start px-2"
-                    onClick={() => onShowStage(stage.id)}
-                  >
-                    {t('sales.boards.more', { count: more })}
-                  </Button>
-                ) : null}
-              </div>
+                      const card = item.card;
+                      return (
+                        <Card
+                          key={card.id}
+                          card={card}
+                          targets={stages.filter((target) =>
+                            canMoveTo(live, stage, target, moveAny),
+                          )}
+                          elsewhere={elsewhere}
+                          onOpen={() => onOpen(card.id)}
+                          onEdit={
+                            canEditLines &&
+                            LINE_EDIT_STATUSES.includes(card.status) &&
+                            (editsAnywhere || stage.action === 'PICK')
+                              ? () => setEditing(card.id)
+                              : null
+                          }
+                          onMove={(target) => mover.start(card.id, target)}
+                          onMoveElsewhere={(pipelineId) =>
+                            setElsewhereTarget({ orderId: card.id, pipelineId })
+                          }
+                          onDragStart={() => setDragging({ orderId: card.id, stageId: stage.id })}
+                          onDragEnd={() => setDragging(null)}
+                        />
+                      );
+                    })}
+                    {more > 0 ? (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-7 shrink-0 self-start px-2"
+                        onClick={() => onShowStage(stage.id)}
+                      >
+                        {t('sales.boards.more', { count: more })}
+                      </Button>
+                    ) : null}
+                  </div>
+                </>
+              )}
             </section>
           );
         })}
@@ -519,18 +559,102 @@ function useBoardHeight(ref: RefObject<HTMLElement | null>): number | null {
   return height;
 }
 
+/** How many orders the stage holds, as a pill. */
+function StageCount({ count }: { count: number }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full bg-card px-1.5 font-mono text-xs font-semibold',
+        count === 0 && 'text-muted-foreground',
+      )}
+    >
+      {count}
+    </span>
+  );
+}
+
 /**
- * A stage's «⋯»: its sort for everyone, printing its cards and archiving its orders. The stage
+ * A folded stage: a narrow strip with its count, its action's icon and its name read upwards. A
+ * press anywhere opens it; a card is dropped onto it as onto an open column.
+ */
+function FoldedStage({
+  stage,
+  count,
+  onOpen,
+  onNew,
+}: {
+  stage: SalesStage;
+  count: number;
+  onOpen: () => void;
+  /** «+»: a new order in this stage; null where it may not start. */
+  onNew: (() => void) | null;
+}) {
+  const { t } = useTranslation();
+  const tone = STAGE_TONES[stage.action];
+  const Icon = tone?.icon;
+  const open = t('sales.work.unfoldStage', { name: stage.name });
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={false}
+        aria-label={`${open} (${count})`}
+        title={
+          stage.action === 'NONE' ? open : `${open} · ${t(`sales.stageMarks.${stage.action}`)}`
+        }
+        className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-hidden rounded-xl pt-2.5 pb-2 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onOpen}
+      >
+        <StageCount count={count} />
+        {tone && Icon ? (
+          <span
+            className={cn(
+              'flex size-5.5 shrink-0 items-center justify-center rounded-full',
+              tone.mark,
+            )}
+          >
+            <Icon className="size-3" aria-hidden />
+          </span>
+        ) : null}
+        <span
+          className={cn(
+            'min-h-0 rotate-180 truncate text-[0.8125rem] font-medium [writing-mode:vertical-rl]',
+            tone?.title,
+          )}
+        >
+          {stage.name}
+        </span>
+      </button>
+      {onNew ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="mx-auto mb-1.5 shrink-0"
+          aria-label={`${t('sales.work.addHere')}: ${stage.name}`}
+          title={`${t('sales.work.addHere')}: ${stage.name}`}
+          onClick={onNew}
+        >
+          <Plus />
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * A stage's «⋯»: folding its column, its sort for everyone, printing its cards and archiving its orders. The stage
  * itself is archived only in the board's settings (owner 2026-12-08).
  */
 function StageMenu({
   stage,
+  onFold,
   onBatch,
   onSort,
   onPrint,
   onArchiveCards,
 }: {
   stage: SalesStage;
+  onFold: () => void;
   /** «Ачилтаар бэлдэх» (ADR-0280); null when the role may not move cards of the stage. */
   onBatch: (() => void) | null;
   onSort: (sort: CardSort) => void;
@@ -543,14 +667,19 @@ function StageMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           aria-label={t('sales.work.stageMenu', { name: stage.name })}
           title={t('sales.work.stageMenu', { name: stage.name })}
         >
-          <Ellipsis />
+          <Ellipsis className="size-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuItem onSelect={onFold}>
+          <ChevronsRightLeft />
+          {t('sales.work.foldStage')}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuLabel>{t('sales.work.sort')}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={stage.cardSort}
@@ -582,6 +711,12 @@ function StageMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** «2026-12-21 14:33» as «12-21 14:33» within this year: the whole date is on hover. */
+function withoutThisYear(text: string): string {
+  const year = businessDate().slice(0, 5);
+  return text.startsWith(year) ? text.slice(year.length) : text;
 }
 
 /** A plain left click on the card itself, not on its controls or its menu, with no text selected. */
@@ -624,6 +759,7 @@ function Card({
 }) {
   const { t } = useTranslation();
   const title = card.number ?? t('sales.order.draftNo', { id: card.id });
+  const lines = t('sales.boards.card.lines', { count: card.lineCount });
   // Owner 2026-12-08: a past delivery day is a reminder in orange, never a refusal.
   const pastDelivery =
     card.fulfilment === 'DELIVERY' &&
@@ -635,7 +771,7 @@ function Card({
       aria-label={title}
       // `relative`: the card's screen-reader-only texts are placed inside it, so the column's and
       // the board's scrollers hold them; unplaced, they widened the page itself (ADR-0201).
-      className="relative shrink-0 cursor-pointer rounded-lg border border-border bg-card p-3 text-sm shadow-card transition-shadow hover:shadow-popover has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring"
+      className="relative shrink-0 cursor-pointer rounded-lg border border-border bg-card p-2.5 text-sm shadow-card transition-shadow hover:shadow-popover has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring"
       onClick={(event) => {
         if (opensCard(event)) onOpen();
       }}
@@ -647,20 +783,13 @@ function Card({
       onDragEnd={onDragEnd}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <button
-            type="button"
-            className="text-left font-medium underline-offset-4 outline-none hover:underline"
-            onClick={onOpen}
-          >
-            {title}
-          </button>
-          <PaymentLabel method={card.paymentMethod} />
-          <OrderStatusBadge status={card.status} />
-          {card.status !== 'DRAFT' || card.stock !== 'NONE' ? (
-            <StockLabel stock={card.stock} />
-          ) : null}
-        </div>
+        <button
+          type="button"
+          className="min-w-0 text-left font-medium underline-offset-4 outline-none hover:underline"
+          onClick={onOpen}
+        >
+          {title}
+        </button>
         <div className="-mt-1 -mr-1 flex shrink-0 items-center">
           {onEdit ? (
             <Button
@@ -732,8 +861,8 @@ function Card({
         </div>
       </div>
       {/* The customer's whole name: it wraps rather than being cut. */}
-      <div className="mt-1.5 flex items-start gap-1">
-        <span className="min-w-0 font-medium leading-snug break-words">{card.customerName}</span>
+      <div className="mt-0.5 flex items-start gap-1">
+        <span className="min-w-0 font-semibold leading-snug break-words">{card.customerName}</span>
         {card.customerOverdue ? (
           // ADR-0101: the customer's overdue debt, a red reminder that never blocks.
           <span
@@ -748,6 +877,13 @@ function Card({
           >
             <AlertTriangle className="size-3.5" aria-hidden />
           </span>
+        ) : null}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        <PaymentLabel method={card.paymentMethod} />
+        <OrderStatusBadge status={card.status} />
+        {card.status !== 'DRAFT' || card.stock !== 'NONE' ? (
+          <StockLabel stock={card.stock} />
         ) : null}
       </div>
       {card.note ? (
@@ -766,28 +902,28 @@ function Card({
       {PICKING_STATUSES.includes(card.status) && card.picks.length > 0 ? (
         <PickParts picks={card.picks} />
       ) : null}
-      <CardMoney card={card} />
-      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <CardMoney card={card} lines={lines} />
+      {/* The delivery day and when the order was sent (owner 2026-12-08), on one line. */}
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
         <span
           className={cn(
             'inline-flex items-center gap-1 font-mono',
             pastDelivery && 'font-semibold text-warning',
           )}
-          title={pastDelivery ? t('sales.boards.card.pastDelivery') : t('sales.order.deliveryDate')}
+          title={`${t(pastDelivery ? 'sales.boards.card.pastDelivery' : 'sales.order.deliveryDate')}: ${card.deliveryDate}`}
         >
           <CalendarDays className="size-3.5" aria-hidden />
           <span className="sr-only">{t('sales.order.deliveryDate')}</span>
-          {card.deliveryDate}
+          {withoutThisYear(card.deliveryDate)}
         </span>
-        <span>{t('sales.boards.card.lines', { count: card.lineCount })}</span>
-      </div>
-      {/* Owner 2026-12-08: when the order was sent, its day and minute. */}
-      <div
-        className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"
-        title={t('sales.boards.card.sentTitle')}
-      >
-        <Clock className="size-3.5" aria-hidden />
-        <span>{t('sales.boards.card.sent', { at: formatUbMinute(card.createdAt) })}</span>
+        {card.total === null ? <span>{lines}</span> : null}
+        <span
+          className="inline-flex items-center gap-1"
+          title={`${t('sales.boards.card.sentTitle')}: ${formatUbMinute(card.createdAt)}`}
+        >
+          <Clock className="size-3.5" aria-hidden />
+          {t('sales.boards.card.sent', { at: withoutThisYear(formatUbMinute(card.createdAt)) })}
+        </span>
       </div>
       {card.autoReason ? (
         <div
@@ -921,9 +1057,9 @@ function ExcludedBlock({ excluded }: { excluded: OrderCard['excluded'] }) {
 
 /**
  * The money of a card: the total in bold; when a discount was taken, the sum before it and the
- * discount above the total. A draft without prices shows nothing.
+ * discount above the total, and how many products it is for. A draft without prices shows nothing.
  */
-function CardMoney({ card }: { card: OrderCard }) {
+function CardMoney({ card, lines }: { card: OrderCard; lines: string }) {
   const { t } = useTranslation();
   if (card.total === null) return null;
   const discount = card.discountTotal === null ? null : new Decimal(card.discountTotal);
@@ -960,7 +1096,10 @@ function CardMoney({ card }: { card: OrderCard }) {
           </dd>
         </>
       ) : null}
-      <dt className="self-end text-muted-foreground">{t('sales.boards.card.total')}</dt>
+      <dt className="self-end text-muted-foreground">
+        {t('sales.boards.card.total')}
+        <span>{` · ${lines}`}</span>
+      </dt>
       <dd className="text-right font-mono text-sm font-semibold text-foreground">
         {formatTugrik(card.preparedTotal ?? card.total)}
       </dd>

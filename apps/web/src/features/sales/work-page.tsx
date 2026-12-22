@@ -217,8 +217,9 @@ export function SalesWorkPage() {
     view === 'BOARD' ? (cards.data ?? []).reduce((sum, stage) => sum + stage.count, 0) : listCount;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <PageHeader
+        dense
         title={current?.name ?? t('sales.work.title')}
         meta={
           pipelines.length > 0 ? (
@@ -258,7 +259,7 @@ export function SalesWorkPage() {
         actions={
           <>
             {isManager ? (
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" size="sm">
                 <Link
                   to={board ? `/sales/boards/settings?board=${board.id}` : '/sales/boards/settings'}
                 >
@@ -267,13 +268,13 @@ export function SalesWorkPage() {
                 </Link>
               </Button>
             ) : pipeline.data?.canManage ? (
-              <Button variant="outline" onClick={() => setConfiguring(true)}>
+              <Button variant="outline" size="sm" onClick={() => setConfiguring(true)}>
                 <Settings2 />
                 {t('sales.work.settings')}
               </Button>
             ) : null}
             {canCreate && current ? (
-              <Button onClick={() => setMany({ new: '1', stage: null })}>
+              <Button size="sm" onClick={() => setMany({ new: '1', stage: null })}>
                 <Plus />
                 {t('sales.orders.new')}
               </Button>
