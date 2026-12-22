@@ -3,9 +3,10 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
-import { useAuthState, useHasPermission } from '@/app/auth-context';
+import { useHasPermission } from '@/app/auth-context';
 import { DateInput } from '@/components/date-input';
 import { FormField } from '@/components/form';
+import { SegmentedControl } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
 import { SearchSelect } from '@/components/search-select';
 import { Button } from '@/components/ui/button';
@@ -38,12 +39,51 @@ import {
   templateOf,
 } from './templates';
 
-/** A4 is 210 mm across: the preview is drawn at this width and zoomed to its column. */
-const SHEET_PX = (210 / 25.4) * 96;
+/**
+ * The paper: A4 with the margins of a Mongolian official paper, or A5 (a request or a note on half
+ * a sheet, owner 2026-12-22) with narrower margins and a smaller letter. The text is set in the
+ * app's own font (Inter), whose Cyrillic, Ө and Ү included, prints clean on every PC.
+ */
+type Paper = 'A4' | 'A5';
+const PAPERS = ['A4', 'A5'] as const;
+const PAPER = {
+  A4: {
+    widthMm: 210,
+    rule: '@page { size: A4; margin: 20mm 15mm 20mm 30mm; }',
+    sheet: 'w-[210mm] min-h-[297mm] py-[20mm] pr-[15mm] pl-[30mm] text-[12pt]',
+    print: 'text-[12pt]',
+  },
+  A5: {
+    widthMm: 148,
+    rule: '@page { size: A5; margin: 12mm 10mm 12mm 18mm; }',
+    sheet: 'w-[148mm] min-h-[210mm] py-[12mm] pr-[10mm] pl-[18mm] text-[10pt]',
+    print: 'text-[10pt]',
+  },
+} as const;
+const PAPER_KEY = 'tugeel.officeDocs.paper.v1';
 
-/** On paper: A4 with the margins of a Mongolian official paper; the app itself is not printed. */
-const PRINT_RULES = `@media print {
-  @page { size: A4; margin: 20mm 15mm 20mm 30mm; }
+function usePaper(): [Paper, (next: Paper) => void] {
+  const [paper, setPaper] = useState<Paper>(() => {
+    try {
+      return window.localStorage.getItem(PAPER_KEY) === 'A5' ? 'A5' : 'A4';
+    } catch {
+      return 'A4';
+    }
+  });
+  const choose = (next: Paper) => {
+    setPaper(next);
+    try {
+      window.localStorage.setItem(PAPER_KEY, next);
+    } catch {
+      // Only the remembering is lost.
+    }
+  };
+  return [paper, choose];
+}
+
+/** On paper: only the sheet; the app itself is not printed. */
+const printRules = (paper: Paper) => `@media print {
+  ${PAPER[paper].rule}
   #root { display: none !important; }
 }`;
 
@@ -78,6 +118,7 @@ export function DocumentsPage() {
   const template = templateOf(search.get('t'));
   const org = useResolvedOrg();
   const [orgOpen, setOrgOpen] = useState(false);
+  const [paper, setPaper] = usePaper();
   const defaults = useDefaults(template, org.details);
   const [draft, setDraft] = useState<DocValues>(() => readDraft(template.key) ?? {});
   const [draftOf, setDraftOf] = useState(template.key);
@@ -114,6 +155,13 @@ export function DocumentsPage() {
         description={t('officeDocs.hint')}
         actions={
           <>
+            <SegmentedControl
+              options={PAPERS}
+              value={paper}
+              label={(value) => value}
+              onChange={setPaper}
+              name={t('officeDocs.paper')}
+            />
             <Button variant="outline" onClick={() => setOrgOpen(true)}>
               {t('officeDocs.orgButton')}
             </Button>
@@ -141,15 +189,20 @@ export function DocumentsPage() {
               <TemplateForm template={template} values={values} onChange={change} />
             </CardContent>
           </Card>
-          <Preview className="col-start-2 @[76rem]:col-start-3">
-            <DocumentSheet template={template} values={values} org={org.details} />
+          <Preview paper={paper} className="col-start-2 @[76rem]:col-start-3">
+            <DocumentSheet template={template} values={values} org={org.details} paper={paper} />
           </Preview>
         </div>
       </div>
       {createPortal(
-        <div className="hidden bg-background font-serif text-[12pt] leading-normal text-foreground print:block">
-          <style>{PRINT_RULES}</style>
-          <DocumentSheet template={template} values={values} org={org.details} />
+        <div
+          className={cn(
+            'hidden bg-background font-sans leading-normal text-foreground print:block',
+            PAPER[paper].print,
+          )}
+        >
+          <style>{printRules(paper)}</style>
+          <DocumentSheet template={template} values={values} org={org.details} paper={paper} />
         </div>,
         document.body,
       )}
@@ -185,14 +238,15 @@ function useResolvedOrg(): { details: OrgDetails; save: (next: Partial<OrgDetail
   return { details, save };
 }
 
-/** The values a fresh template starts with: today, the director as signer, the user as author. */
+const PERSONAL: ReadonlySet<string> = new Set(['request', 'application', 'explanation']);
+
+/** The values a fresh template starts with: today, the director as signer and as addressee. */
 function useDefaults(template: DocTemplate, org: OrgDetails): DocValues {
   const { t } = useTranslation();
-  const auth = useAuthState();
-  const me = auth.status === 'authenticated' ? auth.me.fullName : '';
   const has = (key: FieldKey) => template.fields.some((field) => field.key === key);
   const out: DocValues = {};
-  if (has('docDate')) out.docDate = ubTodayDate();
+  // A person's own paper may be printed blank and written by hand: no date, no signed-in name.
+  if (has('docDate') && !PERSONAL.has(template.key)) out.docDate = ubTodayDate();
   if (has('signerTitle')) out.signerTitle = org.directorTitle;
   if (has('signerName')) out.signerName = org.directorName;
   if (has('accountantName')) out.accountantName = org.accountantName;
@@ -205,9 +259,6 @@ function useDefaults(template: DocTemplate, org: OrgDetails): DocValues {
       name: org.directorName,
     });
   }
-  const personal =
-    template.key === 'request' || template.key === 'application' || template.key === 'explanation';
-  if (personal) out.fullName = me;
   return out;
 }
 
@@ -427,25 +478,37 @@ function StaffPickerList({ onPick }: { onPick: (patch: DocValues) => void }) {
 }
 
 /** The paper as it prints, zoomed down to its column (never up). */
-function Preview({ children, className }: { children: ReactNode; className?: string }) {
+function Preview({
+  children,
+  className,
+  paper,
+}: {
+  children: ReactNode;
+  className?: string;
+  paper: Paper;
+}) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    const measure = () => setZoom(Math.min(1, element.clientWidth / SHEET_PX));
+    const sheetPx = (PAPER[paper].widthMm / 25.4) * 96;
+    const measure = () => setZoom(Math.min(1, element.clientWidth / sheetPx));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [paper]);
   return (
     <section aria-label={t('officeDocs.preview')} className={cn('min-w-0 self-start', className)}>
       <div ref={box} className="w-full">
         <div
           style={{ zoom }}
-          className="w-[210mm] min-h-[297mm] bg-background py-[20mm] pr-[15mm] pl-[30mm] font-serif text-[12pt] leading-normal text-foreground shadow-card"
+          className={cn(
+            'bg-background font-sans leading-normal text-foreground shadow-card',
+            PAPER[paper].sheet,
+          )}
         >
           {children}
         </div>

@@ -19,6 +19,8 @@ interface SheetProps {
   template: DocTemplate;
   values: DocValues;
   org: OrgDetails;
+  /** A5 fits fewer ruled lines for a body written by hand. */
+  paper?: 'A4' | 'A5';
 }
 
 /**
@@ -27,7 +29,7 @@ interface SheetProps {
  * indented, the signature line (title, a line, the short name)). The same component draws the preview and
  * the printout; the page gives it its paper (`documents-page.tsx`).
  */
-export function DocumentSheet({ template, values, org }: SheetProps) {
+export function DocumentSheet({ template, values, org, paper = 'A4' }: SheetProps) {
   switch (template.key) {
     case 'letter':
       return <LetterSheet values={values} org={org} />;
@@ -46,13 +48,20 @@ export function DocumentSheet({ template, values, org }: SheetProps) {
     case 'request':
     case 'application':
     case 'explanation':
-      return <PersonalSheet kind={template.key} values={values} org={org} />;
+      return (
+        <PersonalSheet
+          kind={template.key}
+          values={values}
+          org={org}
+          lines={paper === 'A5' ? 9 : 16}
+        />
+      );
     case 'jobApplication':
       return <JobApplicationSheet template={template} values={values} org={org} />;
   }
 }
 
-type Props = Omit<SheetProps, 'template'>;
+type Props = Omit<SheetProps, 'template' | 'paper'>;
 
 const BLANK = '\u00a0';
 
@@ -118,8 +127,8 @@ function Letterhead(props: Props & { right?: ReactNode; numbered?: boolean }) {
   const reply = textOf(values, 'replyRef');
   return (
     <div className="grid grid-cols-[8cm_1fr] gap-6">
-      <div className="text-center text-[10.5pt] leading-snug">
-        <p className="text-[12pt] font-bold uppercase">{org.name || BLANK}</p>
+      <div className="text-center text-[0.875em] leading-snug">
+        <p className="text-[1em] font-bold uppercase">{org.name || BLANK}</p>
         {org.address ? <p>{org.address}</p> : null}
         {org.phone ? <p>{t('officeDocs.text.phone', { value: org.phone })}</p> : null}
         {org.email ? <p>{t('officeDocs.text.email', { value: org.email })}</p> : null}
@@ -170,7 +179,9 @@ function LetterSheet({ values, org }: Props) {
       ) : null}
       <Signature title={textOf(values, 'signerTitle')} name={textOf(values, 'signerName')} />
       {prepared ? (
-        <p className="mt-12 text-[9pt]">{t('officeDocs.text.preparedBy', { value: prepared })}</p>
+        <p className="mt-12 text-[0.75em]">
+          {t('officeDocs.text.preparedBy', { value: prepared })}
+        </p>
       ) : null}
     </>
   );
@@ -194,7 +205,7 @@ function OrderSheet({ values, org }: Props) {
   return (
     <>
       <Heading>{org.name || BLANK}</Heading>
-      <Heading className="mt-2 text-[14pt]">{t('officeDocs.text.orderHeading')}</Heading>
+      <Heading className="mt-2 text-[1.1667em]">{t('officeDocs.text.orderHeading')}</Heading>
       <DateNumberRow values={values} org={org} />
       <p className="mt-6 text-center font-semibold">{textOf(values, 'subject') || BLANK}</p>
       <p className="mt-4 indent-[1.25cm] text-justify">
@@ -214,12 +225,12 @@ function RegulationSheet({ values, org }: Props) {
   return (
     <>
       {approved ? (
-        <p className="ml-auto max-w-[7cm] text-right text-[10.5pt]">
+        <p className="ml-auto max-w-[7cm] text-right text-[0.875em]">
           {t('officeDocs.text.regulationApproved', { company: org.name, ref: approved })}
         </p>
       ) : null}
       <Heading className="mt-6">{org.name || BLANK}</Heading>
-      <Heading className="mt-1 text-[14pt]">{textOf(values, 'subject') || BLANK}</Heading>
+      <Heading className="mt-1 text-[1.1667em]">{textOf(values, 'subject') || BLANK}</Heading>
       <div className="mt-6 space-y-4">
         {chapters.map((chapter, index) => (
           <div key={index} className="space-y-1">
@@ -278,7 +289,7 @@ function MinutesSheet({ values, org }: Props) {
   return (
     <>
       <Heading>{org.name || BLANK}</Heading>
-      <Heading className="mt-2 text-[14pt]">{t('officeDocs.text.minutesHeading')}</Heading>
+      <Heading className="mt-2 text-[1.1667em]">{t('officeDocs.text.minutesHeading')}</Heading>
       <div className="mt-4 grid grid-cols-3 items-baseline gap-4">
         <span>{parts ? t('officeDocs.text.longDate', parts) : BLANK}</span>
         <span className="text-center">{time || BLANK}</span>
@@ -311,7 +322,7 @@ function ActSheet({ values, org }: Props) {
   return (
     <>
       <Heading>{org.name || BLANK}</Heading>
-      <Heading className="mt-2 text-[14pt]">{t('officeDocs.text.actHeading')}</Heading>
+      <Heading className="mt-2 text-[1.1667em]">{t('officeDocs.text.actHeading')}</Heading>
       <DateNumberRow values={values} org={org} />
       <p className="mt-6 text-center font-semibold">{textOf(values, 'subject') || BLANK}</p>
       <p className="mt-4 indent-[1.25cm]">{t('officeDocs.text.actIntro')}</p>
@@ -350,7 +361,7 @@ function AttorneySheet({ values, org }: Props) {
   return (
     <>
       <Letterhead values={values} org={org} />
-      <Heading className="mt-8 text-[14pt]">{t('officeDocs.text.attorneyHeading')}</Heading>
+      <Heading className="mt-8 text-[1.1667em]">{t('officeDocs.text.attorneyHeading')}</Heading>
       <p className="mt-6 indent-[1.25cm]">
         {t('officeDocs.text.attorneyIntro', { company: org.name })}
       </p>
@@ -396,7 +407,7 @@ function CertificateSheet({ values, org }: Props) {
   return (
     <>
       <Letterhead values={values} org={org} />
-      <Heading className="mt-8 text-[14pt]">{t('officeDocs.text.certificateHeading')}</Heading>
+      <Heading className="mt-8 text-[1.1667em]">{t('officeDocs.text.certificateHeading')}</Heading>
       <div className="mt-6 space-y-1">
         <p className="indent-[1.25cm] text-justify">{[sentence, ...extras].join(' ')}</p>
         {textOf(values, 'note') ? <Paragraphs text={textOf(values, 'note')} /> : null}
@@ -411,10 +422,39 @@ function CertificateSheet({ values, org }: Props) {
   );
 }
 
+/** «Хэнд: …» with the typed value, or a line to write it on by hand. */
+function LabelLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline gap-2">
+      <span className="shrink-0">{label}</span>
+      <span className={cn('min-w-0 flex-1', !value && 'border-b border-foreground')}>
+        {value || BLANK}
+      </span>
+    </div>
+  );
+}
+
+/** Ruled lines for a body written by hand. */
+function WritingLines({ count }: { count: number }) {
+  return (
+    <div>
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="h-[2.2em] border-b border-foreground" />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A request, an application or an explanation. Typed or left blank: every empty part prints as a
+ * line, and an empty body as ruled lines, so the form can be printed and written by hand (owner
+ * 2026-12-22).
+ */
 function PersonalSheet({
   kind,
   values,
-}: Props & { kind: 'request' | 'application' | 'explanation' }) {
+  lines,
+}: Props & { kind: 'request' | 'application' | 'explanation'; lines: number }) {
   const { t } = useTranslation();
   const heading = {
     request: t('officeDocs.text.requestHeading'),
@@ -425,28 +465,34 @@ function PersonalSheet({
   const from = [textOf(values, 'division'), textOf(values, 'position'), name]
     .filter(Boolean)
     .join(' ');
-  const phone = textOf(values, 'phone');
   const subject = textOf(values, 'subject');
+  const body = textOf(values, 'body');
   return (
     <>
-      <div className="ml-auto max-w-[9cm] space-y-1">
-        <p>{t('officeDocs.text.personalTo', { value: textOf(values, 'recipient') })}</p>
-        <p>{t('officeDocs.text.personalFrom', { value: from })}</p>
-        {phone ? <p>{t('officeDocs.text.phone', { value: phone })}</p> : null}
+      <div className="ml-auto w-[9.5cm] space-y-2">
+        <LabelLine label={t('officeDocs.text.toLabel')} value={textOf(values, 'recipient')} />
+        <LabelLine label={t('officeDocs.text.fromLabel')} value={from} />
+        {from ? null : <LabelLine label="" value="" />}
+        <LabelLine label={t('officeDocs.text.phoneLabel')} value={textOf(values, 'phone')} />
       </div>
-      <Heading className="mt-10 text-[14pt]">{heading}</Heading>
+      <Heading className="mt-10 text-[1.1667em]">{heading}</Heading>
       {subject ? <p className="mt-2 text-center font-semibold">{subject}</p> : null}
       <div className="mt-6">
-        <Paragraphs text={textOf(values, 'body')} />
+        {body ? <Paragraphs text={body} /> : <WritingLines count={lines} />}
       </div>
       <div className="mt-10 grid grid-cols-[1fr_5cm_1fr] items-end gap-4">
         <span>{t('officeDocs.text.personalSigned')}</span>
         <span className="border-b border-foreground" />
-        <span>{name ? shortName(name) : BLANK}</span>
+        <span className={cn(!name && 'border-b border-foreground')}>
+          {name ? shortName(name) : BLANK}
+        </span>
       </div>
-      <p className="mt-4">
-        {t('officeDocs.text.date', { value: dotDate(textOf(values, 'docDate')) })}
-      </p>
+      <div className="mt-4 w-[7cm]">
+        <LabelLine
+          label={t('officeDocs.text.dateLabel')}
+          value={dotDate(textOf(values, 'docDate'))}
+        />
+      </div>
     </>
   );
 }
@@ -464,14 +510,14 @@ function JobApplicationSheet({ template, values, org }: SheetProps) {
       <div className="grid grid-cols-[1fr_3cm] gap-6">
         <div>
           <p className="font-bold uppercase">{org.name || BLANK}</p>
-          <Heading className="mt-6 text-left text-[14pt]">
+          <Heading className="mt-6 text-left text-[1.1667em]">
             {t('officeDocs.text.jobApplicationHeading')}
           </Heading>
           <div className="mt-4">
             <FactLines items={facts(['appliedPosition'])} />
           </div>
         </div>
-        <div className="flex h-[4cm] items-center justify-center border border-foreground text-center text-[9pt]">
+        <div className="flex h-[4cm] items-center justify-center border border-foreground text-center text-[0.75em]">
           {t('officeDocs.text.photo')}
         </div>
       </div>
@@ -495,7 +541,7 @@ function JobApplicationSheet({ template, values, org }: SheetProps) {
         item.kind === 'table' ? (
           <div key={item.key} className="mt-5 break-inside-avoid">
             <p className="font-bold">{field(item.key)}</p>
-            <table className="mt-1 w-full border-collapse text-[10.5pt]">
+            <table className="mt-1 w-full border-collapse text-[0.875em]">
               <thead>
                 <tr>
                   {item.columns.map((column) => (
