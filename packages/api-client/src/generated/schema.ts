@@ -13999,6 +13999,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/supplier-sales/pdfs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who downloaded the page's PDFs, when and with which conditions (owner 2026-12-22). */
+        get: operations["Reports_supplierSalesPdfs"];
+        put?: never;
+        post: operations["Reports_recordSupplierSalesPdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/suppliers/{partyId}/entries": {
         parameters: {
             query?: never;
@@ -35437,6 +35454,41 @@ export interface components {
             moves: components["schemas"]["SupplierSalesMove"][];
             movesTotals: components["schemas"]["SupplierSalesTotals"];
             truncated: boolean;
+        };
+        SupplierSalesPdf: {
+            id: number;
+            /** Format: date-time */
+            downloadedAt: string;
+            userId: number | null;
+            userName: string;
+            from: string;
+            to: string;
+            /** @enum {string} */
+            tab: "repDocuments" | "repProducts" | "otherProducts" | "moves";
+            byProduct: boolean;
+            supplierId: number | null;
+            supplierName: string | null;
+            /** @description Null when not chosen by hand */
+            repUserId: number | null;
+            repNames: string[];
+        };
+        SupplierSalesPdfList: {
+            data: components["schemas"]["SupplierSalesPdf"][];
+            nextCursor: string | null;
+        };
+        SupplierSalesPdfRequest: {
+            /** @example 2026-12-01 */
+            from: string;
+            /** @example 2026-12-21 */
+            to: string;
+            /** @description Main supplier; the first named «Милко…» when absent */
+            supplierId?: number;
+            /** @description The rep; the staff whose staff-app setting names the supplier when absent */
+            repUserId?: number;
+            /** @enum {string} */
+            tab: "repDocuments" | "repProducts" | "otherProducts" | "moves";
+            /** @description Summed into one row per product */
+            byProduct: boolean;
         };
         SupplierEntry: {
             entryId: number;
@@ -73451,6 +73503,71 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SupplierSalesReport"];
                 };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Reports_supplierSalesPdfs: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierSalesPdfList"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Reports_recordSupplierSalesPdf: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierSalesPdfRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description RFC 9457 problem details */
             default: {

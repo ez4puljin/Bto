@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it } from 'vitest';
 import { json, renderApp, signedIn } from '@/test/render-app';
-import type { SupplierSalesProduct, SupplierSalesReport } from './api';
+import type { SupplierSalesPdf, SupplierSalesProduct, SupplierSalesReport } from './api';
 
 const product = (over: Partial<SupplierSalesProduct>): SupplierSalesProduct => ({
   productId: 11,
@@ -37,10 +37,28 @@ const REPORT: SupplierSalesReport = {
   truncated: false,
 };
 
-const open = (tab: string) =>
+const PDF: SupplierSalesPdf = {
+  id: 1,
+  downloadedAt: '2026-12-22T02:30:00.000Z',
+  userId: 7,
+  userName: 'Энхтуяа',
+  from: '2026-12-07',
+  to: '2026-12-22',
+  tab: 'moves',
+  byProduct: true,
+  supplierId: 149,
+  supplierName: 'Милко ХХК',
+  repUserId: null,
+  repNames: ['Милко ХТ'],
+};
+
+const open = (tab: string, report = REPORT) =>
   renderApp(
     `/reports/supplier-sales?from=2026-12-01&to=2026-12-21&tab=${tab}`,
-    signedIn(undefined, { 'GET /api/v1/reports/supplier-sales': () => json(REPORT) }),
+    signedIn(undefined, {
+      'GET /api/v1/reports/supplier-sales': () => json(report),
+      'GET /api/v1/reports/supplier-sales/pdfs': () => json({ data: [PDF], nextCursor: null }),
+    }),
   );
 
 const paramsOf = (name: string) => {
@@ -77,5 +95,37 @@ describe('supplier sales rows', () => {
       expect(screen.getAllByText(mn.nav.reportsProductSales).length).toBeGreaterThan(0),
     );
     expect(screen.queryByText(mn.reports.supplierSales.tabs.moves)).not.toBeInTheDocument();
+  });
+
+  it('sums the rows of a product into one', async () => {
+    open('otherProducts', {
+      ...REPORT,
+      otherProducts: [
+        product({ creatorId: 7, creatorName: 'Ганбат' }),
+        product({ creatorId: 8, creatorName: 'Дорж', qty: '1200.000', sales: '2500.00' }),
+      ],
+      otherProductsTotals: { qty: '1205.000', sales: '12500.00' },
+    });
+    expect(await screen.findAllByRole('link', { name: 'Хаан Чипс' })).toHaveLength(2);
+    await userEvent.click(screen.getByText(mn.reports.supplierSales.rows.byProduct));
+    expect(await screen.findByText('1,205')).toBeInTheDocument();
+    expect(paramsOf('Хаан Чипс')).toMatchObject({ pr: '11', by: 'user' });
+  });
+
+  it('shows who downloaded a PDF with which conditions, and opens the report with them', async () => {
+    open('repProducts');
+    await userEvent.click(
+      await screen.findByRole('button', { name: mn.reports.supplierSales.history.open }),
+    );
+    expect(await screen.findByText('Энхтуяа')).toBeInTheDocument();
+    expect(screen.getByText('Милко ХХК · Милко ХТ')).toBeInTheDocument();
+    const href = screen.getByRole('link', { name: /2026-12-22 10:30/ }).getAttribute('href') ?? '';
+    expect(Object.fromEntries(new URL(href, 'http://localhost').searchParams)).toEqual({
+      from: '2026-12-07',
+      to: '2026-12-22',
+      supplier: '149',
+      tab: 'moves',
+      sum: '1',
+    });
   });
 });

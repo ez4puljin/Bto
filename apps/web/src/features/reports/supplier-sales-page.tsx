@@ -1,4 +1,4 @@
-import { Factory, FileDown } from 'lucide-react';
+import { Factory, FileDown, History } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -41,17 +41,31 @@ import {
   type SupplierSalesDocument,
   type SupplierSalesProduct,
   type SupplierSalesReport,
+  useRecordSupplierSalesPdf,
   useSupplierSales,
 } from './api';
 import { useBookOptions } from './books/book-api';
 import { PeekLink, type RecordPeek } from './books/record-peek';
 import { usePeek } from './books/use-peek';
+import { addMoney } from './books/book-format';
 import { idParam, useRange } from './report-helpers';
 import { RefreshControl, ROW_NAME } from './report-kit';
 import { type PdfColumn, reportPdf } from './report-pdf';
+import { SupplierSalesHistory } from './supplier-sales-history';
+import { type ProductSum, sumByProduct } from './supplier-sales-sums';
 
 const TABS = ['repDocuments', 'repProducts', 'otherProducts', 'moves'] as const;
 type Tab = (typeof TABS)[number];
+/** What the table shows: a tab, or a tab's rows summed into one per product (owner 2026-12-22). */
+type View = Tab | 'otherProductsSum' | 'movesSum';
+
+/** The tabs that can be summed: ХТ enters each product once, with its whole count, in Milko's own ERP. */
+function viewOf(tab: Tab, byProduct: boolean): View {
+  if (!byProduct) return tab;
+  return tab === 'otherProducts' ? 'otherProductsSum' : tab === 'moves' ? 'movesSum' : tab;
+}
+const SUMMABLE = ['otherProducts', 'moves'] as const;
+const ROWS = ['each', 'byProduct'] as const;
 
 type ColumnKey =
   | 'date'
@@ -69,6 +83,7 @@ type ColumnKey =
   | 'to'
   | 'confirmedQty'
   | 'unitPrice'
+  | 'avgPrice'
   | 'amount';
 
 interface Column {
@@ -83,8 +98,8 @@ interface Column {
 const L = 'reports.supplierSales' as const;
 const RIGHT = new Set<ColumnKind>(['money', 'qty', 'count']);
 
-/** The columns of each tab, on screen and on paper. */
-const COLUMNS: Record<Tab, readonly Column[]> = {
+/** The columns of each view, on screen and on paper. */
+const COLUMNS: Record<View, readonly Column[]> = {
   repDocuments: [
     { key: 'date', kind: 'date', mm: 20 },
     { key: 'number', kind: 'number', mm: 30 },
@@ -120,6 +135,21 @@ const COLUMNS: Record<Tab, readonly Column[]> = {
     { key: 'unitPrice', kind: 'money', mm: 20 },
     { key: 'amount', kind: 'money', mm: 24 },
   ],
+  otherProductsSum: [
+    { key: 'code', kind: 'code', mm: 24 },
+    { key: 'name', kind: 'text', mm: 90, weight: 3 },
+    { key: 'unit', kind: 'status', mm: 16, drop: 1 },
+    { key: 'qty', kind: 'qty', mm: 24 },
+    { key: 'sales', kind: 'money', mm: 30 },
+  ],
+  movesSum: [
+    { key: 'code', kind: 'code', mm: 24 },
+    { key: 'name', kind: 'text', mm: 76, weight: 3 },
+    { key: 'unit', kind: 'status', mm: 14, drop: 1 },
+    { key: 'confirmedQty', kind: 'qty', mm: 22 },
+    { key: 'avgPrice', kind: 'money', mm: 24 },
+    { key: 'amount', kind: 'money', mm: 26 },
+  ],
 };
 
 const qtyText = (value: string) => (value === '0.000' ? '' : formatQty(value));
@@ -131,13 +161,16 @@ interface RowTexts {
   unknown: string;
 }
 
-/** A tab's rows as plain text cells, the same on screen and on paper, and its total's cells. */
+const otherSums = (report: SupplierSalesReport): ProductSum[] =>
+  sumByProduct(report.otherProducts.map((row) => ({ ...row, amount: row.sales })));
+
+/** A view's rows as plain text cells, the same on screen and on paper, and its total's cells. */
 function tableOf(
-  tab: Tab,
+  view: View,
   report: SupplierSalesReport,
   texts: RowTexts,
 ): { rows: string[][]; total: string[] } {
-  switch (tab) {
+  switch (view) {
     case 'repDocuments':
       return {
         rows: report.repDocuments.map((doc) => [
@@ -191,6 +224,32 @@ function tableOf(
         total: ['', '', priced ? formatMnt(report.movesTotals.sales) : ''],
       };
     }
+    case 'otherProductsSum':
+      return {
+        rows: otherSums(report).map((row) => [
+          row.sku,
+          row.name,
+          row.unit ?? '',
+          qtyText(row.qty),
+          moneyText(row.amount),
+        ]),
+        total: ['', formatMnt(report.otherProductsTotals.sales)],
+      };
+    case 'movesSum': {
+      const sums = sumByProduct(report.moves);
+      const total = sums.reduce<string | null>((sum, row) => addMoney(sum, row.amount), '0');
+      return {
+        rows: sums.map((row) => [
+          row.sku,
+          row.name,
+          row.unit ?? '',
+          qtyText(row.qty),
+          moneyText(row.avgPrice),
+          moneyText(row.amount),
+        ]),
+        total: ['', '', moneyText(total)],
+      };
+    }
   }
 }
 
@@ -219,7 +278,7 @@ function useRowTexts(): RowTexts {
  */
 function productSalesHref(
   report: SupplierSalesReport,
-  row: SupplierSalesProduct,
+  row: Pick<SupplierSalesProduct, 'productId' | 'sku' | 'name'>,
   authorId: number | null,
 ): string {
   const params = new URLSearchParams({
@@ -235,13 +294,26 @@ function productSalesHref(
   return `/reports/product-sales?${params.toString()}`;
 }
 
+/** «Бараа материал баримтаар» on one product's transfers of the same days. */
+function productMovesHref(report: SupplierSalesReport, row: ProductSum): string {
+  const params = new URLSearchParams({
+    from: report.from,
+    to: report.to,
+    t: 'TR',
+    pr: String(row.productId),
+    prn: `${row.sku} - ${row.name}`,
+    dt: '1',
+  });
+  return `/reports/stock-documents?${params.toString()}`;
+}
+
 /** Where a row leads: a product to the report of its sales, a document to its panel. */
 function targetOf(
-  tab: Tab,
+  view: View,
   report: SupplierSalesReport,
   index: number,
 ): { to: string } | { peek: RecordPeek } | null {
-  switch (tab) {
+  switch (view) {
     case 'repDocuments': {
       const doc = report.repDocuments[index];
       return doc ? { peek: documentPeek(doc) } : null;
@@ -259,6 +331,14 @@ function targetOf(
       const move = report.moves[index];
       return move ? { peek: { kind: 'transfer', id: move.transferId } } : null;
     }
+    case 'otherProductsSum': {
+      const row = otherSums(report)[index];
+      return row ? { to: productSalesHref(report, row, null) } : null;
+    }
+    case 'movesSum': {
+      const row = sumByProduct(report.moves)[index];
+      return row ? { to: productMovesHref(report, row) } : null;
+    }
   }
 }
 
@@ -267,11 +347,11 @@ function documentPeek(doc: SupplierSalesDocument): RecordPeek {
   return doc.orderId ? { kind: 'order', id: doc.orderId } : { kind: 'invoice', id: doc.id };
 }
 
-function ReportTable(props: { tab: Tab; report: SupplierSalesReport }) {
+function ReportTable(props: { view: View; report: SupplierSalesReport }) {
   const { t } = useTranslation();
   const peek = usePeek();
   const texts = useRowTexts();
-  const columns = COLUMNS[props.tab];
+  const columns = COLUMNS[props.view];
   const specs: ColumnSpec[] = [
     ...columns.map((column) => ({
       key: column.key,
@@ -281,7 +361,7 @@ function ReportTable(props: { tab: Tab; report: SupplierSalesReport }) {
     })),
     { key: 'chevron', kind: 'chevron' },
   ];
-  const table = tableOf(props.tab, props.report, texts);
+  const table = tableOf(props.view, props.report, texts);
   /** A cell on screen: a document's number and a product's name open what the row opens. */
   const cell = (target: ReturnType<typeof targetOf>, index: number, text: string): ReactNode => {
     const column = columns[index];
@@ -343,7 +423,7 @@ function ReportTable(props: { tab: Tab; report: SupplierSalesReport }) {
         </TableHeader>
         <TableBody>
           {table.rows.map((texts, rowIndex) => {
-            const target = targetOf(props.tab, props.report, rowIndex);
+            const target = targetOf(props.view, props.report, rowIndex);
             const cells = texts.map((text, index) => cell(target, index, text));
             if (!target) return <TableRow key={rowIndex}>{cells}</TableRow>;
             return 'to' in target ? (
@@ -379,6 +459,7 @@ function ReportTable(props: { tab: Tab; report: SupplierSalesReport }) {
  * product, the supplier's products sold through anyone else's orders (by who wrote the order),
  * and its transfers into the supermarket's halls at their unit price — for one day or a period,
  * each tab also as a PDF with the organisation, the conditions and who made it. No till sales.
+ * The last two can be summed by product, and every downloaded PDF is kept in a history (2026-12-22).
  */
 export function SupplierSalesPage() {
   const { t } = useTranslation();
@@ -387,12 +468,17 @@ export function SupplierSalesPage() {
   const range = useRange();
   const action = useAction();
   const [busy, setBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const recordPdf = useRecordSupplierSalesPdf();
   const auth = useAuthState();
   const company = useCompany();
   const [org] = useOrgDetails();
   const texts = useRowTexts();
   const tabParam = search.get('tab');
   const tab: Tab = TABS.find((value) => value === tabParam) ?? 'repDocuments';
+  const summable = SUMMABLE.find((value) => value === tab);
+  const byProduct = summable !== undefined && search.get('sum') === '1';
+  const view = viewOf(tab, byProduct);
   const supplierId = idParam(search.get('supplier'));
   const repUserId = idParam(search.get('rep'));
   const options = useBookOptions();
@@ -409,7 +495,7 @@ export function SupplierSalesPage() {
   const downloadPdf = async (value: SupplierSalesReport) => {
     setBusy(true);
     await action.run(async () => {
-      const table = tableOf(tab, value, texts);
+      const table = tableOf(view, value, texts);
       const legal = company.data;
       const registerNo = legal?.registerNo || org.registerNo;
       const orgLines = [
@@ -437,16 +523,17 @@ export function SupplierSalesPage() {
         [t(`${L}.supplier`), value.supplier?.name ?? ''],
       ];
       if (value.reps.length) facts.push([t(`${L}.rep`), repNames]);
-      facts.push([t(`${L}.pdf.section`), t(`${L}.tabs.${tab}`)]);
+      const section = `${t(`${L}.tabs.${tab}`)}${byProduct ? ` (${t(`${L}.history.summed`)})` : ''}`;
+      facts.push([t(`${L}.pdf.section`), section]);
       const name = auth.status === 'authenticated' ? auth.me.fullName : '';
-      const pdfColumns: PdfColumn[] = COLUMNS[tab].map((column) => ({
+      const pdfColumns: PdfColumn[] = COLUMNS[view].map((column) => ({
         label: t(`${L}.columns.${column.key}`),
         mm: column.mm,
         right: RIGHT.has(column.kind),
       }));
       const blob = await reportPdf({
         org: orgLines,
-        title: `${t(`${L}.title`)} — ${t(`${L}.tabs.${tab}`)}`,
+        title: `${t(`${L}.title`)} — ${section}`,
         facts,
         madeBy: t(`${L}.pdf.madeBy`, {
           name,
@@ -458,7 +545,16 @@ export function SupplierSalesPage() {
         empty: t(`${L}.empty`),
         page: (page, pages) => t(`${L}.pdf.page`, { page, pages }),
       });
-      saveBlob(blob, `milko-${tab}-${value.from}-${value.to}.pdf`);
+      // Into the history first: a file nobody can find there is never handed out.
+      await recordPdf.mutateAsync({
+        from: value.from,
+        to: value.to,
+        tab,
+        byProduct,
+        ...(shownSupplier ? { supplierId: shownSupplier } : {}),
+        ...(repUserId ? { repUserId } : {}),
+      });
+      saveBlob(blob, `milko-${tab}${byProduct ? '-niilber' : ''}-${value.from}-${value.to}.pdf`);
     });
     setBusy(false);
   };
@@ -481,6 +577,10 @@ export function SupplierSalesPage() {
             >
               <FileDown />
               {t(`${L}.pdf.download`)}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
+              <History />
+              {t(`${L}.history.open`)}
             </Button>
           </>
         }
@@ -527,8 +627,16 @@ export function SupplierSalesPage() {
           label={(value) => t(`${L}.tabs.${value}`)}
           onChange={(value) => setParam('tab', value === 'repDocuments' ? null : value)}
         />
+        {summable ? (
+          <SegmentedControl
+            options={ROWS}
+            value={byProduct ? 'byProduct' : 'each'}
+            label={(value) => t(`${L}.rows.${value}`)}
+            onChange={(value) => setParam('sum', value === 'byProduct' ? '1' : null)}
+          />
+        ) : null}
         <span className="text-[0.8125rem] text-muted-foreground">
-          {t(`${L}.hints.${tab}`)}
+          {summable && byProduct ? t(`${L}.sumHints.${summable}`) : t(`${L}.hints.${tab}`)}
           {tab === 'moves' ? '' : ` · ${t(`${L}.netNote`)}`}
           {repNames && tab !== 'moves' ? ` · ${t(`${L}.reps`, { names: repNames })}` : ''}
         </span>
@@ -551,7 +659,7 @@ export function SupplierSalesPage() {
             </TableBody>
           </Table>
         ) : data && rowCount(tab, data) > 0 ? (
-          <ReportTable tab={tab} report={data} />
+          <ReportTable view={view} report={data} />
         ) : (
           <EmptyState
             icon={Factory}
@@ -565,6 +673,7 @@ export function SupplierSalesPage() {
           />
         )}
       </ListCard>
+      <SupplierSalesHistory open={historyOpen} onOpenChange={setHistoryOpen} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -9,15 +10,16 @@ import {
   StreamableFile,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { ApiNoContentResponse, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { XLSX_CONTENT_TYPE } from '@tugeel/shared/files';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { xlsxFile } from '../../../common/excel/xlsx-file';
+import { PageQueryDto } from '../../../common/pagination/page';
 import {
   ReportGateInterceptor,
   UngatedReport,
 } from '../../../common/reports/report-gate.interceptor';
-import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
+import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
 import {
   AgingDto,
   AgingItemsDto,
@@ -45,6 +47,8 @@ import {
   SupplierEntriesQueryDto,
   SupplierReportDto,
   SupplierReportQueryDto,
+  SupplierSalesPdfListDto,
+  SupplierSalesPdfRequestDto,
   SupplierSalesQueryDto,
   SupplierSalesReportDto,
 } from '../dto/reports.dto';
@@ -325,6 +329,32 @@ export class ReportsController {
     @Query() query: SupplierSalesQueryDto,
   ): Promise<SupplierSalesReportDto> {
     return this.supplierSales.report(query, ctx.permissions.has('reports.margins.view'));
+  }
+
+  /** Who downloaded the page's PDFs, when and with which conditions (owner 2026-12-22). */
+  @Get('supplier-sales/pdfs')
+  @UngatedReport()
+  @RequirePermission('reports.view')
+  @ApiOkResponse({ type: SupplierSalesPdfListDto })
+  async supplierSalesPdfs(@Query() query: PageQueryDto): Promise<SupplierSalesPdfListDto> {
+    const page = await this.supplierSales.pdfs(query.cursor, query.limit);
+    return {
+      ...page,
+      data: page.data.map((pdf) => ({ ...pdf, downloadedAt: pdf.downloadedAt.toISOString() })),
+    };
+  }
+
+  @Post('supplier-sales/pdfs')
+  @UngatedReport()
+  @HttpCode(204)
+  @RequirePermission('reports.view')
+  @Idempotent()
+  @ApiNoContentResponse()
+  async recordSupplierSalesPdf(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: SupplierSalesPdfRequestDto,
+  ): Promise<void> {
+    await this.supplierSales.recordPdf(ctx, body);
   }
 
   @Get('suppliers/:partyId/entries')
