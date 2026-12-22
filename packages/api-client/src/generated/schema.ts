@@ -25973,7 +25973,7 @@ export interface components {
         /** @enum {string} */
         KpiEvaluatorKind: "MANAGER" | "USER" | "AUTO";
         /** @enum {string} */
-        KpiFrequency: "MONTHLY" | "QUARTERLY" | "HALF_YEARLY" | "YEARLY";
+        KpiFrequency: "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "QUARTERLY" | "HALF_YEARLY" | "YEARLY";
         /** @enum {string} */
         KpiRule: "SCORE";
         PayrollPayslipItem: {

@@ -1,6 +1,7 @@
 import { Decimal } from '@tugeel/shared/money';
 import {
   KPI_FREQUENCIES,
+  kpiPaidMonthly,
   type KpiEvaluatorKind,
   type KpiFrequency,
   PAYROLL_AMOUNT_PATTERN,
@@ -136,7 +137,7 @@ const requestOf = (drafts: readonly KpiDraft[]): PayrollPositionKpiItemRequest[]
 function monthlyTotalOf(drafts: readonly KpiDraft[]): string | null {
   let total = new Decimal(0);
   for (const draft of drafts) {
-    if (draft.frequency !== 'MONTHLY' && draft.evaluatorKind !== 'AUTO') continue;
+    if (!kpiPaidMonthly(draft.frequency) && draft.evaluatorKind !== 'AUTO') continue;
     if (!PAYROLL_AMOUNT_PATTERN.test(draft.amount)) return null;
     total = total.plus(draft.amount);
   }
@@ -387,6 +388,9 @@ function PositionDialog(props: { position: PayrollPositionPay; onClose: () => vo
               }}
             />
           </FormField>
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {t('payroll.web.positions.frequencyHint')}
+          </p>
           <p className="text-[0.8125rem] text-muted-foreground">
             {t('payroll.web.positions.saveHint')}
           </p>

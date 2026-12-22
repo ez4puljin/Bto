@@ -200,7 +200,7 @@ describe('payroll: a position’s KPI definitions', () => {
       item({ source: 'ATTENDANCE', evaluatorKind: 'MANAGER' }),
       item({ evaluatorKind: 'AUTO' }),
       item({ thresholdPercent: '101' }),
-      item({ frequency: 'WEEKLY' }),
+      item({ frequency: 'HOURLY' }),
       item({ key: 'kpi' }),
       item({ name: '  ' }),
       item({ amount: '-5' }),
@@ -238,6 +238,8 @@ describe('payroll: a position’s KPI definitions', () => {
               amount: '100000',
               evaluatorKind: 'USER',
               evaluatorUserId: managerId,
+              // Scored every week, paid every month like a monthly item.
+              frequency: 'WEEKLY',
             }),
             item({
               name: 'Улирлын үнэлгээ',
@@ -261,7 +263,7 @@ describe('payroll: a position’s KPI definitions', () => {
       saved.items.map((entry) => [entry.name, entry.thresholdPercent, entry.frequency]),
     ).toEqual([
       ['Борлуулалт', '80', 'MONTHLY'],
-      ['Цэвэр байдал', '0', 'MONTHLY'],
+      ['Цэвэр байдал', '0', 'WEEKLY'],
       ['Улирлын үнэлгээ', '50', 'QUARTERLY'],
     ]);
     expect(saved.items[1]).toMatchObject({ evaluatorKind: 'USER', evaluatorUserId: managerId });
@@ -437,7 +439,7 @@ describe('payroll: a position’s KPI definitions', () => {
     const line = lineOf(created, anna);
     expect(line.items.map((entry) => [entry.name, entry.amount, entry.frequency])).toEqual([
       ['Борлуулалт', '200000.00', 'MONTHLY'],
-      ['Цэвэр байдал', '100000.00', 'MONTHLY'],
+      ['Цэвэр байдал', '100000.00', 'WEEKLY'],
       ['Улирлын үнэлгээ', '150000.00', 'QUARTERLY'],
     ]);
     const quarterly = line.items[2];

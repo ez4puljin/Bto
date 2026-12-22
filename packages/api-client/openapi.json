@@ -98055,6 +98055,9 @@
       "KpiFrequency": {
         "type": "string",
         "enum": [
+          "DAILY",
+          "WEEKLY",
+          "BIWEEKLY",
           "MONTHLY",
           "QUARTERLY",
           "HALF_YEARLY",
