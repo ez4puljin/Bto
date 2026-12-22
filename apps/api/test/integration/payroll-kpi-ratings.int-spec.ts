@@ -221,7 +221,7 @@ describe('payroll: ratings of KPI items', () => {
           items: [
             ['Цэвэр байдал', 'MANUAL', 'USER', floor.id, 'DAILY'],
             ['Үүрэг даалгавар', 'MANUAL', 'MANAGER', null, 'WEEKLY'],
-            ['Төлөвлөгөө', 'STOCK_ORDERING', 'AUTO', null, 'MONTHLY'],
+            ['Төлөвлөгөө', 'MANUAL', 'MANAGER', null, 'MONTHLY'],
           ].map(([name, source, evaluatorKind, evaluatorUserId, frequency]) => ({
             name,
             source,
@@ -429,7 +429,7 @@ describe('payroll: ratings of KPI items', () => {
     // Nobody rated the weeks yet, and one who never punched in is not 0 by itself.
     expect(itemOf(run, seller.id, orders)).toMatchObject({ scorePercent: null, earned: '0.00' });
     expect(itemOf(run, away.id, clean)).toMatchObject({ scorePercent: null });
-    // A measure Bto does not compute yet is typed by hand, as before.
+    // What a person scores once a month is typed by hand on the run.
     expect(itemOf(run, seller.id, plan).scorePercent).toBeNull();
     const lineOf = (userId: number) => run.lines.find((line) => line.userId === userId);
     // The day still waiting, the weeks, the plan.

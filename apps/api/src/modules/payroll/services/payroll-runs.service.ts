@@ -16,9 +16,7 @@ import {
   type KpiFrequency,
   type KpiRule,
   type KpiSource,
-  KPI_RACE_LIMITS,
   KPI_RACE_PERCENT_PATTERN,
-  kpiEarned,
   monthPlanMinutes,
   type PayrollAdjustmentKind,
   type PayrollAttendanceCounts,
@@ -42,7 +40,7 @@ import { HrReportsService, type ReportRow } from '../../hr';
 import { type AuthContext, AuditService, UserNamesService } from '../../identity';
 import { amountOf, type KpiSheetItem } from '../kpi-sheet';
 import { assertMonth, lockMonth } from '../payroll-month';
-import { monthlyKpiTotal, type PositionKpiItem, positionSheet } from '../position-kpis';
+import { itemEarned, monthlyKpiTotal, type PositionKpiItem, positionSheet } from '../position-kpis';
 import { assertPayroll, PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_SCORE } from '../payroll.rights';
 import {
   payrollAdvances,
@@ -313,9 +311,6 @@ const isRatedItem = (item: Pick<ItemRow, 'source' | 'frequency'>): boolean =>
 /** An item Bto scores by itself, from the ratings or the tills: typing over it needs a reason. */
 const isMeasuredItem = (item: Pick<ItemRow, 'source' | 'frequency' | 'basis'>): boolean =>
   isRatedItem(item) || (item.source !== 'MANUAL' && item.basis !== null);
-/** The plan and the race already say what passes: the threshold is part of the measure (ADR-0386). */
-const passesByItself = (source: KpiSource): boolean =>
-  source === 'SALES_PLAN' || source === 'SALES_RACE';
 /** No score, or one computed while ratings are still waiting: the month is not ready. */
 const isUnscored = (item: ItemRow): boolean =>
   item.scorePercent === null || (item.scoredBy === null && (item.basis?.missing ?? 0) > 0);
@@ -1283,15 +1278,7 @@ export class PayrollRunsService {
           penalty = null;
         }
       }
-      const amount =
-        score === null
-          ? ZERO
-          : kpiEarned(
-              item.amount,
-              score,
-              passesByItself(item.source) ? null : item.thresholdPercent,
-              item.source === 'SALES_RACE' ? KPI_RACE_LIMITS.maxPercent : 100,
-            );
+      const amount = score === null ? ZERO : itemEarned(item, score);
       earned.push(amount);
       await tx
         .update(payrollLineItems)

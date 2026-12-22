@@ -216,6 +216,10 @@ The staff menu's «Агуулахын буцаалт» for who holds `inventory.
 
 `/equipment/mine` is the camera operator's sheet of the week (`facility.equipment.check`): every piece «Хэвийн» or «Гэмтэлтэй» with a few words and a photo, sent again until it is confirmed; `/equipment` and `/equipment/:id` are the organiser's month and the decision (`facility.checks.record`). `mayCheckEquipment` (`src/state/phase.ts`) lets the operator into the app; the reminder on «Нүүр» follows `GET /facility/status`. «Тооллого» shows «Миний оролцоо», the counts the person was called to and their mark, under the open counts.
 
+## 1v. «Миний KPI» (2026-12-23)
+
+`/payroll/terms` opens with the month's KPIs as they stand today (`GET /payroll/me/kpi`): what they pay so far, then a card for each with its score, what it was made of (`src/payroll/basis.ts`, shared with the payslip) and, for the stock KPI, every product the person was charged for (`GET /store-kpi/stock-decisions/mine`). `MonthBar` goes back to earlier months; the salary and the account stay below.
+
 ## 1t. «Борлуулалтын биелэлт» (ADR-0394, 2026-12-23)
 
 `/sales-progress` shows the halls' approved plans, the tills' sales and the best sellers by money and by count. No right names its people: the entry in «Цэс» (`menuOf(me, { salesPlan })`) follows `GET /reports/sales-progress/status`. Code: `src/progress/*`.

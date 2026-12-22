@@ -96,7 +96,7 @@
 - `GET /payroll/me/pending-deductions` (any signed-in person): the caller's own source deductions that no approved payslip holds yet (unsettled, or settled to a run still DRAFT or REVIEW), each with its kind, group of a carry, reference, amount and the month it is set for. No user id, nothing of anyone else.
 - Payslip screen: bonuses (taxed additions) under «Урамшуулал» with their descriptions, the other free lines as before, the deductions by group (expiry loss, count shortage, other), untaxed additions, and the part carried to next month with a note.
 - «Миний цалин»: «Удахгүй суутгагдах» above the months lists the pending deductions; a return credit shows as a plus.
-- «Миний KPI»: the person's own salary account (bank, number, holder), read only, with «Данс бүртгэгдээгүй байна» when none.
+- «Миний KPI»: the person's own salary account (bank, number, holder), read only, with «Данс бүртгэгдээгүй байна» when none. Since 2026-12-23 it opens with the month's KPIs as they stand: `GET /payroll/me/kpi?month=` (any signed-in person, `PayrollMyKpiService`) builds the caller's sheet from their position and takes the scores the run would (`PayrollKpiScoresService.scoresOf(month, userId)`), each with its basis; `earned` is null while nobody can say. An approved month answers with the payslip's own items; a score HR typed on an open run is not shown before the approval.
 
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 

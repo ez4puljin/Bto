@@ -79,3 +79,7 @@ export function splitAdjustments<T extends { kind: string; taxable: boolean }>(
   const bonus = (row: T) => row.kind === 'ADDITION' && row.taxable;
   return { bonuses: rows.filter(bonus), others: rows.filter((row) => !bonus(row)) };
 }
+
+/** How many KPIs have no result to show yet. */
+export const openKpis = (items: readonly { earned: string | null }[]): number =>
+  items.filter((item) => item.earned === null).length;

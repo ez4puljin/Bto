@@ -12,6 +12,7 @@ import {
   type KpiRule,
   type KpiSource,
   kpiDueInMonth,
+  kpiEarned,
   kpiPaidMonthly,
   KPI_RACE_LIMITS,
   PAYROLL_LIMITS,
@@ -264,3 +265,23 @@ export function positionSheet(
   for (const item of periodic) sheet.push(toSheet(item, new Decimal(item.amount)));
   return sheet;
 }
+
+/** The plan and the race already say what passes: the threshold is part of the measure (ADR-0386). */
+const passesByItself = (source: KpiSource): boolean =>
+  source === 'SALES_PLAN' || source === 'SALES_RACE';
+
+/** What an item pays for a score: nothing below its threshold, the race up to its first prize. */
+export const itemEarned = (
+  item: {
+    source: KpiSource;
+    amount: Decimal | string;
+    thresholdPercent?: Decimal | string | null;
+  },
+  score: Decimal,
+): Decimal =>
+  kpiEarned(
+    item.amount,
+    score,
+    passesByItself(item.source) ? null : (item.thresholdPercent ?? null),
+    item.source === 'SALES_RACE' ? KPI_RACE_LIMITS.maxPercent : 100,
+  );

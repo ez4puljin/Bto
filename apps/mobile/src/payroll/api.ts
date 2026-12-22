@@ -9,6 +9,8 @@ import { useSignedIn } from '../state/session';
 export type Payslip = components['schemas']['PayrollPayslip'];
 export type PayslipItem = components['schemas']['PayrollPayslipItem'];
 export type MyTerms = components['schemas']['PayrollMyTerms'];
+export type MyKpiItem = components['schemas']['PayrollMyKpiItem'];
+export type MyStockCharge = components['schemas']['MyStockCharge'];
 export type PendingDeduction = components['schemas']['PayrollMyPendingDeduction'];
 export type ScoringRun = components['schemas']['PayrollScoringRun'];
 export type Scoring = components['schemas']['PayrollScoring'];
@@ -34,6 +36,33 @@ export function useMyTerms() {
     queryFn: async () => unwrap(await session.client.GET('/api/v1/payroll/me/terms')),
     staleTime: 60_000,
     refetchOnMount: true,
+  });
+}
+
+/** «Миний KPI»: the person's KPIs of a month as they stand now. */
+export function useMyKpi(month: string) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: ['payroll', 'kpi', month],
+    queryFn: async () =>
+      unwrap(await session.client.GET('/api/v1/payroll/me/kpi', { params: { query: { month } } })),
+    refetchOnMount: true,
+  });
+}
+
+/** The outages and overstock the person was charged for in a month (ADR-0395). */
+export function useMyStockCharges(month: string, enabled: boolean) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: ['payroll', 'stock-charges', month],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/store-kpi/stock-decisions/mine', {
+          params: { query: { month } },
+        }),
+      ),
+    refetchOnMount: true,
+    enabled,
   });
 }
 

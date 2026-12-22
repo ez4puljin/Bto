@@ -26,6 +26,7 @@ import {
   storedItems,
 } from '../kpi-sheet';
 import { assertPayroll, PAYROLL_MANAGE } from '../payroll.rights';
+import { type PositionKpiItem, positionSheet } from '../position-kpis';
 import { payrollKpiTemplates, payrollRuns, payrollSalaries, payrollTerms } from '../schema';
 import { PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
 import { PayrollSettingsService } from './payroll-settings.service';
@@ -501,6 +502,22 @@ export class PayrollTermsService {
       });
     }
     return result;
+  }
+
+  /**
+   * What one KPI item of a position pays each person in a month: their own KPI amount split over
+   * the position's items (ADR-0378 #4), so a cut typed in tugrik takes exactly that much. The
+   * position's own amount for someone without pay terms.
+   */
+  async kpiItemAmounts(
+    month: string,
+  ): Promise<(userId: number, items: readonly PositionKpiItem[], item: PositionKpiItem) => string> {
+    const terms = await this.activeByUser(this.db, month);
+    return (userId, items, item) => {
+      const own = terms.get(userId);
+      const sheet = own ? positionSheet(items, own.kpiAmount, month, null) : null;
+      return sheet?.find((line) => line.key === item.key)?.amount ?? item.amount;
+    };
   }
 
   /** One person's terms for the month, or null when they are on no run that month. */

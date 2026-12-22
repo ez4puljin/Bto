@@ -12,9 +12,17 @@ import {
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { Permission } from '@tugeel/shared/auth';
 import { ReportGateInterceptor } from '../../../common/reports/report-gate.interceptor';
-import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
+import {
+  type AuthContext,
+  Authenticated,
+  CurrentUser,
+  Idempotent,
+  RequirePermission,
+} from '../../identity';
 import { PosOverstockService } from '../../pos';
 import {
+  MyStockChargeDto,
+  MyStockChargesQueryDto,
   OverstockQueryDto,
   OverstockReportDto,
   StockDecisionMonthDto,
@@ -65,6 +73,18 @@ export class StockDecisionsController {
       ...month,
       rows: month.rows.map((row) => ({ ...row, decidedAt: row.decidedAt.toISOString() })),
     };
+  }
+
+  /** What the caller was charged this month, for «Миний KPI» in the staff app. */
+  @Get('mine')
+  @Authenticated()
+  @ApiOkResponse({ type: [MyStockChargeDto] })
+  async mine(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: MyStockChargesQueryDto,
+  ): Promise<MyStockChargeDto[]> {
+    const rows = await this.decisions.mine(ctx, query.month);
+    return rows.map((row) => ({ ...row, decidedAt: row.decidedAt.toISOString() }));
   }
 
   /** Whoever the stock KPI is measured for, with what is left of it this month. */

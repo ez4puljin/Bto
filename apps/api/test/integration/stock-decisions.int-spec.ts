@@ -59,7 +59,12 @@ describe('decisions on outages and overstock', () => {
   const http = () => request(app.getHttpServer());
   const month = businessDate().slice(0, 7);
 
-  const staff = async (firstName: string, positionId: number): Promise<number> =>
+  const phoneOfAnu = uniquePhone();
+  const staff = async (
+    firstName: string,
+    positionId: number,
+    phone = uniquePhone(),
+  ): Promise<number> =>
     (
       (
         await http()
@@ -69,7 +74,7 @@ describe('decisions on outages and overstock', () => {
           .send({
             firstName,
             lastName: 'Stock',
-            phone: uniquePhone(),
+            phone,
             positionId,
             position: null,
             divisionId: null,
@@ -205,8 +210,19 @@ describe('decisions on outages and overstock', () => {
         ],
       })
       .expect(200);
-    anu = await staff('Ану', seller);
+    anu = await staff('Ану', seller, phoneOfAnu);
     bat = await staff('Бат', seller);
+    await http()
+      .put(`/api/v1/payroll/positions/${seller}/salaries`)
+      .set(bearer(admin))
+      .send({ effective: 'THIS_MONTH' })
+      .expect(200);
+    // Ану's own KPI amount is twice the position's: a charge still takes the tugrik typed.
+    await http()
+      .put(`/api/v1/payroll/terms/${anu}/salary`)
+      .set(bearer(admin))
+      .send({ baseSalary: '500000', kpiAmount: '200000', effective: 'THIS_MONTH' })
+      .expect(200);
     await countFrom(businessDate());
   });
   afterAll(async () => {
@@ -270,6 +286,39 @@ describe('decisions on outages and overstock', () => {
       { userId: bat, count: 1, total: '5000.00' },
     ]);
     expect((await list({ charged: 'false' })).rows).toHaveLength(3);
+
+    // «Миний KPI»: Ану sees her own charge and what the month stands at, and nothing of Бат's.
+    const { accessToken } = await login(app, {
+      username: phoneOfAnu,
+      phone: phoneOfAnu,
+      password: 'Position-2026',
+    });
+    const mine = await http()
+      .get('/api/v1/store-kpi/stock-decisions/mine')
+      .query({ month })
+      .set(bearer(accessToken))
+      .expect(200);
+    expect(mine.body).toHaveLength(1);
+    expect(mine.body).toMatchObject([
+      { kind: 'OUTAGE', productName: 'Сүү', amount: '30000.00', note: 'Захиалаагүй' },
+    ]);
+    const kpi = (
+      await http()
+        .get('/api/v1/payroll/me/kpi')
+        .query({ month })
+        .set(bearer(accessToken))
+        .expect(200)
+    ).body as { approved: boolean; amount: string; earned: string; items: unknown[] };
+    expect(kpi).toMatchObject({ approved: false, amount: '200000.00' });
+    expect(kpi.items).toMatchObject([
+      { source: 'STOCK_ORDERING', earned: kpi.earned, basis: { charges: { outages: 1 } } },
+    ]);
+    // What the counted days are worth is all the month can lose, 30,000 at most.
+    const { atStake } = people.find((person) => person.userId === anu)!;
+    const position = people.find((person) => person.userId === bat)!;
+    expect(Number.parseFloat(atStake)).toBeCloseTo(Number.parseFloat(position.atStake) * 2, 1);
+    const lost = Math.min(30_000, Number.parseFloat(atStake));
+    expect(Math.abs(200_000 - lost - Number.parseFloat(kpi.earned))).toBeLessThan(20);
 
     await cancel(charged.rows[0]!.id).expect(204);
     await cancel(charged.rows[0]!.id).expect(404);

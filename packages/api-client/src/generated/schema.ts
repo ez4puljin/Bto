@@ -7419,6 +7419,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/me/kpi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Миний KPI»: the month as it stands today, before anybody approves it. */
+        get: operations["Payroll_myKpiMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/me/terms": {
         parameters: {
             query?: never;
@@ -18302,6 +18319,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store-kpi/stock-decisions/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the caller was charged this month, for «Миний KPI» in the staff app. */
+        get: operations["StockDecisions_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store-kpi/stock-decisions/people": {
         parameters: {
             query?: never;
@@ -27304,6 +27338,42 @@ export interface components {
             amount: string;
             /** @description The month it is set for */
             month: string | null;
+        };
+        PayrollMyKpiItem: {
+            key: string;
+            name: string;
+            source: components["schemas"]["KpiSource"];
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            amount: string;
+            /** @description null: not scored yet */
+            scorePercent: string | null;
+            /** @description A score below this percent earns nothing (ADR-0378); null: no threshold */
+            thresholdPercent: string | null;
+            evaluatorName: string | null;
+            frequency: components["schemas"]["KpiFrequency"];
+            /** @description What the score was computed from; null when a person typed it */
+            basis: components["schemas"]["PayrollKpiBasis"] | null;
+            /** @description What it pays as things stand; null while nobody can say */
+            earned: string | null;
+        };
+        PayrollMyKpi: {
+            /** @example 2026-12 */
+            month: string;
+            approved: boolean;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            amount: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            earned: string;
+            items: components["schemas"]["PayrollMyKpiItem"][];
         };
         PayrollKpiItem: {
             key: string;
@@ -41831,6 +41901,24 @@ export interface components {
             locked: boolean;
             rows: components["schemas"]["StockDecision"][];
             people: components["schemas"]["StockChargedPerson"][];
+        };
+        MyStockCharge: {
+            /** @description The decision */
+            id: number;
+            kind: components["schemas"]["StockDecisionKind"];
+            warehouseName: string;
+            productName: string;
+            /** Format: date-time */
+            outAt: string | null;
+            note: string | null;
+            /**
+             * @description Money as text
+             * @example 15000.00
+             */
+            amount: string;
+            decidedByName: string | null;
+            /** Format: date-time */
+            decidedAt: string;
         };
         StockLiablePerson: {
             userId: number;
@@ -60466,6 +60554,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollMyPendingDeduction"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_myKpiMonth: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollMyKpi"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -84719,6 +84837,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockDecisions_mine: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyStockCharge"][];
+                };
             };
             /** @description RFC 9457 problem details */
             default: {

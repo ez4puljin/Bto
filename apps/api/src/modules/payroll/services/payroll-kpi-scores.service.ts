@@ -20,6 +20,7 @@ import { PayrollKpiRatingsService } from './payroll-kpi-ratings.service';
 import { employedIn, PayrollPeopleService } from './payroll-people.service';
 import { PayrollPositionKpisService } from './payroll-position-kpis.service';
 import { PayrollSettingsService } from './payroll-settings.service';
+import { PayrollTermsService } from './payroll-terms.service';
 
 /**
  * Every score of a month Bto knows without a person typing it: the ratings' averages (ADR-0385) and
@@ -34,12 +35,17 @@ export class PayrollKpiScoresService {
     private readonly people: PayrollPeopleService,
     private readonly positionKpis: PayrollPositionKpisService,
     private readonly settings: PayrollSettingsService,
+    private readonly terms: PayrollTermsService,
   ) {}
 
-  async scoresOf(month: string): Promise<Map<number, Map<string, MeasuredKpiScore>>> {
+  /** `userId`: only what this person's own scores need. */
+  async scoresOf(
+    month: string,
+    userId?: number,
+  ): Promise<Map<number, Map<string, MeasuredKpiScore>>> {
     const [rated, measured] = await Promise.all([
       this.ratings.scoresOf(month),
-      this.measured(month),
+      this.measured(month, userId),
     ]);
     const scores = new Map<number, Map<string, MeasuredKpiScore>>();
     const add = (userId: number, itemKey: string, score: MeasuredKpiScore) => {
@@ -57,31 +63,37 @@ export class PayrollKpiScoresService {
   }
 
   /** What the bound measures say of every item that names one of them. */
-  private async measured(month: string) {
+  private async measured(month: string, userId?: number) {
     const measures = this.measures();
     if (!measures) return [];
-    const [people, items, plans, kpiFrom] = await Promise.all([
+    const [people, items, plans, kpiFrom, amountOf] = await Promise.all([
       this.people.all(),
       this.positionKpis.itemsByPosition(this.db),
       this.people.plans(month),
       this.settings.kpiFrom(),
+      this.terms.kpiItemAmounts(month),
     ]);
     const range = payrollMonthRange(month);
     const requests: KpiMeasureRequest[] = [];
     for (const person of people) {
       if (person.positionId === null || !employedIn(person, range.from, range.to)) continue;
       const plan = plans.get(person.userId);
-      for (const item of items.get(person.positionId) ?? []) {
+      const defined = items.get(person.positionId) ?? [];
+      for (const item of defined) {
         // The attendance score is the runs' own (the time report is read with the salary's days).
         if (item.source === 'ATTENDANCE' || item.source === 'MANUAL') continue;
         if (!isBuiltKpiSource(item.source)) continue;
+        // A race is run by everybody in it; every other measure is the person's own.
+        if (userId !== undefined && person.userId !== userId && item.source !== 'SALES_RACE') {
+          continue;
+        }
         if (!kpiPaidMonthly(item.frequency) && !kpiDueInMonth(item.frequency, month)) continue;
         requests.push({
           userId: person.userId,
           positionId: person.positionId,
           itemKey: item.key,
           source: item.source,
-          amount: item.amount,
+          amount: amountOf(person.userId, defined, item),
           thresholdPercent: item.thresholdPercent,
           prizes: item.prizes,
           unitCut: item.unitCut,

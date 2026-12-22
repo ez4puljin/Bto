@@ -171,10 +171,10 @@ export class PosStockDecisionsService {
     });
   }
 
-  /** The decisions made in the days, newest first; `charged`: only those somebody answers for. */
+  /** The decisions made in the days, newest first; `charged`: only those somebody (`userId`) answers for. */
   async list(
     range: { from: string; to: string },
-    filter: { charged: boolean; limit: number },
+    filter: { charged: boolean; limit: number; userId?: number },
   ): Promise<StockDecisionView[]> {
     const rows = await this.db
       .select({
@@ -194,7 +194,8 @@ export class PosStockDecisionsService {
           isNull(posStockDecisions.cancelledAt),
           onBusinessDays(posStockDecisions.decidedAt, range),
           filter.charged
-            ? sql`EXISTS (SELECT 1 FROM ${posStockCharges} WHERE ${posStockCharges.decisionId} = ${posStockDecisions.id})`
+            ? sql`EXISTS (SELECT 1 FROM ${posStockCharges} WHERE ${posStockCharges.decisionId} = ${posStockDecisions.id}
+                    AND (${filter.userId ?? null}::bigint IS NULL OR ${posStockCharges.userId} = ${filter.userId ?? null}::bigint))`
             : undefined,
         ),
       )

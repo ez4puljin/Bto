@@ -7,6 +7,7 @@ import { PayrollAdvancesService } from './services/payroll-advances.service';
 import { PayrollExportsService } from './services/payroll-exports.service';
 import { PayrollKpiRatingsService } from './services/payroll-kpi-ratings.service';
 import { PayrollKpiScoresService } from './services/payroll-kpi-scores.service';
+import { PayrollMyKpiService } from './services/payroll-my-kpi.service';
 import { PayrollPeopleService } from './services/payroll-people.service';
 import { PayrollPositionKpisService } from './services/payroll-position-kpis.service';
 import { PayrollRunsService } from './services/payroll-runs.service';
@@ -30,6 +31,7 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollKpiRatingsService,
     PayrollKpiScoresService,
     PayrollRunsService,
+    PayrollMyKpiService,
     PayrollSalariesService,
     PayrollAdvancesService,
     PayrollSourceDeductionsService,
@@ -41,6 +43,7 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollPositionKpisService,
     PayrollKpiRatingsService,
     PayrollRunsService,
+    PayrollMyKpiService,
     PayrollAdvancesService,
     PayrollSourceDeductionsService,
   ],
