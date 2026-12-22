@@ -10989,72 +10989,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sales-rep/collections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SalesRepCollections_mine"];
-        put?: never;
-        /** A report only: the store's balance changes when the accountant records it. */
-        post: operations["SalesRepCollections_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/rep-collections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["RepCollections_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/rep-collections/{id}/record": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** «Орлого бичих»: the voucher and the report's mark in one transaction. */
-        post: operations["RepCollections_record"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/rep-collections/{id}/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["RepCollections_reject"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/finance/reports/statements/{kind}": {
         parameters: {
             query?: never;
@@ -28942,7 +28876,7 @@ export interface components {
         RepTodayVisit: {
             id: number;
             /** @enum {string} */
-            result: "ORDERED" | "NO_ORDER" | "CLOSED" | "PAYMENT";
+            result: "ORDERED" | "NO_ORDER" | "CLOSED";
             note: string | null;
             /** Format: date-time */
             visitedAt: string;
@@ -28969,7 +28903,7 @@ export interface components {
         RepVisitRequest: {
             customerId: number;
             /** @enum {string} */
-            result: "ORDERED" | "NO_ORDER" | "CLOSED" | "PAYMENT";
+            result: "ORDERED" | "NO_ORDER" | "CLOSED";
             note?: string | null;
         };
         RepVisitCustomer: {
@@ -29004,7 +28938,7 @@ export interface components {
             /** Format: date-time */
             visitedAt: string;
             /** @enum {string} */
-            result: "ORDERED" | "NO_ORDER" | "CLOSED" | "PAYMENT";
+            result: "ORDERED" | "NO_ORDER" | "CLOSED";
             note: string | null;
         };
         RepVisitPage: {
@@ -29015,7 +28949,7 @@ export interface components {
             userId: number;
             userName: string;
             /** @enum {string} */
-            result: "ORDERED" | "NO_ORDER" | "CLOSED" | "PAYMENT";
+            result: "ORDERED" | "NO_ORDER" | "CLOSED";
             visits: number;
             /** @description Different stores among them */
             stores: number;
@@ -31379,61 +31313,6 @@ export interface components {
              * @example 200000.00
              */
             profit: string;
-        };
-        RepCollection: {
-            id: number;
-            userId: number;
-            userName: string;
-            customerId: number;
-            customerCode: string;
-            customerName: string;
-            /** @example 500000.00 */
-            amount: string;
-            /** @enum {string} */
-            method: "CASH" | "TRANSFER";
-            note: string | null;
-            /** Format: date */
-            collectedOn: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** @enum {string} */
-            status: "PENDING" | "RECORDED" | "REJECTED";
-            /** @description The voucher once recorded */
-            paymentId: number | null;
-            paymentNumber: string | null;
-            decidedByName: string | null;
-            /** Format: date-time */
-            decidedAt: string | null;
-            /** @description Why it was refused */
-            decisionNote: string | null;
-        };
-        RepCollectionRequest: {
-            customerId: number;
-            /** @example 500000 */
-            amount: string;
-            /** @enum {string} */
-            method: "CASH" | "TRANSFER";
-            note?: string | null;
-        };
-        RepCollectionPage: {
-            data: components["schemas"]["RepCollection"][];
-            nextCursor: string | null;
-            /** @description Every pending report, whatever the filters */
-            pendingCount: number;
-            /** @example 1500000.00 */
-            pendingAmount: string;
-        };
-        RepCollectionRecordRequest: {
-            /** @description The cash or bank account the money went into */
-            moneyAccountId: number;
-            /**
-             * Format: date
-             * @description Not in the future (Ulaanbaatar)
-             */
-            paidOn: string;
-        };
-        RepCollectionRejectRequest: {
-            reason: string;
         };
         StatementRowAccount: {
             accountId: number;
@@ -67221,177 +67100,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["YearCloseStatus"];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    SalesRepCollections_mine: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RepCollection"][];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    SalesRepCollections_create: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Client-generated UUID, kept until a response arrives */
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RepCollectionRequest"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RepCollection"];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    RepCollections_list: {
-        parameters: {
-            query?: {
-                /** @description nextCursor of the previous page */
-                cursor?: string;
-                limit?: number;
-                status?: "PENDING" | "RECORDED" | "REJECTED";
-                userId?: number;
-                customerId?: number;
-                from?: string;
-                to?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RepCollectionPage"];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    RepCollections_record: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Client-generated UUID, kept until a response arrives */
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RepCollectionRecordRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RepCollection"];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    RepCollections_reject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RepCollectionRejectRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RepCollection"];
                 };
             };
             /** @description RFC 9457 problem details */

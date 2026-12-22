@@ -2,8 +2,6 @@ import {
   BANK_EXPORT_TYPES,
   BANK_LINE_ACTIONS,
   BANK_LINE_KINDS,
-  COLLECTION_METHODS,
-  COLLECTION_STATUSES,
   CUSTOMER_RETURN_LIMITS,
   CUSTOMER_RETURN_PART_STATUSES,
   CUSTOMER_RETURN_STATUSES,
@@ -585,9 +583,8 @@ export const bankStatementSettings = pgTable(
 );
 
 /**
- * Money a rep says a store handed over (ADR-0183). A report changes nothing in the books; the
- * accountant records it as a customer payment voucher (`payment_id`, the Finance Core's document,
- * no FK) or refuses it with `decision_note`. Never changed after the decision, never removed.
+ * Retired (ADR-0386): money a rep said a store handed over (ADR-0183). Nothing reads or writes it
+ * any more; it was never used on the real system. The table is dropped in a later migration.
  */
 export const repCollections = pgTable(
   'rep_collections',
@@ -598,12 +595,12 @@ export const repCollections = pgTable(
       .notNull()
       .references(() => customers.id),
     amount: money('amount').notNull(),
-    method: text('method', { enum: COLLECTION_METHODS }).notNull(),
+    method: text('method').notNull(),
     note: text('note'),
     /** The Ulaanbaatar business date the rep reported it. */
     collectedOn: date('collected_on', { mode: 'string' }).notNull(),
     createdAt: createdAt(),
-    status: text('status', { enum: COLLECTION_STATUSES }).notNull().default('PENDING'),
+    status: text('status').notNull().default('PENDING'),
     paymentId: ref('payment_id'),
     paymentNumber: text('payment_number'),
     decidedBy: userRef('decided_by'),
@@ -618,8 +615,8 @@ export const repCollections = pgTable(
       .on(t.paymentId)
       .where(sql`${t.paymentId} IS NOT NULL`),
     check('rep_collections_amount', sql`${t.amount} > 0`),
-    check('rep_collections_method', inList(t.method, COLLECTION_METHODS)),
-    check('rep_collections_status', inList(t.status, COLLECTION_STATUSES)),
+    check('rep_collections_method', inList(t.method, ['CASH', 'TRANSFER'])),
+    check('rep_collections_status', inList(t.status, ['PENDING', 'RECORDED', 'REJECTED'])),
     check(
       'rep_collections_decided',
       sql`(${t.status} = 'PENDING') = (${t.decidedBy} IS NULL)

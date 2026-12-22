@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountOf, orderedStops, progressOf } from './stops';
+import { orderedStops, progressOf } from './stops';
 
 const stop = (customerId: number, planned: boolean, result: string | null) => ({
   customerId,
@@ -24,14 +24,5 @@ describe('the rep visit list (ADR-0183)', () => {
   it('counts the planned stores visited, not the extra ones', () => {
     expect(progressOf(stops)).toEqual({ visited: 1, planned: 3 });
     expect(progressOf([])).toEqual({ visited: 0, planned: 0 });
-  });
-
-  it('reads a typed amount as money', () => {
-    expect(amountOf('1 500 000')).toBe('1500000');
-    expect(amountOf('25,000.50')).toBe('25000.50');
-    expect(amountOf('0')).toBeNull();
-    expect(amountOf('12.345')).toBeNull();
-    expect(amountOf('abc')).toBeNull();
-    expect(amountOf('')).toBeNull();
   });
 });

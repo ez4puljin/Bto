@@ -11,23 +11,17 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type AppProblem, problemFrom } from '../../../src/api/problem';
 import { useCustomers } from '../../../src/api/rep';
 import {
-  type CollectionMethod,
-  type RepCollection,
   type RepTodayStop,
   useMarkVisit,
-  useMyCollections,
-  useReportCollection,
   useVisitsToday,
   type VisitResult,
 } from '../../../src/api/visits';
-import { shortDate, ubTime } from '../../../src/dates/dates';
-import { formatMnt } from '../../../src/format/format';
+import { ubTime } from '../../../src/dates/dates';
 import { colors, radii, spacing, tabular, type } from '../../../src/theme/tokens';
-import { ChoiceChip, PillButton, SearchField, Segmented } from '../../../src/ui/controls';
+import { ChoiceChip, PillButton, SearchField } from '../../../src/ui/controls';
 import { InputRow, Separator } from '../../../src/ui/grouped';
 import { EmptyState, ProblemText } from '../../../src/ui/kit';
 import { Page, SectionHeader } from '../../../src/ui/layout';
@@ -36,12 +30,9 @@ import { Card, FooterBar, Pill, ProgressBar, type Tone } from '../../../src/ui/s
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Text } from '../../../src/ui/text';
 import { useToast } from '../../../src/ui/toast';
-import { BandSegmented } from '../../../src/visits/band-segmented';
-import { amountOf, orderedStops, progressOf } from '../../../src/visits/stops';
+import { orderedStops, progressOf } from '../../../src/visits/stops';
 
-const RESULTS: readonly VisitResult[] = ['ORDERED', 'NO_ORDER', 'CLOSED', 'PAYMENT'];
-const METHODS: readonly CollectionMethod[] = ['CASH', 'TRANSFER'];
-type Tab = 'today' | 'money';
+const RESULTS: readonly VisitResult[] = ['ORDERED', 'NO_ORDER', 'CLOSED'];
 
 interface Store {
   customerId: number;
@@ -49,84 +40,53 @@ interface Store {
   address: string | null;
 }
 
-const STATUS_TONE: Record<RepCollection['status'], Tone> = {
-  PENDING: 'warn',
-  RECORDED: 'ok',
-  REJECTED: 'bad',
-};
-
 /** What a visit came to, as its pill colours it (the Visits board). */
 const RESULT_TONE: Record<VisitResult, Tone> = {
   ORDERED: 'ok',
   NO_ORDER: 'warn',
   CLOSED: 'neutral',
-  PAYMENT: 'info',
 };
 
 /**
  * «Айлчлал» (ADR-0183): the rep's stores of today from the weekly round the office keeps, each
- * marked with what the visit came to; a store outside the round is added from the search. Money a
- * store hands over is reported here and waits for the accountant — «Төлбөр» lists the rep's own
- * reports with what became of them. Pull to refresh.
+ * marked with what the visit came to; a store outside the round is added from the search. Pull
+ * to refresh.
  */
 export default function VisitsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const toast = useToast();
   const today = useVisitsToday();
-  const collections = useMyCollections();
   const markVisit = useMarkVisit();
-  const report = useReportCollection();
-  const [tab, setTab] = useState<Tab>('today');
   const [store, setStore] = useState<Store | null>(null);
   const [picking, setPicking] = useState(false);
   const [result, setResult] = useState<VisitResult>('ORDERED');
   const [note, setNote] = useState('');
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState<CollectionMethod>('CASH');
   const [key, setKey] = useState(() => Crypto.randomUUID());
-  const [moneyKey, setMoneyKey] = useState(() => Crypto.randomUUID());
   const [problem, setProblem] = useState<AppProblem | null>(null);
 
   const stops = useMemo(() => orderedStops(today.data?.stops ?? []), [today.data]);
   const progress = progressOf(today.data?.stops ?? []);
-  const money = result === 'PAYMENT' ? amountOf(amount) : null;
-  const ready = store !== null && (result !== 'PAYMENT' || money !== null);
 
   const open = (next: Store) => {
     setPicking(false);
     setProblem(null);
     setResult('ORDERED');
     setNote('');
-    setAmount('');
-    setMethod('CASH');
     setKey(Crypto.randomUUID());
-    setMoneyKey(Crypto.randomUUID());
     setStore(next);
   };
 
   const save = async () => {
-    if (!store || !ready) return;
+    if (!store) return;
     setProblem(null);
     const text = note.trim() === '' ? null : note.trim();
     try {
-      if (result === 'PAYMENT' && money !== null) {
-        await report.mutateAsync({
-          key: moneyKey,
-          customerId: store.customerId,
-          amount: money,
-          method,
-          note: text,
-        });
-      }
       await markVisit.mutateAsync({ key, customerId: store.customerId, result, note: text });
-      toast.show({
-        message: result === 'PAYMENT' ? t('mobile.visits.reported') : t('mobile.visits.saved'),
-      });
+      toast.show({ message: t('mobile.visits.saved') });
       setStore(null);
     } catch (error) {
-      // The same keys go again: a part that reached the server is not written twice.
+      // The same key goes again: a visit that reached the server is not written twice.
       setProblem(problemFrom(error));
     }
   };
@@ -179,71 +139,22 @@ export default function VisitsScreen() {
     </View>
   );
 
-  const moneyRow = (row: RepCollection, index: number) => (
-    <View key={row.id}>
-      {index > 0 ? <Separator /> : null}
-      <View style={styles.moneyRow}>
-        <View style={styles.rowTop}>
-          <Text style={[type.rowStrong, styles.rowTitle]} numberOfLines={1}>
-            {row.customerName}
-          </Text>
-          <Text style={[type.rowStrong, tabular]}>{`${formatMnt(row.amount)}₮`}</Text>
-        </View>
-        <View style={styles.rowTop}>
-          <Text style={[type.secondary, styles.rowTitle]} numberOfLines={1}>
-            {[shortDate(row.collectedOn), t(`mobile.visits.methods.${row.method}`), row.note]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
-          <Pill
-            label={t(`mobile.visits.statuses.${row.status}`)}
-            tone={STATUS_TONE[row.status]}
-            style={styles.pill}
-          />
-        </View>
-        {row.status === 'REJECTED' && row.decisionNote ? (
-          <Text style={[type.secondary, styles.rejected]}>
-            {t('mobile.visits.rejectedWhy', { reason: row.decisionNote })}
-          </Text>
-        ) : row.status === 'RECORDED' && row.paymentNumber ? (
-          <Text style={type.secondary}>
-            {t('mobile.visits.recordedAs', { number: row.paymentNumber })}
-          </Text>
-        ) : null}
-      </View>
-    </View>
-  );
-
-  const query = tab === 'today' ? today : collections;
   const total = stops.open.length + stops.done.length;
   return (
     <Page edges={[]}>
-      <StoreHeader title={t('mobile.visits.title')} onBack={() => router.back()}>
-        <BandSegmented
-          options={[
-            { value: 'today', label: t('mobile.visits.tabs.today') },
-            { value: 'money', label: t('mobile.visits.tabs.money') },
-          ]}
-          value={tab}
-          onChange={setTab}
-          label={t('mobile.visits.title')}
-        />
-      </StoreHeader>
+      <StoreHeader title={t('mobile.visits.title')} onBack={() => router.back()} />
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[
-          styles.list,
-          tab === 'today' ? null : { paddingBottom: spacing.xl + insets.bottom },
-        ]}
+        contentContainerStyle={styles.list}
         refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
+          <RefreshControl refreshing={today.isRefetching} onRefresh={() => void today.refetch()} />
         }
       >
-        {query.isLoading ? (
+        {today.isLoading ? (
           <ActivityIndicator style={styles.loading} color={colors.primary} />
-        ) : query.error ? (
-          <ProblemText problem={problemFrom(query.error)} style={styles.problem} />
-        ) : tab === 'today' ? (
+        ) : today.error ? (
+          <ProblemText problem={problemFrom(today.error)} style={styles.problem} />
+        ) : (
           <>
             <Card style={styles.progress}>
               <View style={styles.rowTop}>
@@ -285,27 +196,17 @@ export default function VisitsScreen() {
               </>
             ) : null}
           </>
-        ) : (collections.data ?? []).length === 0 ? (
-          <EmptyState
-            icon={<MapPinned size={44} strokeWidth={1.5} color={colors.muted} />}
-            title={t('mobile.visits.noMoney')}
-            hint={t('mobile.visits.noMoneyHint')}
-          />
-        ) : (
-          <Card flush>{(collections.data ?? []).map(moneyRow)}</Card>
         )}
       </ScrollView>
-      {tab === 'today' ? (
-        <FooterBar>
-          <PillButton
-            title={t('mobile.visits.addStore')}
-            variant="soft"
-            icon={<Plus size={18} strokeWidth={2.4} color={colors.link} />}
-            onPress={() => setPicking(true)}
-            style={styles.fill}
-          />
-        </FooterBar>
-      ) : null}
+      <FooterBar>
+        <PillButton
+          title={t('mobile.visits.addStore')}
+          variant="soft"
+          icon={<Plus size={18} strokeWidth={2.4} color={colors.link} />}
+          onPress={() => setPicking(true)}
+          style={styles.fill}
+        />
+      </FooterBar>
       <StorePicker
         visible={picking}
         onClose={() => setPicking(false)}
@@ -325,8 +226,7 @@ export default function VisitsScreen() {
         footer={
           <PillButton
             title={t('mobile.visits.save')}
-            disabled={!ready}
-            loading={markVisit.isPending || report.isPending}
+            loading={markVisit.isPending}
             onPress={() => void save()}
           />
         }
@@ -343,29 +243,6 @@ export default function VisitsScreen() {
               />
             ))}
           </View>
-          {result === 'PAYMENT' ? (
-            <>
-              <View style={styles.card}>
-                <InputRow
-                  label={t('mobile.visits.amount')}
-                  labelWidth={96}
-                  value={amount}
-                  onChangeText={setAmount}
-                  keyboardType="numeric"
-                  placeholder={t('mobile.visits.amountPlaceholder')}
-                />
-              </View>
-              <Segmented
-                options={METHODS.map((value) => ({
-                  value,
-                  label: t(`mobile.visits.methods.${value}`),
-                }))}
-                value={method}
-                onChange={setMethod}
-              />
-              <Text style={type.secondary}>{t('mobile.visits.moneyHint')}</Text>
-            </>
-          ) : null}
           <View style={styles.card}>
             <InputRow
               label={t('mobile.visits.note')}
@@ -478,8 +355,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dotDone: { backgroundColor: colors.tint.green, borderColor: colors.tint.green },
-  moneyRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.xs },
-  rejected: { color: colors.destructiveText },
   sheetBody: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   pickerSearch: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },

@@ -71,11 +71,6 @@ import { JournalCorrectionsService } from './services/journal-corrections.servic
 import { JournalService } from './services/journal.service';
 import { MoneyAccountsService } from './services/money-accounts.service';
 import { PaymentsService } from './services/payments.service';
-import {
-  RepCollectionsController,
-  SalesRepCollectionsController,
-} from './controllers/rep-collections.controller';
-import { RepCollectionsService } from './services/rep-collections.service';
 import { StatementsController } from './controllers/statements.controller';
 import { StatementsService } from './services/statements.service';
 import { ReceiptCounterAccountsService } from './services/receipt-counter-accounts.service';
@@ -123,7 +118,6 @@ const SERVICES = [
   StockCountAccountsService,
   IssueChosenAccountsService,
   BankStatementsService,
-  RepCollectionsService,
   StatementsService,
   CustomerCounterAccountsService,
   VatWaiversService,
@@ -201,8 +195,6 @@ export class FinanceModule {}
     SupplierBalancesController,
     PeriodsController,
     ReportsController,
-    SalesRepCollectionsController,
-    RepCollectionsController,
     StatementsController,
   ],
 })
