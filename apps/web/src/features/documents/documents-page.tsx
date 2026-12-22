@@ -45,12 +45,15 @@ const PAPER = {
     rule: '@page { size: A4; margin: 20mm 15mm 20mm 30mm; }',
     sheet: 'w-[210mm] min-h-[297mm] py-[20mm] pr-[15mm] pl-[30mm] text-[12pt]',
     print: 'text-[12pt]',
+    // The page inside its margins, a millimetre short so that rounding never opens a second page.
+    body: 'min-h-[256mm]',
   },
   A5: {
     widthMm: 148,
     rule: '@page { size: A5; margin: 12mm 10mm 12mm 18mm; }',
     sheet: 'w-[148mm] min-h-[210mm] py-[12mm] pr-[10mm] pl-[18mm] text-[10pt]',
     print: 'text-[10pt]',
+    body: 'min-h-[185mm]',
   },
 } as const;
 const PAPER_KEY = 'tugeel.officeDocs.paper.v1';
@@ -170,7 +173,7 @@ export function DocumentsPage() {
       <div className="@container">
         <div className="grid grid-cols-[12rem_minmax(0,1fr)] gap-4 @[76rem]:grid-cols-[13rem_minmax(20rem,30rem)_minmax(0,1fr)]">
           <TemplateList current={template.key} onChoose={choose} />
-          <Card>
+          <Card className="self-start">
             <CardHeader>
               <CardTitle>{t(`officeDocs.templates.${template.key}.name`)}</CardTitle>
               <p className="text-sm text-muted-foreground">
@@ -182,7 +185,12 @@ export function DocumentsPage() {
             </CardContent>
           </Card>
           <Preview paper={paper} className="col-start-2 @[76rem]:col-start-3">
-            <DocumentSheet template={template} values={values} org={org} paper={paper} />
+            <DocumentSheet
+              template={template}
+              values={values}
+              org={org}
+              className={PAPER[paper].body}
+            />
           </Preview>
         </div>
       </div>
@@ -194,7 +202,12 @@ export function DocumentsPage() {
           )}
         >
           <style>{printRules(paper)}</style>
-          <DocumentSheet template={template} values={values} org={org} paper={paper} />
+          <DocumentSheet
+            template={template}
+            values={values}
+            org={org}
+            className={PAPER[paper].body}
+          />
         </div>,
         document.body,
       )}
@@ -202,15 +215,20 @@ export function DocumentsPage() {
   );
 }
 
-const PERSONAL: ReadonlySet<string> = new Set(['request', 'application', 'explanation']);
+const HANDWRITTEN: ReadonlySet<string> = new Set([
+  'blankForm',
+  'request',
+  'application',
+  'explanation',
+]);
 
 /** The values a fresh template starts with: today, the director as signer and as addressee. */
 function useDefaults(template: DocTemplate, org: Organisation): DocValues {
   const { t } = useTranslation();
   const has = (key: FieldKey) => template.fields.some((field) => field.key === key);
   const out: DocValues = {};
-  // A person's own paper may be printed blank and written by hand: no date, no signed-in name.
-  if (has('docDate') && !PERSONAL.has(template.key)) out.docDate = ubTodayDate();
+  // These may be printed blank and written by hand: no date, no signed-in name.
+  if (has('docDate') && !HANDWRITTEN.has(template.key)) out.docDate = ubTodayDate();
   if (has('signerTitle')) out.signerTitle = org.directorTitle;
   if (has('signerName')) out.signerName = org.directorName;
   if (has('accountantName')) out.accountantName = org.accountantName;
