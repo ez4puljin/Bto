@@ -106,6 +106,7 @@ describe('store-kpi: scores read from what Bto records', () => {
           'CAMERA_CHECKS',
           'EQUIPMENT_CHECKS',
           'STOCK_COUNTS',
+          'STOCK_ORDERING',
         ].includes(source),
     );
     for (const source of others) await expect(measure(source, anu)).rejects.toThrow('not measured');

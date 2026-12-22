@@ -5,8 +5,6 @@ import { Authenticated } from '../../identity';
 import {
   HallUnsentQueryDto,
   HallUnsentReportDto,
-  StockOutChargesDto,
-  StockOutChargesQueryDto,
   StockOutReportDto,
   StockOutsQueryDto,
 } from '../dto/stock-outs.dto';
@@ -40,13 +38,5 @@ export class StockOutsController {
   @ApiOkResponse({ type: HallUnsentReportDto })
   unsent(@Query() query: HallUnsentQueryDto): Promise<HallUnsentReportDto> {
     return this.hallUnsent.report(query);
-  }
-
-  /** «Хариуцлага» (ADR-0337): the halls' outages charged to staff over the last days. */
-  @Get('charges')
-  @Authenticated()
-  @ApiOkResponse({ type: StockOutChargesDto })
-  charges(@Query() query: StockOutChargesQueryDto): Promise<StockOutChargesDto> {
-    return this.stockOuts.charges(query);
   }
 }

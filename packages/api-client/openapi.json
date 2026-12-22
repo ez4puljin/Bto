@@ -50743,148 +50743,6 @@
         ]
       }
     },
-    "/api/v1/pos/stock-outs/staff": {
-      "get": {
-        "operationId": "PosStockOuts_staff",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/StockOutStaff"
-                  }
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "RFC 9457 problem details",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "pos"
-        ]
-      }
-    },
-    "/api/v1/pos/stock-outs/charges": {
-      "post": {
-        "operationId": "PosStockOuts_charge",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Client-generated UUID, kept until a response arrives",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StockOutChargeRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StockOutChargeResult"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "RFC 9457 problem details",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "pos"
-        ]
-      }
-    },
-    "/api/v1/pos/stock-outs/charges/{id}/cancel": {
-      "post": {
-        "operationId": "PosStockOuts_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Client-generated UUID, kept until a response arrives",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "default": {
-            "description": "RFC 9457 problem details",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "pos"
-        ]
-      }
-    },
     "/api/v1/pos/office-returns/settings": {
       "get": {
         "operationId": "PosOfficeReturns_settings",
@@ -57782,10 +57640,10 @@
             }
           },
           {
-            "name": "liable",
+            "name": "undecided",
             "required": false,
             "in": "query",
-            "description": "ADR-0337: only outages that may be charged",
+            "description": "ADR-0395: only the halls’ outages nobody decided on yet",
             "schema": {
               "type": "boolean"
             }
@@ -57950,85 +57808,6 @@
           }
         ],
         "summary": "«Заалд гараагүй» (ADR-0390): in stock at home, never held by a hall.",
-        "tags": [
-          "reports"
-        ]
-      }
-    },
-    "/api/v1/reports/stock-outs/charges": {
-      "get": {
-        "operationId": "StockOuts_charges",
-        "parameters": [
-          {
-            "name": "days",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": 30,
-              "type": "number",
-              "enum": [
-                7,
-                30,
-                90
-              ]
-            }
-          },
-          {
-            "name": "warehouseId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "userId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "maxLength": 100,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StockOutCharges"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "RFC 9457 problem details",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "«Хариуцлага» (ADR-0337): the halls' outages charged to staff over the last days.",
         "tags": [
           "reports"
         ]
@@ -71207,6 +70986,288 @@
           }
         ],
         "summary": "The staff app's menu: whether the screen is this person's.",
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
+    "/api/v1/store-kpi/stock-decisions": {
+      "post": {
+        "operationId": "StockDecisions_decide",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockDecisionResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "store-kpi"
+        ]
+      },
+      "get": {
+        "operationId": "StockDecisions_month",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          },
+          {
+            "name": "charged",
+            "required": false,
+            "in": "query",
+            "description": "False: also those nobody answers for",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockDecisionMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
+    "/api/v1/store-kpi/stock-decisions/{id}/cancel": {
+      "post": {
+        "operationId": "StockDecisions_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
+    "/api/v1/store-kpi/stock-decisions/people": {
+      "get": {
+        "operationId": "StockDecisions_people",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockLiablePerson"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whoever the stock KPI is measured for, with what is left of it this month.",
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
+    "/api/v1/reports/overstock": {
+      "get": {
+        "operationId": "Overstock_read",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "decided",
+            "required": false,
+            "in": "query",
+            "description": "True: those already decided, not those waiting",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "nextOffset of the previous page",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverstockReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "store-kpi"
         ]
@@ -101550,7 +101611,8 @@
           "SHELF",
           "DAYS_DONE",
           "WEEKS_DONE",
-          "COUNTS"
+          "COUNTS",
+          "CHARGES"
         ]
       },
       "PayrollKpiShare": {
@@ -101769,6 +101831,28 @@
           "absent"
         ]
       },
+      "PayrollKpiChargesBasis": {
+        "type": "object",
+        "properties": {
+          "outages": {
+            "type": "number",
+            "description": "Outages charged to the person (ADR-0395)"
+          },
+          "overstock": {
+            "type": "number"
+          },
+          "total": {
+            "type": "string",
+            "description": "Taken off the item",
+            "example": "300000.00"
+          }
+        },
+        "required": [
+          "outages",
+          "overstock",
+          "total"
+        ]
+      },
       "PayrollKpiBasis": {
         "type": "object",
         "properties": {
@@ -101895,6 +101979,15 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/PayrollKpiCountsBasis"
+              }
+            ]
+          },
+          "charges": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiChargesBasis"
               }
             ]
           }
@@ -127252,73 +127345,6 @@
           "restockHours"
         ]
       },
-      "StockOutStaff": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "fullName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "fullName"
-        ]
-      },
-      "StockOutChargeRequest": {
-        "type": "object",
-        "properties": {
-          "warehouseId": {
-            "type": "number",
-            "minimum": 1
-          },
-          "productId": {
-            "type": "number",
-            "minimum": 1
-          },
-          "outAt": {
-            "type": "string",
-            "description": "outAt of the «Тасарсан бараа» row"
-          },
-          "userIds": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "number",
-              "minimum": 1
-            }
-          },
-          "note": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "warehouseId",
-          "productId",
-          "outAt",
-          "userIds"
-        ]
-      },
-      "StockOutChargeResult": {
-        "type": "object",
-        "properties": {
-          "ids": {
-            "description": "The new charges (people already charged skipped)",
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          }
-        },
-        "required": [
-          "ids"
-        ]
-      },
       "PosOfficeReturnSettings": {
         "type": "object",
         "properties": {
@@ -136230,31 +136256,41 @@
           "number": {
             "type": "string",
             "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
           "kind",
           "id",
-          "number"
+          "number",
+          "createdAt"
         ]
       },
-      "StockOutRowCharge": {
+      "StockOutRowDecision": {
         "type": "object",
         "properties": {
           "id": {
             "type": "number"
           },
-          "userId": {
-            "type": "number"
+          "byName": {
+            "type": "string",
+            "nullable": true
           },
-          "name": {
-            "type": "string"
+          "charged": {
+            "description": "Who answers for it; empty: nobody",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "id",
-          "userId",
-          "name"
+          "byName",
+          "charged"
         ]
       },
       "StockOutRow": {
@@ -136306,7 +136342,7 @@
           "orderedQty": {
             "type": "string",
             "nullable": true,
-            "description": "Base units on open purchase orders (home) or open hall orders (hall)"
+            "description": "Base units on open purchase orders (home) or open hall orders (hall); in the history, on the hall orders made around the outage"
           },
           "homeOnHand": {
             "type": "string",
@@ -136314,7 +136350,7 @@
             "description": "A hall row: free stock at the product’s home warehouse"
           },
           "orders": {
-            "description": "The open orders behind orderedQty",
+            "description": "The orders behind orderedQty",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StockOutRowOrder"
@@ -136334,11 +136370,18 @@
             "type": "boolean",
             "description": "Lasted past the hall’s restock hours"
           },
-          "charges": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockOutRowCharge"
-            }
+          "decidable": {
+            "type": "boolean",
+            "description": "ADR-0395: somebody decides who answers for it"
+          },
+          "decision": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockOutRowDecision"
+              }
+            ]
           }
         },
         "required": [
@@ -136360,7 +136403,8 @@
           "suggestQty",
           "peak",
           "late",
-          "charges"
+          "decidable",
+          "decision"
         ]
       },
       "StockOutLocationTotal": {
@@ -136384,21 +136428,6 @@
           "warehouseName",
           "warehouseKind",
           "count"
-        ]
-      },
-      "StockOutUnsetHall": {
-        "type": "object",
-        "properties": {
-          "warehouseId": {
-            "type": "number"
-          },
-          "warehouseName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "warehouseId",
-          "warehouseName"
         ]
       },
       "StockOutReport": {
@@ -136432,13 +136461,6 @@
             "items": {
               "$ref": "#/components/schemas/StockOutLocationTotal"
             }
-          },
-          "unsetHalls": {
-            "description": "Halls without peak or restock hours",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockOutUnsetHall"
-            }
           }
         },
         "required": [
@@ -136447,8 +136469,7 @@
           "at",
           "rows",
           "nextOffset",
-          "locations",
-          "unsetHalls"
+          "locations"
         ]
       },
       "HallUnsentOrder": {
@@ -136565,6 +136586,21 @@
           "count"
         ]
       },
+      "StockOutHall": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName"
+        ]
+      },
       "HallUnsentReport": {
         "type": "object",
         "properties": {
@@ -136591,7 +136627,7 @@
             "description": "The halls an order can go to",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StockOutUnsetHall"
+              "$ref": "#/components/schemas/StockOutHall"
             }
           },
           "skippedWarehouses": {
@@ -136609,115 +136645,6 @@
           "locations",
           "halls",
           "skippedWarehouses"
-        ]
-      },
-      "StockOutChargeRow": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "warehouseId": {
-            "type": "number"
-          },
-          "warehouseName": {
-            "type": "string"
-          },
-          "productId": {
-            "type": "number"
-          },
-          "sku": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "outAt": {
-            "type": "string"
-          },
-          "peak": {
-            "type": "boolean"
-          },
-          "late": {
-            "type": "boolean"
-          },
-          "userId": {
-            "type": "number"
-          },
-          "userName": {
-            "type": "string"
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdByName": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "warehouseId",
-          "warehouseName",
-          "productId",
-          "sku",
-          "name",
-          "outAt",
-          "peak",
-          "late",
-          "userId",
-          "userName",
-          "note",
-          "createdByName",
-          "createdAt"
-        ]
-      },
-      "StockOutChargePerson": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "number"
-          },
-          "userName": {
-            "type": "string"
-          },
-          "count": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "userId",
-          "userName",
-          "count"
-        ]
-      },
-      "StockOutCharges": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": "number"
-          },
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockOutChargeRow"
-            }
-          },
-          "people": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockOutChargePerson"
-            }
-          }
-        },
-        "required": [
-          "days",
-          "rows",
-          "people"
         ]
       },
       "ReceivedProductsCategory": {
@@ -153305,6 +153232,450 @@
           "concerned"
         ]
       },
+      "StockDecisionKind": {
+        "type": "string",
+        "enum": [
+          "OUTAGE",
+          "OVERSTOCK"
+        ]
+      },
+      "StockDecisionItem": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "outAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "OUTAGE: outAt of the «Тасарсан бараа» row, as it was given"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "productId"
+        ]
+      },
+      "StockChargeInput": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "15000.00"
+          }
+        },
+        "required": [
+          "userId",
+          "amount"
+        ]
+      },
+      "StockDecisionRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockDecisionKind"
+              }
+            ]
+          },
+          "items": {
+            "minItems": 1,
+            "description": "One, when somebody is charged",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockDecisionItem"
+            }
+          },
+          "charges": {
+            "description": "Empty: nobody is liable",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockChargeInput"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "kind",
+          "items",
+          "charges"
+        ]
+      },
+      "StockDecisionResult": {
+        "type": "object",
+        "properties": {
+          "skipped": {
+            "type": "number",
+            "description": "Already decided, or no longer standing"
+          }
+        },
+        "required": [
+          "skipped"
+        ]
+      },
+      "StockDecisionFacts": {
+        "type": "object",
+        "properties": {
+          "backAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "onHand": {
+            "type": "string",
+            "description": "Base units",
+            "example": "12.000"
+          },
+          "soldPerDay": {
+            "type": "string",
+            "description": "Base units",
+            "example": "12.000"
+          },
+          "excess": {
+            "type": "string",
+            "description": "Base units",
+            "example": "12.000"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "15000.00"
+          }
+        }
+      },
+      "StockCharge": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "15000.00"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "amount"
+        ]
+      },
+      "StockDecision": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockDecisionKind"
+              }
+            ]
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "outAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/StockDecisionFacts"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "charges": {
+            "description": "Empty: nobody was liable",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCharge"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "warehouseId",
+          "warehouseName",
+          "productId",
+          "sku",
+          "productName",
+          "outAt",
+          "facts",
+          "note",
+          "decidedByName",
+          "decidedAt",
+          "charges"
+        ]
+      },
+      "StockChargedPerson": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "total": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "15000.00"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "count",
+          "total"
+        ]
+      },
+      "StockDecisionMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "The month’s pay is approved"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockDecision"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockChargedPerson"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "locked",
+          "rows",
+          "people"
+        ]
+      },
+      "StockLiablePerson": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "atStake": {
+            "type": "string",
+            "description": "What of the stock KPI this month’s decisions can take",
+            "example": "15000.00"
+          },
+          "charged": {
+            "type": "string",
+            "description": "Charged by this month’s decisions",
+            "example": "15000.00"
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "position",
+          "atStake",
+          "charged"
+        ]
+      },
+      "OverstockRow": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "onHand": {
+            "type": "string",
+            "description": "Base units",
+            "example": "12.000"
+          },
+          "soldPerDay": {
+            "type": "string",
+            "description": "Sold a day, over the last 30 or since it came",
+            "example": "12.000"
+          },
+          "daysLeft": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: nothing sold"
+          },
+          "excess": {
+            "type": "string",
+            "description": "More than 60 days sell",
+            "example": "12.000"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "description": "The excess at the warehouse price"
+          },
+          "arrivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "decisionId": {
+            "type": "number",
+            "nullable": true
+          },
+          "decidedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "charged": {
+            "description": "Who answers for it",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "productId",
+          "sku",
+          "name",
+          "unit",
+          "onHand",
+          "soldPerDay",
+          "daysLeft",
+          "excess",
+          "amount",
+          "arrivedAt",
+          "decisionId",
+          "decidedByName",
+          "charged"
+        ]
+      },
+      "OverstockHall": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "15000.00"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "count",
+          "amount"
+        ]
+      },
+      "OverstockReport": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverstockRow"
+            }
+          },
+          "nextOffset": {
+            "type": "number",
+            "nullable": true
+          },
+          "halls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverstockHall"
+            }
+          }
+        },
+        "required": [
+          "rows",
+          "nextOffset",
+          "halls"
+        ]
+      },
       "StockProblemWarehouseDto": {
         "type": "object",
         "properties": {
@@ -156029,8 +156400,7 @@
           "PICK_PART_TRANSFERRED",
           "HALL_ALREADY_ORDERED",
           "HALL_NOTHING_TO_ORDER",
-          "STOCK_OUT_NOT_FOUND",
-          "STOCK_OUT_NOT_LIABLE",
+          "STOCK_DECISION_STALE",
           "COUNT_SESSIONS_OPEN",
           "COUNT_SESSION_REQUIRED",
           "COUNT_BARCODE_REQUIRED",

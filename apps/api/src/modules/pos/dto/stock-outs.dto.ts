@@ -1,17 +1,15 @@
-import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsBoolean,
-  IsDateString,
   IsInt,
   IsOptional,
   IsString,
   Matches,
   Max,
-  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -57,37 +55,6 @@ export class StockOutRulesDto {
   @ApiProperty() warehouseName: string;
   @ApiProperty({ type: [StockOutPeakWindowDto] }) peakWindows: StockOutPeakWindowDto[];
   @ApiProperty({ type: Number, nullable: true }) restockHours: number | null;
-}
-
-@ApiSchema({ name: 'StockOutStaff' })
-export class StockOutStaffDto {
-  @ApiProperty() id: number;
-  @ApiProperty() fullName: string;
-}
-
-@ApiSchema({ name: 'StockOutChargeRequest' })
-export class StockOutChargeRequestDto {
-  @ApiProperty() @IsInt() @Min(1) warehouseId: number;
-  @ApiProperty() @IsInt() @Min(1) productId: number;
-  @ApiProperty({ description: 'outAt of the «Тасарсан бараа» row' }) @IsDateString() outAt: string;
-  @ApiProperty({ type: [Number] })
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(20)
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  userIds: number[];
-  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  note?: string | null;
-}
-
-@ApiSchema({ name: 'StockOutChargeResult' })
-export class StockOutChargeResultDto {
-  @ApiProperty({ type: [Number], description: 'The new charges (people already charged skipped)' })
-  ids: number[];
 }
 
 @ApiSchema({ name: 'StockOutOrderLine' })

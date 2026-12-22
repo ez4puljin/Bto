@@ -556,6 +556,13 @@ export class PayrollKpiCountsBasisDto {
   @ApiProperty() absent: number;
 }
 
+@ApiSchema({ name: 'PayrollKpiChargesBasis' })
+export class PayrollKpiChargesBasisDto {
+  @ApiProperty({ description: 'Outages charged to the person (ADR-0395)' }) outages: number;
+  @ApiProperty() overstock: number;
+  @ApiProperty({ ...AMOUNT, description: 'Taken off the item' }) total: string;
+}
+
 @ApiSchema({ name: 'PayrollKpiBasis' })
 export class PayrollKpiBasisDto {
   @ApiProperty({ enum: KPI_BASIS_KINDS, enumName: 'KpiBasisKind' }) kind: KpiBasisKind;
@@ -599,6 +606,8 @@ export class PayrollKpiBasisDto {
     description: 'How they took part is in good, fair and poor',
   })
   counts?: PayrollKpiCountsBasisDto | null;
+  @ApiPropertyOptional({ type: PayrollKpiChargesBasisDto, nullable: true })
+  charges?: PayrollKpiChargesBasisDto | null;
 }
 
 @ApiSchema({ name: 'PayrollPayslipItem' })

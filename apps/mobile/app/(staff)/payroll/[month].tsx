@@ -386,6 +386,13 @@ function basisLines(t: TFunction, basis: NonNullable<PayslipItem['basis']>): str
         : t('payroll.basis.weeksNone'),
     ];
   }
+  if (basis.kind === 'CHARGES') {
+    const { charges } = basis;
+    if (!charges || charges.outages + charges.overstock === 0) {
+      return [t('payroll.basis.chargesNone')];
+    }
+    return [t('payroll.basis.charges', { ...charges, total: formatMnt(charges.total) })];
+  }
   if (basis.kind === 'COUNTS') {
     const { counts, good, fair, poor } = basis;
     if (!counts || counts.all === 0) return [t('payroll.basis.countsNone')];

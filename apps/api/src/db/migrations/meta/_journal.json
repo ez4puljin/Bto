@@ -1611,6 +1611,13 @@
       "when": 1797968461609,
       "tag": "0244_kpi_records",
       "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1797972633689,
+      "tag": "0245_stock_decisions",
+      "breakpoints": true
     }
   ]
 }
