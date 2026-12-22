@@ -61,7 +61,10 @@ export const STAFF_APP_MENU_RIGHTS: readonly StaffAppMenuRight[] = [
   { permission: 'inventory.store_receivings.manage', menus: ['receivings'] },
   { permission: 'inventory.store_receivings.approve', menus: ['receivings'] },
   { permission: 'problems.count', menus: ['stockProblems'] },
-  { permission: 'facility.checks.record', menus: ['facilityChecks', 'cleaningPhotos', 'handover', 'equipmentCheck'] },
+  {
+    permission: 'facility.checks.record',
+    menus: ['facilityChecks', 'cleaningPhotos', 'handover', 'equipmentCheck'],
+  },
   { permission: 'facility.photos.take', menus: ['cleaningPhotos'] },
   { permission: 'pos.approval.codes', menus: ['approvalCode'] },
   { permission: 'pos.voids.review', menus: ['voidReviews'] },

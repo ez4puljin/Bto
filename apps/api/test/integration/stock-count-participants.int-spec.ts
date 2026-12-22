@@ -130,7 +130,12 @@ describe('stock counts: who is called and how they took part (ADR-0393)', () => 
 
     const own = await http().get(`${base}/participation/mine`).set(bearer(rep)).expect(200);
     expect(own.body).toContainEqual(
-      expect.objectContaining({ stocktakeId: id, came: true, rating: 'FAIR', note: 'Хоцорч ирсэн' }),
+      expect.objectContaining({
+        stocktakeId: id,
+        came: true,
+        rating: 'FAIR',
+        note: 'Хоцорч ирсэн',
+      }),
     );
     // A mark may be changed; the audit keeps the old one.
     await mark(id, [{ userId: repId, came: true, rating: 'GOOD' }]).expect(200);

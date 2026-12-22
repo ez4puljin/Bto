@@ -105,7 +105,10 @@ export class RecordMeasuresService {
       on(['CAMERA_CHECKS'], () => this.checks.cameraDays(range)),
       on(['EQUIPMENT_CHECKS'], () => this.equipment.weeks(weeks)),
       on(['STOCK_COUNTS'], () => this.participants.attendance(range)),
-      on(['SHELF_REVIEW', 'CAMERA_CHECKS', 'EQUIPMENT_CHECKS'], async () => (await this.reports.days(range)).rows),
+      on(
+        ['SHELF_REVIEW', 'CAMERA_CHECKS', 'EQUIPMENT_CHECKS'],
+        async () => (await this.reports.days(range)).rows,
+      ),
     ]);
     const punched = new Map<number, Set<string>>();
     for (const row of days) {
@@ -306,7 +309,9 @@ function countScore(request: KpiMeasureRequest, { counts }: Records): Scored {
     marked.filter((row) => row.rating === rating).length;
   const [good, fair, poor] = [rated('GOOD'), rated('FAIR'), rated('POOR')];
   const percent = sharePercent(
-    good * KPI_RATING_PERCENT.GOOD + fair * KPI_RATING_PERCENT.FAIR + poor * KPI_RATING_PERCENT.POOR,
+    good * KPI_RATING_PERCENT.GOOD +
+      fair * KPI_RATING_PERCENT.FAIR +
+      poor * KPI_RATING_PERCENT.POOR,
     marked.length * KPI_RATING_PERCENT.GOOD,
   );
   return {
