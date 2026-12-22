@@ -14,6 +14,8 @@ import {
   type LeftReasonKind,
   MARITAL_STATUSES,
   type MaritalStatus,
+  PLAN_SOURCES,
+  type PlanSource,
   REPORT_STATUSES,
   REQUEST_GROUPS,
   REQUEST_STATUSES,
@@ -310,6 +312,7 @@ export class HrRequestTypeDto {
   @ApiProperty({ enum: REQUEST_GROUPS, enumName: 'RequestGroup' }) group: RequestGroup;
   @ApiProperty() color: string;
   @ApiProperty() wholeDays: boolean;
+  @ApiProperty({ description: 'False: its hours are taken off the salary' }) paid: boolean;
   @ApiProperty() active: boolean;
   @ApiProperty() sort: number;
 }
@@ -322,6 +325,7 @@ export class HrRequestTypeRequestDto {
   group: RequestGroup;
   @ApiProperty() @Matches(/^#[0-9a-fA-F]{6}$/) color: string;
   @ApiProperty() @IsBoolean() wholeDays: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() paid?: boolean;
   @ApiProperty() @IsBoolean() active: boolean;
   @ApiProperty() @IsInt() @Min(0) @Max(999) sort: number;
 }
@@ -336,6 +340,7 @@ export class HrTimeRequestDto {
   @ApiProperty({ enum: REQUEST_GROUPS, enumName: 'RequestGroup' }) group: RequestGroup;
   @ApiProperty() color: string;
   @ApiProperty() wholeDays: boolean;
+  @ApiProperty() paid: boolean;
   @ApiProperty() fromDate: string;
   @ApiProperty() toDate: string;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) startsAt: string | null;
@@ -349,6 +354,8 @@ export class HrTimeRequestDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) decidedAt: string | null;
   @ApiProperty({ type: String, nullable: true }) decisionNote: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiProperty({ description: 'Pending, and the caller leads the employee or is HR' })
+  mayDecide: boolean;
 }
 
 @ApiSchema({ name: 'HrTimeRequestCreate' })
@@ -448,6 +455,7 @@ export class HrReportRowDto {
   @ApiProperty({ type: String, nullable: true }) requestName: string | null;
   @ApiProperty({ type: String, nullable: true }) planStart: string | null;
   @ApiProperty({ type: String, nullable: true }) planEnd: string | null;
+  @ApiProperty({ enum: PLAN_SOURCES, enumName: 'HrPlanSource' }) planSource: PlanSource;
   @ApiProperty() flexible: boolean;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) firstIn: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastOut: string | null;
@@ -458,6 +466,8 @@ export class HrReportRowDto {
   @ApiProperty() workedInSchedule: number;
   @ApiProperty() workedMinutes: number;
   @ApiProperty() lateMinutes: number;
+  @ApiProperty({ description: 'Planned minutes nobody worked and no paid request covers' })
+  missedMinutes: number;
   @ApiProperty() earlyLeaveMinutes: number;
   @ApiProperty() overtimeMinutes: number;
   @ApiProperty({ type: String, nullable: true }) siteName: string | null;

@@ -305,6 +305,8 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.payroll_kpi_rating_photos': empty(HISTORY),
   'public.hr_attendance_events': empty(DOCUMENT),
   'public.hr_requests': empty(DOCUMENT),
+  'public.hr_roster_days': empty(HISTORY),
+  'public.hr_shift_swaps': empty(HISTORY),
   'public.hr_feedback': empty(HISTORY),
   'public.hr_location_shares': empty(HISTORY),
   'public.hr_messages': empty(HISTORY),

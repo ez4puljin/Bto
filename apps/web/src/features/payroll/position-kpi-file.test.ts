@@ -13,6 +13,7 @@ const position = (values: Partial<PayrollPositionPay> = {}): PayrollPositionPay 
   archivedAt: null,
   employeeCount: 2,
   baseSalary: '1000.00',
+  deductAttendance: true,
   items: [
     {
       key: 'k1',
@@ -46,6 +47,14 @@ describe('positions’ KPI file (ADR-0385)', () => {
     expect(file.positions).toHaveLength(1);
     expect(file.positions[0]?.items[0]?.evaluatorName).toBe('Дорж Бат');
     expect(readPositionKpiFile(JSON.stringify(file))).toEqual(file);
+  });
+
+  it('carries whether missed hours leave the salary, and reads a file that does not say', () => {
+    const file = positionKpiFile([position()], new Map());
+    expect(file.positions[0]?.deductAttendance).toBe(true);
+    const { deductAttendance: _, ...old } = file.positions[0]!;
+    const read = readPositionKpiFile(JSON.stringify({ ...file, positions: [old] }));
+    expect(read?.positions[0]?.deductAttendance).toBeUndefined();
   });
 
   it('carries a race’s prizes, and refuses a race without any', () => {

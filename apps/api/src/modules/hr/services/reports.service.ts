@@ -1,18 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type CoverOnDay,
   minutesOf,
+  missedMinutes,
+  type PlanSource,
   type ReportStatus,
   reportDay,
   type RequestOnDay,
   summarizeDay,
   ubMinutesOf,
-  weekdayIndex,
   WORKFORCE_LIMITS,
 } from '@tugeel/shared/hr';
 import { addDays, businessDate, isIsoDate } from '@tugeel/shared/time';
 import { invalid } from '../../../common/errors/app-error';
 import { AttendanceService, type AttendanceEvent } from './attendance.service';
-import { HrSettingsService, scheduleFor } from './hr-settings.service';
+import { HrSettingsService, planFor, planSourceOf, scheduleFor } from './hr-settings.service';
 import { RequestsService } from './requests.service';
 import { WorkforceService } from './workforce.service';
 
@@ -31,6 +33,8 @@ export interface ReportRow {
   requestName: string | null;
   planStart: string | null;
   planEnd: string | null;
+  /** ADR-0391: typed on the roster, the person's own schedule, or the company's general hours. */
+  planSource: PlanSource;
   flexible: boolean;
   firstIn: Date | null;
   lastOut: Date | null;
@@ -45,6 +49,8 @@ export interface ReportRow {
   /** Worked in all, requests counted. */
   workedMinutes: number;
   lateMinutes: number;
+  /** ADR-0391: the planned minutes nobody worked and no paid request covers. */
+  missedMinutes: number;
   earlyLeaveMinutes: number;
   overtimeMinutes: number;
   siteName: string | null;
@@ -93,7 +99,7 @@ export class HrReportsService {
     const today = businessDate();
     const to = query.to > today ? today : query.to;
     const [people, cards] = await Promise.all([
-      this.settings.employees(),
+      this.settings.employees(undefined, { from: query.from, to }),
       this.workforce.employees(),
     ]);
     const card = new Map(cards.map((row) => [row.userId, row]));
@@ -126,14 +132,14 @@ export class HrReportsService {
         if (person.leftOn !== null && date > person.leftOn) continue;
         if (person.employedOn !== null && date < person.employedOn) continue;
         const mine = grouped.get(`${person.userId}:${date}`) ?? [];
-        const plan = person.plan[weekdayIndex(date)] ?? null;
+        const plan = planFor(person, date);
         const summary = summarizeDay(
           date,
           mine.map((event) => ({ kind: event.kind, at: event.at.toISOString() })),
           scheduleFor(person, date),
           now,
         );
-        const onDay: RequestOnDay[] = requests
+        const onDay: (RequestOnDay & CoverOnDay)[] = requests
           .filter(
             (request) =>
               request.userId === person.userId &&
@@ -147,6 +153,7 @@ export class HrReportsService {
             typeName: request.typeName,
             wholeDay: request.wholeDays,
             minutes: request.wholeDays ? (plan?.minutes ?? 0) : (request.minutes ?? 0),
+            paid: request.paid,
           }));
         const day = reportDay({
           plan,
@@ -184,6 +191,7 @@ export class HrReportsService {
           requestName: day.requestName,
           planStart: plan?.start ?? null,
           planEnd: plan?.end ?? null,
+          planSource: planSourceOf(person, date),
           flexible: plan?.flexible ?? false,
           firstIn,
           lastOut,
@@ -194,6 +202,12 @@ export class HrReportsService {
           workedInSchedule: day.status === 'AWAY' ? day.scheduledMinutes : Math.max(0, inSchedule),
           workedMinutes: day.workedMinutes,
           lateMinutes: day.lateMinutes,
+          missedMinutes: missedMinutes({
+            plan,
+            came: summary.firstIn !== null,
+            lateMinutes: summary.lateMinutes,
+            requests: onDay,
+          }),
           earlyLeaveMinutes: departureDiff !== null && departureDiff < 0 ? -departureDiff : 0,
           overtimeMinutes: day.overtimeMinutes,
           siteName: mine.find((event) => event.kind === 'IN')?.siteName ?? null,

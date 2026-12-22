@@ -63,7 +63,7 @@ export class PayrollKpiScoresService {
     const [people, items, plans, kpiFrom] = await Promise.all([
       this.people.all(),
       this.positionKpis.itemsByPosition(this.db),
-      this.people.plans(),
+      this.people.plans(month),
       this.settings.kpiFrom(),
     ]);
     const range = payrollMonthRange(month);
@@ -85,7 +85,7 @@ export class PayrollKpiScoresService {
           thresholdPercent: item.thresholdPercent,
           prizes: item.prizes,
           span: kpiCountedSpan(month, kpiFrom, { from: person.employedOn, to: person.leftOn }),
-          share: plan ? salaryDays(month, plan, person.employedOn, person.leftOn) : null,
+          share: plan ? salaryDays(month, plan.onDate, person.employedOn, person.leftOn) : null,
         });
       }
     }

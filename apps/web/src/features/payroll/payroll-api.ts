@@ -322,6 +322,7 @@ export function usePayrollMutations() {
       }: {
         positionId: number;
         baseSalary: string;
+        deductAttendance: boolean;
         items: PayrollPositionKpiItemRequest[];
       }) =>
         unwrap(

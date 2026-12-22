@@ -13,11 +13,13 @@ Staff press «Ирсэн» and «Явсан» on the staff app; the press counts
 | Table | What |
 |---|---|
 | `hr_work_sites` | name (unique among live sites, case-insensitive), `lat` / `lng` NUMERIC(9,6) inside Mongolia, `radius_m` 30–2000 (default 150), `branch_id` NULL, `archived_at`. `REVOKE DELETE, TRUNCATE` from `app` |
-| `hr_settings` | one row (`id = 1`): `work_start` / `work_end` `HH:mm`, `grace_minutes` 0–120 (default 10), `workdays` seven 0/1 flags Monday first (default `1111110`). No row = `DEFAULT_SCHEDULE`. `REVOKE DELETE, TRUNCATE` |
+| `hr_settings` | one row (`id = 1`): `work_start` / `work_end` `HH:mm`, `grace_minutes` 0–120 (default 10), `workdays` seven 0/1 flags Monday first (default `1111110`). No row = `DEFAULT_SCHEDULE`. `shifts` jsonb (ADR-0391): the roster's named shifts, NULL = `DEFAULT_ROSTER_SHIFTS`. `REVOKE DELETE, TRUNCATE` |
 | `hr_employees` | per user: `tracked` (default true), own `work_start` / `work_end` / `grace_minutes` / `workdays` (NULL = the company's). No row = the company schedule, tracked. The card (ADR-0144): `first_name`, `last_name`, `position`, `division_id`, `employment_type`, `gender`, `employed_on`, `left_on`, `left_reason`, `photo_file_id`, `schedule_id`, `external_ref` (unique). `REVOKE DELETE, TRUNCATE` |
 | `hr_divisions` | name (unique among live ones, case-insensitive), `sort`, `archived_at`. `REVOKE DELETE, TRUNCATE` |
 | `hr_schedules` | name, `kind` FIXED / FLEXIBLE, `color`, `days` jsonb (weekday 1–7, start, end, break, minutes), `archived_at`; members are `hr_employees.schedule_id`. `REVOKE DELETE, TRUNCATE` |
-| `hr_request_types` | name, `group` (NOT_WORKED, WORKED, OVERTIME, OVERTIME_LEAVE, PUNCH_CHOSEN, PUNCH_SENT, OTHER), `color`, `whole_days`, `active`, `sort`; timely's ten seeded at boot. `REVOKE DELETE, TRUNCATE` |
+| `hr_request_types` | name, `group` (NOT_WORKED, WORKED, OVERTIME, OVERTIME_LEAVE, PUNCH_CHOSEN, PUNCH_SENT, OTHER), `color`, `whole_days`, `paid` (default true; ADR-0391: hours of an unpaid type count as missed), `active`, `sort`; timely's ten seeded at boot. `REVOKE DELETE, TRUNCATE` |
+| `hr_roster_days` (ADR-0391, migration `0242_shift_roster`) | one per (user, date): `starts_at` / `ends_at` `HH:mm`, `break_minutes`, both NULL = a day off; `updated_by` / `updated_at`. It stands over the weekly schedule on that date. A cleared day is deleted. `REVOKE TRUNCATE` |
+| `hr_shift_swaps` (ADR-0391) | who asks, `peer_user_id`, `on_date`, `peer_date` (the day worked back, NULL = none), `note`, `status` PENDING_PEER → PENDING_MANAGER → APPROVED, or REJECTED / CANCELLED, `peer_answered_at`, `decided_by` / `decided_at` / `decision_note`. `REVOKE DELETE, TRUNCATE` |
 | `hr_requests` | user, type, `from_date` / `to_date`, `starts_at` / `ends_at`, `punch_kind`, `note`, GPS of a sent punch, `status` PENDING / APPROVED / REJECTED / CANCELLED, `decided_by` / `decided_at` / `decision_note`, `event_id` (the punch an approval wrote), `created_by`. `REVOKE DELETE, TRUNCATE` |
 | `hr_employee_sites` | (user, site): the sites a person may punch at; no row = every active site. Rewritten whole on each save |
 | `hr_attendance_events` | `kind` IN / OUT, `at` (server instant), `business_date` (Ulaanbaatar), `source` APP (with `lat`, `lng`, `accuracy_m`, `distance_m`, `site_id`, all required) or OFFICE (with `note`), `created_by`, `deleted_at` / `deleted_by` / `delete_reason` (the strike-out). `REVOKE UPDATE, DELETE, TRUNCATE` from `app`; `GRANT UPDATE (deleted_at, deleted_by, delete_reason)`. Indexes (user, date, at) and (date, at) |
@@ -30,9 +32,14 @@ Staff press «Ирсэн» and «Явсан» on the staff app; the press counts
 
 - `WorkforceService` (ADR-0144): divisions, `employees()` (the cards with photo URL, division and schedule names), `create` / `update` (through identity's `StaffAccountsService`), `setLeft`, `setPhoto`, `setOwnPhoto` (the employee's own, ADR-0209), schedules (`list`, `save` assigning members, `archive`), the timely import (`importDivisions`, `importEmployees`, `importSchedule`, `tidyImportedSchedules`).
 - `RequestsService`: `types` / `saveType`, `list(filter)`, `mine(ctx)`, `pendingCount`, `create(ctx, input)` (own, or anybody's with manage), `decide(ctx, id, …)` (an approved punch writes the event via `AttendanceService.addRequestEventInTx`), `cancel`, `approvedIn(range)`.
+- `RosterService` (ADR-0391): `board(ctx, from, to)` (≤ 42 days, the people the caller leads or everybody), `mine`, `colleagues(ctx, date)`, `save(ctx, cells)` (SHIFT / OFF / CLEAR, under a per-user lock; a week typed for the first time gets days off on its empty days from today on), `shifts` / `saveShifts`, `exchangeInTx` (an approved swap). `ShiftSwapsService`: `mine`, `team(ctx, open)`, `waiting(ctx)`, `create`, `answer`, `decide`, `cancel`.
+- `planFor(employee, date)` (`hr-settings.service.ts`) is the only way to a day's plan: `employees(tx, range)` reads the roster of the range with the cards. `planSource` says whether the plan is typed (ROSTER), the person's own schedule (OWN) or the company's (COMPANY).
+- `team-scope.ts`: `leads(ctx, person)` = `hr.attendance.manage`, or `hr.team.manage` and the person's `managerUserId` is the caller. Nobody but HR decides for themselves.
 - `HrReportsService.days({ from, to, userId?, divisionId? })` (≤ 62 days) and `HrExportsService` (api only: the report and the staff list as Excel).
 
-Nobody imports hr; the composition root mounts `HrHttpModule`.
+A report row carries `planSource`, `scheduledMinutes` and `missedMinutes` (`missedMinutes()` in `@tugeel/shared/hr`): the whole plan when nobody came, else the late minutes past the grace, less what approved paid requests cover.
+
+Payroll and store-kpi read hr; the composition root mounts `HrHttpModule`.
 
 ## 4. REST
 
@@ -50,9 +57,14 @@ Nobody imports hr; the composition root mounts `HrHttpModule`.
 | `GET /hr/staff` · `GET /hr/staff.xlsx` · `POST /hr/staff` (Idempotency-Key, a new phone and a first password) · `PUT /hr/staff/:userId` · `PUT /hr/staff/:userId/left` · `PUT /hr/staff/:userId/password` · `PUT /hr/staff/:userId/photo` | view / manage | the one staff list and the employees' cards (ADR-0145) |
 | `GET /hr/schedules` · `POST /hr/schedules` · `PUT /hr/schedules/:id` · `DELETE /hr/schedules/:id` | view / manage | the named schedules |
 | `GET /hr/request-types` · `POST /hr/request-types` · `PUT /hr/request-types/:id` | signed-in / manage | the request types |
-| `GET /hr/requests?status&userId&typeId&from&to` · `GET /hr/requests/pending-count` | view | HR's list |
+| `GET /hr/requests?status&userId&typeId&from&to` · `GET /hr/requests/pending-count` | view, or `hr.team.manage` for the people one leads (ADR-0391) | HR's list; `mayDecide` on each |
 | `GET /hr/requests/mine` · `POST /hr/requests` (Idempotency-Key) · `POST /hr/requests/:id/cancel` | signed-in (anybody's with manage) | one's own requests |
-| `POST /hr/requests/:id/decision` | manage | approve or reject |
+| `POST /hr/requests/:id/decision` | manage, or the person's leader (ADR-0391) | approve or reject |
+| `GET /hr/team/status` | signed-in | ADR-0391: `{ leader, pendingRequests, swapsToDecide, swapsToAnswer }` for the badges |
+| `GET /hr/roster?from&to` · `PUT /hr/roster` (cells) · `PUT /hr/roster/shifts` | signed-in; the service asks for `hr.attendance.view` / `manage` or `hr.team.manage` | the roster of the people one leads |
+| `GET /hr/roster/mine?from&to` · `GET /hr/roster/colleagues?date=` | signed-in | one's own shifts; whom one may swap with |
+| `GET /hr/shift-swaps/mine` · `POST /hr/shift-swaps` (Idempotency-Key) · `POST /hr/shift-swaps/:id/answer` · `…/cancel` | signed-in | asking, agreeing, taking back |
+| `GET /hr/shift-swaps?open=` · `POST /hr/shift-swaps/:id/decision` | the leader or HR | approving or refusing |
 | `GET /hr/reports/days?from&to&userId&divisionId` · `GET /hr/reports/days.xlsx` | view | the time report |
 
 Refusals: `ATTENDANCE_NO_SITE` 409, `ATTENDANCE_OUT_OF_RANGE` 409 (`site`, `distanceM`, `radiusM`), `ATTENDANCE_LOCATION_IMPRECISE` 422 (`accuracyM`), `ATTENDANCE_ALREADY_IN` 409 (`at`), `ATTENDANCE_NOT_IN` 409, `ATTENDANCE_EVENT_ORDER` 409, `ATTENDANCE_REQUEST_INSIDE` 409 (`at`, `from`, `to`).
@@ -75,11 +87,11 @@ Refusals: `ATTENDANCE_NO_SITE` 409, `ATTENDANCE_OUT_OF_RANGE` 409 (`site`, `dist
 
 ## 6. Tests
 
-`apps/api/test/integration/hr-attendance.int-spec.ts` (rights; sites; the geofence, the accuracy and the turns; assigned sites and an untracked person; the schedule; the dashboard and the log; corrections and the strike-out; the `app` role's privileges; archiving a site). `apps/api/test/integration/hr-workforce.int-spec.ts` (ADR-0144: divisions, an employee registered with a first password signing in by phone, a weak password refused, a schedule per weekday, requests sent, decided, cancelled, a missed punch written on approval, an arrival and a leaving moved to the approved time, the report with the leave, leaving and returning, the rights). `packages/shared/src/hr/hr.test.ts` (the day summary, the schedule helpers, the haversine).
+`apps/api/test/integration/hr-attendance.int-spec.ts` (rights; sites; the geofence, the accuracy and the turns; assigned sites and an untracked person; the schedule; the dashboard and the log; corrections and the strike-out; the `app` role's privileges; archiving a site). `apps/api/test/integration/hr-workforce.int-spec.ts` (ADR-0144: divisions, an employee registered with a first password signing in by phone, a weak password refused, a schedule per weekday, requests sent, decided, cancelled, a missed punch written on approval, an arrival and a leaving moved to the approved time, the report with the leave, leaving and returning, the rights). `hr-roster.int-spec.ts` (ADR-0391: typing, the week filled with days off, the rights by leader, swaps end to end, requests decided by a leader, the cut on a payroll run). `packages/shared/src/hr/roster.test.ts`. `packages/shared/src/hr/hr.test.ts` (the day summary, the schedule helpers, the haversine).
 
 ## 7. Screens
 
-Web (`apps/web/src/features/hr/`, `docs/ui.md` «Attendance pages»), the top-bar module «Хүний нөөц» (ADR-0144): «Ажилтан» group — «Ажилтны бүртгэл» `/hr/staff` (the one staff list, ADR-0145; a row opens `/hr/staff/:id` with the card, the password reset, the roles and scopes, the devices; `/users` redirects here), «Алба хэлтэс» `/hr/divisions`, «Цагийн хуваарь» `/hr/schedules`, «Цагийн хүсэлт» `/hr/requests`; «Ирц» group — «Ирцийн самбар» `/hr/attendance`, «Цагийн тайлан» `/hr/report`, «Ирцийн бүртгэл» `/hr/attendance/days`, «Ирцийн тохиргоо» `/hr/setup`. Staff app (`docs/modules/mobile.md`): «Ирц» (`/attendance`) and «Миний ирц» (`/attendance/history`), «Цагийн хүсэлт» (`/attendance/requests`, ADR-0144); every staff member signs in since 0.11.0.
+Web (`apps/web/src/features/hr/`, `docs/ui.md` «Attendance pages»), the top-bar module «Хүний нөөц» (ADR-0144): «Ажилтан» group — «Ажилтны бүртгэл» `/hr/staff` (the one staff list, ADR-0145; a row opens `/hr/staff/:id` with the card, the password reset, the roles and scopes, the devices; `/users` redirects here), «Алба хэлтэс» `/hr/divisions`, «Цагийн хуваарь» `/hr/schedules`, «Цагийн хүсэлт» `/hr/requests`, «Ээлжийн хуваарь» `/hr/roster` (ADR-0391: a week or a month painted with the named shifts, swaps, the week copied from the one before; `roster-page.tsx`); «Ирц» group — «Ирцийн самбар» `/hr/attendance`, «Цагийн тайлан» `/hr/report`, «Ирцийн бүртгэл» `/hr/attendance/days`, «Ирцийн тохиргоо» `/hr/setup`. Staff app (`docs/modules/mobile.md`): «Ирц» (`/attendance`) and «Миний ирц» (`/attendance/history`), «Цагийн хүсэлт» (`/attendance/requests`, ADR-0144), «Миний ээлж» (`/attendance/roster`) and, for a leader, «Хүсэлт шийдэх» (`/attendance/team`, ADR-0391); every staff member signs in since 0.11.0.
 
 ADR-0171: the calendar's types are `hr_event_types`, kept on `/hr/setup` with `hr.attendance.manage` (`GET /hr/event-types` is open to every staff member; `POST` and `PUT /hr/event-types`, `PUT /hr/event-types/:id/archived`). `hr_events.type_id` holds an event's type; `GET /hr/calendar` still answers a `kind` from the fixed set for installed apps, with `typeId`, `typeName`, `typeColor`. `PUT /hr/events/:id/done` is open to every staff member and keeps who and when (`done_at`, `done_by`).
 

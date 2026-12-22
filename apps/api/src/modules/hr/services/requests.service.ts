@@ -10,14 +10,15 @@ import {
 } from '@tugeel/shared/hr';
 import { Decimal } from '@tugeel/shared/money';
 import { addDays, businessDate, isIsoDate } from '@tugeel/shared/time';
-import { and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { type AuthContext, AuditService, UserNamesService } from '../../identity';
-import { hrRequests, hrRequestTypes } from '../schema';
+import { hrEmployees, hrRequests, hrRequestTypes } from '../schema';
 import { AttendanceService } from './attendance.service';
+import { assertLeads, assertTeamReader, leads } from './team-scope';
 import { ATTENDANCE_MANAGE, ATTENDANCE_VIEW } from './work-sites.service';
 
 export interface RequestType {
@@ -26,6 +27,8 @@ export interface RequestType {
   group: RequestGroup;
   color: string;
   wholeDays: boolean;
+  /** ADR-0391: false = these hours are taken off the salary where the position cuts absences. */
+  paid: boolean;
   active: boolean;
   sort: number;
 }
@@ -39,6 +42,7 @@ export interface TimeRequest {
   group: RequestGroup;
   color: string;
   wholeDays: boolean;
+  paid: boolean;
   fromDate: string;
   toDate: string;
   startsAt: Date | null;
@@ -53,6 +57,8 @@ export interface TimeRequest {
   decidedAt: Date | null;
   decisionNote: string | null;
   createdAt: Date;
+  /** The reader may decide it: it is pending and the employee is theirs to lead (ADR-0391). */
+  mayDecide: boolean;
 }
 
 export interface RequestInput {
@@ -81,7 +87,8 @@ const LIST_LIMIT = 500;
 
 /**
  * Time requests (ADR-0144, «Цагийн хүсэлт»): an employee asks from the staff app for leave, a
- * trip, overtime or a missed punch; HR approves or rejects; the employee may cancel a pending one.
+ * trip, overtime or a missed punch; HR approves or rejects, or the leader of the employee (ADR-0391);
+ * the employee may cancel a pending one.
  * An approved punch request writes the punch (source REQUEST); the others count in the reports.
  */
 @Injectable()
@@ -105,6 +112,7 @@ export class RequestsService {
       group: row.group,
       color: row.color,
       wholeDays: row.wholeDays,
+      paid: row.paid,
       active: row.active,
       sort: row.sort,
     }));
@@ -118,6 +126,8 @@ export class RequestsService {
       group: RequestGroup;
       color: string;
       wholeDays: boolean;
+      /** Left out by a page of before ADR-0391: a new type is paid, an old one stays as it is. */
+      paid?: boolean;
       active: boolean;
       sort: number;
     },
@@ -185,23 +195,44 @@ export class RequestsService {
     return found;
   }
 
-  /** HR's list: newest first, at most 500, narrowed by status, person, type and dates. */
+  /**
+   * The requests to read: everybody's for HR, the led people's for their leader (ADR-0391); newest
+   * first, at most 500, narrowed by status, person, type and dates.
+   */
   async list(ctx: AuthContext, filter: RequestFilter): Promise<TimeRequest[]> {
-    this.assertRight(ctx, ATTENDANCE_VIEW);
-    return this.query(filter);
+    assertTeamReader(ctx);
+    return this.query(ctx, filter, undefined, await this.ledBy(ctx));
   }
 
   /** The employee's own requests, newest first. */
   async mine(ctx: AuthContext): Promise<TimeRequest[]> {
-    return this.query({ userId: ctx.userId });
+    return this.query(ctx, { userId: ctx.userId });
   }
 
-  async pendingCount(): Promise<number> {
+  async pendingCount(ctx: AuthContext): Promise<number> {
+    assertTeamReader(ctx);
+    const led = await this.ledBy(ctx);
+    if (led?.length === 0) return 0;
     const [row] = await this.db
       .select({ count: sql<number>`count(*)::int` })
       .from(hrRequests)
-      .where(eq(hrRequests.status, 'PENDING'));
+      .where(
+        and(
+          eq(hrRequests.status, 'PENDING'),
+          led === null ? undefined : inArray(hrRequests.userId, led),
+        ),
+      );
     return row?.count ?? 0;
+  }
+
+  /** The people the caller leads, or null when they read everybody's requests. */
+  private async ledBy(ctx: AuthContext): Promise<number[] | null> {
+    if (ctx.permissions.has(ATTENDANCE_VIEW) || ctx.permissions.has(ATTENDANCE_MANAGE)) return null;
+    const rows = await this.db
+      .select({ userId: hrEmployees.userId })
+      .from(hrEmployees)
+      .where(eq(hrEmployees.managerUserId, ctx.userId));
+    return rows.map((row) => row.userId);
   }
 
   /**
@@ -232,22 +263,29 @@ export class RequestsService {
       });
       return row.id;
     });
-    return this.one(id);
+    return this.one(ctx, id);
   }
 
-  /** HR decides a pending request; an approved punch request writes its punch in the same step. */
+  /**
+   * HR or the employee's leader decides a pending request; an approved punch request writes its
+   * punch in the same step.
+   */
   async decide(
     ctx: AuthContext,
     id: number,
     input: { approve: boolean; note: string | null },
   ): Promise<TimeRequest> {
-    this.assertRight(ctx, ATTENDANCE_MANAGE);
     const note = input.note?.trim() || null;
     if (note !== null && [...note].length > WORKFORCE_LIMITS.maxDecisionNote) {
       throw invalid('note', 'maxLength', `at most ${WORKFORCE_LIMITS.maxDecisionNote}`);
     }
     await inTransaction(this.db, async (tx) => {
       const request = await this.lock(tx, id);
+      const [person] = await tx
+        .select({ managerUserId: hrEmployees.managerUserId })
+        .from(hrEmployees)
+        .where(eq(hrEmployees.userId, request.userId));
+      assertLeads(ctx, { userId: request.userId, managerUserId: person?.managerUserId ?? null });
       if (request.status !== 'PENDING') {
         throw new AppError('CONFLICT', `request ${id} is ${request.status}`, {
           status: request.status,
@@ -292,7 +330,7 @@ export class RequestsService {
         after: { note, eventId },
       });
     });
-    return this.one(id);
+    return this.one(ctx, id);
   }
 
   /** The employee takes back a pending request of their own. */
@@ -313,25 +351,32 @@ export class RequestsService {
         .where(eq(hrRequests.id, id));
       await this.audit.record(tx, ctx, { action: 'CANCEL', entity: 'hr_request', entityId: id });
     });
-    return this.one(id);
+    return this.one(ctx, id);
   }
 
   /** The approved requests touching a range (the reports). */
   async approvedIn(from: string, to: string, userIds: readonly number[]): Promise<TimeRequest[]> {
     if (userIds.length === 0) return [];
-    return (await this.query({ status: 'APPROVED', from, to })).filter((request) =>
+    return (await this.query(null, { status: 'APPROVED', from, to })).filter((request) =>
       userIds.includes(request.userId),
     );
   }
 
-  async one(id: number): Promise<TimeRequest> {
-    const [found] = await this.query({}, id);
+  async one(ctx: AuthContext, id: number): Promise<TimeRequest> {
+    const [found] = await this.query(ctx, {}, id);
     if (!found) throw notFound('hr_request', id);
     return found;
   }
 
-  private async query(filter: RequestFilter, id?: number): Promise<TimeRequest[]> {
+  private async query(
+    ctx: AuthContext | null,
+    filter: RequestFilter,
+    id?: number,
+    userIds: readonly number[] | null = null,
+  ): Promise<TimeRequest[]> {
+    if (userIds?.length === 0) return [];
     const conditions = [
+      userIds === null ? undefined : inArray(hrRequests.userId, [...userIds]),
       id === undefined ? undefined : eq(hrRequests.id, id),
       filter.status ? eq(hrRequests.status, filter.status) : undefined,
       filter.userId === undefined ? undefined : eq(hrRequests.userId, filter.userId),
@@ -341,8 +386,13 @@ export class RequestsService {
       filter.from ? gte(hrRequests.toDate, filter.from) : undefined,
     ];
     const rows = await this.db
-      .select({ request: hrRequests, type: hrRequestTypes })
+      .select({
+        request: hrRequests,
+        type: hrRequestTypes,
+        managerUserId: hrEmployees.managerUserId,
+      })
       .from(hrRequests)
+      .leftJoin(hrEmployees, eq(hrEmployees.userId, hrRequests.userId))
       .innerJoin(hrRequestTypes, eq(hrRequestTypes.id, hrRequests.typeId))
       .where(and(...conditions))
       .orderBy(desc(hrRequests.createdAt), desc(hrRequests.id))
@@ -351,7 +401,7 @@ export class RequestsService {
       ...rows.map((row) => row.request.userId),
       ...rows.flatMap((row) => (row.request.decidedBy === null ? [] : [row.request.decidedBy])),
     ]);
-    return rows.map(({ request, type }) => ({
+    return rows.map(({ request, type, managerUserId }) => ({
       id: request.id,
       userId: request.userId,
       fullName: people.get(request.userId) ?? '',
@@ -360,6 +410,7 @@ export class RequestsService {
       group: type.group,
       color: type.color,
       wholeDays: type.wholeDays,
+      paid: type.paid,
       fromDate: request.fromDate,
       toDate: request.toDate,
       startsAt: request.startsAt,
@@ -376,6 +427,10 @@ export class RequestsService {
       decidedAt: request.decidedAt,
       decisionNote: request.decisionNote,
       createdAt: request.createdAt,
+      mayDecide:
+        ctx !== null &&
+        request.status === 'PENDING' &&
+        leads(ctx, { userId: request.userId, managerUserId }),
     }));
   }
 

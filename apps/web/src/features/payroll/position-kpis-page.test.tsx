@@ -24,6 +24,7 @@ const CASHIER: Schemas['PayrollPositionPay'] = {
   archivedAt: null,
   employeeCount: 2,
   baseSalary: '1000000.00',
+  deductAttendance: false,
   items: [
     {
       key: 'sales',
@@ -51,6 +52,7 @@ const DRIVER: Schemas['PayrollPositionPay'] = {
   archivedAt: null,
   employeeCount: 0,
   baseSalary: '0.00',
+  deductAttendance: false,
   items: [],
   kpiMonthlyTotal: '0.00',
   monthlyTotal: '0.00',
@@ -108,12 +110,14 @@ describe('«Албан тушаалын KPI» (ADR-0378)', () => {
     expect(await dialog.findByText(mn.validation.kpiEvaluator)).toBeInTheDocument();
     await user.selectOptions(await dialog.findByLabelText(at(text.evaluatorUserFor)), '9');
     await user.selectOptions(dialog.getByLabelText(at(text.frequencyFor)), 'QUARTERLY');
+    await user.click(dialog.getByRole('checkbox', { name: text.deductAttendance }));
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
     await waitFor(() =>
       expect(calls(fetchMock, 'PUT', '/api/v1/payroll/positions/4')).toHaveLength(1),
     );
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/positions/4')[0])).toEqual({
       baseSalary: '1000000',
+      deductAttendance: true,
       items: [
         {
           key: 'sales',

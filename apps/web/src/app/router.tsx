@@ -166,6 +166,7 @@ import { CleaningMonthPage } from '@/features/facility/cleaning-month-page';
 import { HandoverPage } from '@/features/facility/handover-page';
 import { FacilityMediaPage } from '@/features/facility/media-page';
 import { RequestsPage } from '@/features/hr/requests-page';
+import { RosterPage } from '@/features/hr/roster-page';
 import { SchedulesPage } from '@/features/hr/schedules-page';
 import { StaffPage } from '@/features/hr/staff-page';
 import { PositionsPage } from '@/features/hr/positions-page';
@@ -1525,6 +1526,11 @@ function hrRoutes(): RouteObject[] {
   const view = (element: ReactNode) => (
     <RequirePermission permission="hr.attendance.view">{element}</RequirePermission>
   );
+  const team = (element: ReactNode) => (
+    <RequirePermission permission={['hr.attendance.view', 'hr.team.manage']}>
+      {element}
+    </RequirePermission>
+  );
   return [
     {
       path: 'hr/attendance',
@@ -1565,7 +1571,9 @@ function hrRoutes(): RouteObject[] {
     { path: 'hr/staff/:id', handle: { width: 'record' }, element: view(<EmployeePage />) },
     { path: 'hr/divisions', handle: { width: 'reading' }, element: view(<DivisionsPage />) },
     { path: 'hr/schedules', handle: { width: 'wide' }, element: view(<SchedulesPage />) },
-    { path: 'hr/requests', handle: { width: 'wide' }, element: view(<RequestsPage />) },
+    // The people one leads, for a leader; everybody's, for HR (ADR-0391).
+    { path: 'hr/roster', handle: { width: 'wide' }, element: team(<RosterPage />) },
+    { path: 'hr/requests', handle: { width: 'wide' }, element: team(<RequestsPage />) },
     { path: 'hr/report', handle: { width: 'wide' }, element: view(<HrReportPage />) },
     // «Цэвэрлэгээний үнэлгээ» (owner 2026-12-02): the floor organiser's month by cleaner.
     {

@@ -194,6 +194,9 @@ export const PERMISSIONS = [
   // office's corrections only with the second code.
   'hr.attendance.view',
   'hr.attendance.manage',
+  // ADR-0391: the shift roster, the swaps and the time requests of the people one leads («Шууд
+  // дарга» on their cards); hr.attendance.manage does the same for everybody.
+  'hr.team.manage',
   // Payroll with KPI (ADR-0235): every run and payslip; the pay terms, templates, rates, runs,
   // advances, approval and reopening; scoring the work-evaluation KPI items (a manager, who sees
   // no amounts with this code alone). Everybody reads their own approved payslip without a code.
@@ -492,6 +495,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'pos.stockouts.order',
     // «Супермаркетын буцаалт» (ADR-0350).
     'pos.returns.manage',
+    // The roster, the shift swaps and the time requests of the people they lead (ADR-0391).
+    'hr.team.manage',
   ],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],

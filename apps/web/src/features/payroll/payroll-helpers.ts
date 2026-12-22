@@ -2,7 +2,7 @@ import { PAYROLL_AMOUNT_PATTERN, type KpiSource } from '@tugeel/shared/payroll';
 import { roundHalfUp } from '@tugeel/shared/money';
 import { formatMnt } from '@/lib/money';
 import { randomUuid } from '@/lib/uuid';
-import type { PayrollKpiItem, PayrollKpiItemRequest } from './payroll-api';
+import type { PayrollKpiItem, PayrollKpiItemRequest, PayrollLine } from './payroll-api';
 
 /*
  * The payroll pages' plain helpers: money and percent for reading, and the KPI items while they
@@ -84,3 +84,10 @@ export function draftsTotal(drafts: readonly ItemDraft[]): string {
   }
   return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
 }
+
+/** The people of a run some of whose days have no shift, for the warning above the list. */
+export const unplannedOf = (lines: readonly PayrollLine[]): { line: PayrollLine; days: number }[] =>
+  lines.flatMap((line) => {
+    const days = line.attendanceBasis?.unplannedDays ?? 0;
+    return days > 0 ? [{ line, days }] : [];
+  });

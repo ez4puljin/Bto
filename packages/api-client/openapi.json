@@ -25088,6 +25088,7 @@
             "bearer": []
           }
         ],
+        "summary": "HR (`hr.attendance.manage`) or the employee's leader (ADR-0391), checked in the service.",
         "tags": [
           "hr"
         ]
@@ -25256,6 +25257,587 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/team/status": {
+      "get": {
+        "operationId": "Roster_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrTeamStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What waits for the caller, for the badges of the web's menu and the staff app.",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/roster": {
+      "get": {
+        "operationId": "Roster_board",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-26",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-26",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrRosterBoard"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      },
+      "put": {
+        "operationId": "Roster_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrRosterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/roster/shifts": {
+      "put": {
+        "operationId": "Roster_saveShifts",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrRosterShifts"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrRosterShifts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/roster/mine": {
+      "get": {
+        "operationId": "Roster_mine",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-26",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-26",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrMyRoster"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/roster/colleagues": {
+      "get": {
+        "operationId": "Roster_colleagues",
+        "parameters": [
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-26",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HrRosterColleague"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/shift-swaps": {
+      "get": {
+        "operationId": "Roster_teamSwaps",
+        "parameters": [
+          {
+            "name": "open",
+            "required": false,
+            "in": "query",
+            "description": "Only the undecided ones",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HrShiftSwap"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "Roster_createSwap",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrShiftSwapRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrShiftSwap"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/shift-swaps/mine": {
+      "get": {
+        "operationId": "Roster_mySwaps",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HrShiftSwap"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/shift-swaps/{id}/answer": {
+      "post": {
+        "operationId": "Roster_answerSwap",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrShiftSwapAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrShiftSwap"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/shift-swaps/{id}/decision": {
+      "post": {
+        "operationId": "Roster_decideSwap",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrShiftSwapDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrShiftSwap"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/shift-swaps/{id}/cancel": {
+      "post": {
+        "operationId": "Roster_cancelSwap",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrShiftSwap"
                 }
               }
             }
@@ -73039,6 +73621,7 @@
           "customer.home.manage",
           "hr.attendance.view",
           "hr.attendance.manage",
+          "hr.team.manage",
           "hr.payroll.view",
           "hr.payroll.manage",
           "hr.payroll.score",
@@ -96227,6 +96810,10 @@
           "wholeDays": {
             "type": "boolean"
           },
+          "paid": {
+            "type": "boolean",
+            "description": "False: its hours are taken off the salary"
+          },
           "active": {
             "type": "boolean"
           },
@@ -96240,6 +96827,7 @@
           "group",
           "color",
           "wholeDays",
+          "paid",
           "active",
           "sort"
         ]
@@ -96263,6 +96851,9 @@
             "pattern": "^#[0-9a-fA-F]{6}$"
           },
           "wholeDays": {
+            "type": "boolean"
+          },
+          "paid": {
             "type": "boolean"
           },
           "active": {
@@ -96323,6 +96914,9 @@
           "wholeDays": {
             "type": "boolean"
           },
+          "paid": {
+            "type": "boolean"
+          },
           "fromDate": {
             "type": "string"
           },
@@ -96381,6 +96975,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "mayDecide": {
+            "type": "boolean",
+            "description": "Pending, and the caller leads the employee or is HR"
           }
         },
         "required": [
@@ -96392,6 +96990,7 @@
           "group",
           "color",
           "wholeDays",
+          "paid",
           "fromDate",
           "toDate",
           "startsAt",
@@ -96404,7 +97003,8 @@
           "decidedBy",
           "decidedAt",
           "decisionNote",
-          "createdAt"
+          "createdAt",
+          "mayDecide"
         ]
       },
       "HrPendingCount": {
@@ -96510,6 +97110,14 @@
           "OPEN"
         ]
       },
+      "HrPlanSource": {
+        "type": "string",
+        "enum": [
+          "ROSTER",
+          "OWN",
+          "COMPANY"
+        ]
+      },
       "HrReportRow": {
         "type": "object",
         "properties": {
@@ -96565,6 +97173,13 @@
             "type": "string",
             "nullable": true
           },
+          "planSource": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HrPlanSource"
+              }
+            ]
+          },
           "flexible": {
             "type": "boolean"
           },
@@ -96601,6 +97216,10 @@
           "lateMinutes": {
             "type": "number"
           },
+          "missedMinutes": {
+            "type": "number",
+            "description": "Planned minutes nobody worked and no paid request covers"
+          },
           "earlyLeaveMinutes": {
             "type": "number"
           },
@@ -96629,6 +97248,7 @@
           "requestName",
           "planStart",
           "planEnd",
+          "planSource",
           "flexible",
           "firstIn",
           "lastOut",
@@ -96639,6 +97259,7 @@
           "workedInSchedule",
           "workedMinutes",
           "lateMinutes",
+          "missedMinutes",
           "earlyLeaveMinutes",
           "overtimeMinutes",
           "siteName",
@@ -96708,6 +97329,544 @@
         "required": [
           "rows",
           "totals"
+        ]
+      },
+      "HrTeamStatus": {
+        "type": "object",
+        "properties": {
+          "leader": {
+            "type": "boolean",
+            "description": "The caller decides for somebody"
+          },
+          "pendingRequests": {
+            "type": "number"
+          },
+          "swapsToDecide": {
+            "type": "number"
+          },
+          "swapsToAnswer": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "leader",
+          "pendingRequests",
+          "swapsToDecide",
+          "swapsToAnswer"
+        ]
+      },
+      "HrRosterShift": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "maxLength": 5,
+            "example": "09:00"
+          },
+          "end": {
+            "type": "string",
+            "maxLength": 5,
+            "example": "09:00"
+          },
+          "breakMinutes": {
+            "type": "number",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "breakMinutes",
+          "name"
+        ]
+      },
+      "HrRosterCell": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HrPlanSource"
+              }
+            ]
+          },
+          "works": {
+            "type": "boolean",
+            "description": "False: a day off"
+          },
+          "start": {
+            "type": "string",
+            "nullable": true,
+            "example": "09:00"
+          },
+          "end": {
+            "type": "string",
+            "nullable": true,
+            "example": "09:00"
+          },
+          "breakMinutes": {
+            "type": "number"
+          },
+          "minutes": {
+            "type": "number"
+          },
+          "status": {
+            "nullable": true,
+            "description": "What the punches say of a past day",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HrReportStatus"
+              }
+            ]
+          },
+          "lateMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "source",
+          "works",
+          "start",
+          "end",
+          "breakMinutes",
+          "minutes",
+          "status",
+          "lateMinutes"
+        ]
+      },
+      "HrRosterPerson": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "positionId": {
+            "type": "number",
+            "nullable": true
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "divisionId": {
+            "type": "number",
+            "nullable": true
+          },
+          "managerUserId": {
+            "type": "number",
+            "nullable": true
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "The caller types this roster"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrRosterCell"
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "positionId",
+          "position",
+          "divisionId",
+          "managerUserId",
+          "editable",
+          "days"
+        ]
+      },
+      "HrRosterBoard": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "shifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrRosterShift"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrRosterPerson"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "today",
+          "shifts",
+          "people"
+        ]
+      },
+      "HrRosterCellKind": {
+        "type": "string",
+        "enum": [
+          "SHIFT",
+          "OFF",
+          "CLEAR"
+        ],
+        "description": "CLEAR: the weekly schedule applies again"
+      },
+      "HrShiftHours": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "maxLength": 5,
+            "example": "09:00"
+          },
+          "end": {
+            "type": "string",
+            "maxLength": 5,
+            "example": "09:00"
+          },
+          "breakMinutes": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "breakMinutes"
+        ]
+      },
+      "HrRosterCellRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "kind": {
+            "description": "CLEAR: the weekly schedule applies again",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HrRosterCellKind"
+              }
+            ]
+          },
+          "shift": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HrShiftHours"
+              }
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "date",
+          "kind"
+        ]
+      },
+      "HrRosterRequest": {
+        "type": "object",
+        "properties": {
+          "cells": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrRosterCellRequest"
+            }
+          }
+        },
+        "required": [
+          "cells"
+        ]
+      },
+      "HrRosterShifts": {
+        "type": "object",
+        "properties": {
+          "shifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrRosterShift"
+            }
+          }
+        },
+        "required": [
+          "shifts"
+        ]
+      },
+      "HrMyRoster": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "canSwap": {
+            "type": "boolean",
+            "description": "A leader exists to approve a swap"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrRosterCell"
+            }
+          }
+        },
+        "required": [
+          "today",
+          "canSwap",
+          "days"
+        ]
+      },
+      "HrRosterColleague": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "samePosition": {
+            "type": "boolean"
+          },
+          "day": {
+            "$ref": "#/components/schemas/HrRosterCell"
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "position",
+          "samePosition",
+          "day"
+        ]
+      },
+      "HrSwapStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING_PEER",
+          "PENDING_MANAGER",
+          "APPROVED",
+          "REJECTED",
+          "CANCELLED"
+        ]
+      },
+      "HrShiftSwapDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "own": {
+            "$ref": "#/components/schemas/HrRosterCell"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/HrRosterCell"
+          }
+        },
+        "required": [
+          "date",
+          "own",
+          "peer"
+        ]
+      },
+      "HrShiftSwap": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "peerUserId": {
+            "type": "number"
+          },
+          "peerName": {
+            "type": "string"
+          },
+          "onDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "peerDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HrSwapStatus"
+              }
+            ]
+          },
+          "days": {
+            "description": "The days as they stand, while it is open",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrShiftSwapDay"
+            }
+          },
+          "mayAnswer": {
+            "type": "boolean"
+          },
+          "mayDecide": {
+            "type": "boolean"
+          },
+          "mayCancel": {
+            "type": "boolean"
+          },
+          "peerAnsweredAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "fullName",
+          "peerUserId",
+          "peerName",
+          "onDate",
+          "peerDate",
+          "note",
+          "status",
+          "days",
+          "mayAnswer",
+          "mayDecide",
+          "mayCancel",
+          "peerAnsweredAt",
+          "decidedBy",
+          "decidedAt",
+          "decisionNote",
+          "createdAt"
+        ]
+      },
+      "HrShiftSwapRequest": {
+        "type": "object",
+        "properties": {
+          "peerUserId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "onDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "peerDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "example": "2026-12-26",
+            "description": "The day given back"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "peerUserId",
+          "onDate"
+        ]
+      },
+      "HrShiftSwapAnswer": {
+        "type": "object",
+        "properties": {
+          "agree": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agree"
+        ]
+      },
+      "HrShiftSwapDecision": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "approve"
         ]
       },
       "HrPositionRole": {
@@ -99300,6 +100459,77 @@
           "APPROVED"
         ]
       },
+      "PayrollAttendanceCutKind": {
+        "type": "string",
+        "enum": [
+          "ABSENT",
+          "LATE",
+          "UNPAID"
+        ]
+      },
+      "PayrollAttendanceCutDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-12-26"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollAttendanceCutKind"
+              }
+            ]
+          },
+          "minutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "kind",
+          "minutes"
+        ]
+      },
+      "PayrollAttendanceCut": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first day counted"
+          },
+          "to": {
+            "type": "string",
+            "nullable": true
+          },
+          "monthMinutes": {
+            "type": "number",
+            "description": "The minutes the whole month plans"
+          },
+          "missedMinutes": {
+            "type": "number"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollAttendanceCutDay"
+            }
+          },
+          "unplannedDays": {
+            "type": "number",
+            "description": "Counted days without a shift: nothing is taken off for them"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "monthMinutes",
+          "missedMinutes",
+          "days",
+          "unplannedDays"
+        ]
+      },
       "KpiSource": {
         "type": "string",
         "enum": [
@@ -99851,6 +101081,20 @@
             "type": "number",
             "nullable": true
           },
+          "attendanceCut": {
+            "type": "string",
+            "description": "Taken off baseSalary for the planned hours missed",
+            "example": "300000.00"
+          },
+          "attendanceBasis": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollAttendanceCut"
+              }
+            ]
+          },
           "items": {
             "type": "array",
             "items": {
@@ -99890,7 +101134,7 @@
           },
           "gross": {
             "type": "string",
-            "description": "Salary + KPI + taxable additions",
+            "description": "Salary − missed hours + KPI + taxable additions",
             "example": "300000.00"
           },
           "siBase": {
@@ -99973,6 +101217,8 @@
           "workdays",
           "attendedDays",
           "lateDays",
+          "attendanceCut",
+          "attendanceBasis",
           "items",
           "adjustments",
           "advances",
@@ -100619,6 +101865,10 @@
             "description": "Money as text, «300000» or «300000.50»",
             "example": "300000.00"
           },
+          "deductAttendance": {
+            "type": "boolean",
+            "description": "The planned hours a holder misses are taken off the base salary"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -100651,6 +101901,7 @@
           "archivedAt",
           "employeeCount",
           "baseSalary",
+          "deductAttendance",
           "items",
           "kpiMonthlyTotal",
           "monthlyTotal",
@@ -100746,6 +101997,10 @@
             "type": "string",
             "description": "Money as text, «300000» or «300000.50»",
             "example": "300000.00"
+          },
+          "deductAttendance": {
+            "type": "boolean",
+            "description": "Absent: unchanged"
           },
           "items": {
             "description": "Any number of items",
@@ -101493,6 +102748,20 @@
             "type": "number",
             "nullable": true
           },
+          "attendanceCut": {
+            "type": "string",
+            "description": "Taken off baseSalary for the planned hours missed",
+            "example": "300000.00"
+          },
+          "attendanceBasis": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollAttendanceCut"
+              }
+            ]
+          },
           "items": {
             "type": "array",
             "items": {
@@ -101532,7 +102801,7 @@
           },
           "gross": {
             "type": "string",
-            "description": "Salary + KPI + taxable additions",
+            "description": "Salary − missed hours + KPI + taxable additions",
             "example": "300000.00"
           },
           "siBase": {
@@ -101625,6 +102894,8 @@
           "workdays",
           "attendedDays",
           "lateDays",
+          "attendanceCut",
+          "attendanceBasis",
           "items",
           "adjustments",
           "advances",
@@ -152701,6 +153972,7 @@
           "ATTENDANCE_LOCATION_IMPRECISE",
           "ATTENDANCE_ALREADY_IN",
           "ATTENDANCE_NOT_IN",
+          "SHIFT_SWAP_OPEN",
           "ATTENDANCE_EVENT_ORDER",
           "ATTENDANCE_REQUEST_INSIDE",
           "ATTENDANCE_OFFLINE_TOO_OLD",

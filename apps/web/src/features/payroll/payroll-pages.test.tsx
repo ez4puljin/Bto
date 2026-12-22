@@ -67,6 +67,8 @@ const line = (scored: boolean): Schemas['PayrollLine'] => ({
   workdays: 22,
   attendedDays: 20,
   lateDays: 2,
+  attendanceCut: '0.00',
+  attendanceBasis: null,
   items: [
     {
       id: 12,
@@ -483,6 +485,45 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
       URL.createObjectURL = original;
       URL.revokeObjectURL = revoke;
     }
+  });
+
+  it('shows the salary of missed hours day by day, and whose days have no shift (ADR-0391)', async () => {
+    const cut = mn.payroll.cut;
+    const late: Schemas['PayrollLine'] = {
+      ...line(true),
+      attendanceCut: '40293.04',
+      attendanceBasis: {
+        from: '2026-11-01',
+        to: '2026-11-30',
+        monthMinutes: 10_920,
+        missedMinutes: 440,
+        days: [
+          { date: '2026-11-04', kind: 'ABSENT', minutes: 420 },
+          { date: '2026-11-05', kind: 'LATE', minutes: 20 },
+        ],
+        unplannedDays: 3,
+      },
+    };
+    renderApp(
+      '/hr/payroll/runs/3?line=7',
+      signedIn(HR, {
+        ...routes(true),
+        'GET /api/v1/payroll/runs/3': () => json({ ...run(true), lines: [late] }),
+      }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    const days = within(dialog.getByRole('region', { name: cut.title }));
+    const [absent, tardy] = days.getAllByRole('listitem');
+    expect(absent).toHaveTextContent('2026.11.04');
+    expect(absent).toHaveTextContent(cut.kinds.ABSENT);
+    expect(absent).toHaveTextContent('38,462');
+    expect(tardy).toHaveTextContent(cut.kinds.LATE);
+    expect(tardy).toHaveTextContent('1,832');
+    expect(days.getByText(cut.unplanned.replace('{{days}}', '3'))).toBeInTheDocument();
+    expect(dialog.getByText('−40,293')).toBeInTheDocument();
+    expect(
+      screen.getByText(cut.unplannedAll.replace('{{count}}', '1'), { ignore: false }),
+    ).toBeInTheDocument();
   });
 
   it('adds a bonus with its description, always taxed with the pay (ADR-0359 #5)', async () => {

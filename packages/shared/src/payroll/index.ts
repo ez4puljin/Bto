@@ -16,6 +16,7 @@ import { weekdayIndex } from '../hr';
 import { Decimal, type DecimalInput, roundHalfUp, toMoney } from '../money';
 import { addDays, daysInMonth } from '../time';
 
+export * from './attendance-cut';
 export * from './measures';
 export * from './ratings';
 
@@ -409,12 +410,18 @@ export function attendanceScore(
  * a day off — `WeekPlan` of @tugeel/shared/hr, the schedule `reportDay` reads.
  */
 export type PayrollWeekPlan = readonly (object | null | undefined)[];
+/** What a date asks of a person: the shift roster over the week (ADR-0391). */
+export type PayrollDayPlans = (date: string) => object | null;
 
-/** The planned workdays of a week plan between two dates, both included (0 when `to` < `from`). */
-export function plannedWorkdays(plan: PayrollWeekPlan, from: string, to: string): number {
+/** The planned workdays of a plan between two dates, both included (0 when `to` < `from`). */
+export function plannedWorkdays(
+  plan: PayrollWeekPlan | PayrollDayPlans,
+  from: string,
+  to: string,
+): number {
   let count = 0;
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    if (plan[weekdayIndex(date)]) count += 1;
+    if (typeof plan === 'function' ? plan(date) : plan[weekdayIndex(date)]) count += 1;
   }
   return count;
 }
@@ -450,7 +457,7 @@ export interface PayrollSalaryDays {
  */
 export function salaryDays(
   month: string,
-  plan: PayrollWeekPlan,
+  plan: PayrollWeekPlan | PayrollDayPlans,
   employedOn: string | null,
   leftOn: string | null,
 ): PayrollSalaryDays {

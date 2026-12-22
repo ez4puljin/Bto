@@ -54,6 +54,13 @@ describe('the staff menu', () => {
     expect(items).toContainEqual({ key: 'kpiRatings', href: '/ratings' });
   });
 
+  it('shows «Миний ээлж» to everyone and «Хүсэлт шийдэх» to who leads people (ADR-0391)', () => {
+    expect(keysOf([])).toContain('roster');
+    expect(keysOf([])).not.toContain('teamRequests');
+    expect(keysOf(['hr.team.manage'])).toContain('teamRequests');
+    expect(keysOf(['hr.attendance.manage'])).toContain('teamRequests');
+  });
+
   it('shows «Үлдэгдэл» only to a store seller (owner 2026-12-10)', () => {
     expect(keysOf([])).not.toContain('stock');
     expect(keysOf(['sales.orders.pick'])).not.toContain('stock');

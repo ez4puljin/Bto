@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import {
+  ATTENDANCE_CUT_KINDS,
+  type AttendanceCutKind,
   KPI_BASIS_KINDS,
   KPI_EVALUATOR_KINDS,
   KPI_FREQUENCIES,
@@ -225,6 +227,8 @@ export class PayrollPositionPayDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) archivedAt: string | null;
   @ApiProperty({ description: 'People holding the position now' }) employeeCount: number;
   @ApiProperty(AMOUNT) baseSalary: string;
+  @ApiProperty({ description: 'The planned hours a holder misses are taken off the base salary' })
+  deductAttendance: boolean;
   @ApiProperty({ type: [PayrollPositionKpiItemDto] }) items: PayrollPositionKpiItemDto[];
   @ApiProperty({ ...AMOUNT, description: "The monthly items' sum" }) kpiMonthlyTotal: string;
   @ApiProperty({ ...AMOUNT, description: 'Base salary + the monthly KPI amount' })
@@ -236,6 +240,10 @@ export class PayrollPositionPayDto {
 @ApiSchema({ name: 'PayrollPositionPayRequest' })
 export class PayrollPositionPayRequestDto {
   @ApiProperty(AMOUNT) @IsString() @Matches(PAYROLL_AMOUNT_PATTERN) baseSalary: string;
+  @ApiPropertyOptional({ description: 'Absent: unchanged' })
+  @IsOptional()
+  @IsBoolean()
+  deductAttendance?: boolean;
   @ApiProperty({ type: [PayrollPositionKpiItemRequestDto], description: 'Any number of items' })
   @IsArray()
   @ValidateNested({ each: true })
@@ -641,6 +649,27 @@ export class PayrollSourceMonthRequestDto {
 }
 
 /** A payslip as its employee reads it (ADR-0235 #9): no employer's cost. */
+@ApiSchema({ name: 'PayrollAttendanceCutDay' })
+export class PayrollAttendanceCutDayDto {
+  @ApiProperty({ example: '2026-12-26' }) date: string;
+  @ApiProperty({ enum: ATTENDANCE_CUT_KINDS, enumName: 'PayrollAttendanceCutKind' })
+  kind: AttendanceCutKind;
+  @ApiProperty() minutes: number;
+}
+
+/** What the salary taken off for missed hours was counted from (ADR-0391). */
+@ApiSchema({ name: 'PayrollAttendanceCut' })
+export class PayrollAttendanceCutDto {
+  @ApiProperty({ type: String, nullable: true, description: 'The first day counted' })
+  from: string | null;
+  @ApiProperty({ type: String, nullable: true }) to: string | null;
+  @ApiProperty({ description: 'The minutes the whole month plans' }) monthMinutes: number;
+  @ApiProperty() missedMinutes: number;
+  @ApiProperty({ type: [PayrollAttendanceCutDayDto] }) days: PayrollAttendanceCutDayDto[];
+  @ApiProperty({ description: 'Counted days without a shift: nothing is taken off for them' })
+  unplannedDays: number;
+}
+
 @ApiSchema({ name: 'PayrollPayslip' })
 export class PayrollPayslipDto {
   @ApiProperty() id: number;
@@ -681,6 +710,10 @@ export class PayrollPayslipDto {
   @ApiProperty({ type: Number, nullable: true }) workdays: number | null;
   @ApiProperty({ type: Number, nullable: true }) attendedDays: number | null;
   @ApiProperty({ type: Number, nullable: true }) lateDays: number | null;
+  @ApiProperty({ ...AMOUNT, description: 'Taken off baseSalary for the planned hours missed' })
+  attendanceCut: string;
+  @ApiProperty({ type: PayrollAttendanceCutDto, nullable: true })
+  attendanceBasis: PayrollAttendanceCutDto | null;
   @ApiProperty({ type: [PayrollPayslipItemDto] }) items: PayrollPayslipItemDto[];
   @ApiProperty({ type: [PayrollPayslipAdjustmentDto] }) adjustments: PayrollPayslipAdjustmentDto[];
   @ApiProperty({ type: [PayrollPayslipAdvanceDto] }) advances: PayrollPayslipAdvanceDto[];
@@ -689,7 +722,8 @@ export class PayrollPayslipDto {
   @ApiProperty() unscoredCount: number;
   @ApiProperty(AMOUNT) kpiTotal: string;
   @ApiProperty(AMOUNT) taxableAdditions: string;
-  @ApiProperty({ ...AMOUNT, description: 'Salary + KPI + taxable additions' }) gross: string;
+  @ApiProperty({ ...AMOUNT, description: 'Salary − missed hours + KPI + taxable additions' })
+  gross: string;
   @ApiProperty(AMOUNT) siBase: string;
   @ApiProperty({ ...AMOUNT, description: 'НДШ, the employee’s share' }) employeeSi: string;
   @ApiProperty(AMOUNT) pitCredit: string;

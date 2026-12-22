@@ -58,10 +58,11 @@ export function useDivisions(includeArchived = false) {
   });
 }
 
-export function useStaff() {
+export function useStaff(enabled = true) {
   const api = useApiClient();
   return useQuery({
     queryKey: WORKFORCE_KEYS.staff,
+    enabled,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/hr/staff', { signal })),
   });
 }
