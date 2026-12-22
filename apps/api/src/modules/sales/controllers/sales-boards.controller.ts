@@ -18,7 +18,12 @@ import {
   SalesBoardTreeQueryDto,
   SalesCreatedDto,
 } from '../dto/sales-boards.dto';
+import { SalesBoardOverviewDto, SalesOverviewOrderDto } from '../dto/sales-board-overview.dto';
 import { READ } from '../services/sales-access.service';
+import {
+  type OverviewOrderRow,
+  SalesBoardOverviewService,
+} from '../services/sales-board-overview.service';
 import { SalesBoardsService } from '../services/sales-boards.service';
 
 /**
@@ -28,7 +33,30 @@ import { SalesBoardsService } from '../services/sales-boards.service';
 @ApiTags('sales')
 @Controller('sales-boards')
 export class SalesBoardsController {
-  constructor(private readonly boards: SalesBoardsService) {}
+  constructor(
+    private readonly boards: SalesBoardsService,
+    private readonly overviews: SalesBoardOverviewService,
+  ) {}
+
+  /** The preparation overview of every board the caller sees (ADR-0388). */
+  @Get('overview')
+  @RequirePermission('sales.boards.overview')
+  @ApiOkResponse({ type: SalesBoardOverviewDto })
+  async overview(@CurrentUser() ctx: AuthContext): Promise<SalesBoardOverviewDto> {
+    const view = await this.overviews.overview(ctx);
+    return {
+      pipelines: view.pipelines.map((pipeline) => ({
+        ...pipeline,
+        oldestAt: pipeline.oldestAt?.toISOString() ?? null,
+        warehouses: pipeline.warehouses.map((warehouse) => ({
+          ...warehouse,
+          oldestAt: warehouse.oldestAt.toISOString(),
+        })),
+      })),
+      next: view.next.map(toOverviewOrder),
+      watch: view.watch.map(toOverviewOrder),
+    };
+  }
 
   @Get()
   @RequirePermission(READ)
@@ -97,4 +125,17 @@ export class SalesBoardsController {
   ): Promise<void> {
     await this.boards.unarchive(ctx, id);
   }
+}
+
+function toOverviewOrder(row: OverviewOrderRow): SalesOverviewOrderDto {
+  return {
+    ...row,
+    since: row.since.toISOString(),
+    parts: row.parts.map(({ warehouseId, warehouseName, status, pickerName }) => ({
+      warehouseId,
+      warehouseName,
+      status,
+      pickerName,
+    })),
+  };
 }
