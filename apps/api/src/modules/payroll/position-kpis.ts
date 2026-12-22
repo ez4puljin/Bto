@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Decimal } from '@tugeel/shared/money';
 import {
+  hasKpiUnitCut,
   isAutomaticKpiSource,
   KPI_EVALUATOR_KINDS,
   KPI_FREQUENCIES,
@@ -41,6 +42,8 @@ export interface PositionKpiItem {
   rule: KpiRule;
   /** SALES_RACE: the prizes by rank, money as text (ADR-0386 #5); empty for every other source. */
   prizes: string[];
+  /** TILL_VOIDS, RECEIPT_EDITS: what each thing found takes off (ADR-0392); null for the rest. */
+  unitCut: string | null;
 }
 
 export interface PositionKpiItemInput {
@@ -55,6 +58,7 @@ export interface PositionKpiItemInput {
   frequency: KpiFrequency;
   rule?: KpiRule | null;
   prizes?: readonly string[] | null;
+  unitCut?: string | null;
 }
 
 /**
@@ -105,6 +109,7 @@ export function checkedPositionItems(
       throw invalid(`${at}.frequency`, 'monthlyOnly', 'an automatic item is scored every month');
     }
     const prizes = checkedPrizes(`${at}.prizes`, item);
+    const unitCut = checkedUnitCut(`${at}.unitCut`, item);
     if (item.source === 'ATTENDANCE') attendance += 1;
     let evaluatorUserId: number | null = null;
     if (item.evaluatorKind === 'USER') {
@@ -136,6 +141,7 @@ export function checkedPositionItems(
       frequency: item.frequency,
       rule,
       prizes,
+      unitCut,
     };
   });
   if (attendance > 1) {
@@ -169,6 +175,17 @@ function checkedPrizes(at: string, item: PositionKpiItemInput): string[] {
   return amounts.map((amount) => amount.toFixed(2));
 }
 
+/** What each void or edited line costs: above zero and at most the item's own amount. */
+function checkedUnitCut(at: string, item: PositionKpiItemInput): string | null {
+  if (!hasKpiUnitCut(item.source)) return null;
+  const given = item.unitCut?.trim() ?? '';
+  if (given === '') throw invalid(at, 'isNotEmpty', 'say how much each one takes off');
+  const cut = amountOf(at, given);
+  if (cut.lte(0)) throw invalid(at, 'isPositive', 'each one takes something off');
+  if (cut.gt(item.amount)) throw invalid(at, 'max', 'at most the item’s own amount');
+  return cut.toFixed(2);
+}
+
 /** The stored jsonb read back; rows written by this module only, so a light shape check suffices. */
 export function storedPositionItems(value: unknown): PositionKpiItem[] {
   if (!Array.isArray(value)) return [];
@@ -184,6 +201,7 @@ export function storedPositionItems(value: unknown): PositionKpiItem[] {
     frequency: item.frequency,
     rule: item.rule ?? 'SCORE',
     prizes: (item.prizes ?? []).map(String),
+    unitCut: item.unitCut ?? null,
   }));
 }
 

@@ -140,8 +140,20 @@ export function kpiMonthScore(
   );
 }
 
-/** What the score of a KPI item was computed from: ratings, a sales plan, the cashiers' race. */
-export const KPI_BASIS_KINDS = ['RATINGS', 'SALES_PLAN', 'SALES_RACE'] as const;
+/** What the score of a KPI item was computed from. */
+export const KPI_BASIS_KINDS = [
+  'RATINGS',
+  'SALES_PLAN',
+  'SALES_RACE',
+  // ADR-0392: a fixed amount off per till void or edited receipt line.
+  'UNIT_CUTS',
+  // The share of received goods nobody corrected.
+  'ACCURACY',
+  // The counter rated on the spot and by video.
+  'SHELF',
+  // The days whose camera checks were complete.
+  'DAYS_DONE',
+] as const;
 export type KpiBasisKind = (typeof KPI_BASIS_KINDS)[number];
 
 /** The sales plan an item was measured against (ADR-0386). */
@@ -170,6 +182,38 @@ export interface KpiRaceBasis {
   final: boolean;
 }
 
+/** ADR-0392: what each thing found costs, and how many were found in the counted days. */
+export interface KpiCutsBasis {
+  count: number;
+  each: string;
+  /** Taken off the item: count × each, never more than the counted days are worth. */
+  total: string;
+}
+
+/** The goods received in the counted days, and those the floor organiser did not correct. */
+export interface KpiAccuracyBasis {
+  right: number;
+  all: number;
+}
+
+/** A seller's counter: the organiser's ratings on the spot, and those of the day's video. */
+export interface KpiShelfBasis {
+  workedDays: number;
+  /** Days rated on the spot, and their average percent; null when none was. */
+  reviewedDays: number;
+  reviewPercent: string | null;
+  /** Worked days without a video: each is «Муу». */
+  daysWithoutVideo: number;
+  ratedVideoDays: number;
+  videoPercent: string | null;
+}
+
+/** The days a job was due and those it was done in full. */
+export interface KpiDaysBasis {
+  done: number;
+  due: number;
+}
+
 /** What a payslip's KPI item was computed from, kept on the item (jsonb) for whoever asks why. */
 export interface KpiBasis {
   kind: KpiBasisKind;
@@ -190,6 +234,10 @@ export interface KpiBasis {
   share?: { days: number; monthDays: number } | null;
   plan?: KpiPlanBasis | null;
   race?: KpiRaceBasis | null;
+  cuts?: KpiCutsBasis | null;
+  accuracy?: KpiAccuracyBasis | null;
+  shelf?: KpiShelfBasis | null;
+  days?: KpiDaysBasis | null;
 }
 
 export interface KpiRatingsInput {

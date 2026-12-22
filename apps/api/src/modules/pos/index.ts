@@ -49,6 +49,11 @@ export {
   type QuickGroup,
 } from './services/pos-quick-buttons.service';
 export {
+  type CameraDay,
+  type CashierDayVoids,
+  PosCheckFiguresService,
+} from './services/pos-check-figures.service';
+export {
   PosSalesFiguresService,
   type TillDaySales,
   type TillProductSales,

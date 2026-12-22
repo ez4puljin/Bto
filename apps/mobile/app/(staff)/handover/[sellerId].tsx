@@ -18,14 +18,13 @@ import {
 import {
   type FacilityPhoto,
   useHandover,
-  useRatePhoto,
   useSaveReview,
   useSendPhoto,
   useShelfPhotos,
 } from '../../../src/api/facility';
 import { problemFrom } from '../../../src/api/problem';
-import { PhotoRow } from '../../../src/facility/parts';
 import { PhotoViewer } from '../../../src/facility/photo-viewer';
+import { ShelfRow } from '../../../src/facility/shelf-row';
 import { type Shot, ShotCamera } from '../../../src/facility/shot-camera';
 import { useSignedIn } from '../../../src/state/session';
 import { colors, radii, spacing, type } from '../../../src/theme/tokens';
@@ -64,7 +63,6 @@ export default function HandoverReviewScreen() {
   const [filled, setFilled] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
   const shelf = useShelfPhotos(sellerId);
-  const rate = useRatePhoto();
 
   useEffect(() => {
     if (!data || filled) return;
@@ -144,23 +142,7 @@ export default function HandoverReviewScreen() {
               {(shelf.data ?? []).length === 0 ? (
                 <Text style={type.secondary}>{t('mobile.facility.handover.noShelf')}</Text>
               ) : (
-                (shelf.data ?? []).map((photo) => (
-                  <PhotoRow
-                    key={photo.id}
-                    photo={photo}
-                    showWho={false}
-                    rating={rate.isPending && rate.variables?.id === photo.id}
-                    onRate={(value) =>
-                      rate.mutate(
-                        { id: photo.id, rating: value },
-                        {
-                          onError: (error) =>
-                            toast.show({ message: problemText(problemFrom(error)) }),
-                        },
-                      )
-                    }
-                  />
-                ))
+                (shelf.data ?? []).map((photo) => <ShelfRow key={photo.id} photo={photo} />)
               )}
               <SectionHeader>{t('mobile.facility.handover.criteria')}</SectionHeader>
               {criteria.map((criterion) => (

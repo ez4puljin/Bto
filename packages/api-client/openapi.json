@@ -16008,6 +16008,15 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "description": "Why the organizer deletes a seller’s line; SELLER_ERROR counts in their KPI",
+            "schema": {
+              "$ref": "#/components/schemas/StoreReceivingDeleteReason"
+            }
           }
         ],
         "responses": {
@@ -69864,6 +69873,46 @@
         ]
       }
     },
+    "/api/v1/facility/handover/mine/videos": {
+      "get": {
+        "operationId": "Facility_myRatedVideos",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacilityPhotoDto"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The seller's own counter videos with the rating and the reason given, newest first.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
     "/api/v1/facility/handover/criteria": {
       "get": {
         "operationId": "Facility_criteria",
@@ -88072,6 +88121,10 @@
             "type": "string",
             "nullable": true,
             "description": "The quantity before the organizer first changed it"
+          },
+          "deletionAsksReason": {
+            "type": "boolean",
+            "description": "Another person’s line: the caller says why they delete it"
           }
         },
         "required": [
@@ -88092,7 +88145,8 @@
           "enteredByName",
           "correctionCount",
           "enteredAt",
-          "qtyBefore"
+          "qtyBefore",
+          "deletionAsksReason"
         ]
       },
       "StoreReceivingDetail": {
@@ -88300,6 +88354,15 @@
           "productUnitId",
           "qty",
           "unitPrice"
+        ]
+      },
+      "StoreReceivingDeleteReason": {
+        "type": "string",
+        "enum": [
+          "SELLER_ERROR",
+          "NOT_DELIVERED",
+          "OTHER_SUPPLIER",
+          "OTHER"
         ]
       },
       "ReturnStoreReceivingDto": {
@@ -100717,7 +100780,11 @@
         "enum": [
           "RATINGS",
           "SALES_PLAN",
-          "SALES_RACE"
+          "SALES_RACE",
+          "UNIT_CUTS",
+          "ACCURACY",
+          "SHELF",
+          "DAYS_DONE"
         ]
       },
       "PayrollKpiShare": {
@@ -100815,6 +100882,95 @@
           "final"
         ]
       },
+      "PayrollKpiCutsBasis": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "each": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "total": {
+            "type": "string",
+            "description": "Taken off, never more than the counted days are worth",
+            "example": "300000.00"
+          }
+        },
+        "required": [
+          "count",
+          "each",
+          "total"
+        ]
+      },
+      "PayrollKpiAccuracyBasis": {
+        "type": "object",
+        "properties": {
+          "right": {
+            "type": "number",
+            "description": "Received lines nobody corrected"
+          },
+          "all": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "right",
+          "all"
+        ]
+      },
+      "PayrollKpiShelfBasis": {
+        "type": "object",
+        "properties": {
+          "workedDays": {
+            "type": "number"
+          },
+          "reviewedDays": {
+            "type": "number",
+            "description": "Days rated on the spot at the handover"
+          },
+          "reviewPercent": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysWithoutVideo": {
+            "type": "number",
+            "description": "Worked days without a video, each «Муу»"
+          },
+          "ratedVideoDays": {
+            "type": "number"
+          },
+          "videoPercent": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "workedDays",
+          "reviewedDays",
+          "reviewPercent",
+          "daysWithoutVideo",
+          "ratedVideoDays",
+          "videoPercent"
+        ]
+      },
+      "PayrollKpiDaysBasis": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "number"
+          },
+          "due": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "done",
+          "due"
+        ]
+      },
       "PayrollKpiBasis": {
         "type": "object",
         "properties": {
@@ -100886,6 +101042,42 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/PayrollKpiRaceBasis"
+              }
+            ]
+          },
+          "cuts": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiCutsBasis"
+              }
+            ]
+          },
+          "accuracy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiAccuracyBasis"
+              }
+            ]
+          },
+          "shelf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiShelfBasis"
+              }
+            ]
+          },
+          "days": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiDaysBasis"
               }
             ]
           }
@@ -101964,6 +102156,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "unitCut": {
+            "type": "string",
+            "nullable": true,
+            "description": "TILL_VOIDS, RECEIPT_EDITS: what each one takes off (ADR-0392); else null"
           }
         },
         "required": [
@@ -101978,7 +102175,8 @@
           "evaluatorName",
           "frequency",
           "rule",
-          "prizes"
+          "prizes",
+          "unitCut"
         ]
       },
       "PayrollPositionPay": {
@@ -102118,6 +102316,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "unitCut": {
+            "type": "string",
+            "nullable": true,
+            "description": "TILL_VOIDS, RECEIPT_EDITS: what each one takes off, above zero (ADR-0392)"
           }
         },
         "required": [
@@ -150775,13 +150978,18 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "inKpi": {
+            "type": "boolean",
+            "description": "Counted in the seller’s KPI (ADR-0392)"
           }
         },
         "required": [
           "id",
           "name",
           "sortOrder",
-          "active"
+          "active",
+          "inKpi"
         ]
       },
       "FacilitySellerDto": {
@@ -150884,6 +151092,22 @@
           "photos"
         ]
       },
+      "FacilityUnratedDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number",
+            "description": "Counter videos and photos nobody has rated"
+          }
+        },
+        "required": [
+          "date",
+          "count"
+        ]
+      },
       "FacilityHandoverDto": {
         "type": "object",
         "properties": {
@@ -150918,6 +151142,13 @@
             "items": {
               "$ref": "#/components/schemas/FacilityPhotoDto"
             }
+          },
+          "unratedDays": {
+            "description": "The month’s days whose counter videos still wait for a rating (ADR-0392)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityUnratedDayDto"
+            }
           }
         },
         "required": [
@@ -150926,7 +151157,8 @@
           "criteria",
           "sellers",
           "reviews",
-          "shelf"
+          "shelf",
+          "unratedDays"
         ]
       },
       "FacilityScoreInputDto": {
@@ -151000,6 +151232,10 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "inKpi": {
+            "type": "boolean",
+            "description": "Counted in the seller’s KPI; left out: as it was"
           }
         },
         "required": [

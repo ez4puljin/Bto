@@ -29,6 +29,12 @@
 - A `SALES_PLAN` item passes or fails by itself, so `kpiEarned` gets no threshold for it (its threshold lowers the plan's bar). A `SALES_RACE` item keeps `prizes` (by place, the first not smaller than the next, up to 20) and may score up to 999.99; the CHECK `payroll_line_items_score` allows that for this source only.
 - `basis.kind` is RATINGS, SALES_PLAN or SALES_RACE, with `plan` / `race` / `share`. A score typed over a measure needs a note, like one over the ratings. `PayrollRunsService.scoresChanged(ctx, month, userIds?)` recomputes the open run (REVIEW → DRAFT); `isApproved(month)` is what the plans ask before a change.
 
+### Scores read from the records (ADR-0392, migration `0243_kpi_measures`)
+
+- Five more sources are built (`BUILT_KPI_SOURCES`): TILL_VOIDS, RECEIPT_EDITS, RECEIVING_ACCURACY, SHELF_REVIEW, CAMERA_CHECKS; what each reads is in `docs/modules/store-kpi.md`. Until its position names it with `AUTO`, an item stays as it was.
+- `unitCut` on a position's item (jsonb): what one void or edited product takes off, required (above 0, at most the item's amount) for the two sources of `hasKpiUnitCut` and dropped elsewhere. A run reads it from the position, and the line keeps the amount used in `basis.cuts.each`. `unitCuts` (`@tugeel/shared/payroll`) stops at what the counted days are worth.
+- The payslip, the run's line window (`basis-note.tsx`) and the staff app say what a score was made of. `basis.missing` > 0 (unrated counter videos) blocks the approval like a missing rating.
+
 ### The salary of missed hours (ADR-0391, migration `0242_shift_roster`)
 
 - `payroll_position_kpis.deduct_attendance` (default false; `deductAttendance` on `PositionPay`, optional on its `PUT` and in the position file): only those positions' people lose the pay of planned hours they missed.

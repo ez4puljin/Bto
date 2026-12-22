@@ -53,8 +53,20 @@ export type KpiSource = (typeof KPI_SOURCES)[number];
 /** Scored from Bto's data; an item of these names no person as its evaluator. */
 export const isAutomaticKpiSource = (source: KpiSource): boolean => source !== 'MANUAL';
 /** The measures Bto reads today; an item of another automatic source waits for a hand-typed score. */
-export const BUILT_KPI_SOURCES: readonly KpiSource[] = ['ATTENDANCE', 'SALES_PLAN', 'SALES_RACE'];
+export const BUILT_KPI_SOURCES: readonly KpiSource[] = [
+  'ATTENDANCE',
+  'SALES_PLAN',
+  'SALES_RACE',
+  'SHELF_REVIEW',
+  'RECEIVING_ACCURACY',
+  'TILL_VOIDS',
+  'RECEIPT_EDITS',
+  'CAMERA_CHECKS',
+];
 export const isBuiltKpiSource = (source: KpiSource): boolean => BUILT_KPI_SOURCES.includes(source);
+/** Sources that take a fixed amount off the item for each thing found (ADR-0392). */
+export const KPI_UNIT_CUT_SOURCES: readonly KpiSource[] = ['TILL_VOIDS', 'RECEIPT_EDITS'];
+export const hasKpiUnitCut = (source: KpiSource): boolean => KPI_UNIT_CUT_SOURCES.includes(source);
 
 /** ADR-0359 #10: HR sends a DRAFT for review; the accountant approves it from REVIEW. */
 export const PAYROLL_RUN_STATUSES = ['DRAFT', 'REVIEW', 'APPROVED'] as const;

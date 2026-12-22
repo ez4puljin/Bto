@@ -116,9 +116,10 @@ const MODULE_DEPS = {
   // moves stock only through inventory's services; nobody imports it.
   'stock-problems': ['identity', 'catalog', 'partners', 'inventory', 'pos'],
   // «Борлуулалтын төлөвлөгөө» (ADR-0386): the tills' net sales (pos) against plans measured for hr's
-  // positions; it binds payroll's KPI_MEASURES and posts nothing; nobody imports it.
-  'store-kpi': ['identity', 'hr', 'pos', 'payroll'],
-  // «Орчны хяналт» (ADR-0271): files and names only; it writes its own tables; nobody imports it.
+  // positions; it binds payroll's KPI_MEASURES and posts nothing; nobody imports it. ADR-0392: it
+  // reads what the goods received (inventory) and the sellers' counters (facility) say of the work.
+  'store-kpi': ['identity', 'hr', 'pos', 'payroll', 'inventory', 'facility'],
+  // «Орчны хяналт» (ADR-0271): files and names only; it writes its own tables; store-kpi reads it.
   facility: ['identity'],
   // «Маркетингийн зураг» (ADR-0261): product names and photos (catalog) for advertising pictures;
   // it writes only its own settings; nobody imports it.

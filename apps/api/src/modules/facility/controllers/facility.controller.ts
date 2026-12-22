@@ -275,11 +275,12 @@ export class FacilityController {
   async handoverDay(@Query() query: FacilityDayQueryDto): Promise<FacilityHandoverDto> {
     const today = businessDate();
     const date = query.date ?? today;
-    const [criteria, sellers, reviews, shelf] = await Promise.all([
+    const [criteria, sellers, reviews, shelf, unratedDays] = await Promise.all([
       this.handover.criteria(false),
       this.handover.sellers(date),
       this.handover.ofDay(date),
       this.facility.shelfPhotos(date, null),
+      this.facility.unratedShelfDays(date.slice(0, 7)),
     ]);
     return {
       date,
@@ -288,6 +289,7 @@ export class FacilityController {
       sellers,
       reviews: reviews.map(toReviewDto),
       shelf: shelf.map(toPhotoDto),
+      unratedDays,
     };
   }
 
@@ -315,6 +317,14 @@ export class FacilityController {
   @ApiOkResponse({ type: [FacilityReviewDto] })
   async myReviews(@CurrentUser() ctx: AuthContext): Promise<FacilityReviewDto[]> {
     return (await this.handover.mine(ctx)).map(toReviewDto);
+  }
+
+  /** The seller's own counter videos with the rating and the reason given, newest first. */
+  @Get('handover/mine/videos')
+  @RequirePermission(SHELF)
+  @ApiOkResponse({ type: [FacilityPhotoDto] })
+  async myRatedVideos(@CurrentUser() ctx: AuthContext): Promise<FacilityPhotoDto[]> {
+    return (await this.facility.myRatedShelf(ctx)).map(toPhotoDto);
   }
 
   /** Every criterion, archived ones too. */

@@ -1,3 +1,4 @@
+import { STORE_RECEIVING_DELETE_REASONS, type StoreReceivingDeleteReason } from '@tugeel/shared';
 import { Decimal } from '@tugeel/shared/money';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -95,6 +96,8 @@ export default function ReceivingScreen() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [asking, setAsking] = useState<'approve' | 'cancel' | 'actions' | null>(null);
   const [returning, setReturning] = useState(false);
+  /** A seller's line the organizer deletes: the reason is asked first (ADR-0392). */
+  const [deleting, setDeleting] = useState<StoreReceivingLine | null>(null);
   const [reason, setReason] = useState('');
   const photo = useNotePhotoSource(id, data?.hasPhoto ?? false, data?.updatedAt ?? '');
 
@@ -162,7 +165,12 @@ export default function ReceivingScreen() {
       const old =
         editing.lineId !== null ? data?.lines.find((line) => line.id === editing.lineId) : null;
       if (old && old.productUnitId !== editing.unitId) {
-        await writes.deleteLine.mutateAsync({ id, lineId: old.id });
+        // The seller's unit was wrong: a correction like a changed quantity (ADR-0392).
+        await writes.deleteLine.mutateAsync({
+          id,
+          lineId: old.id,
+          ...(old.deletionAsksReason ? { reason: 'SELLER_ERROR' as const } : {}),
+        });
       }
       await writes.putLine.mutateAsync({
         id,
@@ -177,14 +185,25 @@ export default function ReceivingScreen() {
     }
   };
 
-  const removeLine = async () => {
-    if (!editing || editing.lineId === null) return;
+  const removeLine = async (lineId: number, reason?: StoreReceivingDeleteReason) => {
     try {
-      await writes.deleteLine.mutateAsync({ id, lineId: editing.lineId });
-      setEditing(null);
+      await writes.deleteLine.mutateAsync({ id, lineId, ...(reason ? { reason } : {}) });
     } catch (error) {
-      setEditing(null);
       setProblem(problemFrom(error));
+    } finally {
+      setEditing(null);
+      setDeleting(null);
+    }
+  };
+
+  const askRemove = () => {
+    const line = data?.lines.find((one) => one.id === editing?.lineId);
+    if (!line) return;
+    if (line.deletionAsksReason) {
+      setEditing(null);
+      setDeleting(line);
+    } else {
+      void removeLine(line.id);
     }
   };
 
@@ -572,7 +591,7 @@ export default function ReceivingScreen() {
                 variant="destructive"
                 style={styles.fill}
                 loading={writes.deleteLine.isPending && !writes.putLine.isPending}
-                onPress={() => void removeLine()}
+                onPress={askRemove}
               />
             ) : null}
             <PillButton
@@ -697,6 +716,22 @@ export default function ReceivingScreen() {
         ]}
         cancelLabel={t('common.cancel')}
         onCancel={() => setAsking(null)}
+      />
+      <ActionSheet
+        visible={deleting !== null}
+        title={t('pos.receivings.deleteReason.title')}
+        message={t('pos.receivings.deleteReason.hint', {
+          product: deleting?.productName ?? '',
+          name: deleting?.enteredByName ?? '',
+        })}
+        actions={STORE_RECEIVING_DELETE_REASONS.map((one) => ({
+          label: t(`pos.receivings.deleteReason.${one}`),
+          onPress: () => {
+            if (deleting) void removeLine(deleting.id, one);
+          },
+        }))}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setDeleting(null)}
       />
       <ActionSheet
         visible={asking === 'cancel'}

@@ -16,6 +16,11 @@ export function onBusinessDays(column: Column | SQL, range: { from?: string; to?
   return and(...parts) ?? sql`true`;
 }
 
+/** The Ulaanbaatar day of a timestamp column, `YYYY-MM-DD`; the same text in SELECT and GROUP BY. */
+export function businessDayOf(column: Column | SQL): SQL<string> {
+  return sql<string>`to_char(${column} AT TIME ZONE ${sql.raw(`'${BUSINESS_TZ}'`)}, 'YYYY-MM-DD')`;
+}
+
 /** A set of ids as one array parameter (`= ANY($1::bigint[])`), not one parameter per id. */
 export function idIn(column: Column | SQL, ids: readonly number[]): SQL {
   return sql`${column} = ANY(${sql.param([...ids])}::bigint[])`;

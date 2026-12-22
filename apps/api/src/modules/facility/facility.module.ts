@@ -4,17 +4,19 @@ import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
 import { IdentityModule } from '../identity';
 import { FacilityController } from './controllers/facility.controller';
 import { PurgePhotosJob } from './jobs/purge-photos.job';
+import { CounterFiguresService } from './services/counter-figures.service';
 import { FacilityService } from './services/facility.service';
 import { HandoverService } from './services/handover.service';
 
 /**
  * «Орчны хяналт» (docs/modules/facility.md, ADR-0271): the floor organiser's daily readings, the
- * cleaners' stamped photos and their ratings. Files and names come from identity; nobody imports it.
+ * cleaners' stamped photos and their ratings. Files and names come from identity; store-kpi
+ * reads the sellers' counter ratings (ADR-0392).
  */
 @Module({
   imports: [IdentityModule],
-  providers: [FacilityService, HandoverService],
-  exports: [FacilityService, HandoverService],
+  providers: [FacilityService, HandoverService, CounterFiguresService],
+  exports: [FacilityService, HandoverService, CounterFiguresService],
 })
 export class FacilityModule {}
 

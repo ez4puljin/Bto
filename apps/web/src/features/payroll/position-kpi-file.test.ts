@@ -28,6 +28,7 @@ const position = (values: Partial<PayrollPositionPay> = {}): PayrollPositionPay 
       frequency: 'WEEKLY',
       rule: 'SCORE',
       prizes: [],
+      unitCut: null,
     },
   ],
   kpiMonthlyTotal: '200.00',
@@ -74,6 +75,22 @@ describe('positions’ KPI file (ADR-0385)', () => {
     ]);
     const bare = positionKpiFile([position({ items: [{ ...race, prizes: [] }] })], new Map());
     expect(readPositionKpiFile(JSON.stringify(bare))).toBeNull();
+  });
+
+  it('carries what each void takes off, and reads a file from before it', () => {
+    const voids = {
+      ...position().items[0]!,
+      source: 'TILL_VOIDS' as const,
+      evaluatorKind: 'AUTO' as const,
+      evaluatorUserId: null,
+      unitCut: '50.00',
+    };
+    const file = positionKpiFile([position({ items: [voids] })], new Map());
+    const read = readPositionKpiFile(JSON.stringify(file));
+    expect(importedItems(read!.positions[0]!, position(), PEOPLE).items[0]?.unitCut).toBe('50.00');
+    const { unitCut: _, ...old } = file.positions[0]!.items[0]!;
+    const before = { ...file, positions: [{ ...file.positions[0]!, items: [old] }] };
+    expect(readPositionKpiFile(JSON.stringify(before))?.positions[0]?.items[0]?.unitCut).toBeNull();
   });
 
   it('refuses anything else', () => {

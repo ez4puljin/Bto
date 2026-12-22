@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useMyPhotos, useMyReviews } from '../../../src/api/facility';
+import { useMyPhotos, useMyRatedVideos, useMyReviews } from '../../../src/api/facility';
 import { PhotoRow } from '../../../src/facility/parts';
 import { ReviewCard } from '../../../src/facility/review-card';
 import {
@@ -43,6 +43,7 @@ export default function ShelfScreen() {
   const { session } = useSignedIn();
   const mine = useMyPhotos();
   const reviews = useMyReviews();
+  const rated = useMyRatedVideos();
   const pending = usePendingVideos();
   const [recording, setRecording] = useState(false);
   const photos = (mine.data ?? []).filter((photo) => photo.kind === 'SHELF');
@@ -65,8 +66,8 @@ export default function ShelfScreen() {
         ]}
         refreshControl={
           <RefreshControl
-            refreshing={mine.isRefetching || reviews.isRefetching}
-            onRefresh={() => void Promise.all([mine.refetch(), reviews.refetch()])}
+            refreshing={mine.isRefetching || reviews.isRefetching || rated.isRefetching}
+            onRefresh={() => void Promise.all([mine.refetch(), reviews.refetch(), rated.refetch()])}
           />
         }
       >
@@ -130,6 +131,15 @@ export default function ShelfScreen() {
             .reverse()
             .map((photo) => <PhotoRow key={photo.id} photo={photo} showWho={false} />)
         )}
+
+        {(rated.data ?? []).length > 0 ? (
+          <>
+            <SectionHeader>{t('mobile.facility.shelf.myRated')}</SectionHeader>
+            {(rated.data ?? []).map((photo) => (
+              <PhotoRow key={photo.id} photo={photo} showWho={false} showDay />
+            ))}
+          </>
+        ) : null}
 
         <SectionHeader>{t('mobile.facility.shelf.myReviews')}</SectionHeader>
         {reviews.isPending ? null : (reviews.data ?? []).length === 0 ? (

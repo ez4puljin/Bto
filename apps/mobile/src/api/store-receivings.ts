@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { type components, idempotencyKey } from '@tugeel/api-client';
+import type { StoreReceivingDeleteReason } from '@tugeel/shared';
 import { File } from 'expo-file-system';
 import { useSignedIn } from '../state/session';
 import { ApiProblem, NETWORK, problemOf, unwrap } from './problem';
@@ -140,10 +141,18 @@ export function useStoreReceivingWrites() {
     onSuccess: done,
   });
   const deleteLine = useMutation({
-    mutationFn: async ({ id, lineId }: { id: number; lineId: number }) =>
+    mutationFn: async ({
+      id,
+      lineId,
+      reason,
+    }: {
+      id: number;
+      lineId: number;
+      reason?: StoreReceivingDeleteReason;
+    }) =>
       unwrap(
         await session.client.DELETE('/api/v1/store-receivings/{id}/lines/{lineId}', {
-          params: { path: { id, lineId } },
+          params: { path: { id, lineId }, query: reason ? { reason } : {} },
         }),
       ),
     onSuccess: done,

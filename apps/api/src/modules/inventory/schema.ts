@@ -4,6 +4,7 @@ import {
   STORE_RECEIVING_STATUSES,
   STORE_RECEIVING_BATCH_STATUSES,
   STORE_RECEIVING_CORRECTION_KINDS,
+  STORE_RECEIVING_DELETE_REASONS,
   RECEIPT_PAYMENT_METHODS,
   BIN_TYPES,
   SELLABLE_BIN_TYPES,
@@ -739,6 +740,8 @@ export const storeReceivingLineCorrections = pgTable(
     beforeUnitPrice: money('before_unit_price').notNull(),
     afterQty: qty('after_qty'),
     afterUnitPrice: money('after_unit_price'),
+    /** Why the line was deleted (ADR-0392); null on a change and on deletions made before it. */
+    deleteReason: text('delete_reason', { enum: STORE_RECEIVING_DELETE_REASONS }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -751,6 +754,10 @@ export const storeReceivingLineCorrections = pgTable(
     check(
       'store_receiving_line_corrections_after',
       sql`(${t.kind} = 'DELETE') = (${t.afterQty} IS NULL AND ${t.afterUnitPrice} IS NULL)`,
+    ),
+    check(
+      'store_receiving_line_corrections_reason',
+      sql`${t.deleteReason} IS NULL OR (${t.kind} = 'DELETE' AND ${inList(t.deleteReason, STORE_RECEIVING_DELETE_REASONS)})`,
     ),
   ],
 );

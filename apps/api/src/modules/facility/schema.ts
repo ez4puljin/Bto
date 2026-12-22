@@ -175,6 +175,8 @@ export const facilityReviewCriteria = pgTable(
     name: text('name').notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
     active: boolean('active').notNull().default(true),
+    /** ADR-0392: counted in the seller's KPI «Өрөлт, шошго, цэвэр байдал». */
+    inKpi: boolean('in_kpi').notNull().default(false),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },

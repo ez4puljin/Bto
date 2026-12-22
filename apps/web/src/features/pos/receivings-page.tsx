@@ -1,4 +1,8 @@
-import { STORE_RECEIVING_STATUSES } from '@tugeel/shared/inventory';
+import {
+  STORE_RECEIVING_DELETE_REASONS,
+  STORE_RECEIVING_STATUSES,
+  type StoreReceivingDeleteReason,
+} from '@tugeel/shared/inventory';
 import {
   ArrowRightLeft,
   ImageIcon,
@@ -34,7 +38,13 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { FactChips, PanelSection, RecordSheet } from '@/components/record-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Table,
@@ -312,6 +322,7 @@ function ReceivingBody(props: {
   const showEntered = detail.lines.some((line) => line.enteredByName !== null);
   const [editing, setEditing] = useState<StoreReceivingLine | null>(null);
   const [moving, setMoving] = useState<StoreReceivingLine | null>(null);
+  const [deleting, setDeleting] = useState<StoreReceivingLine | null>(null);
   const [adding, setAdding] = useState(false);
   const unassigned = detail.supplierId === null;
   // The organizer adds what the sellers could not scan (owner 2026-12-13).
@@ -568,11 +579,14 @@ function ReceivingBody(props: {
                         variant="ghost"
                         size="icon"
                         aria-label={t('pos.receivings.removeLine')}
-                        onClick={() =>
-                          void action.run(() =>
-                            mutations.deleteLine.mutateAsync({ id: detail.id, lineId: line.id }),
-                          )
-                        }
+                        onClick={() => {
+                          if (line.deletionAsksReason) setDeleting(line);
+                          else {
+                            void action.run(() =>
+                              mutations.deleteLine.mutateAsync({ id: detail.id, lineId: line.id }),
+                            );
+                          }
+                        }}
                       >
                         <Trash2 />
                       </Button>
@@ -645,6 +659,15 @@ function ReceivingBody(props: {
       <Dialog open={adding} onOpenChange={(open) => !open && setAdding(false)}>
         {adding ? <AddLineDialog detail={detail} onClose={() => setAdding(false)} /> : null}
       </Dialog>
+      <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        {deleting ? (
+          <DeleteReasonDialog
+            receivingId={detail.id}
+            line={deleting}
+            onClose={() => setDeleting(null)}
+          />
+        ) : null}
+      </Dialog>
       <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
         {moving && detail.batchId !== null ? (
           <MoveLineDialog
@@ -667,6 +690,58 @@ function isPriceUp(line: StoreReceivingLine): boolean {
     line.priceChanged &&
     line.previous !== null &&
     Number(line.unitPrice) > Number(line.previous.unitPrice)
+  );
+}
+
+/**
+ * Why the organizer deletes a seller's line (ADR-0392): picking the reason deletes it. Only the
+ * seller's own mistake counts in the seller's KPI.
+ */
+function DeleteReasonDialog(props: {
+  receivingId: number;
+  line: StoreReceivingLine;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const mutations = useStoreReceivingMutations();
+  const action = useAction();
+  const remove = (reason: StoreReceivingDeleteReason) =>
+    void action.run(async () => {
+      await mutations.deleteLine.mutateAsync({
+        id: props.receivingId,
+        lineId: props.line.id,
+        reason,
+      });
+      toast.success(t('pos.receivings.deleteReason.done'));
+      props.onClose();
+    });
+  return (
+    <DialogContent size="sm" guard={false} closeLabel={t('common.close')}>
+      <DialogHeader>
+        <DialogTitle>{t('pos.receivings.deleteReason.title')}</DialogTitle>
+        <DialogDescription>
+          {t('pos.receivings.deleteReason.hint', {
+            product: props.line.productName,
+            name: props.line.enteredByName ?? '',
+          })}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-2">
+        {STORE_RECEIVING_DELETE_REASONS.map((reason) => (
+          <Button
+            key={reason}
+            type="button"
+            variant="outline"
+            className="h-11 justify-start"
+            disabled={mutations.deleteLine.isPending}
+            onClick={() => remove(reason)}
+          >
+            {t(`pos.receivings.deleteReason.${reason}`)}
+          </Button>
+        ))}
+      </div>
+      <ProblemAlert problem={action.problem} />
+    </DialogContent>
   );
 }
 

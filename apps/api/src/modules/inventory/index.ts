@@ -74,6 +74,11 @@ export {
   NO_SHELF_CODE,
 } from './services/bins.service';
 export {
+  type EditedReceiptProduct,
+  ReceivingFiguresService,
+  type SellerDayLines,
+} from './services/receiving-figures.service';
+export {
   GoodsIssuesService,
   type IssueDetail,
   type IssueInput,

@@ -525,7 +525,9 @@ describe('work sites', () => {
     renderApp('/hr/sites', fetchMock);
     const first = (await screen.findByText(SITE.name)).closest('li') as HTMLElement;
     await within(first).findByText(/2 ажилтан/);
-    const second = screen.getByText(SITE_TWO.name).closest('li') as HTMLElement;
+    // In the list: the top bar's module of the same name stands for everybody (ADR-0394).
+    const list = within(first.closest('ul') as HTMLElement);
+    const second = list.getByText(SITE_TWO.name).closest('li') as HTMLElement;
     expect(within(second).getByText(/Бүгд/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: texts.sites.create }));

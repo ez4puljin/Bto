@@ -256,3 +256,12 @@ export function useMyReviews() {
     queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/handover/mine')),
   });
 }
+
+/** The seller's own counter videos of the last weeks with their rating and its reason. */
+export function useMyRatedVideos() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'my-rated-videos'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/handover/mine/videos')),
+  });
+}

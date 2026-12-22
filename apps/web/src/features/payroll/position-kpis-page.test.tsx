@@ -39,6 +39,7 @@ const CASHIER: Schemas['PayrollPositionPay'] = {
       frequency: 'MONTHLY',
       rule: 'SCORE',
       prizes: [],
+      unitCut: null,
     },
   ],
   kpiMonthlyTotal: '200000.00',
@@ -130,6 +131,7 @@ describe('«Албан тушаалын KPI» (ADR-0378)', () => {
           evaluatorUserId: null,
           frequency: 'MONTHLY',
           prizes: [],
+          unitCut: null,
         },
         {
           name: 'Улирлын үнэлгээ',
@@ -141,6 +143,7 @@ describe('«Албан тушаалын KPI» (ADR-0378)', () => {
           evaluatorUserId: 9,
           frequency: 'QUARTERLY',
           prizes: [],
+          unitCut: null,
         },
       ],
     });
@@ -187,6 +190,35 @@ describe('«Албан тушаалын KPI» (ADR-0378)', () => {
         evaluatorKind: 'AUTO',
         prizes: ['3000', '1000'],
       }),
+    ]);
+  });
+
+  it('asks what each void takes off, and sends it only for such a measure (ADR-0392)', async () => {
+    const fetchMock = signedIn(HR, routes());
+    renderApp('/hr/payroll/positions', fetchMock);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', {
+        name: text.editFor.replace('{{name}}', 'Ахлах кассчин'),
+      }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    const measure = dialog.getByLabelText(text.evaluatorFor.replace('{{index}}', '1'));
+    const cut = () => dialog.queryByLabelText(text.unitCutFor.replace('{{index}}', '1'));
+    expect(cut()).toBeNull();
+    await user.selectOptions(measure, 'TILL_VOIDS');
+    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    expect(await dialog.findByText(mn.validation.kpiUnitCut)).toBeInTheDocument();
+    await user.type(cut()!, '500');
+    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/payroll/positions/4')).toHaveLength(1),
+    );
+    const body = (await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/positions/4')[0])) as {
+      items: unknown[];
+    };
+    expect(body.items).toEqual([
+      expect.objectContaining({ source: 'TILL_VOIDS', evaluatorKind: 'AUTO', unitCut: '500' }),
     ]);
   });
 
