@@ -583,7 +583,7 @@ export const bankStatementSettings = pgTable(
 );
 
 /**
- * Retired (ADR-0386): money a rep said a store handed over (ADR-0183). Nothing reads or writes it
+ * Retired (ADR-0389): money a rep said a store handed over (ADR-0183). Nothing reads or writes it
  * any more; it was never used on the real system. The table is dropped in a later migration.
  */
 export const repCollections = pgTable(

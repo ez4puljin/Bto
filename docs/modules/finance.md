@@ -233,7 +233,7 @@ Also: the home tile «Хугацаа хэтэрсэн авлагатай хар�
 - Cost of goods sold postings (stock value out of inventory at the sale), customer statements, VAT reports and supplier bills: Finance Core work before go-live now (ADR-0077), supplier bills before procurement (delivery 8).
 - Lots on credit-note returns (returned goods go back without a lot).
 
-## Rep collections (removed, ADR-0386)
+## Rep collections (removed, ADR-0389)
 
 Reps no longer report collected money (ADR-0183 #5, #6 were never used). Money a rep brings in is an ordinary customer payment voucher on «Санхүү → Төлбөр» with the rep as `collectedBy`. The empty table `rep_collections` stays until a later migration drops it; nothing reads or writes it.
 

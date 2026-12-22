@@ -25,7 +25,7 @@ interface PlanDayJson {
 /**
  * A rep's round and visits (ADR-0183): the office or the rep sets a weekday's stores, the day's
  * list joins them with the visits, the office reads the log; a visit no longer reports money taken
- * (ADR-0386). Synthetic data.
+ * (ADR-0389). Synthetic data.
  */
 describe('rep visits', () => {
   let app: NestExpressApplication;

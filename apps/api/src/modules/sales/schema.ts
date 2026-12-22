@@ -941,7 +941,7 @@ export const repVisits = pgTable(
   (t) => [
     index('rep_visits_user_idx').on(t.userId, t.visitedOn),
     index('rep_visits_customer_idx').on(t.customerId, t.visitedOn),
-    // PAYMENT is no longer written (ADR-0386); the check keeps it until the table is next migrated.
+    // PAYMENT is no longer written (ADR-0389); the check keeps it until the table is next migrated.
     check('rep_visits_result', inList(t.result, [...VISIT_RESULTS, 'PAYMENT'])),
     check('rep_visits_note', sql`${t.note} IS NULL OR char_length(${t.note}) BETWEEN 1 AND 500`),
   ],

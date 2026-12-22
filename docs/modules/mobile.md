@@ -140,7 +140,7 @@ The arithmetic is in `src/counts/rules.ts` (tested), the hooks in `src/api/count
 - **«Өнөөдөр ачсан»** lists the driver's own loadings of today with the time; «Буцаах» takes one back (the order waits again).
 - The list re-reads every 30 s and on a pull. Grouping and the choice are pure in `src/loading/stores.ts` (tested), the hooks in `src/api/loading.ts`.
 
-## 1j. «Айлчлал», the rep's round (ADR-0183, 0.18.0, 2026-11-11; money taken removed, ADR-0386)
+## 1j. «Айлчлал», the rep's round (ADR-0183, 0.18.0, 2026-11-11; money taken removed, ADR-0389)
 
 «Цэс» → «Ажил» → «Айлчлал» (`visits/index`) for the holder of `sales.orders.rep`, second among a rep's favourites.
 

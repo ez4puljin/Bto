@@ -714,7 +714,7 @@ export function orderHeaderIssues(
   return issues;
 }
 
-/** What a rep's visit to a store came to (ADR-0183; money taken left it with ADR-0386). */
+/** What a rep's visit to a store came to (ADR-0183; money taken left it with ADR-0389). */
 export const VISIT_RESULTS = ['ORDERED', 'NO_ORDER', 'CLOSED'] as const;
 export type VisitResult = (typeof VISIT_RESULTS)[number];
 

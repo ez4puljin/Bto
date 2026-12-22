@@ -1,4 +1,4 @@
-# ADR-0386: reps no longer report collected money
+# ADR-0389: reps no longer report collected money
 
 | | |
 |---|---|
