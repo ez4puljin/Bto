@@ -38,6 +38,17 @@ const SIGNER = [text('signerTitle', true), text('signerName', true)] as const;
 
 export const TEMPLATES: readonly DocTemplate[] = [
   {
+    key: 'blankForm',
+    group: 'letters',
+    fields: [
+      text('docNumber', true),
+      date('docDate'),
+      text('subject'),
+      area('body', 10),
+      ...SIGNER,
+    ],
+  },
+  {
     key: 'letter',
     group: 'letters',
     fields: [
