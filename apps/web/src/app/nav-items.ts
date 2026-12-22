@@ -1359,6 +1359,8 @@ export interface AttentionTile {
   count: AttentionCount;
   label: AttentionLabel;
   icon: LucideIcon;
+  /** Already late (past its date, past its due day): red and first on the home page. */
+  urgent?: boolean;
   /** The right that does the work; without it the tile never shows. */
   permission: Permission;
   /** The list the tile opens, already filtered (the low-stock tile adds its warehouse). */
@@ -1420,6 +1422,7 @@ export const ATTENTION_TILES: readonly AttentionTile[] = [
     count: 'overdueReceivables',
     label: 'home.attention.overdueReceivables',
     icon: CalendarClock,
+    urgent: true,
     permission: 'finance.read',
     to: '/finance/customers?overdue=1',
   },
@@ -1442,6 +1445,7 @@ export const ATTENTION_TILES: readonly AttentionTile[] = [
     count: 'expiryExpired',
     label: 'home.attention.expiryExpired',
     icon: CalendarX2,
+    urgent: true,
     permission: 'expiry.items.manage',
     to: '/inventory/expiry?view=EXPIRED',
   },
