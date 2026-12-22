@@ -18,7 +18,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The full check on main takes 30-45 min depending on the runner (2026-12-22: lint ~7, web tests
+    # ~8, integration ~11, integrity ~9.5 min) and was cut at 45 with every suite green; 75 leaves room.
+    timeout-minutes: 75
     services:
       postgres:
         image: postgres:18
