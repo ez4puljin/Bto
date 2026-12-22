@@ -7,6 +7,8 @@ import {
   HR_LIMITS,
   isWorkday,
   type OfflineClock,
+  punchesAlternate,
+  requestedPunch,
   type Schedule,
   summarizeDay,
   ubMinutesOf,
@@ -219,7 +221,7 @@ export class AttendanceService {
       const turns = [...live, { kind: input.kind, at }].sort(
         (a, b) => a.at.getTime() - b.at.getTime(),
       );
-      if (!alternates(turns)) {
+      if (!punchesAlternate(turns)) {
         throw new AppError('ATTENDANCE_EVENT_ORDER', 'IN and OUT must alternate', {
           date,
           kind: input.kind,
@@ -441,7 +443,7 @@ export class AttendanceService {
       const turns = [...live, { kind: input.kind, at: input.at }].sort(
         (a, b) => a.at.getTime() - b.at.getTime(),
       );
-      if (!alternates(turns)) {
+      if (!punchesAlternate(turns)) {
         throw new AppError('ATTENDANCE_EVENT_ORDER', 'IN and OUT must alternate', {
           date,
           kind: input.kind,
@@ -471,8 +473,9 @@ export class AttendanceService {
   }
 
   /**
-   * ADR-0144: the punch an approved time request asks for, written in the request's transaction;
-   * it must keep the day's turns like HR's typed one.
+   * ADR-0144: the punch an approved time request asks for, written in the request's transaction.
+   * An arrival pressed late or a leaving pressed early is struck out and the requested one takes its
+   * place, at the same site (`requestedPunch`): the day then starts or ends when the request says.
    */
   async addRequestEventInTx(
     tx: Tx,
@@ -490,15 +493,24 @@ export class AttendanceService {
     await this.lockUser(tx, input.userId);
     const date = businessDate(input.at);
     const live = await this.liveEvents({ from: date, to: date, userIds: [input.userId] }, tx);
-    const turns = [...live, { kind: input.kind, at: input.at }].sort(
-      (a, b) => a.at.getTime() - b.at.getTime(),
-    );
-    if (!alternates(turns)) {
+    const plan = requestedPunch(live, input.kind, input.at);
+    if (plan.type === 'SAME') return plan.event.id;
+    if (plan.type === 'ORDER') {
       throw new AppError('ATTENDANCE_EVENT_ORDER', 'IN and OUT must alternate', {
         date,
         kind: input.kind,
       });
     }
+    if (plan.type === 'INSIDE') {
+      const out = live.find((event) => event.at.getTime() > input.at.getTime());
+      throw new AppError('ATTENDANCE_REQUEST_INSIDE', 'the moment is inside worked time', {
+        at: ubTime(input.at),
+        from: ubTime(plan.from.at),
+        to: out ? ubTime(out.at) : '…',
+      });
+    }
+    const replaced = plan.type === 'REPLACE' ? plan.event : null;
+    if (replaced) await this.strikeInTx(tx, ctx, replaced, input.note);
     const [row] = await tx
       .insert(hrAttendanceEvents)
       .values({
@@ -507,6 +519,7 @@ export class AttendanceService {
         at: input.at,
         businessDate: date,
         source: 'REQUEST',
+        siteId: replaced?.siteId ?? null,
         note: input.note.slice(0, HR_LIMITS.maxNote),
         lat: input.lat === null ? null : new Decimal(input.lat),
         lng: input.lng === null ? null : new Decimal(input.lng),
@@ -524,6 +537,7 @@ export class AttendanceService {
         kind: input.kind,
         at: input.at.toISOString(),
         source: 'REQUEST',
+        ...(replaced ? { replacedEventId: replaced.id } : {}),
       },
     });
     return row.id;
@@ -548,18 +562,27 @@ export class AttendanceService {
       const before = await this.event(tx, id);
       if (before.deletedAt !== null) return before;
       await this.lockUser(tx, before.userId);
-      await tx
-        .update(hrAttendanceEvents)
-        .set({ deletedAt: sql`now()`, deletedBy: ctx.userId, deleteReason: text })
-        .where(eq(hrAttendanceEvents.id, id));
-      await this.audit.record(tx, ctx, {
-        action: 'DELETE',
-        entity: 'hr_attendance_event',
-        entityId: id,
-        before: { kind: before.kind, at: before.at.toISOString(), userId: before.userId },
-        after: { reason: text },
-      });
+      await this.strikeInTx(tx, ctx, before, text);
       return this.event(tx, id);
+    });
+  }
+
+  private async strikeInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    event: AttendanceEvent,
+    reason: string,
+  ): Promise<void> {
+    await tx
+      .update(hrAttendanceEvents)
+      .set({ deletedAt: sql`now()`, deletedBy: ctx.userId, deleteReason: reason })
+      .where(eq(hrAttendanceEvents.id, event.id));
+    await this.audit.record(tx, ctx, {
+      action: 'DELETE',
+      entity: 'hr_attendance_event',
+      entityId: event.id,
+      before: { kind: event.kind, at: event.at.toISOString(), userId: event.userId },
+      after: { reason },
     });
   }
 
@@ -679,15 +702,6 @@ const HR_LOCK_SPACE = 72_026_130;
 
 function likes(events: readonly AttendanceEvent[]): AttendanceEventLike[] {
   return events.map((event) => ({ kind: event.kind, at: event.at.toISOString() }));
-}
-
-function alternates(events: readonly { kind: AttendanceKind }[]): boolean {
-  let expected: AttendanceKind = 'IN';
-  for (const event of events) {
-    if (event.kind !== expected) return false;
-    expected = expected === 'IN' ? 'OUT' : 'IN';
-  }
-  return true;
 }
 
 /** `HH:mm` in Ulaanbaatar of an instant, for a refusal's text. */
