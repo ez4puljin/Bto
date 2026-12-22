@@ -19,12 +19,12 @@ interface Stored extends Omit<WorkPrefs, 'panelOpen'> {
 const DEFAULTS: Stored = { pipelineId: null, view: 'BOARD', panelOpen: null };
 
 /**
- * The folding panel of a user who never chose (ADR-0066): open from 1536px; a laptop gives its
- * width to the board's columns. Open where the width cannot be asked (tests).
+ * The folding panel of a user who never chose (ADR-0066): open from 1900px, a full-HD window; a
+ * laptop gives its width to the board's columns. Open where the width cannot be asked (tests).
  */
 function widePanel(): boolean {
   return typeof window.matchMedia === 'function'
-    ? window.matchMedia('(min-width: 1536px)').matches
+    ? window.matchMedia('(min-width: 1900px)').matches
     : true;
 }
 

@@ -7446,6 +7446,8 @@
       "empty": "Танд харагдах дамжлага алга",
       "addHere": "Энэ шатанд шинэ захиалга",
       "stageMenu": "{{name}}: үйлдэл",
+      "foldStage": "Шатыг хумих",
+      "unfoldStage": "«{{name}}» шатыг дэлгэх",
       "sort": "Эрэмбэлэх",
       "export": "Excel татах",
       "exportDone": "Excel файл татагдлаа",
