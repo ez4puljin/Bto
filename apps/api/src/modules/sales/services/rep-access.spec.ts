@@ -32,7 +32,7 @@ const stage = (fields: Partial<StageView> = {}): StageView => ({
   ebarimtBuyer: 'CUSTOMER',
   cardSort: 'NEWEST',
   archivedAt: null,
-  roles: { VIEW: [], EDIT: [], MOVE: [] },
+  roles: { VIEW: [], EDIT: [], MOVE: [], HIDE: [] },
   ...fields,
 });
 
@@ -46,6 +46,7 @@ const pipeline = (fields: Partial<PipelineView> = {}): PipelineView => ({
   pickListTemplateId: null,
   deliveryNoteTemplateId: null,
   loadedStageId: null,
+  keeperWarehouseId: null,
   visibility: 'PUBLIC',
   ownOrdersOnly: false,
   archivedAt: null,
@@ -78,8 +79,8 @@ describe('repMayPlace (ADR-0061 #6)', () => {
   });
 
   it('follows MOVE roles and the private pipelines a rep role sees', () => {
-    const office = { VIEW: [], EDIT: [], MOVE: [OFFICE_ROLE] };
-    const reps = { VIEW: [], EDIT: [], MOVE: [REP_ROLE] };
+    const office = { VIEW: [], EDIT: [], MOVE: [OFFICE_ROLE], HIDE: [] };
+    const reps = { VIEW: [], EDIT: [], MOVE: [REP_ROLE], HIDE: [] };
     expect(repMayPlace(rep, pipeline(), stage({ roles: office }))).toBe(false);
     expect(repMayPlace(rep, pipeline(), stage({ roles: reps }))).toBe(true);
     expect(repMayPlace(rep, pipeline({ visibility: 'PRIVATE' }), stage())).toBe(false);
@@ -96,7 +97,7 @@ describe('repMayPlace (ADR-0061 #6)', () => {
       repMayPlace(
         manager,
         pipeline({ visibility: 'PRIVATE' }),
-        stage({ roles: { VIEW: [], EDIT: [], MOVE: [OFFICE_ROLE + 1] } }),
+        stage({ roles: { VIEW: [], EDIT: [], MOVE: [OFFICE_ROLE + 1], HIDE: [] } }),
       ),
     ).toBe(true);
     expect(repMayPlace(manager, pipeline(), stage({ action: 'PICK' }))).toBe(false);

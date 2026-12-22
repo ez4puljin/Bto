@@ -27818,6 +27818,8 @@ export interface components {
             VIEW: number[];
             EDIT: number[];
             MOVE: number[];
+            /** @description ADR-0387: roles that do not see the stage at all; absent in a save = kept */
+            HIDE?: number[];
         };
         SalesStage: {
             id: number;
@@ -27860,6 +27862,8 @@ export interface components {
             deliveryNoteTemplateId: number | null;
             /** @description ADR-0179 #3: the stage a loaded, sold order moves into */
             loadedStageId: number | null;
+            /** @description ADR-0387: its keepers see the stages hidden from their role */
+            keeperWarehouseId: number | null;
             /** Format: date-time */
             archivedAt: string | null;
             /** Format: date-time */
@@ -27993,6 +27997,8 @@ export interface components {
             deliveryNoteTemplateId?: number | null;
             /** @description ADR-0179 #3: the saved stage, running no action, a loaded sold order moves into; null: none; absent: kept */
             loadedStageId?: number | null;
+            /** @description ADR-0387: the keepers of this warehouse see the stages hidden from their role; null: none; absent: kept */
+            keeperWarehouseId?: number | null;
             roles: components["schemas"]["SalesPipelineRoles"];
             /** @description Every stage, in its order */
             stages: components["schemas"]["SalesStageInput"][];

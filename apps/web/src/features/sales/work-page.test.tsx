@@ -77,6 +77,7 @@ const PIPELINE: Schemas['SalesPipeline'] = {
   pickListTemplateId: null,
   deliveryNoteTemplateId: null,
   loadedStageId: null,
+  keeperWarehouseId: null,
   kind: 'SALES',
   archivedAt: null,
   createdAt: STAMP,

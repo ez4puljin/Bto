@@ -1569,6 +1569,13 @@
       "when": 1797953698853,
       "tag": "0238_kpi_ratings",
       "breakpoints": true
+    },
+    {
+      "idx": 234,
+      "version": "7",
+      "when": 1797958964367,
+      "tag": "0239_stage_hidden_roles",
+      "breakpoints": true
     }
   ]
 }
