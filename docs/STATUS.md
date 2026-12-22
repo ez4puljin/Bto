@@ -6,6 +6,7 @@ Updated: 2026-12-23 (sales boards: a stage without orders folds into a strip and
 
 | | |
 |---|---|
+| «Заалд гараагүй» бараа | **Built 2026-12-23** (ADR-0390, migration `0241_hall_skips`, additive; owner «орлого авсан ч заал руу хөдөлгөөн хийгдээгүй байгаа барааны мэдээлэл»): «Агуулах → Тасарсан бараа» → «Заалд гараагүй»: goods received into their home warehouse that no hall ever held, with the days waiting; tick → order to a hall, or «Заалд гаргахгүй». Click (admin): that choice, tick a row, order it. |
 | Нүүр хуудас | **Built 2026-12-23** (web only, no migration; owner «энэ харагдах байдлыг сайжруул. Модулиуд Хэрэгсэл байх шаардлагагүй»): «Анхаарах» is tiles with large counts, the late ones first and red; «Мэдэгдэл» beside them with its time; the module and tool tiles are gone (docs/ui.md «Home page»). Click (admin): open «Нүүр», press a tile. |
 | «Цуглуулсан төлбөр» устгасан | **Built 2026-12-23** (ADR-0389, no migration; owner «устга.»): the finance page and the staff app's «Төлбөр авсан» / «Төлбөр» tab are gone (the app part with the next staff APK); never used on live. Click: «Санхүү» has no «Цуглуулсан төлбөр». |
 | Самбарын шатыг няраваас нуух | **Built 2026-12-23** (ADR-0387, migration `0239_stage_hidden_roles`, additive; owner «Захиалга болон Нярав хяналт шат аль агуулахын нярав харагддаггүй болго. гэрээтийн нярав бол … бүх шатыг харах»): a stage's «Огт харахгүй» positions and a pipeline's «Бүх шатыг харах агуулахын нярав» on «Самбарын тохиргоо». Dev (admin): tick a position on a stage, sign in as that position, the column is gone. |

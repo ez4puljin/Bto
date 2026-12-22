@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsInt,
   IsOptional,
@@ -123,4 +124,23 @@ export class StockOutOrderResultDto {
   @ApiProperty() alreadyOrdered: number;
   @ApiProperty() nothingFree: number;
   @ApiProperty() notSellable: number;
+}
+
+@ApiSchema({ name: 'HallSkipsRequest' })
+export class HallSkipsRequestDto {
+  @ApiProperty({ type: [Number] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(1000)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  productIds: number[];
+  @ApiProperty({ description: 'True: no hall sells them; false: back on the list' })
+  @IsBoolean()
+  skip: boolean;
+}
+
+@ApiSchema({ name: 'HallSkipsResult' })
+export class HallSkipsResultDto {
+  @ApiProperty() changed: number;
 }

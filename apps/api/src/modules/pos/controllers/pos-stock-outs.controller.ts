@@ -9,6 +9,8 @@ import {
   RequirePermission,
 } from '../../identity';
 import {
+  HallSkipsRequestDto,
+  HallSkipsResultDto,
   StockOutChargeRequestDto,
   StockOutChargeResultDto,
   StockOutOrderRequestDto,
@@ -49,6 +51,19 @@ export class PosStockOutsController {
       body.warehouseId,
       body.lines.map((line) => ({ productId: line.productId, qty: new Decimal(line.qty) })),
     );
+  }
+
+  /** «Заалд гаргахгүй» on «Заалд гараагүй» (ADR-0390), and back. */
+  @Post('hall-skips')
+  @RequirePermission('pos.stockouts.order')
+  @Idempotent()
+  @HttpCode(200)
+  @ApiOkResponse({ type: HallSkipsResultDto })
+  async hallSkips(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: HallSkipsRequestDto,
+  ): Promise<HallSkipsResultDto> {
+    return { changed: await this.stockOuts.setHallSkips(ctx, body.productIds, body.skip) };
   }
 
   @Get('rules')

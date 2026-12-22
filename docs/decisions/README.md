@@ -368,6 +368,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0387](ADR-0387-stage-hidden-from-keepers.md) | A stage hidden from a position (HIDE), `sales.boards.manage` included; a pipeline's `keeper_warehouse_id` keeps all its stages open to that warehouse's keepers | Accepted (amends ADR-0056 #1, ADR-0057 #2) | 2026-12-23 |
 | [ADR-0388](ADR-0388-board-preparation-overview.md) | «Бэлтгэлийн хяналт» on the boards' page: orders not begun, being prepared, prepared and late per board and warehouse, by order status; right `sales.boards.overview` | 2026-12-23 |
 | [ADR-0389](ADR-0389-no-rep-collections.md) | Reps no longer report collected money: «Цуглуулсан төлбөр» and the app's «Төлбөр авсан» removed, never used; supersedes ADR-0183 #5, #6 | Accepted | 2026-12-23 |
+| [ADR-0390](ADR-0390-goods-no-hall-held.md) | «Заалд гараагүй» on «Тасарсан бараа»: goods in their home warehouse no hall ever held, ordered or left out from there | Accepted | 2026-12-23 |
 
 ## Template
 

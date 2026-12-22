@@ -230,6 +230,7 @@ export {
   posSettings,
   posShifts,
   posShortfalls,
+  posHallSkips,
   posStockOutCharges,
   posStockOutRules,
   posSyncRejections,

@@ -22,6 +22,7 @@ import { ReportContext } from './services/report-context';
 import { ReportViewsService } from './services/report-views.service';
 import { StockBalanceService } from './services/stock-balance.service';
 import { StockDocumentsService } from './services/stock-documents.service';
+import { HallUnsentService } from './services/hall-unsent.service';
 import { StockOutsService } from './services/stock-outs.service';
 import { StockReportService } from './services/stock-report.service';
 import { SupplierReportService } from './services/supplier-report.service';
@@ -41,6 +42,7 @@ const SERVICES = [
   ProfitBoardService,
   BoardLedgerService,
   StockReportService,
+  HallUnsentService,
   StockOutsService,
   SupplierReportService,
   SupplierSalesService,

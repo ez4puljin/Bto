@@ -54,6 +54,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -1861,6 +1862,27 @@ export const posStockOutCharges = pgTable(
       'pos_stock_out_charges_cancel',
       sql`(${t.cancelledAt} IS NULL) = (${t.cancelledBy} IS NULL)`,
     ),
+  ],
+);
+
+/**
+ * What «Заалд гараагүй» leaves out (ADR-0390): a product a person said no hall sells («Заалд
+ * гаргахгүй»), or a whole home warehouse whose goods already lie at the hall. One of the two.
+ */
+export const posHallSkips = pgTable(
+  'pos_hall_skips',
+  {
+    id: id(),
+    productId: ref('product_id').references(() => products.id),
+    warehouseId: ref('warehouse_id').references(() => warehouses.id),
+    /** Null: set by the migration. */
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('pos_hall_skips_product_key').on(t.productId),
+    unique('pos_hall_skips_warehouse_key').on(t.warehouseId),
+    check('pos_hall_skips_one', sql`num_nonnulls(${t.productId}, ${t.warehouseId}) = 1`),
   ],
 );
 
