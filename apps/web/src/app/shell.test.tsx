@@ -124,22 +124,11 @@ describe('toasts', () => {
 });
 
 describe('home page (ADR-0114)', () => {
-  it('greets by the given name and shows only the modules the user may open', async () => {
+  it('greets by the given name and shows the inbox', async () => {
     renderApp('/', signedIn(WORKER_ME));
     expect(
       await screen.findByRole('heading', { name: mn.home.greeting.replace('{{name}}', 'Дорж') }),
     ).toBeInTheDocument();
-    const modules = within(screen.getByRole('region', { name: mn.home.modules }));
-    expect(modules.getByRole('link', { name: mn.nav.modules.inventory })).toHaveAttribute(
-      'href',
-      '/m/inventory',
-    );
-    expect(modules.getByRole('link', { name: mn.nav.modules.catalog })).toBeInTheDocument();
-    // Without the rights, no sales board, no finance and no supermarket.
-    expect(modules.queryByRole('link', { name: mn.nav.modules.sales })).toBeNull();
-    expect(modules.queryByRole('link', { name: mn.nav.modules.finance })).toBeNull();
-    expect(modules.queryByRole('link', { name: mn.nav.modules.pos })).toBeNull();
-    expect(screen.queryByRole('link', { name: mn.nav.modules.ai })).toBeNull();
     expect(
       await within(screen.getByRole('region', { name: mn.shell.notifications })).findByText(
         mn.shell.noNotifications,
@@ -147,22 +136,12 @@ describe('home page (ADR-0114)', () => {
     ).toBeInTheDocument();
   });
 
-  it('gives an admin every module and the tools', async () => {
+  it('leaves the modules to the top bar (owner 2026-12-23)', async () => {
     renderApp('/', signedIn(ADMIN_ME));
-    const modules = within(await screen.findByRole('region', { name: mn.home.modules }));
-    expect(modules.getAllByRole('link')).toHaveLength(11);
-    // «AI» stands among the modules, after «Апп» (owner 2026-12-02).
-    expect(modules.getByRole('link', { name: mn.nav.modules.ai })).toHaveAttribute('href', '/m/ai');
-    expect(modules.getByRole('link', { name: mn.nav.modules.app })).toHaveAttribute(
-      'href',
-      '/m/app',
-    );
-    const tools = within(screen.getByRole('region', { name: mn.home.tools }));
-    expect(tools.getByRole('link', { name: mn.nav.modules.system })).toHaveAttribute(
-      'href',
-      '/m/system',
-    );
-    expect(tools.queryByRole('link', { name: mn.nav.modules.ai })).toBeNull();
+    await screen.findByRole('region', { name: mn.shell.notifications });
+    const main = within(screen.getByRole('main'));
+    expect(main.queryByRole('link', { name: mn.nav.modules.sales })).toBeNull();
+    expect(main.queryByRole('link', { name: mn.nav.modules.system })).toBeNull();
   });
 
   it('never names a shortcut like a menu entry (docs/ui.md §5)', () => {

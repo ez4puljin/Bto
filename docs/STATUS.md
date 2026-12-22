@@ -6,6 +6,7 @@ Updated: 2026-12-23 (sales boards: a stage without orders folds into a strip and
 
 | | |
 |---|---|
+| Нүүр хуудас | **Built 2026-12-23** (web only, no migration; owner «энэ харагдах байдлыг сайжруул. Модулиуд Хэрэгсэл байх шаардлагагүй»): «Анхаарах» is tiles with large counts, the late ones first and red; «Мэдэгдэл» beside them with its time; the module and tool tiles are gone (docs/ui.md «Home page»). Click (admin): open «Нүүр», press a tile. |
 | «Цуглуулсан төлбөр» устгасан | **Built 2026-12-23** (ADR-0389, no migration; owner «устга.»): the finance page and the staff app's «Төлбөр авсан» / «Төлбөр» tab are gone (the app part with the next staff APK); never used on live. Click: «Санхүү» has no «Цуглуулсан төлбөр». |
 | Самбарын шатыг няраваас нуух | **Built 2026-12-23** (ADR-0387, migration `0239_stage_hidden_roles`, additive; owner «Захиалга болон Нярав хяналт шат аль агуулахын нярав харагддаггүй болго. гэрээтийн нярав бол … бүх шатыг харах»): a stage's «Огт харахгүй» positions and a pipeline's «Бүх шатыг харах агуулахын нярав» on «Самбарын тохиргоо». Dev (admin): tick a position on a stage, sign in as that position, the column is gone. |
 | «Бэлтгэлийн хяналт» самбарын хуудсан дээр | **Built 2026-12-23** (ADR-0388, no migration; owner «Агуулах ахлах болон Нягтлан харах боломжтой dashboard»): `/sales/boards` opens on the preparation numbers of every board for holders of `sales.boards.overview`. Click (admin): «Борлуулалт → Агуулахын борлуулалт», a figure, a warehouse's row, an order; «Бэлтгэлийн хяналт» leads back. |

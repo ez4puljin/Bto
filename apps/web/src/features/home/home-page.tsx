@@ -3,22 +3,19 @@ import { type ReactNode, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useAuthState } from '@/app/auth-context';
-import { modulePath, type VisibleModule, visibleModules } from '@/app/nav-items';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useCustomerAppAttention } from '@/features/customer-app/api';
 import { InboxList } from '@/features/notifications/inbox';
 import { formatUbToday } from '@/lib/dayjs';
 import { formatCount } from '@/lib/money';
-import { AttentionRows } from './attention-tiles';
+import { AttentionBoard } from './attention-tiles';
 
 /**
- * «Нүүр» (ADR-0042, ADR-0114 after the owner's erxes example; the whole width since ADR-0119):
- * today's date, the greeting and one line; for people who set up the boards, a warning while the customer app's
- * orders have no stage to land on (ADR-0079 #5); then two cards side by side — «Анхаарах», the
- * work waiting for this person (ADR-0047 #7), and «Мэдэгдэл», the newest lines of the bell — and
- * the permitted modules as tiles, each opening its own page, with the assistant and «Систем» under
- * «Хэрэгсэл» — six tiles on one row at 1920px. The shortcuts and the recent pages live in the
- * Ctrl/⌘+K search.
+ * «Нүүр» (ADR-0042, ADR-0114; the module tiles left on 2026-12-23, the top bar has them): today's
+ * date, the greeting and one line; for people who set up the boards, a warning while the customer
+ * app's orders have no stage to land on (ADR-0079 #5); then «Анхаарах», the work waiting for this
+ * person as tiles (ADR-0047 #7), with «Мэдэгдэл», the newest lines of the bell, beside it from `lg`
+ * and under it on an upright tablet. The shortcuts and the recent pages live in the Ctrl/⌘+K search.
  */
 export function HomePage() {
   const { t } = useTranslation();
@@ -30,9 +27,6 @@ export function HomePage() {
   const fullName = state.status === 'authenticated' ? state.me.fullName : '';
   // Mongolian names put the given name last: «Агуулахын Дорж» is greeted as Дорж.
   const name = fullName.trim().split(/\s+/u).at(-1) ?? fullName;
-  const modules = useMemo(() => visibleModules(permissions), [permissions]);
-  const business = modules.filter((module) => !module.tool);
-  const tools = modules.filter((module) => module.tool);
   const greeting = t('home.greeting', { name });
 
   useEffect(() => {
@@ -49,61 +43,28 @@ export function HomePage() {
         <p className="mt-1 text-[0.8125rem] text-muted-foreground">{t('home.subtitle')}</p>
       </div>
       <CustomerAppWarning enabled={permissions.includes('sales.boards.manage')} />
-      <div className="grid gap-5 md:grid-cols-2">
-        <HomeCard id="home-attention" title={t('home.attention.title')}>
-          <AttentionRows permissions={permissions} />
-        </HomeCard>
-        <HomeCard id="home-inbox" title={t('shell.notifications')}>
-          <InboxList />
-        </HomeCard>
+      <div className="grid items-start gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,26rem)]">
+        <HomeSection id="home-attention" title={t('home.attention.title')}>
+          <AttentionBoard permissions={permissions} />
+        </HomeSection>
+        <HomeSection id="home-inbox" title={t('shell.notifications')}>
+          <div className="overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-black/[0.06]">
+            <InboxList />
+          </div>
+        </HomeSection>
       </div>
-      {business.length > 0 ? (
-        <HomeCard id="home-modules" title={t('home.modules')}>
-          <ModuleGrid modules={business} />
-        </HomeCard>
-      ) : null}
-      {tools.length > 0 ? (
-        <HomeCard id="home-tools" title={t('home.tools')}>
-          <ModuleGrid modules={tools} />
-        </HomeCard>
-      ) : null}
     </div>
   );
 }
 
-/** A white card with a heading row, as on the erxes home (ADR-0114). */
-function HomeCard({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function HomeSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-black/[0.06]"
-    >
-      <h2 id={id} className="border-b border-border/80 px-4 py-3 text-sm font-semibold">
+    <section aria-labelledby={id} className="min-w-0">
+      <h2 id={id} className="mb-2.5 text-[0.9375rem] font-semibold tracking-tight">
         {title}
       </h2>
       {children}
     </section>
-  );
-}
-
-function ModuleGrid({ modules }: { modules: readonly VisibleModule[] }) {
-  const { t } = useTranslation();
-  return (
-    <ul className="grid grid-cols-2 gap-1 p-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
-      {modules.map((module) => (
-        <li key={module.key}>
-          <Link
-            to={modulePath(module.key)}
-            className="group flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-[background-color,transform] duration-200 ease-apple hover:bg-accent/70 active:scale-[0.98]"
-          >
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-link transition-transform duration-200 ease-apple group-hover:scale-105">
-              <module.icon aria-hidden className="size-[1.125rem]" />
-            </span>
-            <span className="min-w-0 truncate">{t(module.label)}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }
 

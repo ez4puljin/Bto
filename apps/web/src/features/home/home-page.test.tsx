@@ -89,6 +89,27 @@ describe('«Анхаарах» tiles (ADR-0047 #7)', () => {
     expect(calls(quiet, 'GET', '/api/v1/expiry/attention')).toHaveLength(0);
   });
 
+  it('puts what is already late first', async () => {
+    renderApp(
+      '/',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/inventory/attention': () => json({ ...NOTHING, transfersToReceive: 2 }),
+        'GET /api/v1/expiry/attention': () =>
+          json({ expired: 3, dueSoon: 1, soldOut: 0, cap: 100 }),
+      }),
+    );
+    await tile(mn.home.attention.transfersToReceive, '2');
+    await tile(mn.home.attention.expiryExpired, '3');
+    const names = within(await tiles())
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('aria-label'));
+    expect(names).toEqual([
+      `${mn.home.attention.expiryExpired}: 3`,
+      `${mn.home.attention.transfersToReceive}: 2`,
+      `${mn.home.attention.expiryDueSoon}: 1`,
+    ]);
+  });
+
   it('asks only for the counts a person may act on', async () => {
     const fetchMock = signedIn(ACCOUNTANT_ME, {
       'GET /api/v1/inventory/attention': () => json({ ...NOTHING, receiptsToCost: 1 }),
