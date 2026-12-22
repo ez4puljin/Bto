@@ -59,7 +59,7 @@ export interface StockBalanceReport extends DateRange {
   by: StockBalanceGrouping;
   rows: StockBalanceRow[];
   totals: StockBalanceTotals;
-  /** More rows than returned (the first by category and SKU are shown). */
+  /** More rows than returned (the first by location, category and SKU are shown). */
   truncated: boolean;
 }
 
@@ -87,7 +87,8 @@ export interface StockBalanceLines extends DateRange {
   truncated: boolean;
 }
 
-const MAX_ROWS = 5_000;
+/** One row per product × location: over 10,000 on the live stock (2026-12-22). */
+const MAX_ROWS = 30_000;
 const MAX_LINES = 2_000;
 
 /**
@@ -130,7 +131,7 @@ export class StockBalanceService {
             LEFT JOIN public.uoms u ON u.id = pu.uom_id
            WHERE g.open_qty <> 0 OR g.open_value <> 0 OR g.in_qty <> 0 OR g.out_qty <> 0
               OR g.in_value <> 0 OR g.out_value <> 0
-           ORDER BY c.name NULLS LAST, p.sku, w.name NULLS FIRST
+           ORDER BY ${byWarehouse ? sql`w.name, w.id,` : sql``} c.name NULLS LAST, p.sku
            LIMIT ${MAX_ROWS + 1}`,
     );
     const totals = {

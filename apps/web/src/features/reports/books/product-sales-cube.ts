@@ -15,7 +15,14 @@ import type {
  * server's report does.
  */
 
-export const SALES_GROUPINGS = ['none', 'category', 'brand', 'segment', 'user'] as const;
+export const SALES_GROUPINGS = [
+  'none',
+  'warehouse',
+  'category',
+  'brand',
+  'segment',
+  'user',
+] as const;
 export type SalesGrouping = (typeof SALES_GROUPINGS)[number];
 
 export interface SalesConditions {
@@ -44,8 +51,6 @@ const NO_GROUP = 'NONE';
 const APP_GROUP = 'APP';
 const SALE_KINDS = new Set(['INVOICE', 'POS_SALE']);
 const RETURN_KINDS = new Set(['CREDIT_NOTE', 'POS_RETURN']);
-/** The rows shown at most (the totals still read every line). */
-export const MAX_SHOWN_ROWS = 5_000;
 const MAX_DOCUMENTS = 1_000;
 
 const TEN = 10n;
@@ -196,11 +201,14 @@ function groupsOf(
   by: SalesGrouping,
   product: Product,
   doc: Doc,
+  warehouseId: number,
   cond: SalesConditions,
 ): readonly string[] {
   switch (by) {
     case 'none':
       return [''];
+    case 'warehouse':
+      return [warehouseId > 0 ? String(warehouseId) : NO_GROUP];
     case 'category':
       return [product.categoryId === null ? NO_GROUP : String(product.categoryId)];
     case 'brand':
@@ -271,8 +279,6 @@ export interface SalesReport {
     profit: string | null;
     paid: PaidAmount[];
   };
-  /** More rows than `MAX_SHOWN_ROWS`. */
-  truncated: boolean;
 }
 
 /** The report under the conditions: the products (in their groups), the totals, the columns. */
@@ -297,7 +303,7 @@ export function salesReport(
     if (payments && (cube.sales[line] ?? 0n) !== 0n) {
       for (const { key } of cube.shares[lines.doc[line] ?? -1] ?? []) used.add(key);
     }
-    for (const group of groupsOf(by, product, doc, cond)) {
+    for (const group of groupsOf(by, product, doc, lines.warehouse[line] ?? 0, cond)) {
       const key = `${lines.product[line]}|${group}`;
       let row = rows.get(key);
       if (!row) {
@@ -315,7 +321,7 @@ export function salesReport(
     const skuB = products[b.product]?.sku ?? '';
     return skuA.localeCompare(skuB) || a.group.localeCompare(b.group);
   });
-  const out = sorted.slice(0, MAX_SHOWN_ROWS).map((row): ProductSalesRow => {
+  const out = sorted.map((row): ProductSalesRow => {
     const product = products[row.product] as Product;
     const profit = asCost(row.sales) - row.cost;
     return {
@@ -350,7 +356,6 @@ export function salesReport(
       profit: margins ? costText(profit) : null,
       paid: paidOut(total),
     },
-    truncated: sorted.length > MAX_SHOWN_ROWS,
   };
 }
 
@@ -366,15 +371,17 @@ function groupNames(
   names: { none: string; app: string },
 ): Map<string, string> {
   const list =
-    by === 'category'
-      ? cube.data.names.categories
-      : by === 'brand'
-        ? cube.data.names.brands
-        : by === 'segment'
-          ? cube.data.names.segments
-          : by === 'user'
-            ? cube.data.names.users
-            : [];
+    by === 'warehouse'
+      ? cube.data.names.warehouses
+      : by === 'category'
+        ? cube.data.names.categories
+        : by === 'brand'
+          ? cube.data.names.brands
+          : by === 'segment'
+            ? cube.data.names.segments
+            : by === 'user'
+              ? cube.data.names.users
+              : [];
   return new Map<string, string>([
     [NO_GROUP, names.none],
     [APP_GROUP, names.app],
@@ -402,7 +409,11 @@ export function salesDocuments(
     const docIndex = lines.doc[line] ?? -1;
     const doc = docs[docIndex];
     if (!doc) continue;
-    if (by !== 'none' && group !== null && !groupsOf(by, product, doc, cond).includes(group)) {
+    if (
+      by !== 'none' &&
+      group !== null &&
+      !groupsOf(by, product, doc, lines.warehouse[line] ?? 0, cond).includes(group)
+    ) {
       continue;
     }
     let sum = sums.get(docIndex);

@@ -35957,7 +35957,7 @@ export interface components {
             from: string;
             to: string;
             /** @enum {string} */
-            by: "none" | "category" | "brand" | "segment" | "user";
+            by: "none" | "warehouse" | "category" | "brand" | "segment" | "user";
             rows: components["schemas"]["ProductSalesRow"][];
             payments: components["schemas"]["ProductSalesPayment"][];
             totals: components["schemas"]["ProductSalesTotals"];
@@ -36013,6 +36013,7 @@ export interface components {
             name: string;
         };
         ProductSalesDataNames: {
+            warehouses: components["schemas"]["ProductSalesName"][];
             categories: components["schemas"]["ProductSalesName"][];
             brands: components["schemas"]["ProductSalesName"][];
             segments: components["schemas"]["ProductSalesName"][];
@@ -74393,7 +74394,7 @@ export interface operations {
                 /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
-                by?: "none" | "category" | "brand" | "segment" | "user";
+                by?: "none" | "warehouse" | "category" | "brand" | "segment" | "user";
                 /** @description Split the sales by payment */
                 payments?: boolean;
                 /** @description The documents' group key under `by` (documents only) */
@@ -74446,7 +74447,7 @@ export interface operations {
                 /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
-                by?: "none" | "category" | "brand" | "segment" | "user";
+                by?: "none" | "warehouse" | "category" | "brand" | "segment" | "user";
                 /** @description Split the sales by payment */
                 payments?: boolean;
                 /** @description The documents' group key under `by` (documents only) */
@@ -74530,7 +74531,7 @@ export interface operations {
                 /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
-                by?: "none" | "category" | "brand" | "segment" | "user";
+                by?: "none" | "warehouse" | "category" | "brand" | "segment" | "user";
                 /** @description Split the sales by payment */
                 payments?: boolean;
                 /** @description The documents' group key under `by` (documents only) */
