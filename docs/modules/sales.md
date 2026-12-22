@@ -49,6 +49,7 @@ Finance answers two hooks of `sales/hooks.ts` (`CREDIT_CHECKER`, `SALE_SINK`; AD
 - The menu «Борлуулалт» → «Агуулахын борлуулалт» (the POS page joins in delivery 9).
 - A stage's «⋯» menu: sort, print the documents of its cards, archive the finished cards, archive the stage. No favourites.
 - A pipeline has a name, a board, a visibility, manage roles and stages, plus «own orders only»; since ADR-0126 a kind, «Борлуулалтын» (SALES: NONE, CONFIRM, PICK, SALE, CANCEL) or «Шилжүүлгийн» (TRANSFER: NONE, CONFIRM, PICK, TRANSFER, CANCEL; the customer app never lands there, the store's seller sends from the rep app into its first stage); since ADR-0125 a transfer pipeline's «Шилжүүлэх дэлгүүр», the active STORE warehouse its «Дэлгүүрт шилжүүлэх» (TRANSFER) stage fills — a TRANSFER stage without it is refused (`PIPELINE_TRANSFER_STAGE_NEEDS_STORE`), as is any other warehouse (`PIPELINE_TRANSFER_WAREHOUSE_INVALID`).
+- A stage's HIDE roles (ADR-0387) do not see it nor its orders, `sales.boards.manage` included, unless the person is scoped to the pipeline's `keeper_warehouse_id`.
 - Order numbers look like `20261005_0001`: one numbering whatever the board, given when the order is created.
 - «+» appears only on stages without an action.
 
@@ -153,6 +154,7 @@ Every board, pipeline and stage route carries `sales.orders.read`; the service c
 | `GET /sales-orders/:id/pick-info`, `POST /sales-orders/:id/pick` (`sales.orders.pick` + the write scope of every line's warehouse) | As ADR-0056 #5 |
 | `POST /sales-orders/:id/archive`, `/unarchive` (200; the stage's EDIT right) | Only finished orders (`ORDER_STATE_INVALID`, `expected: FINISHED`) |
 | `GET /sales-boards` | The tree: boards with the pipelines the caller sees; managers also see empty and archived ones (`?archived=true`) |
+| `GET /sales-boards/overview` [`sales.boards.overview`] | ADR-0388: per pipeline the caller sees `waiting` (`unconfirmed` of them), `preparing`, `ready`, `late`, its warehouses' unfinished parts with the longest wait; `next` and `watch`, ten orders each by delivery day then wait |
 | `POST /sales-boards`, `PUT /sales-boards/:id`, `DELETE /sales-boards/:id` | `sales.boards.manage`. Name and branch. Archiving is refused while a live pipeline remains (`BOARD_NOT_EMPTY`) |
 | `GET /sales-pipelines/:id` | Settings, roles, stages with the caller's `canView` / `canEdit` / `canMove`, `canManage`, `seesAll` |
 | `POST /sales-pipelines`, `PUT /sales-pipelines/:id` | A whole save: name, board, visibility, `ownOrdersOnly`, roles, and the ordered stages (a stage without `id` is new; a live stage left out is archived, `STAGE_IN_USE`). Creating needs the permission; saving needs it or a MANAGE role |

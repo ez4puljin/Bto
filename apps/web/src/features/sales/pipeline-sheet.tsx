@@ -99,10 +99,18 @@ export function PipelineSheet({
   const [loadedStageId, setLoadedStageId] = useState<number | null>(
     pipeline?.loadedStageId ?? null,
   );
+  // ADR-0387: whose keepers see the stages hidden from their position.
+  const [keeperWarehouseId, setKeeperWarehouseId] = useState<number | null>(
+    pipeline?.keeperWarehouseId ?? null,
+  );
   const warehouses = useWarehouses();
   const stores = (warehouses.data ?? []).filter(
     (entry) =>
       entry.kind === 'STORE' && (entry.status === 'ACTIVE' || entry.id === transferWarehouseId),
+  );
+  const keeperOptions = (warehouses.data ?? []).filter(
+    (entry) =>
+      (entry.kind === 'WHOLESALE' && entry.status === 'ACTIVE') || entry.id === keeperWarehouseId,
   );
   const [roles, setRoles] = useState<Record<PipelineRight, number[]>>(
     pipeline?.roles ?? { VIEW: [], MANAGE: [], ALL_ORDERS: [] },
@@ -134,6 +142,7 @@ export function PipelineSheet({
     pickListTemplateId,
     deliveryNoteTemplateId,
     loadedStageId,
+    keeperWarehouseId,
     roles,
     stages: stages.map(({ key: _key, ...stage }) => stage),
   });
@@ -169,6 +178,7 @@ export function PipelineSheet({
         transferWarehouseId: kind === 'TRANSFER' ? transferWarehouseId : null,
         ...(canTemplates ? { pickListTemplateId, deliveryNoteTemplateId } : {}),
         ...(pipeline ? { loadedStageId: kind === 'SALES' ? loadedValue : null } : {}),
+        keeperWarehouseId,
         roles: {
           VIEW: visibility === 'PRIVATE' ? roles.VIEW : [],
           MANAGE: roles.MANAGE,
@@ -299,6 +309,28 @@ export function PipelineSheet({
                     {loadedOptions.map((stage) => (
                       <option key={stage.key} value={stage.id ?? ''}>
                         {stage.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </FormField>
+              ) : null}
+              {kind === 'SALES' ? (
+                <FormField
+                  label={t('sales.pipelines.keeperWarehouse')}
+                  htmlFor="pipeline-keeper-warehouse"
+                  hint={t('sales.pipelines.keeperWarehouseHint')}
+                >
+                  <NativeSelect
+                    id="pipeline-keeper-warehouse"
+                    value={keeperWarehouseId ?? ''}
+                    onChange={(event) =>
+                      setKeeperWarehouseId(Number.parseInt(event.target.value, 10) || null)
+                    }
+                  >
+                    <option value="">{t('sales.pipelines.keeperWarehouseNone')}</option>
+                    {keeperOptions.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
                       </option>
                     ))}
                   </NativeSelect>

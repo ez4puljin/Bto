@@ -117,7 +117,11 @@ export type PipelineVisibility = (typeof PIPELINE_VISIBILITIES)[number];
  */
 export const PIPELINE_RIGHTS = ['VIEW', 'MANAGE', 'ALL_ORDERS'] as const;
 export type PipelineRight = (typeof PIPELINE_RIGHTS)[number];
-export const STAGE_RIGHTS = ['VIEW', 'EDIT', 'MOVE'] as const;
+/**
+ * Rights on a stage. VIEW, EDIT and MOVE open it to the roles named; HIDE closes it to them, a
+ * holder of `sales.boards.manage` too (ADR-0387).
+ */
+export const STAGE_RIGHTS = ['VIEW', 'EDIT', 'MOVE', 'HIDE'] as const;
 export type StageRight = (typeof STAGE_RIGHTS)[number];
 
 /**

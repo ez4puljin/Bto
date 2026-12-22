@@ -364,6 +364,8 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0383](ADR-0383-organisation-details.md) | The organisation's details (letterhead, contacts, signers) are kept once on the server and every paper and report header reads them | Accepted | 2026-12-22 |
 | [ADR-0384](ADR-0384-prices-from-the-price-check.md) | A receipt's prices reach the sale prices, «Үнэ хянах» and «Үнийн өөрчлөлт» only from the accountant's first price check, not from the keepers' posting | Accepted (amends ADR-0246, 0287, 0099 #5, 0307, 0363, 0368) | 2026-12-22 |
 | [ADR-0385](ADR-0385-kpi-ratings.md) | «KPI-ийн үнэлгээ»: the evaluator a KPI item names rates by day and week (photos, comment), the month's average is the score, days before `kpi_from` count whole; a library of automatic measures; positions' KPI as a file (migration `0238`) | Accepted (amends ADR-0378, ADR-0235 #4) | 2026-12-23 |
+| [ADR-0387](ADR-0387-stage-hidden-from-keepers.md) | A stage hidden from a position (HIDE), `sales.boards.manage` included; a pipeline's `keeper_warehouse_id` keeps all its stages open to that warehouse's keepers | Accepted (amends ADR-0056 #1, ADR-0057 #2) | 2026-12-23 |
+| [ADR-0388](ADR-0388-board-preparation-overview.md) | «Бэлтгэлийн хяналт» on the boards' page: orders not begun, being prepared, prepared and late per board and warehouse, by order status; right `sales.boards.overview` | 2026-12-23 |
 | [ADR-0389](ADR-0389-no-rep-collections.md) | Reps no longer report collected money: «Цуглуулсан төлбөр» and the app's «Төлбөр авсан» removed, never used; supersedes ADR-0183 #5, #6 | Accepted | 2026-12-23 |
 
 ## Template

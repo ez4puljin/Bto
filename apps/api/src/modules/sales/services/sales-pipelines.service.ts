@@ -61,10 +61,16 @@ export interface StageInput {
   ebarimt?: boolean;
   /** ADR-0302: whose receipt; absent = as it was (CUSTOMER when new); CUSTOMER without e-Barimt. */
   ebarimtBuyer?: EbarimtBuyer;
-  roles: Record<StageRight, readonly number[]>;
+  /** ADR-0387: HIDE absent = as it was (nobody when new). */
+  roles: StageRolesInput;
   /** Only when copying: the source stage's card sort. */
   cardSort?: CardSort;
 }
+
+/** A stage's roles as a client sends them: an older one does not know HIDE. */
+type StageRolesInput = Record<Exclude<StageRight, 'HIDE'>, readonly number[]> & {
+  HIDE?: readonly number[];
+};
 
 /** A pipeline saved whole (ADR-0057 #1): its settings and its stages in their order. */
 export interface PipelineInput {
@@ -81,6 +87,8 @@ export interface PipelineInput {
   deliveryNoteTemplateId?: number | null;
   /** ADR-0179 #3: a saved stage of this pipeline running no action; null: none; absent: kept. */
   loadedStageId?: number | null;
+  /** ADR-0387: whose keepers see the stages hidden from their role; null: none; absent: kept. */
+  keeperWarehouseId?: number | null;
   roles: Record<PipelineRight, readonly number[]>;
   stages: readonly StageInput[];
 }
@@ -153,6 +161,7 @@ export class SalesPipelinesService {
       await this.liveBoard(tx, input.boardId);
       await this.checkTransferTarget(tx, input, stages);
       await this.checkDocumentTemplates(tx, input);
+      await this.checkKeeperWarehouse(tx, input);
       const [counted] = await tx
         .select({
           live: sql<string>`count(*) FILTER (WHERE archived_at IS NULL)`,
@@ -174,6 +183,7 @@ export class SalesPipelinesService {
           transferWarehouseId: storeOf(input),
           pickListTemplateId: input.pickListTemplateId ?? null,
           deliveryNoteTemplateId: input.deliveryNoteTemplateId ?? null,
+          keeperWarehouseId: input.keeperWarehouseId ?? null,
           createdBy: actorUserId(ctx),
         })
         .returning({ id: salesPipelines.id });
@@ -207,9 +217,10 @@ export class SalesPipelinesService {
    */
   async update(ctx: AuthContext, id: number, input: PipelineInput): Promise<void> {
     const name = checkedName(input.name);
-    const stages = checkedStages(input.stages);
+    const sent = checkedStages(input.stages);
     await inTransaction(this.db, async (tx) => {
       const { pipeline } = await this.lockForManage(ctx, tx, id);
+      const stages = withHidden(sent, pipeline.stages);
       if (input.boardId !== pipeline.boardId) await this.liveBoard(tx, input.boardId);
       const live = new Map(
         pipeline.stages
@@ -227,6 +238,7 @@ export class SalesPipelinesService {
       await this.assertCustomerAppStage(tx, id, stages, input.ownOrdersOnly);
       await this.checkTransferTarget(tx, input, stages);
       await this.checkDocumentTemplates(tx, input);
+      await this.checkKeeperWarehouse(tx, input);
       if (input.kind === 'TRANSFER') await this.assertNoAppChannel(tx, id);
 
       await tx
@@ -243,6 +255,9 @@ export class SalesPipelinesService {
             : {}),
           ...(input.deliveryNoteTemplateId !== undefined
             ? { deliveryNoteTemplateId: input.deliveryNoteTemplateId }
+            : {}),
+          ...(input.keeperWarehouseId !== undefined
+            ? { keeperWarehouseId: input.keeperWarehouseId }
             : {}),
           updatedAt: sql`now()`,
         })
@@ -310,6 +325,7 @@ export class SalesPipelinesService {
           ownOrdersOnly: pipeline.ownOrdersOnly,
           kind: pipeline.kind,
           transferWarehouseId: pipeline.transferWarehouseId,
+          keeperWarehouseId: pipeline.keeperWarehouseId,
           roles: pipeline.roles,
         },
         after: { ...summaryOf(input, name), stages: stages.map((stage) => stage.name) },
@@ -373,6 +389,13 @@ export class SalesPipelinesService {
       'DELIVERY_NOTE',
       'deliveryNoteTemplateId',
     );
+  }
+
+  /** ADR-0387: the keepers' warehouse of the pipeline exists. */
+  private async checkKeeperWarehouse(tx: Tx, input: PipelineInput): Promise<void> {
+    if (input.keeperWarehouseId == null) return;
+    const warehouse = await this.org.getWarehouse(input.keeperWarehouseId, tx).catch(() => null);
+    if (!warehouse) throw invalid('keeperWarehouseId', 'exists', 'a warehouse');
   }
 
   /**
@@ -512,6 +535,7 @@ export class SalesPipelinesService {
           transferWarehouseId: source.transferWarehouseId,
           pickListTemplateId: source.pickListTemplateId,
           deliveryNoteTemplateId: source.deliveryNoteTemplateId,
+          keeperWarehouseId: source.keeperWarehouseId,
           roles: source.roles,
           stages,
         },
@@ -939,13 +963,9 @@ export class SalesPipelinesService {
     if (rows.length > 0) await insertRoles(() => tx.insert(salesPipelineRoles).values(rows));
   }
 
-  private async writeStageRoles(
-    tx: Tx,
-    stageId: number,
-    roles: Record<StageRight, readonly number[]>,
-  ): Promise<void> {
+  private async writeStageRoles(tx: Tx, stageId: number, roles: StageRolesInput): Promise<void> {
     const rows = STAGE_RIGHTS.flatMap((right) =>
-      [...new Set(roles[right])].map((roleId) => ({ stageId, roleId, right })),
+      [...new Set(roles[right] ?? [])].map((roleId) => ({ stageId, roleId, right })),
     );
     if (rows.length > 0) await insertRoles(() => tx.insert(salesStageRoles).values(rows));
   }
@@ -1002,6 +1022,7 @@ function summaryOf(input: PipelineInput, name: string) {
     pickListTemplateId: input.pickListTemplateId,
     deliveryNoteTemplateId: input.deliveryNoteTemplateId,
     loadedStageId: input.loadedStageId,
+    keeperWarehouseId: input.keeperWarehouseId,
     roles: rolesFor(input),
   };
 }
@@ -1032,13 +1053,21 @@ function stageEbarimtBuyer(
   return stage.ebarimtBuyer ?? before?.ebarimtBuyer ?? 'CUSTOMER';
 }
 
-function sameRoles(
-  a: Record<StageRight, readonly number[]>,
-  b: Record<StageRight, readonly number[]>,
-) {
-  return STAGE_RIGHTS.every(
-    (right) => [...new Set(a[right])].sort().join() === [...new Set(b[right])].sort().join(),
-  );
+/** ADR-0387: a client that sends no HIDE keeps the one the stage had. */
+function withHidden(stages: readonly StageInput[], before: readonly StageView[]): StageInput[] {
+  const had = new Map(before.map((stage) => [stage.id, stage.roles.HIDE]));
+  return stages.map((stage) => ({
+    ...stage,
+    roles: {
+      ...stage.roles,
+      HIDE: stage.roles.HIDE ?? (stage.id == null ? [] : (had.get(stage.id) ?? [])),
+    },
+  }));
+}
+
+function sameRoles(a: StageRolesInput, b: StageRolesInput) {
+  const key = (ids: readonly number[] = []) => [...new Set(ids)].sort().join();
+  return STAGE_RIGHTS.every((right) => key(a[right]) === key(b[right]));
 }
 
 function changed(before: StageView, after: StageInput, position: number): boolean {

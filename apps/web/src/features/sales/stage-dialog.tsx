@@ -22,7 +22,7 @@ const EMPTY_STAGE: StageInput = {
   action: 'NONE',
   printPickList: false,
   printDeliveryNote: false,
-  roles: { VIEW: [], EDIT: [], MOVE: [] },
+  roles: { VIEW: [], EDIT: [], MOVE: [], HIDE: [] },
 };
 
 /**
@@ -163,10 +163,13 @@ export function StageDialog({
         {STAGE_RIGHTS.map((right) => (
           <fieldset key={right} className="flex flex-col gap-2">
             <legend className="text-sm font-medium">{t(`sales.stageRights.${right}`)}</legend>
+            {right === 'HIDE' ? (
+              <p className="text-xs text-muted-foreground">{t('sales.boards.stageHideHint')}</p>
+            ) : null}
             <CheckboxGroup
               name={`stage-${right.toLowerCase()}`}
               options={options}
-              value={form.roles[right]}
+              value={form.roles[right] ?? []}
               onChange={(value) => patch({ roles: { ...form.roles, [right]: value } })}
             />
           </fieldset>

@@ -851,6 +851,82 @@ describe('sales boards', () => {
       await salesApi(app, admin).cancel(order.id, 'Тест').expect(200);
   });
 
+  it('hides a stage from a role, a boards manager too, except the pipeline’s own keepers (ADR-0387)', async () => {
+    const own = (
+      await api(admin)
+        .createPipeline({
+          boardId,
+          name: 'Нууцтай',
+          visibility: 'PUBLIC',
+          ownOrdersOnly: false,
+          roles: NO_ROLES,
+          stages: [
+            stageBody('Захиалга', 'NONE', { roles: { ...ROLES, HIDE: [roleIds.warehouse] } }),
+            stageBody('Бэлдэх', 'NONE'),
+          ],
+        })
+        .expect(201)
+    ).body as PipelineJson & Record<string, unknown>;
+    const first = stage('Захиалга', own);
+    const order = await salesApi(app, office).draft(
+      orderBody(shop.id, [{ productUnitId: pcs(water), qty: '1' }], { pipelineId: own.id }),
+    );
+    // The office sees and works on; the picker's role sees neither the stage nor its order.
+    expect(cardsOf(await api(office).cards(own.id), first.id)?.count).toBe(1);
+    const seen = (await api(picker).pipeline(own.id)).stages.find((s) => s.id === first.id);
+    expect(seen).toMatchObject({ canView: false, canEdit: false, canMove: false });
+    expect(cardsOf(await api(picker).cards(own.id), first.id)).toBeUndefined();
+    expect((await api(picker).list({ pipeline: own.id })).data).toEqual([]);
+    await http().get(`/api/v1/sales-orders/${order.id}`).set(bearer(picker)).expect(404);
+
+    // Configuring boards does not open it either.
+    await sql.query(
+      `INSERT INTO role_permissions (role_id, permission_code) VALUES ($1, 'sales.boards.manage')`,
+      [roleIds.warehouse],
+    );
+    try {
+      expect(cardsOf(await api(picker).cards(own.id), first.id)).toBeUndefined();
+      expect((await api(picker).list({ pipeline: own.id })).data).toEqual([]);
+      await http().get(`/api/v1/sales-orders/${order.id}`).set(bearer(picker)).expect(404);
+    } finally {
+      await sql.query(
+        `DELETE FROM role_permissions WHERE role_id = $1 AND permission_code = 'sales.boards.manage'`,
+        [roleIds.warehouse],
+      );
+    }
+
+    // A save without HIDE keeps it; the keepers of the pipeline's warehouse see every stage.
+    const keeper = await seedUser(app, {
+      username: 'boards.keeper',
+      roles: ['WAREHOUSE'],
+      warehouseIds: [wh.id],
+    });
+    const keeperToken = (await login(app, keeper)).accessToken;
+    expect(cardsOf(await api(keeperToken).cards(own.id), first.id)).toBeUndefined();
+    await http()
+      .put(`/api/v1/sales-pipelines/${own.id}`)
+      .set(bearer(admin))
+      .send({
+        boardId,
+        name: 'Нууцтай',
+        visibility: 'PUBLIC',
+        ownOrdersOnly: false,
+        keeperWarehouseId: wh.id,
+        roles: NO_ROLES,
+        stages: own.stages.map((s) => ({ ...kept(s), roles: ROLES })),
+      })
+      .expect(200);
+    expect(cardsOf(await api(keeperToken).cards(own.id), first.id)?.count).toBe(1);
+    await http().get(`/api/v1/sales-orders/${order.id}`).set(bearer(keeperToken)).expect(200);
+    // The picker writes every warehouse (no scope): not that warehouse's keeper.
+    expect(cardsOf(await api(picker).cards(own.id), first.id)).toBeUndefined();
+
+    // Moved on by the office, the order is there for the picker.
+    await api(office).move(order.id, stage('Бэлдэх', own).id).expect(200);
+    await http().get(`/api/v1/sales-orders/${order.id}`).set(bearer(picker)).expect(200);
+    await salesApi(app, admin).cancel(order.id, 'Тест').expect(200);
+  });
+
   it('moves the picked goods into the pipeline’s store on a TRANSFER stage (ADR-0125)', async () => {
     const store = await inventoryApi(app, admin).warehouse('SBS1', 'STORE');
     const body = (transferWarehouseId: number | null, stages: Record<string, unknown>[]) => ({
@@ -1140,5 +1216,69 @@ describe('sales boards', () => {
     expect(back.order).toMatchObject({ status: 'CONFIRMED', cancelReason: null });
     expect((await stockOf(water.id))[0]?.reserved).toBe(new Decimal(held).toFixed(3));
     await orders.cancel(draft.id, 'Тест').expect(200);
+  });
+
+  it('gives the lead the preparation numbers of every board (ADR-0388)', async () => {
+    interface OverviewJson {
+      pipelines: {
+        id: number;
+        name: string;
+        waiting: number;
+        unconfirmed: number;
+        preparing: number;
+        ready: number;
+        late: number;
+        oldestAt: string | null;
+        warehouses: { warehouseId: number; open: number; picking: number; late: number }[];
+      }[];
+      next: { id: number; late: boolean; customerName: string; stageName: string }[];
+      watch: { id: number }[];
+    }
+    const overview = async () =>
+      (await http().get('/api/v1/sales-boards/overview').set(bearer(admin)).expect(200))
+        .body as OverviewJson;
+    const numbers = async () => {
+      const found = (await overview()).pipelines.find((entry) => entry.id === pipeline.id);
+      if (!found) throw new Error('the pipeline is missing from the overview');
+      const { waiting, unconfirmed, preparing, ready, late } = found;
+      const { open = 0 } = found.warehouses.find((entry) => entry.warehouseId === wh.id) ?? {};
+      return { waiting, unconfirmed, preparing, ready, late, open };
+    };
+    // The right is its own: neither the office nor the accountant's role holds it unticked.
+    for (const token of [office, picker, accountant]) {
+      await http().get('/api/v1/sales-boards/overview').set(bearer(token)).expect(403);
+    }
+
+    const before = await numbers();
+    const orders = salesApi(app, office);
+    const body = orderBody(shop.id, [{ productUnitId: pcs(water), qty: '1' }], {
+      pipelineId: pipeline.id,
+    });
+    const order = await orders.draft(body);
+    expect(await numbers()).toEqual({
+      ...before,
+      waiting: before.waiting + 1,
+      unconfirmed: before.unconfirmed + 1,
+    });
+    await api(admin).move(order.id, stage('Нярав Хяналт').id).expect(200);
+    expect(await numbers()).toEqual({
+      ...before,
+      waiting: before.waiting + 1,
+      open: before.open + 1,
+    });
+    // Past its delivery day it is late and stands before every order of a later day.
+    await sql.query('UPDATE sales_orders SET delivery_date = $2 WHERE id = $1', [
+      order.id,
+      '2020-01-01',
+    ]);
+    expect(await numbers()).toMatchObject({ late: before.late + 1 });
+    expect((await overview()).next[0]).toMatchObject({
+      id: order.id,
+      late: true,
+      customerName: 'Самбарын дэлгүүр',
+      stageName: 'Нярав Хяналт',
+    });
+    await orders.cancel(order.id, 'Тест').expect(200);
+    expect(await numbers()).toEqual(before);
   });
 });

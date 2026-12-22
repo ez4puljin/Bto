@@ -495,6 +495,8 @@ export const salesPipelines = pgTable(
      * null: the card stays where it is.
      */
     loadedStageId: ref('loaded_stage_id'),
+    /** ADR-0387: the keepers of this warehouse see every stage, the ones hidden from them too. */
+    keeperWarehouseId: ref('keeper_warehouse_id').references(() => warehouses.id),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdBy: userRef('created_by'),
     createdAt: createdAt(),

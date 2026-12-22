@@ -46,6 +46,7 @@ export function toPipelineDto(detail: PipelineDetail): SalesPipelineDto {
     pickListTemplateId: pipeline.pickListTemplateId,
     deliveryNoteTemplateId: pipeline.deliveryNoteTemplateId,
     loadedStageId: pipeline.loadedStageId,
+    keeperWarehouseId: pipeline.keeperWarehouseId,
     archivedAt: pipeline.archivedAt?.toISOString() ?? null,
     createdAt: pipeline.createdAt.toISOString(),
     roles: pipeline.roles,
@@ -83,6 +84,7 @@ const inputOf = (body: SalesPipelineRequestDto): PipelineInput => ({
     ? { deliveryNoteTemplateId: body.deliveryNoteTemplateId }
     : {}),
   ...(body.loadedStageId !== undefined ? { loadedStageId: body.loadedStageId } : {}),
+  ...(body.keeperWarehouseId !== undefined ? { keeperWarehouseId: body.keeperWarehouseId } : {}),
   roles: body.roles,
   stages: body.stages.map((stage) => ({
     id: stage.id ?? null,
