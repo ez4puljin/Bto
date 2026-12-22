@@ -621,9 +621,15 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: 'hr.payroll.view',
       },
       {
+        to: '/hr/payroll/ratings',
+        label: 'payroll.web.nav.ratings',
+        icon: ClipboardCheck,
+        permission: ['hr.payroll.view', 'hr.payroll.score', 'hr.payroll.manage'],
+      },
+      {
         to: '/hr/payroll/scoring',
         label: 'payroll.web.nav.scoring',
-        icon: ClipboardCheck,
+        icon: Percent,
         permission: ['hr.payroll.score', 'hr.payroll.manage'],
       },
       {

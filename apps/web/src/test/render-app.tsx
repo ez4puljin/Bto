@@ -77,6 +77,8 @@ export function signedIn(me: Me = ADMIN_ME, extra: Record<string, Handler> = {})
     'POST /api/v1/auth/refresh': () => json(TOKENS),
     'GET /api/v1/auth/me': () => json(me),
     'GET /health': () => json({ status: 'ok', db: 'up', pgboss: 'up', version: 'test' }),
+    // The home page asks it for everybody (ADR-0385).
+    'GET /api/v1/payroll/ratings/status': () => json({ evaluator: false, pending: 0 }),
     ...extra,
   });
 }

@@ -1,8 +1,13 @@
 import {
   KPI_EVALUATOR_KINDS,
   KPI_FREQUENCIES,
+  KPI_RATED_FREQUENCIES,
+  KPI_RATING_LIMITS,
+  KPI_RATING_OUTCOMES,
   KPI_RULES,
   KPI_SOURCES,
+  type KpiBasis,
+  type KpiRatingOutcome,
   PAYROLL_ADJUSTMENT_KINDS,
   PAYROLL_RUN_STATUSES,
 } from '@tugeel/shared/payroll';
@@ -24,7 +29,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { jsonValue, money, percent } from '../../common/db/types';
 import { hrPositions } from '../hr/schema';
-import { users } from '../identity/schema';
+import { files, users } from '../identity/schema';
 
 // The tables owned by the payroll module (docs/modules/payroll.md, ADR-0235). Migration
 // 0119_payroll adds by hand the REVOKEs (nothing of the settings, templates, terms, advances and
@@ -54,6 +59,11 @@ export const payrollSettings = pgTable(
     pitCredits: jsonValue('pit_credits').notNull(),
     /** The banks an account is chosen from (ADR-0359 #3); null = `PAYROLL_DEFAULT_BANKS`. */
     banks: jsonValue('banks'),
+    /**
+     * ADR-0385 (owner 2026-12-22): KPI results are counted from this day on; the days of a month
+     * before it are earned whole. NULL = every day is counted.
+     */
+    kpiFrom: date('kpi_from', { mode: 'string' }),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
@@ -376,6 +386,11 @@ export const payrollLineItems = pgTable(
     evaluatorUserId: userRef('evaluator_user_id'),
     frequency: text('frequency', { enum: KPI_FREQUENCIES }).notNull().default('MONTHLY'),
     rule: text('rule', { enum: KPI_RULES }).notNull().default('SCORE'),
+    /**
+     * ADR-0385: what Bto computed the score from (the month's ratings), as it stood then; NULL when
+     * a person typed the score or nothing measures the item.
+     */
+    basis: jsonValue('basis').$type<KpiBasis>(),
   },
   (t) => [
     uniqueIndex('payroll_line_items_line_key').on(t.lineId, t.key),
@@ -504,5 +519,83 @@ export const payrollSourceSettlements = pgTable(
       .where(sql`${t.releasedAt} IS NULL`),
     index('payroll_source_settlements_run_idx').on(t.runId),
     check('payroll_source_settlements_finite', sql`${t.amount} <> 'NaN'::numeric`),
+  ],
+);
+
+/** One earlier state of a rating, kept on the row: who had said what, and when. */
+export interface KpiRatingChange {
+  outcome: KpiRatingOutcome;
+  comment: string | null;
+  by: number;
+  /** ISO instant. */
+  at: string;
+}
+
+/**
+ * «KPI-ийн үнэлгээ» (ADR-0385): a person's rating of an employee's KPI item for one period — the day,
+ * or the Saturday closing the week. Changed in place with its history; never deleted. The month's
+ * run averages them until it is APPROVED, and then the ratings of that month are closed too.
+ */
+export const payrollKpiRatings = pgTable(
+  'payroll_kpi_ratings',
+  {
+    id: id(),
+    userId: userRef('user_id').notNull(),
+    /** The position whose item was rated, and the item as it was named then. */
+    positionId: ref('position_id')
+      .notNull()
+      .references(() => hrPositions.id),
+    itemKey: text('item_key').notNull(),
+    itemName: text('item_name').notNull(),
+    frequency: text('frequency', { enum: KPI_RATED_FREQUENCIES }).notNull(),
+    periodDate: date('period_date', { mode: 'string' }).notNull(),
+    outcome: text('outcome', { enum: KPI_RATING_OUTCOMES }).notNull(),
+    comment: text('comment'),
+    ratedBy: userRef('rated_by').notNull(),
+    ratedAt: timestamp('rated_at', { withTimezone: true }).notNull().defaultNow(),
+    /** `KpiRatingChange[]`, oldest first. */
+    history: jsonValue('history')
+      .$type<KpiRatingChange[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('payroll_kpi_ratings_period').on(t.userId, t.itemKey, t.periodDate),
+    index('payroll_kpi_ratings_date_idx').on(t.periodDate),
+    check(
+      'payroll_kpi_ratings_frequency',
+      sql`${t.frequency} IN (${inList(KPI_RATED_FREQUENCIES)})`,
+    ),
+    check('payroll_kpi_ratings_outcome', sql`${t.outcome} IN (${inList(KPI_RATING_OUTCOMES)})`),
+    check(
+      'payroll_kpi_ratings_comment',
+      sql`${t.comment} IS NULL OR length(btrim(${t.comment})) BETWEEN 1 AND ${sql.raw(String(KPI_RATING_LIMITS.maxComment))}`,
+    ),
+    check(
+      'payroll_kpi_ratings_reason',
+      sql`${t.outcome} NOT IN ('FAIR', 'POOR') OR ${t.comment} IS NOT NULL`,
+    ),
+    check('payroll_kpi_ratings_not_self', sql`${t.userId} <> ${t.ratedBy}`),
+    check('payroll_kpi_ratings_history', sql`jsonb_typeof(${t.history}) = 'array'`),
+  ],
+);
+
+/** A photo beside a rating (ADR-0385): taken in the app, stamped by the server, then attached. */
+export const payrollKpiRatingPhotos = pgTable(
+  'payroll_kpi_rating_photos',
+  {
+    id: id(),
+    /** NULL until the rating it belongs to is saved. */
+    ratingId: ref('rating_id').references(() => payrollKpiRatings.id),
+    fileId: ref('file_id')
+      .notNull()
+      .references(() => files.id),
+    takenBy: userRef('taken_by').notNull(),
+    takenAt: timestamp('taken_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('payroll_kpi_rating_photos_file').on(t.fileId),
+    index('payroll_kpi_rating_photos_rating_idx').on(t.ratingId),
   ],
 );

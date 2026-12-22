@@ -151,6 +151,7 @@ const toPayslip = (line: PayrollLineView): PayrollPayslipDto => ({
     evaluatorName: item.evaluatorName,
     frequency: item.frequency,
     rule: item.rule,
+    basis: item.basis,
   })),
   adjustments: line.adjustments.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
   advances: line.advances,

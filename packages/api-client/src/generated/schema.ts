@@ -7028,6 +7028,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/ratings/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KpiRatings_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/ratings/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KpiRatings_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everyone's ratings: `hr.payroll.view`, `score` or `manage`, checked in the service. */
+        get: operations["KpiRatings_all"];
+        put: operations["KpiRatings_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/ratings/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KpiRatings_addPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/me/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own ratings, with the comments and photos their evaluators left. */
+        get: operations["KpiRatings_received"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/kpi-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KpiRatings_kpiSettings"];
+        put: operations["KpiRatings_saveKpiSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/source-deductions": {
         parameters: {
             query?: never;
@@ -19105,7 +19203,7 @@ export interface components {
         };
         FileUploadRequest: {
             /** @enum {string} */
-            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "facility.shelf_video" | "inventory.count_video" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
+            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "payroll.rating_upload" | "payroll.rating_photo" | "facility.shelf_video" | "inventory.count_video" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
             /** @example image/jpeg */
             contentType: string;
             sizeBytes: number;
@@ -25978,6 +26076,123 @@ export interface components {
             email: string | null;
             photoUrl: string | null;
         };
+        PayrollRatingsStatus: {
+            /** @description The caller rates someone’s KPI item */
+            evaluator: boolean;
+            /** @description Ratings waiting for the caller, this month and the last */
+            pending: number;
+        };
+        /** @enum {string} */
+        KpiRatedFrequency: "DAILY" | "WEEKLY" | "BIWEEKLY";
+        /** @enum {string} */
+        KpiRatingOutcome: "GOOD" | "FAIR" | "POOR" | "NOT_WORKED";
+        PayrollRatingPhoto: {
+            id: number;
+            url: string | null;
+            /** Format: date-time */
+            takenAt: string;
+        };
+        PayrollRatingChange: {
+            outcome: components["schemas"]["KpiRatingOutcome"];
+            comment: string | null;
+            byName: string | null;
+            /** Format: date-time */
+            at: string;
+        };
+        PayrollRating: {
+            id: number;
+            userId: number;
+            itemKey: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            date: string;
+            outcome: components["schemas"]["KpiRatingOutcome"];
+            comment: string | null;
+            ratedByName: string | null;
+            /** Format: date-time */
+            ratedAt: string;
+            photos: components["schemas"]["PayrollRatingPhoto"][];
+            /** @description Earlier states, oldest first */
+            history: components["schemas"]["PayrollRatingChange"][];
+        };
+        PayrollRatingEntry: {
+            userId: number;
+            fullName: string;
+            positionId: number;
+            position: string;
+            itemKey: string;
+            itemName: string;
+            frequency: components["schemas"]["KpiRatedFrequency"];
+            evaluatorUserId: number | null;
+            evaluatorName: string | null;
+            /**
+             * Format: date
+             * @description The day rated on: the day, or the week’s Saturday
+             * @example 2026-12-26
+             */
+            date: string;
+            /**
+             * Format: date
+             * @description The first day the period covers
+             * @example 2026-12-26
+             */
+            from: string;
+            /** @description Punched in during the period, or not tracked */
+            worked: boolean;
+            /** @description Worked and not rated yet */
+            due: boolean;
+            rating: components["schemas"]["PayrollRating"] | null;
+        };
+        PayrollRatingsMonth: {
+            /** @example 2026-12 */
+            month: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            today: string;
+            /**
+             * Format: date
+             * @description KPI results are counted from this day; the days before are earned whole
+             * @example 2026-12-26
+             */
+            kpiFrom: string | null;
+            /** @description The month’s payroll is approved */
+            closed: boolean;
+            pending: number;
+            entries: components["schemas"]["PayrollRatingEntry"][];
+        };
+        PayrollRatingEntryRequest: {
+            userId: number;
+            itemKey: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            date: string;
+            outcome: components["schemas"]["KpiRatingOutcome"];
+            /** @description Required for FAIR and POOR */
+            comment?: string | null;
+            /** @description Photos of the caller not on a rating yet */
+            photoIds?: number[];
+        };
+        PayrollRatingsRequest: {
+            ratings: components["schemas"]["PayrollRatingEntryRequest"][];
+        };
+        PayrollRatingPhotoRequest: {
+            /** @description The upload: payroll.rating_upload */
+            fileId: number;
+        };
+        PayrollKpiSettings: {
+            /**
+             * Format: date
+             * @description KPI results are counted from this day; null = every day
+             * @example 2026-12-26
+             */
+            kpiFrom: string | null;
+        };
         PayrollSourceSettlement: {
             id: number;
             runId: number;
@@ -26028,13 +26243,31 @@ export interface components {
         /** @enum {string} */
         PayrollRunStatus: "DRAFT" | "REVIEW" | "APPROVED";
         /** @enum {string} */
-        KpiSource: "ATTENDANCE" | "MANUAL";
+        KpiSource: "ATTENDANCE" | "MANUAL" | "SALES_PLAN" | "SALES_RACE" | "SHELF_REVIEW" | "STOCK_ORDERING" | "STOCK_COUNTS" | "RECEIVING_ACCURACY" | "TILL_VOIDS" | "RECEIPT_EDITS" | "CAMERA_CHECKS" | "EQUIPMENT_CHECKS";
         /** @enum {string} */
         KpiEvaluatorKind: "MANAGER" | "USER" | "AUTO";
         /** @enum {string} */
         KpiFrequency: "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "QUARTERLY" | "HALF_YEARLY" | "YEARLY";
         /** @enum {string} */
         KpiRule: "SCORE";
+        PayrollKpiBasis: {
+            /** @enum {string} */
+            kind: "RATINGS";
+            /** @description The first counted day; null: none */
+            from: string | null;
+            to: string;
+            /** @description Days of the month before KPI results are counted, earned whole */
+            fullDays: number;
+            monthDays: number;
+            good: number;
+            fair: number;
+            poor: number;
+            notWorked: number;
+            /** @description Periods worked and not rated yet; approval needs 0 */
+            missing: number;
+            /** @description The counted days’ average percent */
+            measuredPercent: string | null;
+        };
         PayrollPayslipItem: {
             id: number;
             key: string;
@@ -26066,6 +26299,8 @@ export interface components {
             evaluatorName: string | null;
             frequency: components["schemas"]["KpiFrequency"];
             rule: components["schemas"]["KpiRule"];
+            /** @description What the score was computed from; null when a person typed it */
+            basis: components["schemas"]["PayrollKpiBasis"] | null;
         };
         /** @enum {string} */
         PayrollAdjustmentKind: "ADDITION" | "DEDUCTION";
@@ -57824,6 +58059,251 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HrDirectoryEntry"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    KpiRatings_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRatingsStatus"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    KpiRatings_mine: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRatingsMonth"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    KpiRatings_all: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRatingsMonth"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    KpiRatings_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRatingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRating"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    KpiRatings_addPhoto: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRatingPhotoRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRatingPhoto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    KpiRatings_received: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRatingEntry"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    KpiRatings_kpiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollKpiSettings"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    KpiRatings_saveKpiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollKpiSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollKpiSettings"];
                 };
             };
             /** @description RFC 9457 problem details */

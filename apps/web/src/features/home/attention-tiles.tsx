@@ -1,12 +1,32 @@
 import type { Permission } from '@tugeel/shared/auth';
 import type { TFunction } from 'i18next';
+import { Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ATTENTION_TILES, type AttentionTile, type ModuleKey, navTrail } from '@/app/nav-items';
 import { useExpiryAttention } from '@/features/expiry/api';
 import { useFinanceAttention } from '@/features/finance/api';
+import { useRatingsStatus } from '@/features/payroll/payroll-api';
 import { usePosAttention } from '@/features/pos/api';
 import { useInventoryAttention, usePricingAttention } from './api';
+
+/** Opens on what waits only. */
+const RATINGS_PATH = '/hr/payroll/ratings?due=1';
+const RATINGS_TILE = {
+  count: 'kpiRatings',
+  label: 'payroll.web.ratings.attention',
+  icon: Star,
+} as const;
+
+interface Shown {
+  tile: Pick<AttentionTile, 'icon'> & {
+    count: AttentionTile['count'] | 'kpiRatings';
+    label: AttentionTile['label'] | 'payroll.web.ratings.attention';
+  };
+  count: number;
+  cap: number;
+  to: string;
+}
 
 /**
  * «Анхаарах» (ADR-0047 #7): the work waiting for this person, one entry per count above zero, each
@@ -44,7 +64,12 @@ function useAttention(permissions: readonly Permission[], only?: ModuleKey) {
     ),
   );
 
-  const shown = tiles.flatMap((tile) => {
+  // «KPI-ийн үнэлгээ» (ADR-0385): no right names an evaluator, a KPI item does; the server knows.
+  const asksRatings = only === undefined || navTrail('/hr/payroll/ratings')?.module.key === only;
+  const ratings = useRatingsStatus(asksRatings);
+  const pending = ratings.data?.pending ?? 0;
+
+  const rows = tiles.flatMap((tile) => {
     const counted = countOf(
       tile,
       inventory.data,
@@ -55,8 +80,12 @@ function useAttention(permissions: readonly Permission[], only?: ModuleKey) {
     );
     return counted && counted.count > 0 ? [{ tile, ...counted }] : [];
   });
+  const shown: Shown[] =
+    pending > 0
+      ? [{ tile: RATINGS_TILE, count: pending, cap: 1000, to: RATINGS_PATH }, ...rows]
+      : rows;
   // Every count it asked for has come back (a query it never asked for stays idle).
-  const settled = [inventory, pricing, finance, pos, expiry].every(
+  const settled = [inventory, pricing, finance, pos, expiry, ratings].every(
     (query) => query.isSuccess || (query.isPending && query.fetchStatus === 'idle'),
   );
   return { shown, settled };

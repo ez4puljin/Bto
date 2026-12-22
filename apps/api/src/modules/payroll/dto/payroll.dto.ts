@@ -444,6 +444,26 @@ export class PayrollAdvancesQueryDto {
 
 // ── runs and payslips ──────────────────────────────────────────────────────
 
+/** What Bto computed a KPI item's score from (ADR-0385): the month's ratings, counted. */
+@ApiSchema({ name: 'PayrollKpiBasis' })
+export class PayrollKpiBasisDto {
+  @ApiProperty({ enum: ['RATINGS'] }) kind: 'RATINGS';
+  @ApiProperty({ type: String, nullable: true, description: 'The first counted day; null: none' })
+  from: string | null;
+  @ApiProperty() to: string;
+  @ApiProperty({ description: 'Days of the month before KPI results are counted, earned whole' })
+  fullDays: number;
+  @ApiProperty() monthDays: number;
+  @ApiProperty() good: number;
+  @ApiProperty() fair: number;
+  @ApiProperty() poor: number;
+  @ApiProperty() notWorked: number;
+  @ApiProperty({ description: 'Periods worked and not rated yet; approval needs 0' })
+  missing: number;
+  @ApiProperty({ type: String, nullable: true, description: 'The counted days’ average percent' })
+  measuredPercent: string | null;
+}
+
 @ApiSchema({ name: 'PayrollPayslipItem' })
 export class PayrollPayslipItemDto {
   @ApiProperty() id: number;
@@ -476,6 +496,12 @@ export class PayrollPayslipItemDto {
   @ApiProperty({ type: String, nullable: true }) evaluatorName: string | null;
   @ApiProperty({ enum: KPI_FREQUENCIES, enumName: 'KpiFrequency' }) frequency: KpiFrequency;
   @ApiProperty({ enum: KPI_RULES, enumName: 'KpiRule' }) rule: KpiRule;
+  @ApiProperty({
+    type: PayrollKpiBasisDto,
+    nullable: true,
+    description: 'What the score was computed from; null when a person typed it',
+  })
+  basis: PayrollKpiBasisDto | null;
 }
 
 @ApiSchema({ name: 'PayrollPayslipAdjustment' })

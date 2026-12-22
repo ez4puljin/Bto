@@ -1562,6 +1562,13 @@
       "when": 1797950331286,
       "tag": "0237_company_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 233,
+      "version": "7",
+      "when": 1797953698853,
+      "tag": "0238_kpi_ratings",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ describe('the two apps of apps/mobile (ADR-0085)', () => {
     expect(variants.staff).toEqual({
       name: 'Bto',
       slug: 'bto-staff',
-      version: '0.29.0',
+      version: '0.30.0',
       package: 'mn.butenorgil.bto.staff',
       assets: './assets',
       apkPrefix: 'bto-staff',

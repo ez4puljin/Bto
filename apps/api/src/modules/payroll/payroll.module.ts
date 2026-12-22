@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { HrModule } from '../hr';
 import { IdentityModule } from '../identity';
+import { KpiRatingsController } from './controllers/kpi-ratings.controller';
 import { PayrollController } from './controllers/payroll.controller';
 import { PayrollAdvancesService } from './services/payroll-advances.service';
 import { PayrollExportsService } from './services/payroll-exports.service';
+import { PayrollKpiRatingsService } from './services/payroll-kpi-ratings.service';
 import { PayrollPeopleService } from './services/payroll-people.service';
 import { PayrollPositionKpisService } from './services/payroll-position-kpis.service';
 import { PayrollRunsService } from './services/payroll-runs.service';
@@ -24,6 +26,7 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollSettingsService,
     PayrollTermsService,
     PayrollPositionKpisService,
+    PayrollKpiRatingsService,
     PayrollRunsService,
     PayrollSalariesService,
     PayrollAdvancesService,
@@ -34,6 +37,7 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollTermsService,
     PayrollSalariesService,
     PayrollPositionKpisService,
+    PayrollKpiRatingsService,
     PayrollRunsService,
     PayrollAdvancesService,
     PayrollSourceDeductionsService,
@@ -44,7 +48,7 @@ export class PayrollModule {}
 /** The HTTP side of payroll (api only). */
 @Module({
   imports: [PayrollModule, IdentityModule],
-  controllers: [PayrollController],
+  controllers: [KpiRatingsController, PayrollController],
   providers: [PayrollExportsService],
 })
 export class PayrollHttpModule {}
