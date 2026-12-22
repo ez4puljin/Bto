@@ -241,8 +241,20 @@ export function kpiEarned(
 export const KPI_EVALUATOR_KINDS = ['MANAGER', 'USER', 'AUTO'] as const;
 export type KpiEvaluatorKind = (typeof KPI_EVALUATOR_KINDS)[number];
 
-/** How often a KPI item is scored and paid: it is on the run of its period's last month. */
-export const KPI_FREQUENCIES = ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] as const;
+/**
+ * How often a KPI item is scored. An item scored more often than monthly (daily, weekly, every two
+ * weeks) is paid on every month's run, like a monthly one, and its amount is the month's; an item
+ * of a longer period is on the run of its period's last month.
+ */
+export const KPI_FREQUENCIES = [
+  'DAILY',
+  'WEEKLY',
+  'BIWEEKLY',
+  'MONTHLY',
+  'QUARTERLY',
+  'HALF_YEARLY',
+  'YEARLY',
+] as const;
 export type KpiFrequency = (typeof KPI_FREQUENCIES)[number];
 
 /**
@@ -254,11 +266,19 @@ export const KPI_RULES = ['SCORE'] as const;
 export type KpiRule = (typeof KPI_RULES)[number];
 
 const KPI_PERIOD_MONTHS: Record<KpiFrequency, number> = {
+  DAILY: 1,
+  WEEKLY: 1,
+  BIWEEKLY: 1,
   MONTHLY: 1,
   QUARTERLY: 3,
   HALF_YEARLY: 6,
   YEARLY: 12,
 };
+
+/** An item paid on every month's run: scored monthly or more often. */
+export function kpiPaidMonthly(frequency: KpiFrequency): boolean {
+  return KPI_PERIOD_MONTHS[frequency] === 1;
+}
 
 /** An item is on a month's run when the month closes its period (March closes a quarter). */
 export function kpiDueInMonth(frequency: KpiFrequency, month: string): boolean {

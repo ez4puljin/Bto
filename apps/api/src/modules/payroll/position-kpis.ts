@@ -11,6 +11,7 @@ import {
   type KpiRule,
   type KpiSource,
   kpiDueInMonth,
+  kpiPaidMonthly,
   PAYROLL_LIMITS,
   PAYROLL_PERCENT_PATTERN,
   splitKpiAmount,
@@ -160,7 +161,7 @@ export function storedPositionItems(value: unknown): PositionKpiItem[] {
 /** What a full score of every monthly item pays: the KPI amount a holder's salary takes. */
 export function monthlyKpiTotal(items: readonly PositionKpiItem[]): Decimal {
   return items
-    .filter((item) => item.frequency === 'MONTHLY')
+    .filter((item) => kpiPaidMonthly(item.frequency))
     .reduce<Decimal>((sum, item) => sum.plus(item.amount), new Decimal(0));
 }
 
@@ -181,9 +182,9 @@ export function positionSheet(
   month: string,
   managerUserId: number | null,
 ): KpiSheetItem[] | null {
-  const monthly = items.filter((item) => item.frequency === 'MONTHLY');
+  const monthly = items.filter((item) => kpiPaidMonthly(item.frequency));
   const periodic = items.filter(
-    (item) => item.frequency !== 'MONTHLY' && kpiDueInMonth(item.frequency, month),
+    (item) => !kpiPaidMonthly(item.frequency) && kpiDueInMonth(item.frequency, month),
   );
   const split = monthlyKpiTotal(items).gt(0);
   if (!split && periodic.length === 0) return null;

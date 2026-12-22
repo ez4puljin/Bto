@@ -1541,6 +1541,13 @@
       "when": 1797850441683,
       "tag": "0232_payroll_position_kpis",
       "breakpoints": true
+    },
+    {
+      "idx": 230,
+      "version": "7",
+      "when": 1797906005120,
+      "tag": "0235_payroll_kpi_frequencies",
+      "breakpoints": true
     }
   ]
 }

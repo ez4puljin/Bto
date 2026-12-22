@@ -9,6 +9,7 @@ import {
   isPayrollMonth,
   isSalaryProrated,
   kpiDueInMonth,
+  kpiPaidMonthly,
   kpiEarned,
   payrollMonthRange,
   payslipTotals,
@@ -51,6 +52,11 @@ describe('a KPI item', () => {
     expect(kpiDueInMonth('HALF_YEARLY', '2026-09')).toBe(false);
     expect(kpiDueInMonth('YEARLY', '2026-12')).toBe(true);
     expect(kpiDueInMonth('YEARLY', '2026-06')).toBe(false);
+    for (const often of ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY'] as const) {
+      expect(kpiPaidMonthly(often)).toBe(true);
+      expect(kpiDueInMonth(often, '2026-11')).toBe(true);
+    }
+    expect(kpiPaidMonthly('QUARTERLY')).toBe(false);
   });
 
   it("splits an employee's KPI amount over the position's items, to the last tugrik", () => {
