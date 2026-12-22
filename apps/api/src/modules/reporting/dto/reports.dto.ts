@@ -494,7 +494,8 @@ export class SupplierSalesDocumentDto {
   @ApiProperty({ type: Number, nullable: true }) customerId: number | null;
   @ApiProperty({ type: String, nullable: true }) customerName: string | null;
   @ApiProperty() lines: number;
-  @ApiProperty({ description: 'Net of VAT and city tax; a return negative' }) sales: string;
+  @ApiProperty({ description: 'Base units; a return negative' }) qty: string;
+  @ApiProperty({ description: 'As invoiced, taxes included; a return negative' }) sales: string;
 }
 
 @ApiSchema({ name: 'SupplierSalesProduct' })
@@ -508,7 +509,7 @@ export class SupplierSalesProductDto {
   @ApiProperty({ type: String, nullable: true }) creatorName: string | null;
   @ApiProperty({ description: 'An order of the customer app' }) app: boolean;
   @ApiProperty({ description: 'Base units' }) qty: string;
-  @ApiProperty({ description: 'Net of VAT' }) sales: string;
+  @ApiProperty({ description: 'As invoiced, taxes included' }) sales: string;
 }
 
 @ApiSchema({ name: 'SupplierSalesMove' })
@@ -546,6 +547,7 @@ export class SupplierSalesReportDto extends ReportRangeDto {
   @ApiProperty({ type: [SupplierSalesNameDto] }) reps: SupplierSalesNameDto[];
   @ApiProperty({ type: [SupplierSalesDocumentDto] }) repDocuments: SupplierSalesDocumentDto[];
   @ApiProperty() repDocumentsTotal: string;
+  @ApiProperty({ description: 'Base units' }) repDocumentsQty: string;
   @ApiProperty({ type: [SupplierSalesProductDto] }) repProducts: SupplierSalesProductDto[];
   @ApiProperty({ type: SupplierSalesTotalsDto }) repProductsTotals: SupplierSalesTotalsDto;
   @ApiProperty({ type: [SupplierSalesProductDto] }) otherProducts: SupplierSalesProductDto[];

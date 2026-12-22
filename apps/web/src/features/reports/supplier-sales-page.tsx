@@ -23,6 +23,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -32,7 +33,7 @@ import { DateRangeFilter } from '@/features/finance/date-range-filter';
 import type { ColumnKind, ColumnSpec } from '@/lib/column-layout';
 import { formatUbMinute } from '@/lib/dayjs';
 import { saveBlob } from '@/lib/download';
-import { formatMnt, formatQty } from '@/lib/money';
+import { formatCount, formatMnt, formatQty } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { useAction } from '@/lib/use-action';
@@ -103,8 +104,9 @@ const COLUMNS: Record<View, readonly Column[]> = {
     { key: 'date', kind: 'date', mm: 20 },
     { key: 'number', kind: 'number', mm: 30 },
     { key: 'order', kind: 'number', mm: 30, drop: 1 },
-    { key: 'customer', kind: 'text', mm: 70, weight: 3 },
+    { key: 'customer', kind: 'text', mm: 56, weight: 3 },
     { key: 'lines', kind: 'count', mm: 12 },
+    { key: 'qty', kind: 'qty', mm: 16 },
     { key: 'sales', kind: 'money', mm: 26 },
   ],
   repProducts: [
@@ -158,17 +160,27 @@ interface RowTexts {
   creditNote: string;
   app: string;
   unknown: string;
+  documents: (count: number) => string;
+  products: (count: number) => string;
+  rows: (count: number) => string;
 }
 
 const otherSums = (report: SupplierSalesReport): ProductSum[] =>
   sumByProduct(report.otherProducts.map((row) => ({ ...row, amount: row.sales })));
 
-/** A view's rows as plain text cells, the same on screen and on paper, and its total's cells. */
+/** A total stays empty when a row has no amount: the rest would read as the whole. */
+const sumOf = (amounts: readonly (string | null)[]): string | null =>
+  amounts.reduce<string | null>((sum, amount) => addMoney(sum, amount), '0');
+
+/**
+ * A view's rows as plain text cells, the same on screen and on paper; the total's cells under the
+ * last columns, and how many rows it adds up (owner 2026-12-22 «нийт тоо хамгийн доор»).
+ */
 function tableOf(
   view: View,
   report: SupplierSalesReport,
   texts: RowTexts,
-): { rows: string[][]; total: string[] } {
+): { rows: string[][]; total: string[]; count: string } {
   switch (view) {
     case 'repDocuments':
       return {
@@ -178,9 +190,15 @@ function tableOf(
           doc.orderNumber ?? '',
           doc.customerName ?? '',
           String(doc.lines),
+          qtyText(doc.qty),
           formatMnt(doc.sales),
         ]),
-        total: [String(report.repDocuments.length), '', formatMnt(report.repDocumentsTotal)],
+        total: [
+          String(report.repDocuments.reduce((sum, doc) => sum + doc.lines, 0)),
+          formatQty(report.repDocumentsQty),
+          formatMnt(report.repDocumentsTotal),
+        ],
+        count: texts.documents(report.repDocuments.length),
       };
     case 'repProducts':
       return {
@@ -191,7 +209,8 @@ function tableOf(
           qtyText(row.qty),
           formatMnt(row.sales),
         ]),
-        total: ['', formatMnt(report.repProductsTotals.sales)],
+        total: [formatQty(report.repProductsTotals.qty), formatMnt(report.repProductsTotals.sales)],
+        count: texts.products(report.repProducts.length),
       };
     case 'otherProducts':
       return {
@@ -203,10 +222,13 @@ function tableOf(
           qtyText(row.qty),
           formatMnt(row.sales),
         ]),
-        total: ['', formatMnt(report.otherProductsTotals.sales)],
+        total: [
+          formatQty(report.otherProductsTotals.qty),
+          formatMnt(report.otherProductsTotals.sales),
+        ],
+        count: texts.rows(report.otherProducts.length),
       };
     case 'moves': {
-      const priced = report.moves.some((move) => move.amount !== null);
       return {
         rows: report.moves.map((move) => [
           move.date,
@@ -220,7 +242,12 @@ function tableOf(
           moneyText(move.unitPrice),
           moneyText(move.amount),
         ]),
-        total: ['', '', priced ? formatMnt(report.movesTotals.sales) : ''],
+        total: [
+          formatQty(report.movesTotals.qty),
+          '',
+          moneyText(sumOf(report.moves.map((move) => move.amount))),
+        ],
+        count: texts.rows(report.moves.length),
       };
     }
     case 'otherProductsSum':
@@ -232,11 +259,14 @@ function tableOf(
           qtyText(row.qty),
           moneyText(row.amount),
         ]),
-        total: ['', formatMnt(report.otherProductsTotals.sales)],
+        total: [
+          formatQty(report.otherProductsTotals.qty),
+          formatMnt(report.otherProductsTotals.sales),
+        ],
+        count: texts.products(otherSums(report).length),
       };
     case 'movesSum': {
       const sums = sumByProduct(report.moves);
-      const total = sums.reduce<string | null>((sum, row) => addMoney(sum, row.amount), '0');
       return {
         rows: sums.map((row) => [
           row.sku,
@@ -246,7 +276,12 @@ function tableOf(
           moneyText(row.avgPrice),
           moneyText(row.amount),
         ]),
-        total: ['', '', moneyText(total)],
+        total: [
+          formatQty(report.movesTotals.qty),
+          '',
+          moneyText(sumOf(sums.map((row) => row.amount))),
+        ],
+        count: texts.products(sums.length),
       };
     }
   }
@@ -267,6 +302,9 @@ function useRowTexts(): RowTexts {
     creditNote: t(`${L}.creditNote`),
     app: t(`${L}.customerApp`),
     unknown: t(`${L}.unknownCreator`),
+    documents: (count) => t(`${L}.totals.documents`, { n: formatCount(count) }),
+    products: (count) => t(`${L}.totals.products`, { n: formatCount(count) }),
+    rows: (count) => t(`${L}.totals.rows`, { n: formatCount(count) }),
   };
 }
 
@@ -435,9 +473,13 @@ function ReportTable(props: { view: View; report: SupplierSalesReport }) {
               </ButtonRow>
             );
           })}
-          <TableRow className="font-semibold">
+        </TableBody>
+        <TableFooter className="sticky bottom-0 z-10 bg-card font-semibold shadow-[0_-1px_0_var(--border)]">
+          <TableRow>
             {columns.slice(0, lead).map((column, index) => (
-              <TableCell key={column.key}>{index === 0 ? t('reports.common.total') : ''}</TableCell>
+              <TableCell key={column.key} className="overflow-visible! whitespace-nowrap">
+                {index === 0 ? table.count : ''}
+              </TableCell>
             ))}
             {table.total.map((text, index) => (
               <TableCell key={index} className="text-right font-mono whitespace-nowrap">
@@ -446,7 +488,7 @@ function ReportTable(props: { view: View; report: SupplierSalesReport }) {
             ))}
             <TableCell />
           </TableRow>
-        </TableBody>
+        </TableFooter>
       </ListTable>
       {peek.panel}
     </>
@@ -521,6 +563,8 @@ export function SupplierSalesPage() {
       if (value.reps.length) facts.push([t(`${L}.rep`), repNames]);
       const section = `${t(`${L}.tabs.${tab}`)}${byProduct ? ` (${t(`${L}.history.summed`)})` : ''}`;
       facts.push([t(`${L}.pdf.section`), section]);
+      if (tab !== 'moves') facts.push([t(`${L}.pdf.amounts`), t(`${L}.pdf.withVat`)]);
+      if (value.truncated) facts.push([t(`${L}.pdf.warning`), t(`${L}.truncated`)]);
       const name = auth.status === 'authenticated' ? auth.me.fullName : '';
       const pdfColumns: PdfColumn[] = COLUMNS[view].map((column) => ({
         label: t(`${L}.columns.${column.key}`),
@@ -537,7 +581,7 @@ export function SupplierSalesPage() {
         }),
         columns: pdfColumns,
         rows: table.rows,
-        total: { label: t('reports.common.total'), cells: table.total },
+        total: { label: table.count, cells: table.total },
         empty: t(`${L}.empty`),
         page: (page, pages) => t(`${L}.pdf.page`, { page, pages }),
       });

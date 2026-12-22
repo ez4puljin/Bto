@@ -44,11 +44,13 @@ export interface SupplierSalesDocument {
   customerName: string | null;
   /** Product lines on the document. */
   lines: number;
-  /** Net of VAT and city tax, a return negative. */
+  /** Base units, a return negative. */
+  qty: string;
+  /** As invoiced, taxes included; a return negative. */
   sales: string;
 }
 
-/** One product's sales (base units, net of VAT); under «ХТ бишээр» per order author too. */
+/** One product's sales (base units, as invoiced with VAT); under «ХТ бишээр» per order author too. */
 export interface SupplierSalesProduct {
   productId: number;
   sku: string;
@@ -92,6 +94,7 @@ export interface SupplierSalesReport extends DateRange {
   reps: SupplierSalesName[];
   repDocuments: SupplierSalesDocument[];
   repDocumentsTotal: string;
+  repDocumentsQty: string;
   repProducts: SupplierSalesProduct[];
   repProductsTotals: SupplierSalesTotals;
   otherProducts: SupplierSalesProduct[];
@@ -150,6 +153,34 @@ const ofSupplier = (product: SQL, supplierId: number): SQL =>
   sql`EXISTS (SELECT 1 FROM public.product_suppliers ps
                WHERE ps.product_id = ${product} AND ps.is_main AND ps.supplier_id = ${supplierId})`;
 
+/**
+ * The wholesale lines of `reporting.sales_lines` — the same documents and the same author — at the
+ * amount on the invoice, taxes included (owner 2026-12-22 «Нийлбэр дүн зөв бодогддог байх»): these
+ * papers are held against invoices and Milko's own ERP, where VAT is inside the price; the view
+ * only has the net amount.
+ */
+const WHOLESALE_LINES = sql`(
+  SELECT 'INVOICE'::text AS doc_kind, i.id AS doc_id, i.number AS doc_number, i.order_id,
+         i.invoice_date AS day, o.channel, i.customer_id, il.product_id,
+         CASE WHEN o.channel = 'CUSTOMER_APP' THEN NULL ELSE coalesce(o.created_by, i.created_by) END
+           AS rep_user_id,
+         il.qty_base, il.total AS sales
+    FROM public.invoices i
+    JOIN public.invoice_lines il ON il.invoice_id = i.id
+    LEFT JOIN public.sales_orders o ON o.id = i.order_id
+   WHERE i.status = 'ISSUED'
+     AND NOT EXISTS (SELECT 1 FROM public.pos_sales ps WHERE ps.invoice_id = i.id)
+  UNION ALL
+  SELECT 'CREDIT_NOTE', cn.id, cn.number, i.order_id, cn.note_date, o.channel, cn.customer_id,
+         cnl.product_id,
+         CASE WHEN o.channel = 'CUSTOMER_APP' THEN NULL ELSE coalesce(o.created_by, i.created_by) END,
+         -cnl.qty_base, -cnl.total
+    FROM public.credit_notes cn
+    JOIN public.credit_note_lines cnl ON cnl.credit_note_id = cn.id
+    JOIN public.invoices i ON i.id = cn.invoice_id
+    LEFT JOIN public.sales_orders o ON o.id = i.order_id
+   WHERE NOT EXISTS (SELECT 1 FROM public.pos_sales ps WHERE ps.credit_note_id = cn.id))`;
+
 /** A product's code, name and base unit for the rows of `g` (column `product_id`). */
 const PRODUCT_JOIN = sql`JOIN public.products p ON p.id = g.product_id
   LEFT JOIN public.product_units pu
@@ -162,8 +193,8 @@ const PRODUCT_JOIN = sql`JOIN public.products p ON p.id = g.product_id
  * anyone else, by product and order author; and the supplier's products moved into the
  * supermarket's halls (warehouses of kind STORE) by transfer, at their unit price. Wholesale only:
  * the tills are left out altogether (owner «Касс борлуулалтын холбоотой бүх мэдээллийг хасна»),
- * and so are receipts. Sales from `reporting.sales_lines` like «Борлуулалт /Бараагаар/», net of
- * VAT; `reports.view` reads it.
+ * and so are receipts. The same lines as «Борлуулалт /Бараагаар/», but with VAT (`WHOLESALE_LINES`);
+ * `reports.view` reads it.
  */
 @Injectable()
 export class SupplierSalesService {
@@ -229,8 +260,7 @@ export class SupplierSalesService {
     const supplier = await this.supplier(filter.supplierId);
     const reps = supplier ? await this.reps(supplier, filter.repUserId) : [];
     const repIds = reps.map((rep) => rep.id);
-    const period = sql`m.day BETWEEN ${range.from}::date AND ${range.to}::date
-      AND m.source = 'WHOLESALE' AND m.product_id IS NOT NULL`;
+    const period = sql`m.day BETWEEN ${range.from}::date AND ${range.to}::date AND m.product_id IS NOT NULL`;
     const byRep = sql`m.rep_user_id = ANY(${ids(repIds)}::bigint[])`;
     const notByRep = repIds.length
       ? sql`(m.rep_user_id IS NULL OR NOT m.rep_user_id = ANY(${ids(repIds)}::bigint[]))`
@@ -257,6 +287,7 @@ export class SupplierSalesService {
       reps,
       repDocuments,
       repDocumentsTotal: money(repDocuments.reduce((sum, doc) => sum.plus(doc.sales), dec(0))),
+      repDocumentsQty: repDocuments.reduce((sum, doc) => sum.plus(doc.qty), dec(0)).toFixed(3),
       repProducts: repProducts.slice(0, MAX_ROWS),
       repProductsTotals: totalsOf(repProducts.slice(0, MAX_ROWS)),
       otherProducts: otherProducts.slice(0, MAX_ROWS),
@@ -314,8 +345,8 @@ export class SupplierSalesService {
       this.db,
       sql`SELECT m.doc_kind, m.doc_id, m.doc_number, m.day, m.order_id, o.number AS order_number,
                  m.customer_id, c.name AS customer_name, count(*) AS lines,
-                 sum(m.net_sales) AS sales
-            FROM reporting.sales_lines m
+                 sum(m.qty_base) AS qty, sum(m.sales) AS sales
+            FROM ${WHOLESALE_LINES} m
             LEFT JOIN public.sales_orders o ON o.id = m.order_id
             LEFT JOIN public.customers c ON c.id = m.customer_id
            WHERE ${where}
@@ -334,6 +365,7 @@ export class SupplierSalesService {
       customerId: intOrNull(row.customer_id),
       customerName: textOrNull(row.customer_name),
       lines: int(row.lines),
+      qty: dec(row.qty).toFixed(3),
       sales: money(dec(row.sales)),
     }));
   }
@@ -346,8 +378,8 @@ export class SupplierSalesService {
       this.db,
       sql`WITH g AS (
             SELECT m.product_id, ${creator} AS creator_id, ${app} AS app,
-                   sum(m.qty_base) AS qty, sum(m.net_sales) AS sales
-              FROM reporting.sales_lines m WHERE ${where}
+                   sum(m.qty_base) AS qty, sum(m.sales) AS sales
+              FROM ${WHOLESALE_LINES} m WHERE ${where}
              GROUP BY 1, 2, 3)
           SELECT g.*, p.sku, p.name, u.name AS unit, cu.full_name AS creator_name
             FROM g ${PRODUCT_JOIN}
@@ -411,7 +443,8 @@ export class SupplierSalesService {
       const price =
         !margins || row.unit_price === null || row.unit_price === undefined
           ? null
-          : dec(row.unit_price);
+          : // Whole möngö, as shown: the count times the printed price is the printed amount.
+            dec(money(dec(row.unit_price)));
       return {
         transferId: int(row.doc_id),
         number: textOrNull(row.number),
