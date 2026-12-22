@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BOARD_LIMITS, type PipelineVisibility } from '@tugeel/shared/sales';
+import { BOARD_LIMITS, type PipelineKind, type PipelineVisibility } from '@tugeel/shared/sales';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
@@ -23,6 +23,8 @@ export interface PipelineSummary {
   position: number;
   visibility: PipelineVisibility;
   ownOrdersOnly: boolean;
+  /** SALES or TRANSFER (ADR-0126): the side panel groups the pipelines by it. */
+  kind: PipelineKind;
   archivedAt: Date | null;
   createdAt: Date;
   createdByName: string | null;
@@ -104,6 +106,7 @@ export class SalesBoardsService {
           position: pipeline.position,
           visibility: pipeline.visibility,
           ownOrdersOnly: pipeline.ownOrdersOnly,
+          kind: pipeline.kind,
           archivedAt: pipeline.archivedAt,
           createdAt: pipeline.createdAt,
           createdByName:

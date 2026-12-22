@@ -53,7 +53,7 @@ import {
 import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
 import { WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
-import { WorkPanel } from './work-panel';
+import { pipelinesByKind, WorkPanel } from './work-panel';
 
 /**
  * «Борлуулалт» → «Агуулахын борлуулалт» (ADR-0057 #7, after erxes Deals): the boards and their
@@ -233,15 +233,23 @@ export function SalesWorkPage() {
                 value={current?.id ?? ''}
                 onChange={(event) => choose(Number.parseInt(event.target.value, 10))}
               >
-                {boards.map((entry) => (
-                  <optgroup key={entry.id} label={entry.name}>
-                    {entry.pipelines.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
+                {boards.flatMap((entry) =>
+                  pipelinesByKind(entry.pipelines).map((group) => (
+                    <optgroup
+                      key={`${entry.id}-${group.kind}`}
+                      label={t('sales.work.kindGroup', {
+                        board: entry.name,
+                        kind: t(`sales.work.kinds.${group.kind}`),
+                      })}
+                    >
+                      {group.pipelines.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )),
+                )}
               </NativeSelect>
             </div>
           ) : null

@@ -26,6 +26,7 @@ const TREE: Schemas['SalesBoard'][] = [
         position: 0,
         visibility: 'PUBLIC',
         ownOrdersOnly: false,
+        kind: 'SALES',
         archivedAt: null,
         createdAt: STAMP,
         createdByName: 'Админ',
