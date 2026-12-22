@@ -133,24 +133,39 @@ function footer(page: Page, texts: ReceivedPdfTexts, index: number, count: numbe
 }
 
 /** A picture by its address, or null when it cannot be read (the row then shows an empty box). */
-function loadImage(url: string): Promise<HTMLImageElement | null> {
+function loadImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
+    // Stopped: the request is dropped at once instead of being waited for.
+    const stop = () => {
+      image.src = '';
+      resolve(null);
+    };
+    const end = (value: HTMLImageElement | null) => {
+      signal?.removeEventListener('abort', stop);
+      resolve(value);
+    };
+    image.onload = () => end(image);
+    image.onerror = () => end(null);
+    signal?.addEventListener('abort', stop, { once: true });
     image.src = url;
   });
 }
 
 /** Loads the pictures a few at a time, so a long list does not open hundreds of requests. */
-async function loadImages(urls: string[], onProgress?: (done: number) => void) {
+async function loadImages(
+  urls: string[],
+  onProgress?: (done: number) => void,
+  signal?: AbortSignal,
+) {
   const images = new Map<string, HTMLImageElement | null>();
   let next = 0;
   let done = 0;
   const worker = async () => {
     while (next < urls.length) {
       const url = urls[next++]!;
-      images.set(url, await loadImage(url));
+      images.set(url, await loadImage(url, signal));
+      signal?.throwIfAborted();
       done += 1;
       onProgress?.(done);
     }
@@ -322,19 +337,37 @@ export interface ReceivedPdfInput {
   report: ReceivedProductsReport;
   texts: ReceivedPdfTexts;
   logoUrl: string | null;
-  onProgress?: (done: number, total: number) => void;
+  /** How much of the work is done, 0 … 100, never going back. */
+  onProgress?: (percent: number) => void;
+  /** Stops the work: the promise then rejects with the signal's reason. */
+  signal?: AbortSignal;
 }
+
+/** The pictures take most of the time; the rest is shared by the pages' drawing and saving. */
+const PICTURES_SHARE = 80;
+const DRAWING_SHARE = 10;
+
+/** Lets the window draw the progress and hear «Зогсоох» between two pages. */
+const breathe = () => new Promise<void>((resolve) => window.setTimeout(resolve, 0));
 
 /** The whole list as a PDF file. */
 export async function receivedProductsPdf(input: ReceivedPdfInput): Promise<Blob> {
-  const { report, texts } = input;
+  const { report, texts, signal } = input;
+  input.onProgress?.(0);
   await fontsReady();
+  signal?.throwIfAborted();
   const urls = [...new Set(report.products.flatMap((p) => (p.thumbUrl ? [p.thumbUrl] : [])))];
   const total = urls.length;
   const [images, logo] = await Promise.all([
-    loadImages(urls, (done) => input.onProgress?.(done, total)),
-    input.logoUrl ? loadImage(input.logoUrl) : Promise.resolve(null),
+    loadImages(
+      urls,
+      (done) => input.onProgress?.(Math.floor((done / total) * PICTURES_SHARE)),
+      signal,
+    ),
+    input.logoUrl ? loadImage(input.logoUrl, signal) : Promise.resolve(null),
   ]);
+  signal?.throwIfAborted();
+  input.onProgress?.(PICTURES_SHARE);
 
   const pages: Page[] = [];
   const add = () => {
@@ -384,7 +417,7 @@ export async function receivedProductsPdf(input: ReceivedPdfInput): Promise<Blob
   page = add();
   y = M;
   let offset = 0;
-  report.categories.forEach((category, index) => {
+  for (const [index, category] of report.categories.entries()) {
     const rows = report.products
       .slice(offset, offset + category.count)
       .map((product) => measure(page.ctx, product));
@@ -414,7 +447,12 @@ export async function receivedProductsPdf(input: ReceivedPdfInput): Promise<Blob
       y += row.height;
     }
     y += 14;
-  });
+    await breathe();
+    signal?.throwIfAborted();
+    input.onProgress?.(
+      PICTURES_SHARE + Math.floor((offset / report.products.length) * DRAWING_SHARE),
+    );
+  }
   for (const { link, category } of indexLinks) {
     const start = starts[category];
     if (start) link.to = start;
@@ -422,7 +460,10 @@ export async function receivedProductsPdf(input: ReceivedPdfInput): Promise<Blob
 
   pages.forEach((p, index) => footer(p, texts, index, pages.length));
   const out: PdfPage[] = pages.map((p) => ({ canvas: p.canvas, links: p.links }));
+  const saved = PICTURES_SHARE + DRAWING_SHARE;
   return picturePdf(out, {
+    ...(signal ? { signal } : {}),
+    onPage: (done) => input.onProgress?.(saved + Math.floor((done / out.length) * (100 - saved))),
     title: texts.title,
     author: texts.company,
     width: W,

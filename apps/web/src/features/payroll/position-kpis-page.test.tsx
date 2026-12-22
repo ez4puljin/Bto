@@ -37,6 +37,7 @@ const CASHIER: Schemas['PayrollPositionPay'] = {
       evaluatorName: null,
       frequency: 'MONTHLY',
       rule: 'SCORE',
+      prizes: [],
     },
   ],
   kpiMonthlyTotal: '200000.00',
@@ -124,6 +125,7 @@ describe('«Албан тушаалын KPI» (ADR-0378)', () => {
           evaluatorKind: 'MANAGER',
           evaluatorUserId: null,
           frequency: 'MONTHLY',
+          prizes: [],
         },
         {
           name: 'Улирлын үнэлгээ',
@@ -134,9 +136,54 @@ describe('«Албан тушаалын KPI» (ADR-0378)', () => {
           evaluatorKind: 'USER',
           evaluatorUserId: 9,
           frequency: 'QUARTERLY',
+          prizes: [],
         },
       ],
     });
+  });
+
+  it('takes a race’s prizes by place, the first not smaller than the next', async () => {
+    const fetchMock = signedIn(HR, routes());
+    renderApp('/hr/payroll/positions', fetchMock);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', {
+        name: text.editFor.replace('{{name}}', 'Ахлах кассчин'),
+      }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.selectOptions(
+      dialog.getByLabelText(text.evaluatorFor.replace('{{index}}', '1')),
+      'SALES_RACE',
+    );
+    const prize = (place: string) =>
+      dialog.getByLabelText(text.prizeFor.replace('{{index}}', '1').replace('{{place}}', place));
+    const save = () => user.click(dialog.getByRole('button', { name: mn.common.save }));
+    await save();
+    expect(await dialog.findByText(mn.validation.kpiPrizes)).toBeInTheDocument();
+    await user.type(prize('1'), '3000');
+    await user.click(dialog.getByRole('button', { name: text.addPlace }));
+    await user.type(prize('2'), '5000');
+    await save();
+    expect(await dialog.findByText(mn.validation.kpiPrizesOrder)).toBeInTheDocument();
+    await user.clear(prize('2'));
+    await user.type(prize('2'), '1000');
+    // A place added and left empty is not sent.
+    await user.click(dialog.getByRole('button', { name: text.addPlace }));
+    await save();
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/payroll/positions/4')).toHaveLength(1),
+    );
+    const body = (await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/positions/4')[0])) as {
+      items: unknown[];
+    };
+    expect(body.items).toEqual([
+      expect.objectContaining({
+        source: 'SALES_RACE',
+        evaluatorKind: 'AUTO',
+        prizes: ['3000', '1000'],
+      }),
+    ]);
   });
 
   it('gives the holders the position’s amounts from next month unless told otherwise', async () => {

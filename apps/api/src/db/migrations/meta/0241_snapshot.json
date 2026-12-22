@@ -1,6 +1,6 @@
 {
-  "id": "2c935125-5be7-47f0-b6c0-2baa652c20d9",
-  "prevId": "1870e42a-7bf8-42ac-a903-ac56da9a5307",
+  "id": "c26a61cf-de6f-49ce-be7b-257ffbb9f842",
+  "prevId": "96cb0595-95f7-482e-bfb5-3f805a4872a0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -32494,7 +32494,7 @@
         },
         "payroll_line_items_score": {
           "name": "payroll_line_items_score",
-          "value": "\"payroll_line_items\".\"score_percent\" IS NULL OR \"payroll_line_items\".\"score_percent\" BETWEEN 0 AND 100"
+          "value": "\"payroll_line_items\".\"score_percent\" IS NULL OR \"payroll_line_items\".\"score_percent\" BETWEEN 0 AND CASE WHEN \"payroll_line_items\".\"source\" = 'SALES_RACE' THEN 999.99 ELSE 100 END"
         },
         "payroll_line_items_note": {
           "name": "payroll_line_items_note",
@@ -58330,6 +58330,282 @@
         "store_receivings_texts": {
           "name": "store_receivings_texts",
           "value": "(\"store_receivings\".\"supplier_doc_no\" IS NULL OR length(\"store_receivings\".\"supplier_doc_no\") BETWEEN 1 AND 50)\n        AND (\"store_receivings\".\"note\" IS NULL OR length(\"store_receivings\".\"note\") BETWEEN 1 AND 500)\n        AND (\"store_receivings\".\"return_note\" IS NULL OR length(\"store_receivings\".\"return_note\") BETWEEN 1 AND 500)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_sales_plan_places": {
+      "name": "store_sales_plan_places",
+      "schema": "",
+      "columns": {
+        "till_id": {
+          "name": "till_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "position_ids": {
+          "name": "position_ids",
+          "type": "bigint[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::bigint[]"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "store_sales_plan_places_till_id_pos_tills_id_fk": {
+          "name": "store_sales_plan_places_till_id_pos_tills_id_fk",
+          "tableFrom": "store_sales_plan_places",
+          "tableTo": "pos_tills",
+          "columnsFrom": [
+            "till_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_sales_plan_places_updated_by_users_id_fk": {
+          "name": "store_sales_plan_places_updated_by_users_id_fk",
+          "tableFrom": "store_sales_plan_places",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_sales_plan_places_mode": {
+          "name": "store_sales_plan_places_mode",
+          "value": "\"store_sales_plan_places\".\"mode\" IS NULL OR \"store_sales_plan_places\".\"mode\" IN ('PLACE', 'PERSON')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_sales_plans": {
+      "name": "store_sales_plans",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "store_sales_plans_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "month": {
+          "name": "month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "till_id": {
+          "name": "till_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "from_date": {
+          "name": "from_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_date": {
+          "name": "to_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "history": {
+          "name": "history",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "store_sales_plans_till_id_pos_tills_id_fk": {
+          "name": "store_sales_plans_till_id_pos_tills_id_fk",
+          "tableFrom": "store_sales_plans",
+          "tableTo": "pos_tills",
+          "columnsFrom": [
+            "till_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_sales_plans_user_id_users_id_fk": {
+          "name": "store_sales_plans_user_id_users_id_fk",
+          "tableFrom": "store_sales_plans",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_sales_plans_approved_by_users_id_fk": {
+          "name": "store_sales_plans_approved_by_users_id_fk",
+          "tableFrom": "store_sales_plans",
+          "tableTo": "users",
+          "columnsFrom": [
+            "approved_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_sales_plans_created_by_users_id_fk": {
+          "name": "store_sales_plans_created_by_users_id_fk",
+          "tableFrom": "store_sales_plans",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "store_sales_plans_key": {
+          "name": "store_sales_plans_key",
+          "nullsNotDistinct": true,
+          "columns": [
+            "month",
+            "till_id",
+            "user_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "store_sales_plans_month": {
+          "name": "store_sales_plans_month",
+          "value": "\"store_sales_plans\".\"month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"
+        },
+        "store_sales_plans_days": {
+          "name": "store_sales_plans_days",
+          "value": "\"store_sales_plans\".\"from_date\" <= \"store_sales_plans\".\"to_date\" AND to_char(\"store_sales_plans\".\"from_date\", 'YYYY-MM') = \"store_sales_plans\".\"month\" AND to_char(\"store_sales_plans\".\"to_date\", 'YYYY-MM') = \"store_sales_plans\".\"month\""
+        },
+        "store_sales_plans_amount": {
+          "name": "store_sales_plans_amount",
+          "value": "\"store_sales_plans\".\"amount\" > 0"
+        },
+        "store_sales_plans_status": {
+          "name": "store_sales_plans_status",
+          "value": "\"store_sales_plans\".\"status\" IN ('DRAFT', 'APPROVED')"
+        },
+        "store_sales_plans_approved": {
+          "name": "store_sales_plans_approved",
+          "value": "(\"store_sales_plans\".\"status\" = 'APPROVED') = (\"store_sales_plans\".\"approved_by\" IS NOT NULL) AND (\"store_sales_plans\".\"approved_by\" IS NULL) = (\"store_sales_plans\".\"approved_at\" IS NULL)"
+        },
+        "store_sales_plans_history": {
+          "name": "store_sales_plans_history",
+          "value": "jsonb_typeof(\"store_sales_plans\".\"history\") = 'array'"
         }
       },
       "isRLSEnabled": false

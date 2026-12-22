@@ -221,7 +221,7 @@ describe('payroll: ratings of KPI items', () => {
           items: [
             ['Цэвэр байдал', 'MANUAL', 'USER', floor.id, 'DAILY'],
             ['Үүрэг даалгавар', 'MANUAL', 'MANAGER', null, 'WEEKLY'],
-            ['Төлөвлөгөө', 'SALES_PLAN', 'AUTO', null, 'MONTHLY'],
+            ['Төлөвлөгөө', 'STOCK_ORDERING', 'AUTO', null, 'MONTHLY'],
           ].map(([name, source, evaluatorKind, evaluatorUserId, frequency]) => ({
             name,
             source,

@@ -295,6 +295,71 @@ describe('hr workforce', () => {
     }
   });
 
+  it('moves the arrival and the leaving to the approved time (ADR-0144 addendum)', async () => {
+    const types = (
+      await http().get('/api/v1/hr/request-types').set(bearer(employeeToken)).expect(200)
+    ).body as { id: number; group: string }[];
+    const typeId = types.find((type) => type.group === 'PUNCH_CHOSEN')?.id;
+    const date = addDays(today, -3);
+    const at = (time: string) => new Date(`${date}T${time}:00+08:00`).toISOString();
+    for (const [kind, time] of [
+      ['IN', '09:30'],
+      ['OUT', '17:00'],
+    ] as const) {
+      await http()
+        .post('/api/v1/hr/attendance/events')
+        .set(bearer(hr))
+        .set(idempotency())
+        .send({ userId: employee.userId, kind, at: at(time), note: 'Туршилт' })
+        .expect(201);
+    }
+    const decide = async (punchKind: 'IN' | 'OUT', time: string, status: number) => {
+      const sent = await http()
+        .post('/api/v1/hr/requests')
+        .set(bearer(employeeToken))
+        .set(idempotency())
+        .send({ typeId, fromDate: date, startsAt: at(time), punchKind, note: 'Мартсан' })
+        .expect(201);
+      return http()
+        .post(`/api/v1/hr/requests/${(sent.body as RequestJson).id}/decision`)
+        .set(bearer(hr))
+        .send({ approve: true, note: null })
+        .expect(status);
+    };
+    await decide('IN', '09:00', 200);
+    await decide('OUT', '18:00', 200);
+    // Sent twice: approved, nothing written again.
+    await decide('IN', '09:00', 200);
+    const inside = await decide('OUT', '13:00', 409);
+    expect(inside.body).toMatchObject({
+      code: 'ATTENDANCE_REQUEST_INSIDE',
+      params: { at: '13:00', from: '09:00', to: '18:00' },
+    });
+
+    const days = await http()
+      .get('/api/v1/hr/attendance/days')
+      .query({ from: date, to: date, userId: employee.userId })
+      .set(bearer(hr))
+      .expect(200);
+    const rows = (
+      days.body as { data: { firstIn: string; lastOut: string; workedMinutes: number }[] }
+    ).data;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ workedMinutes: 540 });
+    expect(new Date(rows[0]?.firstIn ?? 0).toISOString()).toBe(at('09:00'));
+    expect(new Date(rows[0]?.lastOut ?? 0).toISOString()).toBe(at('18:00'));
+    // The punches it replaced stay in the day's log, struck out.
+    const events = await http()
+      .get('/api/v1/hr/attendance/events')
+      .query({ userId: employee.userId, date })
+      .set(bearer(hr))
+      .expect(200);
+    const struck = (
+      events.body as { data: { source: string; deletedAt: string | null }[] }
+    ).data.filter((event) => event.deletedAt !== null);
+    expect(struck.map((event) => event.source)).toEqual(['OFFICE', 'OFFICE']);
+  });
+
   it('keeps one record per phone and resets a password directly (ADR-0145)', async () => {
     const card = {
       positionId,

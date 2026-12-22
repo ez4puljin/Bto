@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { formatUbMinute, ubTodayDate } from '@/lib/dayjs';
 import { formatCount, formatTugrik } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import {
@@ -303,7 +304,16 @@ export function InboxBell() {
   );
 }
 
-/** The home page's «Мэдэгдэл» card body (ADR-0114): the same newest lines, read-only. */
+/** «09:07» for one that came today, else its month and day, «12-21». */
+function formatWhen(iso: string): string {
+  const [date = '', time = ''] = formatUbMinute(iso).split(' ');
+  return date === ubTodayDate() ? time : date.slice(5);
+}
+
+/**
+ * The home page's «Мэдэгдэл» card body (ADR-0114): the same newest lines with when each came,
+ * read-only.
+ */
 export function InboxList() {
   const { t } = useTranslation();
   const inbox = useInbox(true);
@@ -315,13 +325,20 @@ export function InboxList() {
     );
   }
   return (
-    <ul>
-      {inbox.entries.slice(0, 5).map((entry) => {
+    // The bell cuts its lines with «…»; here a price must read whole, so they wrap.
+    <ul className="[&_.truncate]:whitespace-normal">
+      {inbox.entries.slice(0, 6).map((entry) => {
         const to = orderLink(entry);
         const body = (
           <>
             <EntryIcon entry={entry} />
             <EntryText entry={entry} />
+            <time
+              dateTime={entry.at}
+              className="shrink-0 self-start text-xs text-muted-foreground tabular-nums"
+            >
+              {formatWhen(entry.at)}
+            </time>
           </>
         );
         const row = 'flex items-center gap-3 px-4 py-2.5 text-sm';

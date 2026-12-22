@@ -16,6 +16,7 @@ import { weekdayIndex } from '../hr';
 import { Decimal, type DecimalInput, roundHalfUp, toMoney } from '../money';
 import { addDays, daysInMonth } from '../time';
 
+export * from './measures';
 export * from './ratings';
 
 /**
@@ -51,7 +52,7 @@ export type KpiSource = (typeof KPI_SOURCES)[number];
 /** Scored from Bto's data; an item of these names no person as its evaluator. */
 export const isAutomaticKpiSource = (source: KpiSource): boolean => source !== 'MANUAL';
 /** The measures Bto reads today; an item of another automatic source waits for a hand-typed score. */
-export const BUILT_KPI_SOURCES: readonly KpiSource[] = ['ATTENDANCE'];
+export const BUILT_KPI_SOURCES: readonly KpiSource[] = ['ATTENDANCE', 'SALES_PLAN', 'SALES_RACE'];
 export const isBuiltKpiSource = (source: KpiSource): boolean => BUILT_KPI_SOURCES.includes(source);
 
 /** ADR-0359 #10: HR sends a DRAFT for review; the accountant approves it from REVIEW. */
@@ -250,14 +251,15 @@ export function clampPercent(value: DecimalInput): Decimal {
 /**
  * What a KPI item earns (ADR-0378 #3): its amount × the score, the score held to 0–100 %, in money.
  * An item with a threshold earns nothing while the score is below it; at the threshold and above it
- * earns amount × score, never more than the amount.
+ * earns amount × score, never more than the amount; only a race's prize may (`maxPercent`).
  */
 export function kpiEarned(
   amount: DecimalInput,
   scorePercent: DecimalInput,
   thresholdPercent?: DecimalInput | null,
+  maxPercent = 100,
 ): Decimal {
-  const score = clampPercent(scorePercent);
+  const score = Decimal.max(0, Decimal.min(maxPercent, new Decimal(scorePercent)));
   if (thresholdPercent !== undefined && thresholdPercent !== null) {
     if (score.lt(clampPercent(thresholdPercent))) return new Decimal(0);
   }

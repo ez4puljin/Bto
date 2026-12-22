@@ -427,3 +427,4 @@ export {
   facilityShiftReviews,
   facilityShiftReviewScores,
 } from '../modules/facility/schema';
+export { storeSalesPlanPlaces, storeSalesPlans } from '../modules/store-kpi/schema';

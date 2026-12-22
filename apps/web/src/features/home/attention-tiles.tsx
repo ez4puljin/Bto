@@ -1,6 +1,6 @@
 import type { Permission } from '@tugeel/shared/auth';
 import type { TFunction } from 'i18next';
-import { Star } from 'lucide-react';
+import { Check, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ATTENTION_TILES, type AttentionTile, type ModuleKey, navTrail } from '@/app/nav-items';
@@ -8,6 +8,7 @@ import { useExpiryAttention } from '@/features/expiry/api';
 import { useFinanceAttention } from '@/features/finance/api';
 import { useRatingsStatus } from '@/features/payroll/payroll-api';
 import { usePosAttention } from '@/features/pos/api';
+import { cn } from '@/lib/utils';
 import { useInventoryAttention, usePricingAttention } from './api';
 
 /** Opens on what waits only. */
@@ -19,7 +20,7 @@ const RATINGS_TILE = {
 } as const;
 
 interface Shown {
-  tile: Pick<AttentionTile, 'icon'> & {
+  tile: Pick<AttentionTile, 'icon' | 'urgent'> & {
     count: AttentionTile['count'] | 'kpiRatings';
     label: AttentionTile['label'] | 'payroll.web.ratings.attention';
   };
@@ -140,39 +141,62 @@ export function AttentionTiles({
 }
 
 /**
- * The home page's «Анхаарах» card body (ADR-0114): one row per waiting count, the count at the
- * end, or a calm line once every count says nothing waits (nothing while loading or after an
- * error).
+ * The home page's «Анхаарах» (ADR-0114): one tile per waiting count — the module it belongs to, the
+ * count, what waits — as many in a row as the column holds, what is already late first and in red;
+ * or a calm line once every count says nothing waits (nothing while loading or after an error).
  */
-export function AttentionRows({ permissions }: { permissions: readonly Permission[] }) {
+export function AttentionBoard({ permissions }: { permissions: readonly Permission[] }) {
   const { t } = useTranslation();
   const { shown, settled } = useAttention(permissions);
   if (shown.length === 0) {
     return !settled ? null : (
-      <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+      <div className="flex flex-col items-center gap-3 rounded-xl bg-card px-4 py-12 text-center text-sm text-muted-foreground shadow-card ring-1 ring-black/[0.06]">
+        <span className="grid size-11 place-items-center rounded-full bg-success-soft text-success">
+          <Check aria-hidden className="size-5" />
+        </span>
         {t('home.nothingWaiting')}
-      </p>
+      </div>
     );
   }
+  const ordered = [
+    ...shown.filter(({ tile }) => tile.urgent),
+    ...shown.filter(({ tile }) => !tile.urgent),
+  ];
   return (
-    <ul>
-      {shown.map(({ tile, count, cap, to }) => {
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+      {ordered.map(({ tile, count, cap, to }) => {
         const text = countText(t, count, cap);
         const label = t(tile.label);
+        const module = navTrail(to.split('?')[0]!)?.module;
         return (
-          <li key={tile.count} className="border-b border-border/80 last:border-0">
+          <li key={tile.count}>
             <Link
               to={to}
               aria-label={`${label}: ${text}`}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-accent/70"
+              className="flex h-full flex-col rounded-xl bg-card p-4 shadow-card ring-1 ring-black/[0.06] transition-[box-shadow,transform] duration-200 ease-apple hover:-translate-y-0.5 hover:shadow-popover active:scale-[0.98]"
             >
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning">
-                <tile.icon aria-hidden className="size-4" />
+              <span className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+                <span
+                  className={cn(
+                    'grid size-8 shrink-0 place-items-center rounded-lg',
+                    tile.urgent
+                      ? 'bg-danger-soft text-destructive'
+                      : 'bg-warning-soft text-warning',
+                  )}
+                >
+                  <tile.icon aria-hidden className="size-4" />
+                </span>
+                {module ? <span className="min-w-0 truncate">{t(module.label)}</span> : null}
               </span>
-              <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-              <span className="shrink-0 rounded-full bg-fill px-2 py-0.5 font-mono text-[0.8125rem] font-semibold">
+              <span
+                className={cn(
+                  'mt-3 font-mono text-[1.75rem] leading-none font-semibold tracking-tight',
+                  tile.urgent && 'text-destructive',
+                )}
+              >
                 {text}
               </span>
+              <span className="mt-1.5 text-sm leading-snug font-medium">{label}</span>
             </Link>
           </li>
         );
