@@ -154,6 +154,7 @@ Every board, pipeline and stage route carries `sales.orders.read`; the service c
 | `GET /sales-orders/:id/pick-info`, `POST /sales-orders/:id/pick` (`sales.orders.pick` + the write scope of every line's warehouse) | As ADR-0056 #5 |
 | `POST /sales-orders/:id/archive`, `/unarchive` (200; the stage's EDIT right) | Only finished orders (`ORDER_STATE_INVALID`, `expected: FINISHED`) |
 | `GET /sales-boards` | The tree: boards with the pipelines the caller sees; managers also see empty and archived ones (`?archived=true`) |
+| `GET /sales-boards/overview` [`sales.boards.overview`] | ADR-0388: per pipeline the caller sees `waiting` (`unconfirmed` of them), `preparing`, `ready`, `late`, its warehouses' unfinished parts with the longest wait; `next` and `watch`, ten orders each by delivery day then wait |
 | `POST /sales-boards`, `PUT /sales-boards/:id`, `DELETE /sales-boards/:id` | `sales.boards.manage`. Name and branch. Archiving is refused while a live pipeline remains (`BOARD_NOT_EMPTY`) |
 | `GET /sales-pipelines/:id` | Settings, roles, stages with the caller's `canView` / `canEdit` / `canMove`, `canManage`, `seesAll` |
 | `POST /sales-pipelines`, `PUT /sales-pipelines/:id` | A whole save: name, board, visibility, `ownOrdersOnly`, roles, and the ordered stages (a stage without `id` is new; a live stage left out is archived, `STAGE_IN_USE`). Creating needs the permission; saving needs it or a MANAGE role |

@@ -23,6 +23,7 @@ import {
 import { SalesRepController } from './controllers/sales-rep.controller';
 import { SalesSettingsController } from './controllers/sales-settings.controller';
 import { SalesAccessService } from './services/sales-access.service';
+import { SalesBoardOverviewService } from './services/sales-board-overview.service';
 import { SalesBoardsService } from './services/sales-boards.service';
 import { SalesOrderExportService } from './services/sales-order-export.service';
 import { SalesReprintService } from './services/sales-reprint.service';
@@ -57,6 +58,7 @@ import { SalesTransferChecksService } from './services/sales-transfer-checks.ser
   imports: [IdentityModule, CatalogModule, PartnersModule, InventoryModule, PricingModule],
   providers: [
     SalesAccessService,
+    SalesBoardOverviewService,
     SalesBoardsService,
     SalesDocumentTemplatesService,
     SalesPipelinesService,
@@ -80,6 +82,7 @@ import { SalesTransferChecksService } from './services/sales-transfer-checks.ser
   ],
   exports: [
     SalesAccessService,
+    SalesBoardOverviewService,
     SalesBoardsService,
     SalesDocumentTemplatesService,
     SalesPipelinesService,

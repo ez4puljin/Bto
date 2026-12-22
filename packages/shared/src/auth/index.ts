@@ -107,6 +107,9 @@ export const PERMISSIONS = [
   'sales.orders.manage',
   // Boards and stages (ADR-0056): configuring them; confirming picked counts.
   'sales.boards.manage',
+  // «Бэлтгэлийн хяналт» (ADR-0388): the preparation numbers of every board, for the warehouse lead
+  // and the accountant. No role holds it by default: an admin ticks it on a position.
+  'sales.boards.overview',
   'sales.orders.pick',
   // The warehouse lead (ADR-0126 #2): sees every warehouse's part of the orders with its picker,
   // hands a part to another picker and opens a picked part again.

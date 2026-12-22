@@ -1217,4 +1217,68 @@ describe('sales boards', () => {
     expect((await stockOf(water.id))[0]?.reserved).toBe(new Decimal(held).toFixed(3));
     await orders.cancel(draft.id, 'Тест').expect(200);
   });
+
+  it('gives the lead the preparation numbers of every board (ADR-0388)', async () => {
+    interface OverviewJson {
+      pipelines: {
+        id: number;
+        name: string;
+        waiting: number;
+        unconfirmed: number;
+        preparing: number;
+        ready: number;
+        late: number;
+        oldestAt: string | null;
+        warehouses: { warehouseId: number; open: number; picking: number; late: number }[];
+      }[];
+      next: { id: number; late: boolean; customerName: string; stageName: string }[];
+      watch: { id: number }[];
+    }
+    const overview = async () =>
+      (await http().get('/api/v1/sales-boards/overview').set(bearer(admin)).expect(200))
+        .body as OverviewJson;
+    const numbers = async () => {
+      const found = (await overview()).pipelines.find((entry) => entry.id === pipeline.id);
+      if (!found) throw new Error('the pipeline is missing from the overview');
+      const { waiting, unconfirmed, preparing, ready, late } = found;
+      const { open = 0 } = found.warehouses.find((entry) => entry.warehouseId === wh.id) ?? {};
+      return { waiting, unconfirmed, preparing, ready, late, open };
+    };
+    // The right is its own: neither the office nor the accountant's role holds it unticked.
+    for (const token of [office, picker, accountant]) {
+      await http().get('/api/v1/sales-boards/overview').set(bearer(token)).expect(403);
+    }
+
+    const before = await numbers();
+    const orders = salesApi(app, office);
+    const body = orderBody(shop.id, [{ productUnitId: pcs(water), qty: '1' }], {
+      pipelineId: pipeline.id,
+    });
+    const order = await orders.draft(body);
+    expect(await numbers()).toEqual({
+      ...before,
+      waiting: before.waiting + 1,
+      unconfirmed: before.unconfirmed + 1,
+    });
+    await api(admin).move(order.id, stage('Нярав Хяналт').id).expect(200);
+    expect(await numbers()).toEqual({
+      ...before,
+      waiting: before.waiting + 1,
+      open: before.open + 1,
+    });
+    // Past its delivery day it is late and stands before every order of a later day.
+    await sql.query('UPDATE sales_orders SET delivery_date = $2 WHERE id = $1', [
+      order.id,
+      '2020-01-01',
+    ]);
+    expect(await numbers()).toMatchObject({ late: before.late + 1 });
+    expect((await overview()).next[0]).toMatchObject({
+      id: order.id,
+      late: true,
+      customerName: 'Самбарын дэлгүүр',
+      stageName: 'Нярав Хяналт',
+    });
+    await orders.cancel(order.id, 'Тест').expect(200);
+    expect(await numbers()).toEqual(before);
+  });
 });

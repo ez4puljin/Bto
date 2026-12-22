@@ -52,6 +52,8 @@ export interface ListQuery extends FilterQuery {
 export const SALES_KEYS = {
   all: ['sales'] as const,
   boards: ['sales', 'boards'] as const,
+  /** «Бэлтгэлийн хяналт» (ADR-0388); under `all`, so a move or a pick reads it again. */
+  overview: ['sales', 'overview'] as const,
   pipelines: ['sales', 'pipelines'] as const,
   pipeline: (id: number) => ['sales', 'pipelines', id] as const,
   cards: (id: number, filters: FilterQuery) =>

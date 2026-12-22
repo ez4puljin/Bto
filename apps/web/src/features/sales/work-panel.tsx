@@ -1,4 +1,4 @@
-import { ChevronRight, PanelLeftClose } from 'lucide-react';
+import { ChevronRight, Gauge, PanelLeftClose } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -10,19 +10,23 @@ import { pipelinesByKind } from './pipeline-kinds';
  * The left panel of the warehouse sales page (ADR-0057 #7): the boards, each folding out into the
  * pipelines the user sees, the current one marked. The board holding the current pipeline starts
  * open. Inside a board the pipelines stand in two groups, «Борлуулалтын самбар» (sales) and
- * «Хөдөлгөөний самбар» (transfers to the halls). Wide screens only; phones choose in the header.
+ * «Хөдөлгөөний самбар» (transfers to the halls). Whoever may see the overview (ADR-0388) has it
+ * above the boards. Wide screens only; phones choose in the header.
  */
 export function WorkPanel({
   boards,
   pipelineId,
   onChoose,
   onHide,
+  onOverview,
   className,
 }: {
   boards: readonly SalesBoard[];
   pipelineId: number | null;
   onChoose: (pipelineId: number) => void;
   onHide: () => void;
+  /** Opens «Бэлтгэлийн хяналт»; undefined for a user without its right. */
+  onOverview?: () => void;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -56,6 +60,16 @@ export function WorkPanel({
           <PanelLeftClose />
         </Button>
       </div>
+      {onOverview ? (
+        <button
+          type="button"
+          className="mb-1 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-accent touch:min-h-11"
+          onClick={onOverview}
+        >
+          <Gauge aria-hidden className="size-4 shrink-0" />
+          {t('sales.overview.title')}
+        </button>
+      ) : null}
       <ul className="flex flex-col gap-0.5">
         {boards.map((board) => {
           const open = isOpen(board.id);
