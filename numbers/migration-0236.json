@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0236",
+  "who": "brain",
+  "slug": "credit-sale-delete",
+  "at": "2026-12-22T05:13:24.594Z"
+}
