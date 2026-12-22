@@ -39,12 +39,15 @@ export function RatingPill({ rating }: { rating: FacilityRating | null }) {
 export function PhotoRow({
   photo,
   showWho,
+  showDay = false,
   onPress,
   onRate,
   rating = false,
 }: {
   photo: FacilityPhoto;
   showWho: boolean;
+  /** The day beside the hour, where the list holds several days. */
+  showDay?: boolean;
   onPress?: () => void;
   onRate?: (rating: FacilityRating) => void;
   /** A rating of this photo is on its way. */
@@ -94,7 +97,11 @@ export function PhotoRow({
       <View style={styles.text}>
         <View style={styles.time}>
           <Clock3 size={15} strokeWidth={2.2} color={colors.muted} />
-          <Text style={[type.heading, tabular]}>{ubTime(photo.takenAt)}</Text>
+          <Text style={[type.heading, tabular]}>
+            {showDay
+              ? `${photo.checkDate.slice(5)} ${ubTime(photo.takenAt)}`
+              : ubTime(photo.takenAt)}
+          </Text>
         </View>
         <Text style={type.body} numberOfLines={1}>
           {video
@@ -127,6 +134,7 @@ export function PhotoRow({
         ) : (
           <RatingPill rating={photo.rating} />
         )}
+        {photo.ratingNote ? <Text style={type.secondary}>{photo.ratingNote}</Text> : null}
       </View>
       {video ? (
         <VideoViewer

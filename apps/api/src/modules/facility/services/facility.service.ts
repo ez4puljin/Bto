@@ -7,6 +7,7 @@ import {
   FACILITY_PHOTO_SIDE,
   FACILITY_RATE_DAYS,
   FACILITY_SHELF_HOUR,
+  FACILITY_SHELF_RATE_DAYS,
   type FacilityMedia,
   type FacilityPhotoKind,
   type FacilityPointKind,
@@ -17,7 +18,7 @@ import type { Permission } from '@tugeel/shared/auth';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { addDays, businessDate, businessDateTime, daysInMonth } from '@tugeel/shared/time';
-import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -41,6 +42,8 @@ import {
 const UPLOAD = 'facility.photo_upload';
 const PHOTO = 'facility.cleaning_photo';
 const VIDEO = 'facility.shelf_video';
+/** A seller looks back at this many rated videos. */
+const MY_RATED = 30;
 const RECORD: Permission = 'facility.checks.record';
 const TAKE: Permission = 'facility.photos.take';
 const SHELF: Permission = 'facility.shelf.photos';
@@ -668,6 +671,26 @@ export class FacilityService {
     return this.photoViews(rows, businessDate());
   }
 
+  /** The caller's counter videos rated in the last weeks, newest first (ADR-0392). */
+  async myRatedShelf(ctx: AuthContext): Promise<PhotoView[]> {
+    const today = businessDate();
+    const rows = await this.db
+      .select()
+      .from(facilityPhotos)
+      .where(
+        and(
+          eq(facilityPhotos.takenBy, ctx.userId),
+          eq(facilityPhotos.kind, 'SHELF'),
+          isNotNull(facilityPhotos.rating),
+          gte(facilityPhotos.checkDate, addDays(today, -(FACILITY_SHELF_RATE_DAYS - 1))),
+          lt(facilityPhotos.checkDate, today),
+        ),
+      )
+      .orderBy(desc(facilityPhotos.takenAt), desc(facilityPhotos.id))
+      .limit(MY_RATED);
+    return this.photoViews(rows, today);
+  }
+
   /** The organiser's rating of a photo, or a changed one, within its days. */
   async rate(
     ctx: AuthContext,
@@ -1062,6 +1085,29 @@ export class FacilityService {
     return this.photoViews(rows, businessDate());
   }
 
+  /**
+   * The days of `month` whose counter videos still wait for a rating, oldest first: the seller's
+   * KPI counts each of them (ADR-0392).
+   */
+  async unratedShelfDays(month: string): Promise<{ date: string; count: number }[]> {
+    const first = `${month}-01`;
+    const oldest = addDays(businessDate(), -(FACILITY_SHELF_RATE_DAYS - 1));
+    return this.db
+      .select({ date: facilityPhotos.checkDate, count: sql<number>`count(*)::int` })
+      .from(facilityPhotos)
+      .where(
+        and(
+          eq(facilityPhotos.kind, 'SHELF'),
+          isNull(facilityPhotos.rating),
+          isNull(facilityPhotos.purgedAt),
+          gte(facilityPhotos.checkDate, first > oldest ? first : oldest),
+          lte(facilityPhotos.checkDate, addDays(first, daysInMonth(month) - 1)),
+        ),
+      )
+      .groupBy(facilityPhotos.checkDate)
+      .orderBy(asc(facilityPhotos.checkDate));
+  }
+
   /** The organiser's evidence photos of these reviews, oldest first. */
   async photosOfReviews(reviewIds: readonly number[]): Promise<PhotoView[]> {
     if (reviewIds.length === 0) return [];
@@ -1135,11 +1181,12 @@ function checkRange(range: MediaRange): void {
   if (range.kinds.length === 0) throw invalid('kinds', 'required', 'no kind chosen');
 }
 
-/** A photo whose picture is still there, taken within the last FACILITY_RATE_DAYS days. */
+/** A photo whose picture is still there, within its days: a counter video's are longer (ADR-0392). */
 function rateable(row: Pick<PhotoRow, 'checkDate' | 'purgedAt' | 'kind'>, today: string): boolean {
   return (
     row.kind !== 'REVIEW' &&
     row.purgedAt === null &&
-    row.checkDate >= addDays(today, -(FACILITY_RATE_DAYS - 1))
+    row.checkDate >=
+      addDays(today, -((row.kind === 'SHELF' ? FACILITY_SHELF_RATE_DAYS : FACILITY_RATE_DAYS) - 1))
   );
 }

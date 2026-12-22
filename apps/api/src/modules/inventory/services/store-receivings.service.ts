@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import type { StoreReceivingDeleteReason } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
@@ -115,6 +116,8 @@ export interface StoreReceivingLine {
   enteredAt: Date;
   /** The quantity before the organizer's first change of it (owner 2026-12-13); null: never. */
   qtyBefore: Decimal | null;
+  /** The caller would delete a seller's line: the reason counts in the seller's KPI (ADR-0392). */
+  deletionAsksReason: boolean;
 }
 
 export interface StoreReceivingSummary {
@@ -481,7 +484,13 @@ export class StoreReceivingsService implements OnModuleInit {
     await this.touch(tx, id);
   }
 
-  async deleteLine(ctx: AuthContext, id: number, lineId: number): Promise<StoreReceivingDetail> {
+  /** `reason` is asked of the organizer deleting a seller's line (ADR-0392). */
+  async deleteLine(
+    ctx: AuthContext,
+    id: number,
+    lineId: number,
+    reason: StoreReceivingDeleteReason | null = null,
+  ): Promise<StoreReceivingDetail> {
     return inTransaction(this.db, async (tx) => {
       const row = await this.lockEditable(tx, ctx, id);
       if (row.batchId !== null) await this.assertBatchOpen(tx, row.batchId);
@@ -501,6 +510,7 @@ export class StoreReceivingsService implements OnModuleInit {
           correctedBy: actorUserId(ctx),
           beforeQty: line.enteredQty,
           beforeUnitPrice: line.unitPrice,
+          deleteReason: reason,
         });
       }
       await this.touch(tx, id);
@@ -1039,6 +1049,7 @@ export class StoreReceivingsService implements OnModuleInit {
         correctionCount: line.correctionCount,
         enteredAt: line.createdAt,
         qtyBefore: qtyBefore.get(line.id) ?? null,
+        deletionAsksReason: ctx !== null && this.isCorrection(ctx, line),
       };
     });
   }

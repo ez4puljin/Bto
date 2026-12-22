@@ -32,6 +32,8 @@ const itemSchema = z
       .array(z.string().regex(PAYROLL_AMOUNT_PATTERN))
       .max(KPI_RACE_LIMITS.maxPrizes)
       .default([]),
+    // Null in a file from before ADR-0392: the amount is typed after the import.
+    unitCut: z.string().regex(PAYROLL_AMOUNT_PATTERN).nullable().default(null),
   })
   .refine((item) => (item.evaluatorKind === 'AUTO') === isAutomaticKpiSource(item.source))
   .refine((item) => item.source !== 'SALES_RACE' || item.prizes.length > 0);
@@ -78,6 +80,7 @@ export function positionKpiFile(
             item.evaluatorUserId === null ? null : (names.get(item.evaluatorUserId) ?? null),
           frequency: item.frequency,
           prizes: item.prizes,
+          unitCut: item.unitCut,
         })),
       })),
   };
@@ -135,6 +138,7 @@ export function importedItems(
       evaluatorUserId: person?.userId ?? null,
       frequency: item.frequency,
       prizes: item.prizes,
+      unitCut: item.unitCut,
     };
   });
   return { items, unknown: [...new Set(unknown)] };

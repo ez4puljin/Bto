@@ -21,6 +21,8 @@ export interface KpiMeasureRequest {
   thresholdPercent: string;
   /** SALES_RACE: the prizes by rank. */
   prizes: readonly string[];
+  /** TILL_VOIDS, RECEIPT_EDITS: what each thing found takes off (ADR-0392); else null. */
+  unitCut: string | null;
   span: KpiCountedSpan;
   share: PayrollSalaryDays | null;
 }

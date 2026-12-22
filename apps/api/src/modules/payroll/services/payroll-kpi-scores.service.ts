@@ -84,6 +84,7 @@ export class PayrollKpiScoresService {
           amount: item.amount,
           thresholdPercent: item.thresholdPercent,
           prizes: item.prizes,
+          unitCut: item.unitCut,
           span: kpiCountedSpan(month, kpiFrom, { from: person.employedOn, to: person.leftOn }),
           share: plan ? salaryDays(month, plan.onDate, person.employedOn, person.leftOn) : null,
         });

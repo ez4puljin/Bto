@@ -14,7 +14,11 @@ import {
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
 import { STORE_RECEIVING_BATCH_STATUSES, STORE_RECEIVING_STATUSES } from '../schema';
-import type { StoreReceivingBatchStatus } from '@tugeel/shared/inventory';
+import {
+  STORE_RECEIVING_DELETE_REASONS,
+  type StoreReceivingBatchStatus,
+  type StoreReceivingDeleteReason,
+} from '@tugeel/shared/inventory';
 import type { StoreReceivingStatus } from '../services/store-receivings.service';
 import { QTY, queryBoolean, trimmed } from './bins.dto';
 import { MONEY } from './receipts.dto';
@@ -126,6 +130,17 @@ export class PutStoreReceivingLineDto {
   unitPrice: string;
 }
 
+export class DeleteStoreReceivingLineQueryDto {
+  @ApiPropertyOptional({
+    enum: STORE_RECEIVING_DELETE_REASONS,
+    enumName: 'StoreReceivingDeleteReason',
+    description: 'Why the organizer deletes a seller’s line; SELLER_ERROR counts in their KPI',
+  })
+  @IsOptional()
+  @IsIn(STORE_RECEIVING_DELETE_REASONS)
+  reason?: StoreReceivingDeleteReason;
+}
+
 export class ReturnStoreReceivingDto {
   @ApiProperty({ description: 'What the sellers should fix' })
   @Transform(trimmed)
@@ -169,6 +184,8 @@ export class StoreReceivingLineDto {
     description: 'The quantity before the organizer first changed it',
   })
   qtyBefore: string | null;
+  @ApiProperty({ description: 'Another person’s line: the caller says why they delete it' })
+  deletionAsksReason: boolean;
 }
 
 @ApiSchema({ name: 'StoreReceivingSummary' })

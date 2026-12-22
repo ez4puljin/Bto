@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@tugeel/api-client';
+import type { FacilityRating } from '@tugeel/shared';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
 
@@ -73,5 +74,21 @@ export function useHandoverDay(date: string) {
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/facility/handover', { params: { query: { date } }, signal })),
+  });
+}
+
+/** The organiser's rating of a counter video, part of the seller's KPI (ADR-0392). */
+export function useRateShelf() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { id: number; rating: FacilityRating; note: string | null }) =>
+      unwrap(
+        await api.PUT('/api/v1/facility/photos/{id}/rating', {
+          params: { path: { id: input.id } },
+          body: { rating: input.rating, note: input.note },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['facility', 'handover'] }),
   });
 }

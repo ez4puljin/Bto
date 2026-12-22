@@ -706,4 +706,61 @@ describe('store receiving batches', () => {
       .set(bearer(organizer))
       .expect(200);
   });
+
+  it('asks the organizer why a seller’s line is deleted, and nobody about their own (ADR-0392)', async () => {
+    const made = (
+      await http()
+        .post('/api/v1/store-receiving-batches')
+        .set(bearer(organizer))
+        .set(idempotency())
+        .send({ warehouseId: store.id, businessDate: '2026-12-13' })
+        .expect(201)
+    ).body as BatchJson;
+    const id = await openSupplier(sellerA, made.id, plain);
+    for (const [product, qty] of [
+      [cola, '1'],
+      [water, '2'],
+      [juice, '3'],
+    ] as const) {
+      await putLine(sellerA, id, {
+        productUnitId: pcs(product),
+        qty,
+        unitPrice: '100',
+      }).expect(200);
+    }
+    const linesFor = async (token: string) => {
+      const { lines } = (
+        await http().get(`/api/v1/store-receivings/${id}`).set(bearer(token)).expect(200)
+      ).body as { lines: { id: number; productId: number; deletionAsksReason: boolean }[] };
+      return new Map(lines.map((line) => [line.productId, line]));
+    };
+    const lines = await linesFor(organizer);
+    expect([...lines.values()].map((line) => line.deletionAsksReason)).toEqual([true, true, true]);
+    expect((await linesFor(sellerA)).get(cola.id)?.deletionAsksReason).toBe(false);
+
+    const remove = (token: string, product: ProductJson, reason?: string) =>
+      http()
+        .delete(`/api/v1/store-receivings/${id}/lines/${lines.get(product.id)?.id}`)
+        .query(reason ? { reason } : {})
+        .set(bearer(token));
+    await remove(organizer, cola, 'BAD_MOOD').expect(422);
+    await remove(organizer, cola, 'NOT_DELIVERED').expect(200);
+    // A client that does not ask yet still deletes: no reason, and nobody's error.
+    await remove(organizer, water).expect(200);
+    // The seller takes back their own line: no correction at all.
+    await remove(sellerA, juice).expect(200);
+    const { rows } = await sql.query<{ product_id: number; delete_reason: string | null }>(
+      `SELECT product_id::int, delete_reason FROM store_receiving_line_corrections
+        WHERE receiving_id = $1 AND kind = 'DELETE' ORDER BY id`,
+      [id],
+    );
+    expect(rows).toEqual([
+      { product_id: cola.id, delete_reason: 'NOT_DELIVERED' },
+      { product_id: water.id, delete_reason: null },
+    ]);
+    await http()
+      .post(`/api/v1/store-receiving-batches/${made.id}/cancel`)
+      .set(bearer(organizer))
+      .expect(200);
+  });
 });

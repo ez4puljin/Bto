@@ -370,6 +370,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0389](ADR-0389-no-rep-collections.md) | Reps no longer report collected money: «Цуглуулсан төлбөр» and the app's «Төлбөр авсан» removed, never used; supersedes ADR-0183 #5, #6 | Accepted | 2026-12-23 |
 | [ADR-0390](ADR-0390-goods-no-hall-held.md) | «Заалд гараагүй» on «Тасарсан бараа»: goods in their home warehouse no hall ever held, ordered or left out from there | Accepted | 2026-12-23 |
 | [ADR-0391](ADR-0391-shift-roster.md) | «Ээлжийн хуваарь»: a typed shift per person and date over the weekly schedule, swaps between two colleagues, the leader («Шууд дарга», right `hr.team.manage`) types and decides, time requests included; a position may take the salary of missed planned hours off the pay (migration `0242`) | Accepted (amends ADR-0131, ADR-0144, ADR-0235, ADR-0378) | 2026-12-23 |
+| [ADR-0392](ADR-0392-kpi-from-the-records.md) | KPI scores read from the records: a fixed cut per approved void and per edited receipt line, receiving accuracy, the handover review with the counter’s video, the camera operators’ days; a deleted receiving line says why | Accepted | 2026-12-23 |
 
 ## Template
 

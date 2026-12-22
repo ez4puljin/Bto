@@ -14,6 +14,7 @@ export {
   FACILITY_POINT_KINDS,
   FACILITY_RATE_DAYS,
   FACILITY_RATINGS,
+  FACILITY_SHELF_RATE_DAYS,
   FACILITY_SHELF_HOUR,
   FACILITY_VALUE_PATTERN,
   FACILITY_VIDEO,
@@ -45,3 +46,5 @@ export {
   stockProblemGroup,
   stockProblemOutcome,
 } from './stock-problems';
+// «Бараа хүлээн авалт» (ADR-0392): no subpath of its own, the root serves it to the phone.
+export { STORE_RECEIVING_DELETE_REASONS, type StoreReceivingDeleteReason } from './store-receiving';

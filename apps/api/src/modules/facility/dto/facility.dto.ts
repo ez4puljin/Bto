@@ -157,6 +157,7 @@ export class FacilityCriterionDto {
   @ApiProperty() name: string;
   @ApiProperty() sortOrder: number;
   @ApiProperty() active: boolean;
+  @ApiProperty({ description: 'Counted in the seller’s KPI (ADR-0392)' }) inKpi: boolean;
 }
 
 export class FacilitySellerDto {
@@ -185,6 +186,11 @@ export class FacilityReviewDto {
   photos: FacilityPhotoDto[];
 }
 
+export class FacilityUnratedDayDto {
+  @ApiProperty() date: string;
+  @ApiProperty({ description: 'Counter videos and photos nobody has rated' }) count: number;
+}
+
 export class FacilityHandoverDto {
   @ApiProperty() date: string;
   @ApiProperty() today: string;
@@ -197,6 +203,11 @@ export class FacilityHandoverDto {
     description: 'Every seller’s counter videos and photos of the day, oldest first',
   })
   shelf: FacilityPhotoDto[];
+  @ApiProperty({
+    type: [FacilityUnratedDayDto],
+    description: 'The month’s days whose counter videos still wait for a rating (ADR-0392)',
+  })
+  unratedDays: FacilityUnratedDayDto[];
 }
 
 export class FacilityCleanerDto {
@@ -408,6 +419,10 @@ export class FacilityCriterionRequestDto {
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(FACILITY_NAME_MAX) name: string;
   @ApiProperty() @IsInt() @Min(0) @Max(10_000) sortOrder: number;
   @ApiProperty() @IsBoolean() active: boolean;
+  @ApiPropertyOptional({ description: 'Counted in the seller’s KPI; left out: as it was' })
+  @IsOptional()
+  @IsBoolean()
+  inKpi?: boolean;
 }
 
 export class FacilityScoreInputDto {

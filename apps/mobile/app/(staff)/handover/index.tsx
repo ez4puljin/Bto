@@ -13,8 +13,8 @@ import {
 } from 'react-native';
 import { type FacilityPhoto, type FacilityReview, useHandover } from '../../../src/api/facility';
 import { problemFrom } from '../../../src/api/problem';
-import { PhotoRow } from '../../../src/facility/parts';
 import { ReviewCard } from '../../../src/facility/review-card';
+import { ShelfRow } from '../../../src/facility/shelf-row';
 import { colors, spacing, tabular, TOUCH, type } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
 import { Group, ICON_INSET, IconTile, Row } from '../../../src/ui/grouped';
@@ -54,7 +54,8 @@ function sellersOfDay(reviews: readonly FacilityReview[], shelf: readonly Facili
 /**
  * «Ээлжийн үнэлгээ» (ADR-0273): at the 16:00 handover the floor organiser rates each seller on the
  * criteria. Today lists every seller with whether they were rated and their counter photos; a past
- * day (any day, ADR-0312) shows the reviews given then and each seller's counter videos and photos.
+ * day (any day, ADR-0312) shows the reviews given then and each seller's counter videos and photos,
+ * rated there while their days last (ADR-0392).
  */
 export default function HandoverScreen() {
   const { t } = useTranslation();
@@ -186,7 +187,7 @@ export default function HandoverScreen() {
                     <>
                       <Text style={type.secondary}>{t('mobile.facility.handover.shelfOf')}</Text>
                       {one.shelf.map((photo) => (
-                        <PhotoRow key={photo.id} photo={photo} showWho={false} />
+                        <ShelfRow key={photo.id} photo={photo} />
                       ))}
                     </>
                   ) : null}

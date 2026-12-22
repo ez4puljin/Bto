@@ -329,6 +329,55 @@ function basisLines(t: TFunction, basis: NonNullable<PayslipItem['basis']>): str
       ...(race.final ? [] : [t('payroll.basis.raceRunning')]),
     ];
   }
+  if (basis.kind === 'UNIT_CUTS') {
+    const { cuts } = basis;
+    if (!cuts) return [t('payroll.basis.cutsUnset')];
+    if (cuts.count === 0) return [t('payroll.basis.cutsNone')];
+    return [
+      t('payroll.basis.cuts', {
+        count: cuts.count,
+        each: formatMnt(cuts.each),
+        total: formatMnt(cuts.total),
+      }),
+    ];
+  }
+  if (basis.kind === 'ACCURACY') {
+    const { accuracy } = basis;
+    if (!accuracy || accuracy.all === 0) return [t('payroll.basis.accuracyNone')];
+    return [
+      t('payroll.basis.accuracy', {
+        ...accuracy,
+        percent: `${percentText(basis.measuredPercent) ?? '0'}%`,
+      }),
+    ];
+  }
+  if (basis.kind === 'SHELF') {
+    const { shelf } = basis;
+    if (!shelf) return [];
+    return [
+      shelf.reviewPercent === null
+        ? t('payroll.basis.shelfNoReview')
+        : t('payroll.basis.shelfReview', {
+            days: shelf.reviewedDays,
+            percent: `${percentText(shelf.reviewPercent) ?? '0'}%`,
+          }),
+      ...(shelf.videoPercent === null
+        ? []
+        : [
+            t('payroll.basis.shelfVideo', {
+              days: shelf.ratedVideoDays,
+              without: shelf.daysWithoutVideo,
+              percent: `${percentText(shelf.videoPercent) ?? '0'}%`,
+            }),
+          ]),
+    ];
+  }
+  if (basis.kind === 'DAYS_DONE') {
+    const { days } = basis;
+    return [
+      days && days.due > 0 ? t('payroll.basis.days', { ...days }) : t('payroll.basis.daysNone'),
+    ];
+  }
   if (basis.measuredPercent === null) return [];
   return [
     t('payroll.ratings.basis', {

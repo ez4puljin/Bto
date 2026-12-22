@@ -10,7 +10,7 @@ The floor organiser's daily check of the store's chillers, freezers and hall, th
 | `facility_cleaning_tasks` | What a photo is of; seeded «Шал угаалт», «Гадаргуу арчих», «Хог хаягдал». |
 | `facility_readings` | One per (`check_date`, `point_id`): `value`, `out_of_range` (the standard when typed), `note`, who and when. |
 | `facility_photos` | `check_date` (the server's Ulaanbaatar day), `kind` CLEANING/SHELF/REVIEW, `task_id` (CLEANING only), `review_id` (REVIEW only, set when the review is saved), `file_id` (a `facility.cleaning_photo`), `taken_at` (the server's clock: the stamp), `device_taken_at`, `rating` GOOD/FAIR/POOR with note, who and when, `purged_at`; `media` IMAGE / VIDEO (a video only on SHELF, its `file_id` a `facility.shelf_video`) and `size_bytes`, the kept file's bytes (ADR-0312). |
-| `facility_review_criteria` | The handover's criteria: `name`, `sort_order`, `active`; seeded with the owner's eight. |
+| `facility_review_criteria` | The handover's criteria: `name`, `sort_order`, `active`; seeded with the owner's eight. `in_kpi` (ADR-0392, `0243_kpi_measures`): counted in the seller's KPI; the migration marks the display, the price labels and the cleanliness. |
 | `facility_shift_reviews` | One per (`review_date`, `seller_id`): `note`, `reviewed_at`, `reviewed_by`. |
 | `facility_shift_review_scores` | (`review_id`, `criterion_id`) → `rating` GOOD/FAIR/POOR; rewritten when the day's review is saved again. |
 
@@ -37,15 +37,18 @@ DELETE and TRUNCATE are revoked from `app` (the scores: TRUNCATE only). The stor
 | `POST media/purge` | settings | `{ from, to, kinds }` → `{ count, bytes }`: the files of those days and kinds leave the disk at once, audit `PURGE`; rows, ratings and reviews stay |
 | `GET photos/mine?date=` | take or shelf | the caller's cleaning and shelf photos of the day |
 | `GET photos/:id` | record | one photo |
-| `PUT photos/:id/rating` | record | `{ rating, note? }` within 7 days (else 422 `id` `rateWindow`) |
+| `PUT photos/:id/rating` | record | `{ rating, note? }` within 7 days, a counter's media within 45 (`FACILITY_SHELF_RATE_DAYS`, ADR-0392; else 422 `id` `rateWindow`) |
 | `POST points`, `PUT points/:id` | settings | create, rename, change the standard, archive |
 | `POST tasks`, `PUT tasks/:id` | record or settings | create, rename, archive a cleaning task (the ЗБ keeps the list since 2026-12-02) |
-| `GET handover?date=` | record | any day: the active criteria, the sellers (reviewed?, shelf photos), the day's reviews, and `shelf`, every seller's counter videos and photos of that day (owner 2026-12-09) |
+| `GET handover?date=` | record | any day: the active criteria, the sellers (reviewed?, shelf photos), the day's reviews, and `shelf`, every seller's counter videos and photos of that day (owner 2026-12-09); `unratedDays`: the month's days whose counter media still wait for a rating (ADR-0392) |
 | `PUT handover/reviews` | record | `{ sellerId, scores: [{ criterionId, rating }], note?, photoIds? }`: today only, every active criterion, replaces today's review; `photoIds` the ЗБ's own REVIEW photos of today |
 | `GET handover/shelf?sellerId=&date=` | record | a seller's SHELF photos of the day, rated on the review screen |
 | `GET handover/mine` | shelf | the seller's last 60 reviews |
+| `GET handover/mine/videos` | shelf | the seller's own rated counter media of the last 45 days before today, with the reason, newest 30 (ADR-0392) |
 | `GET handover/criteria` | record or settings | every criterion, archived too |
-| `POST handover/criteria`, `PUT handover/criteria/:id` | settings | create, rename, reorder, archive |
+| `POST handover/criteria`, `PUT handover/criteria/:id` | settings | create, rename, reorder, archive; `inKpi?` (absent: unchanged) |
+
+`CounterFiguresService.days({ from, to })` (exported, read by store-kpi, ADR-0392): per seller and day the review's average over the `in_kpi` criteria, the videos, the unrated ones whose file is still there, and their average.
 
 ## Jobs
 
@@ -53,13 +56,13 @@ DELETE and TRUNCATE are revoked from `app` (the scores: TRUNCATE only). The stor
 
 ## Staff app
 
-«Цэс → Орчны хяналт» (`/facility`, the readings of a day with ‹ › days), «Цэс → Цэвэрлэгээний зураг» (`/cleaning`: the cleaner's camera per task and today's own photos; for the ЗБ a day's photos by cleaner with quick «Сайн/Дунд/Муу», photo → `/facility/photo/:id` for a note, and `/cleaning/tasks` to add, rename and archive tasks), «Цэс → Ээлжийн үнэлгээ» (`/handover`, the sellers of today → `/handover/:sellerId` to rate with optional evidence photos; past days read only), «Цэс → Лангууны бичлэг» (`/shelf`: the seller's video camera, 480p, ten minutes a video at most (`FACILITY_VIDEO`), sent by a queue behind the screens with «Дахин илгээх» after three failed tries (`src/facility/shelf-uploads.ts`); today's videos and «Миний ээлжийн үнэлгээ»; in an iPhone's browser the page records with `MediaRecorder`, `video-camera.web.tsx`), and the warning card on «Нүүр» (`src/facility/reminder.tsx`) until the day is done (readings → `/facility`, unrated photos → `/cleaning`). Every thumbnail opens full screen (`src/facility/photo-viewer.tsx`; a video plays in `video-viewer.tsx` with `expo-video`). The seller's shelf photos are rated on `/handover/:sellerId`.
+«Цэс → Орчны хяналт» (`/facility`, the readings of a day with ‹ › days), «Цэс → Цэвэрлэгээний зураг» (`/cleaning`: the cleaner's camera per task and today's own photos; for the ЗБ a day's photos by cleaner with quick «Сайн/Дунд/Муу», photo → `/facility/photo/:id` for a note, and `/cleaning/tasks` to add, rename and archive tasks), «Цэс → Ээлжийн үнэлгээ» (`/handover`, the sellers of today → `/handover/:sellerId` to rate with optional evidence photos; past days: the reviews are read only, the counter's videos can still be rated), «Цэс → Лангууны бичлэг» (`/shelf`: the seller's video camera, 480p, ten minutes a video at most (`FACILITY_VIDEO`), sent by a queue behind the screens with «Дахин илгээх» after three failed tries (`src/facility/shelf-uploads.ts`); today's videos and «Миний ээлжийн үнэлгээ»; in an iPhone's browser the page records with `MediaRecorder`, `video-camera.web.tsx`), and the warning card on «Нүүр» (`src/facility/reminder.tsx`) until the day is done (readings → `/facility`, unrated photos → `/cleaning`). Every thumbnail opens full screen (`src/facility/photo-viewer.tsx`; a video plays in `video-viewer.tsx` with `expo-video`). The seller's shelf photos are rated on `/handover/:sellerId`.
 
 ## Web
 
 «Хүний нөөц → Цэвэрлэгээний үнэлгээ» (`/hr/cleaning`, `facility.checks.record`): the month by cleaner and day, the day's grade the average of its ratings (С/Д/М), the month's counts and score, printed on landscape A4.
 
-«Хүний нөөц → Ээлжийн үнэлгээ» (`/hr/handover?date=`, `facility.checks.record`, owner 2026-12-09): any day's reviews by seller with the scores, the note, the evidence photos and the seller's counter videos (played in the page) and photos; reading only. The staff app's «Ээлжийн үнэлгээ» shows the same for a past day.
+«Хүний нөөц → Ээлжийн үнэлгээ» (`/hr/handover?date=`, `facility.checks.record`, owner 2026-12-09): any day's reviews by seller with the scores, the note, the evidence photos and the seller's counter videos (played in the page) and photos. The counter's media are rated here too (ADR-0392): «Сайн» at one press, «Дунд» and «Муу» with a reason; the days of the month that still wait stand above. The review itself is given in the staff app only. The staff app's «Ээлжийн үнэлгээ» shows the same for a past day.
 
 «Хүний нөөц → Зураг, бичлэгийн хэмжээ» (`/hr/media`, `facility.settings.manage`, ADR-0312): the kept media by month and kind with their sizes; «Цэвэрлэх» takes a span of days and the kinds, shows what it would take and, after a confirmation, frees the disk at once. The night's backup then drops the purged files from its mirror, the USB disk and the Drive (`deploy/store/backup.sh`, `offsite.sh`).
 

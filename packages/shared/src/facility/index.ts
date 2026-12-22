@@ -25,6 +25,8 @@ export const FACILITY_NAME_MAX = 60;
 
 /** A photo may be rated within this many days of the day it was taken; older ones stay as they are. */
 export const FACILITY_RATE_DAYS = 7;
+/** A seller's counter video is rated until the pay of its month is counted (ADR-0392). */
+export const FACILITY_SHELF_RATE_DAYS = 45;
 /** A cleaning photo's picture is kept this many days; its row and rating stay after that. */
 export const FACILITY_PHOTO_KEEP_DAYS = 90;
 /**

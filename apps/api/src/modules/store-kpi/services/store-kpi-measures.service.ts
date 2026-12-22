@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import {
-  type KpiBasis,
   KPI_RACE_LIMITS,
   kpiPersonScore,
   payrollMonthRange,
@@ -13,13 +12,16 @@ import { businessDate } from '@tugeel/shared/time';
 import type { KpiMeasured, KpiMeasureRequest, KpiMeasures } from '../../payroll';
 import { PosSalesFiguresService, PosTillsService, type TillDaySales } from '../../pos';
 import { salesBetween, salesByDay } from '../plan-figures';
+import { basisOf } from '../measure-basis';
+import { RecordMeasuresService } from './record-measures.service';
 import { type SalesPlanRow, SalesPlansService } from './sales-plans.service';
 
 const FULL = new Decimal(100);
 
 /**
- * Payroll's automatic measures read from the tills (ADR-0386): the sales plan a position is measured
- * against, and the race of the people of one position. Bound to payroll's `KPI_MEASURES`.
+ * Payroll's automatic measures (bound to its `KPI_MEASURES`): the sales plan a position is measured
+ * against and the race of the people of one position (ADR-0386), and what Bto's records say of the
+ * work itself (`RecordMeasuresService`, ADR-0392).
  */
 @Injectable()
 export class StoreKpiMeasuresService implements KpiMeasures {
@@ -27,9 +29,25 @@ export class StoreKpiMeasuresService implements KpiMeasures {
     private readonly plans: SalesPlansService,
     private readonly figures: PosSalesFiguresService,
     private readonly tills: PosTillsService,
+    private readonly records: RecordMeasuresService,
   ) {}
 
   async measure(month: string, requests: readonly KpiMeasureRequest[]): Promise<KpiMeasured[]> {
+    const [sales, records] = await Promise.all([
+      this.measureSales(
+        month,
+        requests.filter(({ source }) => source === 'SALES_PLAN' || source === 'SALES_RACE'),
+      ),
+      this.records.measure(requests),
+    ]);
+    return [...sales, ...records];
+  }
+
+  private async measureSales(
+    month: string,
+    requests: readonly KpiMeasureRequest[],
+  ): Promise<KpiMeasured[]> {
+    if (requests.length === 0) return [];
     const range = payrollMonthRange(month);
     const [plans, tills] = await Promise.all([this.plans.approved(month), this.tills.list()]);
     const sales = await this.figures.byDay({
@@ -45,7 +63,7 @@ export class StoreKpiMeasuresService implements KpiMeasures {
       if (request.source === 'SALES_PLAN') {
         const plan = plans.planOf(request.userId, request.positionId);
         measured.push(planScore(request, plan, names, sales, today));
-      } else if (request.source === 'SALES_RACE') {
+      } else {
         const key = `${request.positionId}:${request.itemKey}`;
         races.set(key, [...(races.get(key) ?? []), request]);
       }
@@ -156,26 +174,4 @@ function raceScores(
       }),
     };
   });
-}
-
-function basisOf(
-  kind: KpiBasis['kind'],
-  { span }: KpiMeasureRequest,
-  measuredPercent: string | null,
-  rest: Pick<KpiBasis, 'plan' | 'race' | 'share'>,
-): KpiBasis {
-  return {
-    kind,
-    from: span.from,
-    to: span.to,
-    fullDays: span.fullDays,
-    monthDays: span.monthDays,
-    good: 0,
-    fair: 0,
-    poor: 0,
-    notWorked: 0,
-    missing: 0,
-    measuredPercent,
-    ...rest,
-  };
 }

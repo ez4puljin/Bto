@@ -26,6 +26,7 @@ import {
 } from '../../identity';
 import {
   CreateStoreReceivingDto,
+  DeleteStoreReceivingLineQueryDto,
   PutStoreReceivingLineDto,
   ReturnStoreReceivingDto,
   StoreReceivingContextDto,
@@ -158,9 +159,10 @@ export class StoreReceivingsController {
     @CurrentUser() ctx: AuthContext,
     @Param('id', ParseIntPipe) id: number,
     @Param('lineId', ParseIntPipe) lineId: number,
+    @Query() query: DeleteStoreReceivingLineQueryDto,
   ): Promise<StoreReceivingDetailDto> {
     assertAny(ctx, WRITERS);
-    return toDetailDto(await this.receivings.deleteLine(ctx, id, lineId));
+    return toDetailDto(await this.receivings.deleteLine(ctx, id, lineId, query.reason ?? null));
   }
 
   /** OPEN → SUBMITTED for the floor organizer's review. */
@@ -290,6 +292,7 @@ function toDetailDto(detail: StoreReceivingDetail): StoreReceivingDetailDto {
       correctionCount: line.correctionCount,
       enteredAt: line.enteredAt.toISOString(),
       qtyBefore: line.qtyBefore?.toFixed() ?? null,
+      deletionAsksReason: line.deletionAsksReason,
     })),
   };
 }

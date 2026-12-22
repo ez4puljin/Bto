@@ -611,6 +611,73 @@ describe('«Ээлжийн үнэлгээ»: sellers’ shelf photos and the 16:
       await http().get('/api/v1/facility/handover/criteria').set(bearer(organiser)).expect(200)
     ).body as unknown[];
     expect(all).toHaveLength(3);
+
+    // A criterion counts in the seller's KPI only once someone ticks it (ADR-0392); a save that
+    // does not say leaves it as it was.
+    const save = async (changes: Record<string, unknown>) =>
+      (
+        await http()
+          .put(`/api/v1/facility/handover/criteria/${first.id}`)
+          .set(bearer(admin))
+          .send({ name: first.name, sortOrder: 1, active: false, ...changes })
+          .expect(200)
+      ).body as { inKpi: boolean };
+    expect(await save({})).toMatchObject({ inKpi: false });
+    expect(await save({ inKpi: true })).toMatchObject({ inKpi: true });
+    expect(await save({})).toMatchObject({ inKpi: true });
+  });
+
+  it('rates a counter’s media for the month’s KPI, and shows the seller the reason (ADR-0392)', async () => {
+    const today = businessDate();
+    const sql = await connectAs('app');
+    try {
+      const { id } = await photo(otherSeller, 'SHELF');
+      const move = (day: string) =>
+        sql.query(`UPDATE facility_photos SET check_date = $2 WHERE id = $1`, [id, day]);
+      const rate = (body: Record<string, unknown>) =>
+        http().put(`/api/v1/facility/photos/${id}/rating`).set(bearer(organiser)).send(body);
+      const waiting = async (day: string) =>
+        (
+          (
+            await http()
+              .get(`/api/v1/facility/handover?date=${day}`)
+              .set(bearer(organiser))
+              .expect(200)
+          ).body as { unratedDays: { date: string; count: number }[] }
+        ).unratedDays.find((one) => one.date === day)?.count ?? 0;
+      const mine = async () =>
+        (
+          (
+            await http()
+              .get('/api/v1/facility/handover/mine/videos')
+              .set(bearer(otherSeller))
+              .expect(200)
+          ).body as { id: number; rating: string; ratingNote: string | null }[]
+        ).filter((one) => one.id === id);
+
+      // Older than the days a counter's media may be rated: nobody is asked for it any more.
+      await move(addDays(today, -45));
+      await rate({ rating: 'GOOD' }).expect(422);
+      expect(await waiting(addDays(today, -45))).toBe(0);
+      // A cleaning photo would be long past its days here; the KPI's month still needs the counter's.
+      const oldest = addDays(today, -44);
+      await move(oldest);
+      expect(await waiting(oldest)).toBe(1);
+      expect(await mine()).toEqual([]);
+      await rate({ rating: 'POOR', note: 'Шошго дутуу' }).expect(200);
+      expect(await waiting(oldest)).toBe(0);
+      expect(await mine()).toEqual([
+        expect.objectContaining({ rating: 'POOR', ratingNote: 'Шошго дутуу' }),
+      ]);
+      await http().get('/api/v1/facility/handover/mine/videos').set(bearer(cleaner)).expect(403);
+      await sql.query(
+        `UPDATE facility_photos SET rating = NULL, rating_note = NULL, rated_at = NULL,
+                              rated_by = NULL, check_date = $2 WHERE id = $1`,
+        [id, today],
+      );
+    } finally {
+      await sql.end();
+    }
   });
 
   it('takes a seller’s counter video, plays it by byte ranges, adds up the month and cleans it (ADR-0312)', async () => {

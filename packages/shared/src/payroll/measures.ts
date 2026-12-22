@@ -67,6 +67,44 @@ export function kpiPersonScore(
   return score.times(share.days).div(share.monthDays).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 }
 
+/** A share of a whole in percent, two decimals; everything is right when there was nothing to do. */
+export function sharePercent(part: number, whole: number): Decimal {
+  if (whole <= 0) return HUNDRED;
+  return new Decimal(part).times(100).div(whole).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+}
+
+/**
+ * An item each thing found takes a fixed amount off (ADR-0392): what is taken, and what is left of
+ * the counted days in percent. The days earned whole are never touched, so the cut stops where the
+ * counted days are worth nothing: 100,000 over 31 days counted from the 23rd can lose 29,032.
+ */
+export function unitCuts(input: {
+  amount: DecimalInput;
+  each: DecimalInput;
+  count: number;
+  span: Pick<KpiCountedSpan, 'fullDays' | 'monthDays'>;
+}): { total: Decimal; percent: Decimal } {
+  const { fullDays, monthDays } = input.span;
+  const counted = new Decimal(input.amount)
+    .times(monthDays - fullDays)
+    .div(Math.max(1, monthDays))
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  if (counted.lte(0)) return { total: new Decimal(0), percent: HUNDRED };
+  const total = Decimal.min(counted, new Decimal(input.each).times(input.count));
+  // Not rounded: the month's score rounds once, or a cut would pay a few tugrik off its amount.
+  return { total, percent: HUNDRED.minus(total.times(100).div(counted)) };
+}
+
+/** The average of the parts that are known; null when none is. */
+export function averageKnown(parts: readonly (Decimal | null)[]): Decimal | null {
+  const known = parts.filter((part) => part !== null);
+  if (known.length === 0) return null;
+  return known
+    .reduce<Decimal>((sum, part) => sum.plus(part), new Decimal(0))
+    .div(known.length)
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+}
+
 /** At most this many prizes in a race. */
 export const KPI_RACE_LIMITS = { maxPrizes: 20, maxPercent: 999.99 } as const;
 /** A race's score as text: 0 to 999.99, the prize against the item's own amount. */

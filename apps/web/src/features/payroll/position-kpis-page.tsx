@@ -3,6 +3,7 @@ import {
   isAutomaticKpiSource,
   isBuiltKpiSource,
   KPI_FREQUENCIES,
+  hasKpiUnitCut,
   KPI_RACE_LIMITS,
   KPI_SOURCES,
   kpiPaidMonthly,
@@ -96,6 +97,8 @@ interface KpiDraft {
   frequency: KpiFrequency;
   /** The race's prizes by rank; an empty text at the end is not sent. */
   prizes: string[];
+  /** What each void or edited product takes off (ADR-0392). */
+  unitCut: string;
 }
 
 const draftOf = (item: PayrollPositionKpiItem): KpiDraft => ({
@@ -109,6 +112,7 @@ const draftOf = (item: PayrollPositionKpiItem): KpiDraft => ({
   evaluatorUserId: item.evaluatorUserId === null ? '' : String(item.evaluatorUserId),
   frequency: item.frequency,
   prizes: item.prizes.map(plain),
+  unitCut: item.unitCut === null ? '' : plain(item.unitCut),
 });
 
 const emptyDraft = (): KpiDraft => ({
@@ -122,6 +126,7 @@ const emptyDraft = (): KpiDraft => ({
   evaluatorUserId: '',
   frequency: 'MONTHLY',
   prizes: [],
+  unitCut: '',
 });
 
 const prizesOf = (draft: KpiDraft): string[] =>
@@ -148,6 +153,11 @@ function draftsProblem(drafts: readonly KpiDraft[]): string | null {
         return 'validation.kpiPrizesOrder';
       }
     }
+    if (hasKpiUnitCut(draft.source)) {
+      if (!PAYROLL_AMOUNT_PATTERN.test(draft.unitCut) || new Decimal(draft.unitCut).lte(0)) {
+        return 'validation.kpiUnitCut';
+      }
+    }
   }
   if (drafts.filter((draft) => draft.source === 'ATTENDANCE').length > 1) {
     return 'validation.kpiOneAttendance';
@@ -168,6 +178,7 @@ const requestOf = (drafts: readonly KpiDraft[]): PayrollPositionKpiItemRequest[]
     // Bto's own score is the month's.
     frequency: draft.evaluatorKind === 'AUTO' ? 'MONTHLY' : draft.frequency,
     prizes: prizesOf(draft),
+    unitCut: hasKpiUnitCut(draft.source) ? draft.unitCut : null,
   }));
 
 /** The monthly items' sum typed so far, as money text; null while an amount is not valid. */
@@ -204,6 +215,7 @@ function PrizesField(props: {
                 index: props.index,
                 place: place + 1,
               })}
+              className="text-foreground"
               suffix="₮"
               value={prize}
               onValueChange={(raw) =>
@@ -402,6 +414,23 @@ function PositionKpiEditor(props: {
                       prizes={item.prizes}
                       onChange={(prizes) => update(item.rid, { prizes })}
                     />
+                  ) : null}
+                  {hasKpiUnitCut(item.source) ? (
+                    <div className="flex flex-wrap items-end gap-x-3 gap-y-1 rounded-md bg-muted/50 p-2 @3xl:col-span-full">
+                      <label className="flex w-56 flex-col gap-1 text-xs text-muted-foreground">
+                        {t('payroll.web.positions.unitCut')}
+                        <MoneyInput
+                          aria-label={t('payroll.web.positions.unitCutFor', at)}
+                          className="text-foreground"
+                          suffix="₮"
+                          value={item.unitCut}
+                          onValueChange={(unitCut) => update(item.rid, { unitCut })}
+                        />
+                      </label>
+                      <p className="min-w-56 flex-1 text-xs text-muted-foreground">
+                        {t('payroll.web.positions.unitCutHint')}
+                      </p>
+                    </div>
                   ) : null}
                 </li>
               );

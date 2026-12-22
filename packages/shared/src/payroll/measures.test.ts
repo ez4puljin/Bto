@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { Decimal } from '../money';
 import {
+  averageKnown,
+  kpiMonthScore,
   kpiPersonScore,
   planFulfilment,
   planMet,
   planTarget,
   projectedSales,
   raceResults,
+  sharePercent,
   suggestedPlan,
+  unitCuts,
 } from './index';
 
 const text = (value: { toFixed(places: number): string } | null) =>
@@ -158,5 +163,52 @@ describe('the suggested plan', () => {
         '2026-06-21',
       ),
     ).toBeNull();
+  });
+});
+
+describe('scores read from the records', () => {
+  it('counts a share in percent, whole when there was nothing to do', () => {
+    expect(text(sharePercent(2, 3))).toBe('66.67');
+    expect(text(sharePercent(0, 4))).toBe('0.00');
+    expect(text(sharePercent(0, 0))).toBe('100.00');
+  });
+
+  it('averages only what is known', () => {
+    expect(averageKnown([])).toBeNull();
+    expect(averageKnown([null, null])).toBeNull();
+    expect(text(averageKnown([new Decimal(100), null, new Decimal(0), new Decimal(0)]))).toBe(
+      '33.33',
+    );
+  });
+
+  it('takes a fixed amount off for each thing found, never more than the counted days are worth', () => {
+    const span = { fullDays: 22, monthDays: 31 };
+    const cut = (count: number, each = '10000') =>
+      unitCuts({ amount: '100000', each, count, span });
+    const paid = (count: number, each?: string) =>
+      new Decimal('100000')
+        .times(kpiMonthScore(cut(count, each).percent, span))
+        .div(100)
+        .toFixed(0);
+    expect(cut(0)).toMatchObject({ total: new Decimal(0) });
+    expect(paid(0)).toBe('100000');
+    expect(text(cut(2).total)).toBe('20000.00');
+    // The month's score keeps two decimals: 80.00 %.
+    expect(paid(2)).toBe('80000');
+    // Nine counted days of 31 are worth 29,032.26: that is all the month can lose.
+    expect(text(cut(3).total)).toBe('29032.26');
+    expect(cut(3).percent.isZero()).toBe(true);
+    expect(paid(9)).toBe('70970');
+  });
+
+  it('takes nothing off a month earned whole before the KPIs began', () => {
+    const whole = unitCuts({
+      amount: '100000',
+      each: '10000',
+      count: 5,
+      span: { fullDays: 31, monthDays: 31 },
+    });
+    expect(text(whole.total)).toBe('0.00');
+    expect(text(whole.percent)).toBe('100.00');
   });
 });

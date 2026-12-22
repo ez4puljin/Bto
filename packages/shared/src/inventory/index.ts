@@ -576,6 +576,10 @@ export type StoreReceivingBatchStatus = (typeof STORE_RECEIVING_BATCH_STATUSES)[
 /** How the floor organizer corrected a seller's line (ADR-0307): changed it or deleted it. */
 export const STORE_RECEIVING_CORRECTION_KINDS = ['CHANGE', 'DELETE'] as const;
 export type StoreReceivingCorrectionKind = (typeof STORE_RECEIVING_CORRECTION_KINDS)[number];
+export {
+  STORE_RECEIVING_DELETE_REASONS,
+  type StoreReceivingDeleteReason,
+} from '../store-receiving';
 
 /**
  * How far the payable may lie from the delivery note's total at the accountant's price check

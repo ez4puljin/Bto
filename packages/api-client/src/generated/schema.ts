@@ -17970,6 +17970,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facility/handover/mine/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The seller's own counter videos with the rating and the reason given, newest first. */
+        get: operations["Facility_myRatedVideos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/facility/handover/criteria": {
         parameters: {
             query?: never;
@@ -23185,6 +23202,8 @@ export interface components {
             enteredAt: string;
             /** @description The quantity before the organizer first changed it */
             qtyBefore: string | null;
+            /** @description Another person’s line: the caller says why they delete it */
+            deletionAsksReason: boolean;
         };
         StoreReceivingDetail: {
             id: number;
@@ -23247,6 +23266,8 @@ export interface components {
              */
             unitPrice: string;
         };
+        /** @enum {string} */
+        StoreReceivingDeleteReason: "SELLER_ERROR" | "NOT_DELIVERED" | "OTHER_SUPPLIER" | "OTHER";
         ReturnStoreReceivingDto: {
             /** @description What the sellers should fix */
             reason: string;
@@ -26686,7 +26707,7 @@ export interface components {
         /** @enum {string} */
         KpiRule: "SCORE";
         /** @enum {string} */
-        KpiBasisKind: "RATINGS" | "SALES_PLAN" | "SALES_RACE";
+        KpiBasisKind: "RATINGS" | "SALES_PLAN" | "SALES_RACE" | "UNIT_CUTS" | "ACCURACY" | "SHELF" | "DAYS_DONE";
         PayrollKpiShare: {
             days: number;
             monthDays: number;
@@ -26729,6 +26750,38 @@ export interface components {
             /** @description False while the month still runs */
             final: boolean;
         };
+        PayrollKpiCutsBasis: {
+            count: number;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            each: string;
+            /**
+             * @description Taken off, never more than the counted days are worth
+             * @example 300000.00
+             */
+            total: string;
+        };
+        PayrollKpiAccuracyBasis: {
+            /** @description Received lines nobody corrected */
+            right: number;
+            all: number;
+        };
+        PayrollKpiShelfBasis: {
+            workedDays: number;
+            /** @description Days rated on the spot at the handover */
+            reviewedDays: number;
+            reviewPercent: string | null;
+            /** @description Worked days without a video, each «Муу» */
+            daysWithoutVideo: number;
+            ratedVideoDays: number;
+            videoPercent: string | null;
+        };
+        PayrollKpiDaysBasis: {
+            done: number;
+            due: number;
+        };
         PayrollKpiBasis: {
             kind: components["schemas"]["KpiBasisKind"];
             /** @description The first counted day; null: none */
@@ -26749,6 +26802,10 @@ export interface components {
             share?: components["schemas"]["PayrollKpiShare"] | null;
             plan?: components["schemas"]["PayrollKpiPlanBasis"] | null;
             race?: components["schemas"]["PayrollKpiRaceBasis"] | null;
+            cuts?: components["schemas"]["PayrollKpiCutsBasis"] | null;
+            accuracy?: components["schemas"]["PayrollKpiAccuracyBasis"] | null;
+            shelf?: components["schemas"]["PayrollKpiShelfBasis"] | null;
+            days?: components["schemas"]["PayrollKpiDaysBasis"] | null;
         };
         PayrollPayslipItem: {
             id: number;
@@ -27170,6 +27227,8 @@ export interface components {
             rule: components["schemas"]["KpiRule"];
             /** @description SALES_RACE: the prizes by rank; else empty */
             prizes: string[];
+            /** @description TILL_VOIDS, RECEIPT_EDITS: what each one takes off (ADR-0392); else null */
+            unitCut: string | null;
         };
         PayrollPositionPay: {
             positionId: number;
@@ -27223,6 +27282,8 @@ export interface components {
             rule?: components["schemas"]["KpiRule"] | null;
             /** @description SALES_RACE: the prizes by rank, the first place first (ADR-0386) */
             prizes?: string[];
+            /** @description TILL_VOIDS, RECEIPT_EDITS: what each one takes off, above zero (ADR-0392) */
+            unitCut?: string | null;
         };
         PayrollPositionPayRequest: {
             /**
@@ -40959,6 +41020,8 @@ export interface components {
             name: string;
             sortOrder: number;
             active: boolean;
+            /** @description Counted in the seller’s KPI (ADR-0392) */
+            inKpi: boolean;
         };
         FacilitySellerDto: {
             id: number;
@@ -40986,6 +41049,11 @@ export interface components {
             /** @description The organiser’s evidence photos */
             photos: components["schemas"]["FacilityPhotoDto"][];
         };
+        FacilityUnratedDayDto: {
+            date: string;
+            /** @description Counter videos and photos nobody has rated */
+            count: number;
+        };
         FacilityHandoverDto: {
             date: string;
             today: string;
@@ -40995,6 +41063,8 @@ export interface components {
             reviews: components["schemas"]["FacilityReviewDto"][];
             /** @description Every seller’s counter videos and photos of the day, oldest first */
             shelf: components["schemas"]["FacilityPhotoDto"][];
+            /** @description The month’s days whose counter videos still wait for a rating (ADR-0392) */
+            unratedDays: components["schemas"]["FacilityUnratedDayDto"][];
         };
         FacilityScoreInputDto: {
             criterionId: number;
@@ -41012,6 +41082,8 @@ export interface components {
             name: string;
             sortOrder: number;
             active: boolean;
+            /** @description Counted in the seller’s KPI; left out: as it was */
+            inKpi?: boolean;
         };
         FacilityPointRequestDto: {
             /** @enum {string} */
@@ -51805,7 +51877,10 @@ export interface operations {
     };
     StoreReceivings_deleteLine: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Why the organizer deletes a seller’s line; SELLER_ERROR counts in their KPI */
+                reason?: components["schemas"]["StoreReceivingDeleteReason"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -83199,6 +83274,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacilityReviewDto"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_myRatedVideos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityPhotoDto"][];
                 };
             };
             /** @description RFC 9457 problem details */

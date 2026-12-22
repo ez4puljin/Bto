@@ -76,6 +76,7 @@ import { PosQueryService } from './services/pos-query.service';
 import { PosQuickButtonsService } from './services/pos-quick-buttons.service';
 import { PosReceiptTemplatesService } from './services/pos-receipt-templates.service';
 import { PosReplayService } from './services/pos-replay.service';
+import { PosCheckFiguresService } from './services/pos-check-figures.service';
 import { PosSalesFiguresService } from './services/pos-sales-figures.service';
 import { PosSettingsService } from './services/pos-settings.service';
 import { PosShiftsService } from './services/pos-shifts.service';
@@ -99,6 +100,7 @@ const SERVICES = [
   PosVoidsService,
   PosSaleReviewsService,
   PosSalesFiguresService,
+  PosCheckFiguresService,
   PosApprovalCodesService,
   PosQuickButtonsService,
   PosReceiptTemplatesService,

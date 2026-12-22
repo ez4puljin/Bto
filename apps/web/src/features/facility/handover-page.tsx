@@ -1,4 +1,4 @@
-import type { FacilityRating } from '@tugeel/shared';
+import { FACILITY_RATINGS, type FacilityRating } from '@tugeel/shared';
 import { addDays, businessDate, businessDateTime, isIsoDate } from '@tugeel/shared/time';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -11,16 +11,20 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { cn } from '@/lib/utils';
-import { type FacilityPhoto, type HandoverReview, useHandoverDay } from './api';
+import { type FacilityPhoto, type HandoverReview, useHandoverDay, useRateShelf } from './api';
 
 const RATING_TONE: Record<FacilityRating, string> = {
   GOOD: 'bg-success-soft text-success',
   FAIR: 'bg-warning-soft text-warning',
   POOR: 'bg-danger-soft text-destructive',
 };
+
+/** «2026-12-23» as «12-23»: the page already says which month it is. */
+const dayOf = (date: string) => date.slice(5);
 
 /** The hour and minute of an instant in Ulaanbaatar. */
 const timeOf = (at: string) => businessDateTime(new Date(at)).slice(11, 16);
@@ -74,6 +78,81 @@ function RatingBadge({ rating }: { rating: FacilityRating | null }) {
   );
 }
 
+/**
+ * The organiser's rating of a counter video (ADR-0392): «Сайн» is one click, «Дунд» and «Муу» say
+ * why before they are kept.
+ */
+function RateMedia({ photo }: { photo: FacilityPhoto }) {
+  const { t } = useTranslation();
+  const rate = useRateShelf();
+  const [asked, setAsked] = useState<FacilityRating | null>(null);
+  const [note, setNote] = useState('');
+  const send = (rating: FacilityRating, why: string | null) =>
+    rate.mutate({ id: photo.id, rating, note: why }, { onSuccess: () => setAsked(null) });
+  const shown = asked ?? photo.rating;
+  return (
+    <div className="grid gap-1.5">
+      <div
+        role="group"
+        aria-label={t('facility.handover.rate', { time: timeOf(photo.takenAt) })}
+        className="grid grid-cols-3 gap-1"
+      >
+        {FACILITY_RATINGS.map((one) => (
+          <Button
+            key={one}
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-pressed={shown === one}
+            disabled={rate.isPending}
+            className={cn('px-0 touch:min-h-11', shown === one && RATING_TONE[one])}
+            onClick={() => {
+              if (one === 'GOOD') {
+                if (photo.rating !== 'GOOD') send(one, null);
+                setAsked(null);
+                return;
+              }
+              setNote(photo.ratingNote ?? '');
+              setAsked(one);
+            }}
+          >
+            {t(`facility.handover.rating.${one}`)}
+          </Button>
+        ))}
+      </div>
+      {asked ? (
+        <>
+          <Textarea
+            autoFocus
+            rows={2}
+            maxLength={300}
+            value={note}
+            aria-label={t('facility.handover.why')}
+            placeholder={t('facility.handover.why')}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <div className="flex justify-end gap-1.5">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setAsked(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={note.trim() === '' || rate.isPending}
+              onClick={() => send(asked, note.trim())}
+            >
+              {t('common.save')}
+            </Button>
+          </div>
+        </>
+      ) : photo.ratingNote ? (
+        <p className="text-xs break-words text-muted-foreground">{photo.ratingNote}</p>
+      ) : null}
+      <ProblemAlert problem={problemFromError(rate.error)} />
+    </div>
+  );
+}
+
 /** A video with the browser's own controls, a photo that opens large, or what is left of either. */
 function Media({
   photo,
@@ -120,6 +199,11 @@ function Media({
         </span>
         {photo.kind === 'SHELF' ? <RatingBadge rating={photo.rating} /> : null}
       </figcaption>
+      {photo.kind !== 'SHELF' ? null : photo.rateable ? (
+        <RateMedia photo={photo} />
+      ) : photo.ratingNote ? (
+        <p className="text-xs break-words text-muted-foreground">{photo.ratingNote}</p>
+      ) : null}
     </figure>
   );
 }
@@ -127,8 +211,8 @@ function Media({
 /**
  * «Ээлжийн үнэлгээ» in the office (owner 2026-12-09, ADR-0312): any day's handover reviews by
  * seller, each criterion's rating, the note, the organiser's evidence photos, and the seller's
- * counter videos and photos of that day, played and opened here. Reading only: the review itself
- * is given in the staff app at the handover.
+ * counter videos and photos of that day, played, opened and rated here (ADR-0392). The review
+ * itself is given in the staff app at the handover.
  */
 export function HandoverPage() {
   const { t } = useTranslation();
@@ -181,6 +265,23 @@ export function HandoverPage() {
           </Button>
         </div>
       </FilterBar>
+      {day.data && day.data.unratedDays.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          <span className="text-muted-foreground">{t('facility.handover.unrated')}</span>
+          {day.data.unratedDays.map((one) => (
+            <Button
+              key={one.date}
+              size="sm"
+              variant="outline"
+              aria-current={one.date === date ? 'date' : undefined}
+              className={cn('touch:min-h-11', one.date === date && 'border-primary text-primary')}
+              onClick={() => go(one.date)}
+            >
+              {t('facility.handover.unratedDay', { day: dayOf(one.date), count: one.count })}
+            </Button>
+          ))}
+        </div>
+      ) : null}
       <ProblemAlert problem={problemFromError(day.error)} onRetry={day.refetch} />
       {day.isPending ? (
         <p className="px-6 py-10 text-center text-sm text-muted-foreground">

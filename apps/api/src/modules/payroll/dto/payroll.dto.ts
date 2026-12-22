@@ -166,6 +166,12 @@ export class PayrollPositionKpiItemDto {
   @ApiProperty({ enum: KPI_RULES, enumName: 'KpiRule' }) rule: KpiRule;
   @ApiProperty({ type: [String], description: 'SALES_RACE: the prizes by rank; else empty' })
   prizes: string[];
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'TILL_VOIDS, RECEIPT_EDITS: what each one takes off (ADR-0392); else null',
+  })
+  unitCut: string | null;
 }
 
 @ApiSchema({ name: 'PayrollPositionKpiItemRequest' })
@@ -218,6 +224,15 @@ export class PayrollPositionKpiItemRequestDto {
   @IsString({ each: true })
   @Matches(PAYROLL_AMOUNT_PATTERN, { each: true })
   prizes?: string[];
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'TILL_VOIDS, RECEIPT_EDITS: what each one takes off, above zero (ADR-0392)',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(PAYROLL_AMOUNT_PATTERN)
+  unitCut?: string | null;
 }
 
 @ApiSchema({ name: 'PayrollPositionPay' })
@@ -491,6 +506,37 @@ export class PayrollKpiRaceBasisDto {
   @ApiProperty({ description: 'False while the month still runs' }) final: boolean;
 }
 
+@ApiSchema({ name: 'PayrollKpiCutsBasis' })
+export class PayrollKpiCutsBasisDto {
+  @ApiProperty() count: number;
+  @ApiProperty(AMOUNT) each: string;
+  @ApiProperty({ ...AMOUNT, description: 'Taken off, never more than the counted days are worth' })
+  total: string;
+}
+
+@ApiSchema({ name: 'PayrollKpiAccuracyBasis' })
+export class PayrollKpiAccuracyBasisDto {
+  @ApiProperty({ description: 'Received lines nobody corrected' }) right: number;
+  @ApiProperty() all: number;
+}
+
+@ApiSchema({ name: 'PayrollKpiShelfBasis' })
+export class PayrollKpiShelfBasisDto {
+  @ApiProperty() workedDays: number;
+  @ApiProperty({ description: 'Days rated on the spot at the handover' }) reviewedDays: number;
+  @ApiProperty({ type: String, nullable: true }) reviewPercent: string | null;
+  @ApiProperty({ description: 'Worked days without a video, each «Муу»' })
+  daysWithoutVideo: number;
+  @ApiProperty() ratedVideoDays: number;
+  @ApiProperty({ type: String, nullable: true }) videoPercent: string | null;
+}
+
+@ApiSchema({ name: 'PayrollKpiDaysBasis' })
+export class PayrollKpiDaysBasisDto {
+  @ApiProperty() done: number;
+  @ApiProperty() due: number;
+}
+
 @ApiSchema({ name: 'PayrollKpiShare' })
 export class PayrollKpiShareDto {
   @ApiProperty() days: number;
@@ -524,6 +570,14 @@ export class PayrollKpiBasisDto {
   plan?: PayrollKpiPlanBasisDto | null;
   @ApiPropertyOptional({ type: PayrollKpiRaceBasisDto, nullable: true })
   race?: PayrollKpiRaceBasisDto | null;
+  @ApiPropertyOptional({ type: PayrollKpiCutsBasisDto, nullable: true })
+  cuts?: PayrollKpiCutsBasisDto | null;
+  @ApiPropertyOptional({ type: PayrollKpiAccuracyBasisDto, nullable: true })
+  accuracy?: PayrollKpiAccuracyBasisDto | null;
+  @ApiPropertyOptional({ type: PayrollKpiShelfBasisDto, nullable: true })
+  shelf?: PayrollKpiShelfBasisDto | null;
+  @ApiPropertyOptional({ type: PayrollKpiDaysBasisDto, nullable: true })
+  days?: PayrollKpiDaysBasisDto | null;
 }
 
 @ApiSchema({ name: 'PayrollPayslipItem' })

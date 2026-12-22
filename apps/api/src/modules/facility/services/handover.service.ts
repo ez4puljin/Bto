@@ -30,6 +30,8 @@ export interface CriterionView {
   name: string;
   sortOrder: number;
   active: boolean;
+  /** Counted in the seller's KPI (ADR-0392). */
+  inKpi: boolean;
 }
 
 export interface ReviewView {
@@ -59,6 +61,7 @@ const toCriterion = (row: CriterionRow): CriterionView => ({
   name: row.name,
   sortOrder: row.sortOrder,
   active: row.active,
+  inKpi: row.inKpi,
 });
 
 /**
@@ -88,9 +91,14 @@ export class HandoverService {
   async saveCriterion(
     ctx: AuthContext,
     id: number | null,
-    input: { name: string; sortOrder: number; active: boolean },
+    input: { name: string; sortOrder: number; active: boolean; inKpi?: boolean },
   ): Promise<CriterionView> {
-    const values = { name: input.name.trim(), sortOrder: input.sortOrder, active: input.active };
+    const values = {
+      name: input.name.trim(),
+      sortOrder: input.sortOrder,
+      active: input.active,
+      ...(input.inKpi === undefined ? {} : { inKpi: input.inKpi }),
+    };
     return inTransaction(this.db, async (tx) => {
       let before: CriterionRow | undefined;
       let row: CriterionRow | undefined;
