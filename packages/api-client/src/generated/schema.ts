@@ -35677,7 +35677,9 @@ export interface components {
             customerId: number | null;
             customerName: string | null;
             lines: number;
-            /** @description Net of VAT and city tax; a return negative */
+            /** @description Base units; a return negative */
+            qty: string;
+            /** @description As invoiced, taxes included; a return negative */
             sales: string;
         };
         SupplierSalesProduct: {
@@ -35692,7 +35694,7 @@ export interface components {
             app: boolean;
             /** @description Base units */
             qty: string;
-            /** @description Net of VAT */
+            /** @description As invoiced, taxes included */
             sales: string;
         };
         SupplierSalesTotals: {
@@ -35726,6 +35728,8 @@ export interface components {
             reps: components["schemas"]["SupplierSalesName"][];
             repDocuments: components["schemas"]["SupplierSalesDocument"][];
             repDocumentsTotal: string;
+            /** @description Base units */
+            repDocumentsQty: string;
             repProducts: components["schemas"]["SupplierSalesProduct"][];
             repProductsTotals: components["schemas"]["SupplierSalesTotals"];
             otherProducts: components["schemas"]["SupplierSalesProduct"][];
@@ -35957,7 +35961,7 @@ export interface components {
             from: string;
             to: string;
             /** @enum {string} */
-            by: "none" | "category" | "brand" | "segment" | "user";
+            by: "none" | "warehouse" | "category" | "brand" | "segment" | "user";
             rows: components["schemas"]["ProductSalesRow"][];
             payments: components["schemas"]["ProductSalesPayment"][];
             totals: components["schemas"]["ProductSalesTotals"];
@@ -36013,6 +36017,7 @@ export interface components {
             name: string;
         };
         ProductSalesDataNames: {
+            warehouses: components["schemas"]["ProductSalesName"][];
             categories: components["schemas"]["ProductSalesName"][];
             brands: components["schemas"]["ProductSalesName"][];
             segments: components["schemas"]["ProductSalesName"][];
@@ -74393,7 +74398,7 @@ export interface operations {
                 /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
-                by?: "none" | "category" | "brand" | "segment" | "user";
+                by?: "none" | "warehouse" | "category" | "brand" | "segment" | "user";
                 /** @description Split the sales by payment */
                 payments?: boolean;
                 /** @description The documents' group key under `by` (documents only) */
@@ -74446,7 +74451,7 @@ export interface operations {
                 /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
-                by?: "none" | "category" | "brand" | "segment" | "user";
+                by?: "none" | "warehouse" | "category" | "brand" | "segment" | "user";
                 /** @description Split the sales by payment */
                 payments?: boolean;
                 /** @description The documents' group key under `by` (documents only) */
@@ -74530,7 +74535,7 @@ export interface operations {
                 /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
-                by?: "none" | "category" | "brand" | "segment" | "user";
+                by?: "none" | "warehouse" | "category" | "brand" | "segment" | "user";
                 /** @description Split the sales by payment */
                 payments?: boolean;
                 /** @description The documents' group key under `by` (documents only) */

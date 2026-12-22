@@ -45,7 +45,7 @@ describe('supplier bonuses in stock reports', () => {
         closingValue: costs ? '600' : null,
       };
       renderApp(
-        `/reports/stock-balance?${period}&o=2:`,
+        `/reports/stock-balance?${period}&by=product&o=2:`,
         signedIn(ADMIN_ME, {
           'GET /api/v1/reports/book-options': options,
           'GET /api/v1/reports/stock-balance': () =>
@@ -173,7 +173,7 @@ describe('supplier bonuses in stock reports', () => {
     expect(expanded[1]?.[0]).toContain(
       mn.reports.books.table.unitWithBonus.replace('{{cost}}', '50'),
     );
-    expect(expanded[1]?.slice(2)).toEqual(['6,300', '325,500', '', '']);
+    expect(expanded[1]?.slice(2)).toEqual(['6,300', '325,500', '', '', '']);
     expect(expanded[2]).toEqual([bonus, '210', '']);
 
     await user.click(screen.getByRole('button', { name: /GR-1/, expanded: true }));

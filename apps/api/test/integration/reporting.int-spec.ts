@@ -278,6 +278,32 @@ describe('management reports', () => {
     expect(documents.rows).toHaveLength(2);
   });
 
+  it("adds the supplier page's rep sales up to the invoices, VAT included", async () => {
+    const supplier = await partnersApi(app, admin).supplier({ name: 'Нийлүүлэгч РП' });
+    const report = (
+      await get(viewer, '/supplier-sales', {
+        from,
+        to: today,
+        supplierId: supplier.id,
+        repUserId,
+      }).expect(200)
+    ).body as {
+      repDocuments: { kind: string; id: number; qty: string; sales: string }[];
+      repDocumentsTotal: string;
+      repDocumentsQty: string;
+      repProductsTotals: { qty: string; sales: string };
+    };
+    expect(report.repDocuments.find((doc) => doc.kind === 'INVOICE')).toMatchObject({
+      id: invoice.id,
+      qty: '15.000',
+      sales: invoice.total,
+    });
+    const total = d(invoice.total).minus(creditTotal).toFixed(2);
+    expect(report.repDocumentsTotal).toBe(total);
+    expect(report.repDocumentsQty).toBe('13.000');
+    expect(report.repProductsTotals).toEqual({ qty: '13.000', sales: total });
+  });
+
   it('flags a margin only under the threshold', async () => {
     const report = (
       await get(accountant, '/profit', {

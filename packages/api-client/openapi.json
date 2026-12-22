@@ -56027,6 +56027,7 @@
               "type": "string",
               "enum": [
                 "none",
+                "warehouse",
                 "category",
                 "brand",
                 "segment",
@@ -56253,6 +56254,7 @@
               "type": "string",
               "enum": [
                 "none",
+                "warehouse",
                 "category",
                 "brand",
                 "segment",
@@ -56536,6 +56538,7 @@
               "type": "string",
               "enum": [
                 "none",
+                "warehouse",
                 "category",
                 "brand",
                 "segment",
@@ -131292,9 +131295,13 @@
           "lines": {
             "type": "number"
           },
+          "qty": {
+            "type": "string",
+            "description": "Base units; a return negative"
+          },
           "sales": {
             "type": "string",
-            "description": "Net of VAT and city tax; a return negative"
+            "description": "As invoiced, taxes included; a return negative"
           }
         },
         "required": [
@@ -131307,6 +131314,7 @@
           "customerId",
           "customerName",
           "lines",
+          "qty",
           "sales"
         ]
       },
@@ -131345,7 +131353,7 @@
           },
           "sales": {
             "type": "string",
-            "description": "Net of VAT"
+            "description": "As invoiced, taxes included"
           }
         },
         "required": [
@@ -131475,6 +131483,10 @@
           "repDocumentsTotal": {
             "type": "string"
           },
+          "repDocumentsQty": {
+            "type": "string",
+            "description": "Base units"
+          },
           "repProducts": {
             "type": "array",
             "items": {
@@ -131513,6 +131525,7 @@
           "reps",
           "repDocuments",
           "repDocumentsTotal",
+          "repDocumentsQty",
           "repProducts",
           "repProductsTotals",
           "otherProducts",
@@ -132389,6 +132402,7 @@
           "by": {
             "enum": [
               "none",
+              "warehouse",
               "category",
               "brand",
               "segment",
@@ -132634,6 +132648,12 @@
       "ProductSalesDataNames": {
         "type": "object",
         "properties": {
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductSalesName"
+            }
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -132660,6 +132680,7 @@
           }
         },
         "required": [
+          "warehouses",
           "categories",
           "brands",
           "segments",

@@ -26,10 +26,17 @@ export const PRODUCT_SALES_KINDS = ['ALL', 'SALES', 'RETURNS'] as const;
 export type ProductSalesKind = (typeof PRODUCT_SALES_KINDS)[number];
 
 /**
- * «Бүлэглэл»: the products under their category, brand (the main supplier, ADR-0098 #4),
+ * «Бүлэглэл»: the products under the location that sold them, their category, brand (the main supplier, ADR-0098 #4),
  * hand-picked segment or the user who took the order (the cashier at the till).
  */
-export const PRODUCT_SALES_GROUPINGS = ['none', 'category', 'brand', 'segment', 'user'] as const;
+export const PRODUCT_SALES_GROUPINGS = [
+  'none',
+  'warehouse',
+  'category',
+  'brand',
+  'segment',
+  'user',
+] as const;
 export type ProductSalesGrouping = (typeof PRODUCT_SALES_GROUPINGS)[number];
 
 /** A group key: an id, `APP` (the customer app's orders) or `NONE`. */
@@ -210,6 +217,7 @@ export interface ProductSalesData extends DateRange {
   products: ProductSalesDataProduct[];
   customers: ProductSalesDataCustomer[];
   names: {
+    warehouses: ProductSalesName[];
     categories: ProductSalesName[];
     brands: ProductSalesName[];
     segments: ProductSalesName[];
@@ -220,7 +228,8 @@ export interface ProductSalesData extends DateRange {
   truncated: boolean;
 }
 
-const MAX_ROWS = 5_000;
+/** One row per product × group: over 10,000 a month by location (2026-12-22). */
+const MAX_ROWS = 30_000;
 const MAX_DOCUMENTS = 1_000;
 export const MAX_DATA_LINES = 200_000;
 
@@ -241,6 +250,8 @@ const LIST_SEGMENTS = sql`SELECT s.id FROM public.segments s
 /** A line's group key under `by` (alias `m`; `sp` is the segment join). */
 function groupSql(by: ProductSalesGrouping): SQL {
   switch (by) {
+    case 'warehouse':
+      return sql`m.warehouse_id::text`;
     case 'category':
       return sql`(SELECT p.category_id::text FROM public.products p WHERE p.id = m.product_id)`;
     case 'brand':
@@ -518,7 +529,7 @@ export class ProductSalesService {
       docs: [],
       products: [],
       customers: [],
-      names: { categories: [], brands: [], segments: [], users: [] },
+      names: { warehouses: [], categories: [], brands: [], segments: [], users: [] },
       payments: [],
       truncated: rows.length > MAX_DATA_LINES,
     };
@@ -631,7 +642,7 @@ export class ProductSalesService {
         : (await rowsOf(this.db, sql`${table} WHERE ${anyOf(sql`id`, set)} ORDER BY name`)).map(
             (row) => ({ id: int(row.id), name: textOrNull(row.name) ?? '' }),
           );
-    const [customers, categories, brands, segments, users] = await Promise.all([
+    const [customers, warehouses, categories, brands, segments, users] = await Promise.all([
       customerIds.size === 0
         ? Promise.resolve([])
         : rowsOf(
@@ -639,6 +650,10 @@ export class ProductSalesService {
             sql`SELECT id, name, category_id FROM public.customers
                  WHERE ${anyOf(sql`id`, customerIds)}`,
           ),
+      named(
+        sql`SELECT id, name FROM public.warehouses`,
+        new Set(lines.warehouse.filter((id) => id > 0)),
+      ),
       named(sql`SELECT id, name FROM public.categories`, ids(outProducts.map((p) => p.categoryId))),
       named(sql`SELECT id, name FROM public.suppliers`, ids(outProducts.map((p) => p.brandId))),
       named(
@@ -660,7 +675,7 @@ export class ProductSalesService {
         name: textOrNull(row.name) ?? '',
         categoryId: intOrNull(row.category_id),
       })),
-      names: { categories, brands, segments, users },
+      names: { warehouses, categories, brands, segments, users },
       payments: await this.paymentColumns([...keys]),
     };
   }
@@ -729,6 +744,7 @@ export class ProductSalesService {
     const ids = [...new Set(keys.filter((key) => /^\d+$/.test(key)).map((key) => int(key)))];
     if (ids.length === 0) return names;
     const table: Record<Exclude<ProductSalesGrouping, 'none'>, SQL> = {
+      warehouse: sql`SELECT id, name FROM public.warehouses`,
       category: sql`SELECT id, name FROM public.categories`,
       brand: sql`SELECT id, name FROM public.suppliers`,
       segment: sql`SELECT id, name FROM public.segments`,

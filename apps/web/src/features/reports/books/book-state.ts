@@ -168,5 +168,49 @@ export function useDrill(order: readonly string[] = NONE) {
   return { open, toggle, reset, all, hidden };
 }
 
+/** How many rows a report draws by itself; a longer group ends with «Бүгдийг харуулах». */
+export const SHOWN_ROWS = 5_000;
+
+/**
+ * How many rows each group may draw so that together they stay within `budget`: short groups are
+ * drawn whole and the long ones share what is left evenly, so every group shows some of its rows.
+ */
+export function groupCap(sizes: readonly number[], budget: number = SHOWN_ROWS): number {
+  let left = budget;
+  const sorted = [...sizes].sort((a, b) => a - b);
+  for (const [index, size] of sorted.entries()) {
+    const share = Math.floor(left / (sorted.length - index));
+    if (size > share) return share;
+    left -= size;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+/**
+ * The rows a long report draws (over 10,000 product × location rows on the live stock): each
+ * group's first `groupCap` rows until its «Бүгдийг харуулах» is pressed. The groups' sums and the
+ * total always read every row. Another report (another `rows`) starts closed again.
+ */
+export function useShownRows<T>(
+  groups: readonly { key: string; name: string; rows: readonly T[] }[],
+) {
+  const [full, setFull] = useState<{ of: unknown; keys: ReadonlySet<string> }>({
+    of: groups,
+    keys: new Set(),
+  });
+  const keys = full.of === groups ? full.keys : null;
+  const cap = useMemo(() => groupCap(groups.map((group) => group.rows.length)), [groups]);
+  const shown = useMemo(
+    () =>
+      groups.map((group) => {
+        const rows = keys?.has(group.key) ? group.rows : group.rows.slice(0, cap);
+        return { ...group, shown: rows, rest: group.rows.length - rows.length };
+      }),
+    [groups, keys, cap],
+  );
+  const showAll = (key: string) => setFull({ of: groups, keys: new Set([...(keys ?? []), key]) });
+  return { groups: shown, showAll };
+}
+
 const NONE: readonly string[] = [];
 const DRILL = 'o';
