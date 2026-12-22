@@ -30,3 +30,14 @@ The company keeps its staff, schedules and time requests in timely.mn. Bto has h
 ## Related
 
 ADR-0027, ADR-0114, ADR-0128, ADR-0131, docs/modules/hr.md, docs/modules/mobile.md.
+
+## Addendum 2026-12-23: an approved punch request moves the punch pressed at another time
+
+Owner, 2026-12-23: «би 9:30-д ирсэн дарсан … 9 цагт ирсэн гэдэг хүсэлт өгсөн … хүсэлтийг батлахад миний тухайн өдрийн ирсэн цаг 9 цаг болдог». Approval only added a punch, so on a day that already had the arrival it was refused (`ATTENDANCE_EVENT_ORDER`) and the time stayed. Now, in the approval's transaction (`requestedPunch` in `@tugeel/shared/hr`):
+
+1. A punch the day misses is added, as before.
+2. An arrival pressed after the requested one, or a leaving pressed before it, is struck out (the reason is the request's note) and the requested one takes its place at the same site. A punch is still never rewritten (ADR-0131 #3); both rows stay in the day's log.
+3. The same punch asked twice, to the minute, is approved and writes nothing.
+4. A moment inside time already worked (leaving 13:00 on a day worked 09:00–18:00) is refused with `ATTENDANCE_REQUEST_INSIDE`: it may be the correction of the evening or a missed walk out at noon, and guessing would cut paid hours. HR corrects that day in «Ирцийн бүртгэл».
+
+Days, reports, lateness and pay read the live events, so they follow at once.

@@ -157,6 +157,49 @@ export function summarizeDay(
   };
 }
 
+/**
+ * What a requested punch does to a day (ADR-0144, addendum 2026-12-23), the day's live events
+ * oldest first. ADD: the day misses this punch. REPLACE: the day has the same punch, pressed late
+ * (an arrival after the one asked) or early (a leaving before it), and the requested one takes its
+ * place. SAME: it is there already, to the minute (the request was sent twice). INSIDE: the moment lies within time already worked, so it would only cut that time.
+ * ORDER: IN and OUT would not alternate (a leaving on a day without an arrival).
+ */
+export type RequestedPunch<T> =
+  | { type: 'ADD' }
+  | { type: 'REPLACE'; event: T }
+  | { type: 'SAME'; event: T }
+  | { type: 'INSIDE'; from: T }
+  | { type: 'ORDER' };
+
+export function requestedPunch<T extends { kind: AttendanceKind; at: Date }>(
+  events: readonly T[],
+  kind: AttendanceKind,
+  at: Date,
+): RequestedPunch<T> {
+  const minute = (moment: Date) => Math.floor(moment.getTime() / 60_000);
+  const there = events.find((event) => event.kind === kind && minute(event.at) === minute(at));
+  if (there) return { type: 'SAME', event: there };
+  const before = events.filter((event) => event.at.getTime() <= at.getTime());
+  const after = events.slice(before.length);
+  const fits = (left: readonly T[], right: readonly T[]) =>
+    punchesAlternate([...left, { kind }, ...right]);
+  if (fits(before, after)) return { type: 'ADD' };
+  const same = kind === 'IN' ? after[0] : before.at(-1);
+  if (
+    same?.kind === kind &&
+    (kind === 'IN' ? fits(before, after.slice(1)) : fits(before.slice(0, -1), after))
+  ) {
+    return { type: 'REPLACE', event: same };
+  }
+  const last = before.at(-1);
+  return last?.kind === 'IN' ? { type: 'INSIDE', from: last } : { type: 'ORDER' };
+}
+
+/** Whether a day's punches, oldest first, go IN, OUT, IN … */
+export function punchesAlternate(events: readonly { kind: AttendanceKind }[]): boolean {
+  return events.every((event, index) => event.kind === (index % 2 === 0 ? 'IN' : 'OUT'));
+}
+
 function minutesBetween(from: string, to: string): number {
   return Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 60_000));
 }

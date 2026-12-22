@@ -5,6 +5,7 @@ import {
   hoursAndMinutes,
   isWorkday,
   minutesOf,
+  requestedPunch,
   summarizeDay,
   timeOf,
   ubMinutesOf,
@@ -96,5 +97,36 @@ describe('distanceMeters', () => {
     // About 111 m per 0.001° of latitude.
     expect(distanceMeters(site, { lat: '49.635500', lng: '100.162300' })).toBeGreaterThan(105);
     expect(distanceMeters(site, { lat: '49.635500', lng: '100.162300' })).toBeLessThan(118);
+  });
+});
+
+describe('a requested punch on a day that has punches', () => {
+  const day = (...events: ['IN' | 'OUT', string][]) =>
+    events.map(([kind, time]) => ({ kind, at: new Date(ub(time)) }));
+  const ask = (events: ReturnType<typeof day>, kind: 'IN' | 'OUT', time: string) => {
+    const plan = requestedPunch(events, kind, new Date(ub(time)));
+    return plan.type === 'REPLACE' ? `REPLACE ${events.indexOf(plan.event)}` : plan.type;
+  };
+  it('is added when the day misses it', () => {
+    expect(ask([], 'IN', '09:00')).toBe('ADD');
+    expect(ask(day(['IN', '09:00']), 'OUT', '18:00')).toBe('ADD');
+  });
+  it('takes the place of an arrival pressed late or a leaving pressed early', () => {
+    expect(ask(day(['IN', '09:30']), 'IN', '09:00')).toBe('REPLACE 0');
+    const lunch = day(['IN', '09:30'], ['OUT', '13:00'], ['IN', '14:20'], ['OUT', '17:00']);
+    expect(ask(lunch, 'IN', '09:00')).toBe('REPLACE 0');
+    expect(ask(lunch, 'OUT', '13:20')).toBe('REPLACE 1');
+    expect(ask(lunch, 'IN', '14:00')).toBe('REPLACE 2');
+    expect(ask(lunch, 'OUT', '18:00')).toBe('REPLACE 3');
+  });
+  it('is there already when the same minute was asked twice', () => {
+    expect(ask(day(['IN', '09:00'], ['OUT', '18:00']), 'IN', '09:00')).toBe('SAME');
+    expect(ask(day(['IN', '09:00'], ['OUT', '18:00']), 'OUT', '18:00')).toBe('SAME');
+  });
+  it('is refused inside worked time and for a leaving without an arrival', () => {
+    const full = day(['IN', '09:00'], ['OUT', '18:00']);
+    expect(ask(full, 'OUT', '13:00')).toBe('INSIDE');
+    expect(ask(full, 'IN', '14:00')).toBe('INSIDE');
+    expect(ask([], 'OUT', '18:00')).toBe('ORDER');
   });
 });
