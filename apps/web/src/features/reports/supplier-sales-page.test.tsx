@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it } from 'vitest';
@@ -25,6 +25,7 @@ const REPORT: SupplierSalesReport = {
   reps: [{ id: 55, name: 'Милко ХТ' }],
   repDocuments: [],
   repDocumentsTotal: '0.00',
+  repDocumentsQty: '0.000',
   repProducts: [product({ name: 'Сүү' })],
   repProductsTotals: { qty: '5.000', sales: '10000.00' },
   otherProducts: [
@@ -108,8 +109,51 @@ describe('supplier sales rows', () => {
     });
     expect(await screen.findAllByRole('link', { name: 'Хаан Чипс' })).toHaveLength(2);
     await userEvent.click(screen.getByText(mn.reports.supplierSales.rows.byProduct));
-    expect(await screen.findByText('1,205')).toBeInTheDocument();
+    // The product's row and the total under it.
+    expect(await screen.findAllByText('1,205')).toHaveLength(2);
     expect(paramsOf('Хаан Чипс')).toMatchObject({ pr: '11', by: 'user' });
+  });
+
+  it('ends each view with its whole count and amount', async () => {
+    open('repDocuments', {
+      ...REPORT,
+      repDocuments: [
+        {
+          kind: 'INVOICE',
+          id: 1,
+          number: 'Б-1',
+          date: '2026-12-21',
+          orderId: 5,
+          orderNumber: 'З-5',
+          customerId: 3,
+          customerName: 'Дэлгүүр',
+          lines: 2,
+          qty: '1500.000',
+          sales: '110000.00',
+        },
+        {
+          kind: 'CREDIT_NOTE',
+          id: 2,
+          number: 'Б-2',
+          date: '2026-12-21',
+          orderId: 5,
+          orderNumber: 'З-5',
+          customerId: 3,
+          customerName: 'Дэлгүүр',
+          lines: 1,
+          qty: '-1.000',
+          sales: '-1100.00',
+        },
+      ],
+      repDocumentsTotal: '108900.00',
+      repDocumentsQty: '1499.000',
+    });
+    const total = (await screen.findByText('Нийт 2 баримт')).closest('tr');
+    expect(
+      within(total ?? document.body)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Нийт 2 баримт', '', '', '', '3', '1,499', '108,900', '']);
   });
 
   it('shows who downloaded a PDF with which conditions, and opens the report with them', async () => {

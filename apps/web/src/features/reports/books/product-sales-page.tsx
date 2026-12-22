@@ -62,6 +62,7 @@ import {
   DrillRow,
   EmptyRow,
   GroupRow,
+  MoreRows,
   HeadLabel,
   MultiPick,
   NoteRow,
@@ -82,6 +83,7 @@ import {
   useBookParams,
   useDrill,
   usePromptDates,
+  useShownRows,
   type PickedProduct,
   pickedProductsOf,
 } from './book-state';
@@ -94,8 +96,11 @@ import {
   salesReport,
 } from './product-sales-cube';
 
-const GROUPINGS = ['none', 'category', 'brand', 'segment', 'user'] as const;
+const GROUPINGS = ['warehouse', 'none', 'category', 'brand', 'segment', 'user'] as const;
 type Grouping = (typeof GROUPINGS)[number];
+/** «Байршил-Бараа» unless the address says otherwise (owner 2026-12-23). */
+const groupingOf = (value: string | null): Grouping =>
+  GROUPINGS.find((grouping) => grouping === value) ?? 'warehouse';
 const SOURCES = ['ALL', 'WHOLESALE', 'POS'] as const;
 const KINDS = ['ALL', 'SALES', 'RETURNS'] as const;
 type Source = (typeof SOURCES)[number];
@@ -122,7 +127,7 @@ const RETURN_KINDS: readonly ProductSalesDocument['kind'][] = ['CREDIT_NOTE', 'P
 function useProductSalesQuery() {
   const params = useBookParams();
   const { search } = params;
-  const grouping: Grouping = GROUPINGS.find((value) => value === search.get('by')) ?? 'none';
+  const grouping = groupingOf(search.get('by'));
   const payments = search.get('pay') === '1';
   const query = useMemo<ProductSalesQuery | null>(() => {
     if (!params.ready) return null;
@@ -428,13 +433,13 @@ function SalesConditionBar(props: {
     >
       <Combobox
         aria-label={t('reports.books.prompt.grouping')}
-        value={search.get('by') ?? ''}
+        value={props.state.grouping === 'none' ? '' : props.state.grouping}
         emptyLabel={t('reports.books.prompt.groupings.none')}
         options={GROUPINGS.filter((g) => g !== 'none').map((value) => ({
           value,
           label: t(`reports.books.prompt.groupings.${value}`),
         }))}
-        onChange={(value) => update({ by: value })}
+        onChange={(value) => update({ by: value || 'none' })}
       />
       <FilterToggle
         label={t('reports.books.prompt.payments')}
@@ -579,7 +584,7 @@ function ProductSalesPrompt(props: {
     setKind(search.get('kind') ?? 'ALL');
     setBrands(search.getAll('br'));
     setSegments(search.getAll('sg'));
-    setGrouping(GROUPINGS.find((value) => value === search.get('by')) ?? 'none');
+    setGrouping(groupingOf(search.get('by')));
     setPayments(search.get('pay') === '1');
   }, [props.open, search]);
   const categories = useMemo(
@@ -598,7 +603,7 @@ function ProductSalesPrompt(props: {
       c: customerId,
       cn: customerId ? (customer ? `${customer.name} · ${customer.code}` : customerLabel) : null,
       src: source === 'ALL' ? null : source,
-      by: grouping === 'none' ? null : grouping,
+      by: grouping,
       pr: products.map((product) => String(product.id)),
       prn: products.map((product) => product.label),
       cat: categoryId,
@@ -730,7 +735,7 @@ function ProductSalesPrompt(props: {
               value,
               label: t(`reports.books.prompt.groupings.${value}`),
             }))}
-            onChange={(value) => setGrouping(GROUPINGS.find((g) => g === value) ?? 'none')}
+            onChange={(value) => setGrouping(groupingOf(value))}
           />
           <CheckField
             id="book-payments"
@@ -830,13 +835,12 @@ function ProductSalesTable(props: {
   documentsOf: DocumentsOf;
   onPrompt: () => void;
 }) {
-  const { t } = useTranslation();
   const { costs } = props;
   const payments = props.report?.payments ?? [];
   const span = (costs ? 10 : 7) + payments.length;
   const groups = useMemo(() => {
     const rows = props.report?.rows ?? [];
-    if (props.grouping === 'none') return [{ key: '', name: '', rows: [...rows] }];
+    if (props.grouping === 'none') return [{ key: '', name: '', rows }];
     const map = new Map<string, { key: string; name: string; rows: ProductSalesRow[] }>();
     for (const row of rows) {
       const key = row.group ?? 'NONE';
@@ -848,7 +852,11 @@ function ProductSalesTable(props: {
       (a, b) => groupRank(a.key) - groupRank(b.key) || a.name.localeCompare(b.name, 'mn'),
     );
   }, [props.report?.rows, props.grouping]);
-  const order = useMemo(() => groups.flatMap((group) => group.rows.map(salesRowKey)), [groups]);
+  const shown = useShownRows<ProductSalesRow>(groups);
+  const order = useMemo(
+    () => shown.groups.flatMap((group) => group.shown.map(salesRowKey)),
+    [shown.groups],
+  );
   const drill = useDrill(order);
   const columns = productSalesColumns(costs, payments.length);
   const head = <ProductSalesHead costs={costs} payments={payments} />;
@@ -913,7 +921,7 @@ function ProductSalesTable(props: {
       {head}
       <TableBody>
         <DetailCapRow colSpan={span} hidden={drill.hidden} />
-        {groups.map((group) => (
+        {shown.groups.map((group) => (
           <Fragment key={group.key}>
             {props.grouping !== 'none' ? (
               <GroupRow>
@@ -921,7 +929,7 @@ function ProductSalesTable(props: {
                 {totalCells(sumOf(group.rows))}
               </GroupRow>
             ) : null}
-            {group.rows.map((row) => {
+            {group.shown.map((row) => {
               const key = salesRowKey(row);
               const expanded = drill.open.has(key);
               const toggle = () => drill.toggle(key);
@@ -961,12 +969,10 @@ function ProductSalesTable(props: {
                 </Fragment>
               );
             })}
+            <MoreRows colSpan={span} rest={group.rest} onShowAll={() => shown.showAll(group.key)} />
           </Fragment>
         ))}
         <TotalRow labelSpan={3}>{totalCells(props.report.totals)}</TotalRow>
-        {props.report.truncated ? (
-          <NoteRow colSpan={span}>{t('reports.prompt.truncated')}</NoteRow>
-        ) : null}
       </TableBody>
     </BookTable>
   );

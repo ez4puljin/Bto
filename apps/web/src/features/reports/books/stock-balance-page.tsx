@@ -47,6 +47,7 @@ import {
   DrillRow,
   EmptyRow,
   GroupRow,
+  MoreRows,
   MultiPick,
   ProductMultiPick,
   NoteRow,
@@ -65,24 +66,23 @@ import {
   useBookParams,
   useDrill,
   usePromptDates,
+  useShownRows,
   type PickedProduct,
   pickedProductsOf,
 } from './book-state';
 import { ReceiptBonusRow } from './receipt-bonus-row';
 
-type Grouping = 'product' | 'warehouse' | 'category';
-const GROUPINGS: readonly Grouping[] = ['product', 'warehouse', 'category'];
+const GROUPINGS = ['warehouse', 'product', 'category'] as const;
+type Grouping = (typeof GROUPINGS)[number];
+/** «Байршил-Бараа» unless the address says otherwise (owner 2026-12-23). */
+const groupingOf = (value: string | null): Grouping =>
+  GROUPINGS.find((grouping) => grouping === value) ?? 'warehouse';
 const GROUPS = ['opening', 'in', 'out', 'closing'] as const;
 
 function useStockBalanceQuery() {
   const params = useBookParams();
   const { search } = params;
-  const grouping: Grouping =
-    search.get('by') === 'warehouse'
-      ? 'warehouse'
-      : search.get('by') === 'category'
-        ? 'category'
-        : 'product';
+  const grouping = groupingOf(search.get('by'));
   const query = useMemo<StockBalanceQuery | null>(() => {
     if (!params.ready) return null;
     const warehouseIds = idsParam(search, 'w');
@@ -207,6 +207,7 @@ function StockBalancePrompt(props: {
     setWarehouses(search.getAll('w'));
     setCategoryId(search.get('cat') ?? '');
     setProducts(pickedProductsOf(search));
+    setGrouping(groupingOf(search.get('by')));
   }, [props.open, search]);
   const categories = useMemo(
     () => categoryOptions(props.options?.categories ?? []),
@@ -223,7 +224,7 @@ function StockBalancePrompt(props: {
       catn: categories.find((c) => c.value === categoryId)?.label,
       pr: products.map((product) => String(product.id)),
       prn: products.map((product) => product.label),
-      by: grouping === 'product' ? null : grouping,
+      by: grouping,
     });
     props.onOpenChange(false);
   };
@@ -273,9 +274,7 @@ function StockBalancePrompt(props: {
               value,
               label: t(`reports.books.prompt.groupings.${value}`),
             }))}
-            onChange={(value) =>
-              setGrouping(value === 'warehouse' || value === 'category' ? value : 'product')
-            }
+            onChange={(value) => setGrouping(groupingOf(value))}
           />
         </>
       }
@@ -356,20 +355,23 @@ function StockBalanceTable(props: {
   const span = values ? 11 : 7;
   const groups = useMemo(() => {
     const rows = props.rows ?? [];
-    if (props.grouping === 'product') return [['', [...rows]] as const];
+    if (props.grouping === 'product') return [{ key: '', name: '', rows }];
     const map = new Map<string, StockBalanceRow[]>();
     for (const row of rows) {
       const key =
         props.grouping === 'warehouse'
           ? (row.warehouseName ?? '')
           : (row.categoryName ?? t('reports.books.table.noCategory'));
-      map.set(key, [...(map.get(key) ?? []), row]);
+      const group = map.get(key);
+      if (group) group.push(row);
+      else map.set(key, [row]);
     }
-    return [...map.entries()];
+    return [...map.entries()].map(([key, grouped]) => ({ key, name: key, rows: grouped }));
   }, [props.rows, props.grouping, t]);
+  const shown = useShownRows<StockBalanceRow>(groups);
   const order = useMemo(
-    () => groups.flatMap(([, rows]) => rows.filter(balanceMoved).map(balanceRowKey)),
-    [groups],
+    () => shown.groups.flatMap((g) => g.shown.filter(balanceMoved).map(balanceRowKey)),
+    [shown.groups],
   );
   const drill = useDrill(order);
   const columns = stockBalanceColumns(values);
@@ -425,7 +427,7 @@ function StockBalanceTable(props: {
       <StockBalanceHead values={values} />
       <TableBody>
         <DetailCapRow colSpan={span} hidden={drill.hidden} />
-        {groups.map(([groupName, rows]) => (
+        {shown.groups.map(({ key: groupName, rows, shown: drawn, rest }) => (
           <Fragment key={groupName}>
             {props.grouping !== 'product' ? (
               <GroupRow>
@@ -433,7 +435,7 @@ function StockBalanceTable(props: {
                 {sums(valueSum(rows))}
               </GroupRow>
             ) : null}
-            {rows.map((row) => {
+            {drawn.map((row) => {
               const key = balanceRowKey(row);
               const expanded = drill.open.has(key);
               const toggle = () => drill.toggle(key);
@@ -473,6 +475,7 @@ function StockBalanceTable(props: {
                 </Fragment>
               );
             })}
+            <MoreRows colSpan={span} rest={rest} onShowAll={() => shown.showAll(groupName)} />
           </Fragment>
         ))}
         <TotalRow labelSpan={3}>{sums(props.totals)}</TotalRow>

@@ -74,7 +74,7 @@ describe('stock report exports', () => {
       reason: null,
       sourceWarehouse: null,
       destWarehouse: null,
-      authorName: null,
+      authorName: 'Bat',
       partyKind: 'SUPPLIER',
       partyId: 1,
       partyName: 'Supplier',
@@ -99,6 +99,8 @@ describe('stock report exports', () => {
       }),
     );
     expect(headers).not.toContain(labels.inValue);
+    expect(headers.at(-1)).toBe(labels.author);
+    expect(column(labels.author)).toEqual(['Bat', 'Bat', 'Bat', 'Bat', 'Bat']);
     expect(column(labels.number)).toEqual(['R1', 'R1', 'R2', 'R2', 'R3']);
     expect(column(labels.description)).toEqual([
       'Rice',
