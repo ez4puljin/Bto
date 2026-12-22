@@ -35677,7 +35677,9 @@ export interface components {
             customerId: number | null;
             customerName: string | null;
             lines: number;
-            /** @description Net of VAT and city tax; a return negative */
+            /** @description Base units; a return negative */
+            qty: string;
+            /** @description As invoiced, taxes included; a return negative */
             sales: string;
         };
         SupplierSalesProduct: {
@@ -35692,7 +35694,7 @@ export interface components {
             app: boolean;
             /** @description Base units */
             qty: string;
-            /** @description Net of VAT */
+            /** @description As invoiced, taxes included */
             sales: string;
         };
         SupplierSalesTotals: {
@@ -35726,6 +35728,8 @@ export interface components {
             reps: components["schemas"]["SupplierSalesName"][];
             repDocuments: components["schemas"]["SupplierSalesDocument"][];
             repDocumentsTotal: string;
+            /** @description Base units */
+            repDocumentsQty: string;
             repProducts: components["schemas"]["SupplierSalesProduct"][];
             repProductsTotals: components["schemas"]["SupplierSalesTotals"];
             otherProducts: components["schemas"]["SupplierSalesProduct"][];

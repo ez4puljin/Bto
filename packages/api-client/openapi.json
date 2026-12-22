@@ -131295,9 +131295,13 @@
           "lines": {
             "type": "number"
           },
+          "qty": {
+            "type": "string",
+            "description": "Base units; a return negative"
+          },
           "sales": {
             "type": "string",
-            "description": "Net of VAT and city tax; a return negative"
+            "description": "As invoiced, taxes included; a return negative"
           }
         },
         "required": [
@@ -131310,6 +131314,7 @@
           "customerId",
           "customerName",
           "lines",
+          "qty",
           "sales"
         ]
       },
@@ -131348,7 +131353,7 @@
           },
           "sales": {
             "type": "string",
-            "description": "Net of VAT"
+            "description": "As invoiced, taxes included"
           }
         },
         "required": [
@@ -131478,6 +131483,10 @@
           "repDocumentsTotal": {
             "type": "string"
           },
+          "repDocumentsQty": {
+            "type": "string",
+            "description": "Base units"
+          },
           "repProducts": {
             "type": "array",
             "items": {
@@ -131516,6 +131525,7 @@
           "reps",
           "repDocuments",
           "repDocumentsTotal",
+          "repDocumentsQty",
           "repProducts",
           "repProductsTotals",
           "otherProducts",
