@@ -353,6 +353,7 @@ export class ProductSalesDataLinesDto {
 
 @ApiSchema({ name: 'ProductSalesDataNames' })
 export class ProductSalesDataNamesDto {
+  @ApiProperty({ type: [ProductSalesNameDto] }) warehouses: ProductSalesNameDto[];
   @ApiProperty({ type: [ProductSalesNameDto] }) categories: ProductSalesNameDto[];
   @ApiProperty({ type: [ProductSalesNameDto] }) brands: ProductSalesNameDto[];
   @ApiProperty({ type: [ProductSalesNameDto] }) segments: ProductSalesNameDto[];

@@ -56027,6 +56027,7 @@
               "type": "string",
               "enum": [
                 "none",
+                "warehouse",
                 "category",
                 "brand",
                 "segment",
@@ -56253,6 +56254,7 @@
               "type": "string",
               "enum": [
                 "none",
+                "warehouse",
                 "category",
                 "brand",
                 "segment",
@@ -56536,6 +56538,7 @@
               "type": "string",
               "enum": [
                 "none",
+                "warehouse",
                 "category",
                 "brand",
                 "segment",
@@ -132389,6 +132392,7 @@
           "by": {
             "enum": [
               "none",
+              "warehouse",
               "category",
               "brand",
               "segment",
@@ -132634,6 +132638,12 @@
       "ProductSalesDataNames": {
         "type": "object",
         "properties": {
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductSalesName"
+            }
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -132660,6 +132670,7 @@
           }
         },
         "required": [
+          "warehouses",
           "categories",
           "brands",
           "segments",

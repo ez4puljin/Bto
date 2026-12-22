@@ -9,6 +9,7 @@ import { SupplierPicker, type PickedSupplier } from '@/features/partners/supplie
 import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { useAction } from '@/lib/use-action';
+import { cn } from '@/lib/utils';
 import {
   type BookOptions,
   type StockDocType,
@@ -183,8 +184,8 @@ export function StockDocumentsPage() {
 }
 
 /**
- * Number, date, description, type, author, party, quantity, the cost for the margins right, total
- * and net (the whole width, landscape A4).
+ * Number, date, description, type, party, quantity, the cost for the margins right, total, net and
+ * the author last (owner 2026-12-23) (the whole width, landscape A4).
  */
 function stockDocumentColumns(values: boolean): BookColumn[] {
   return [
@@ -192,12 +193,12 @@ function stockDocumentColumns(values: boolean): BookColumn[] {
     COL.date,
     textColumn(20, 10),
     COL.docType,
-    COL.person,
     textColumn(14, 9),
     COL.qty,
     ...(values ? [COL.money] : []),
     COL.money,
     COL.money,
+    COL.person,
   ];
 }
 
@@ -349,7 +350,7 @@ function StockDocumentsHead({ values }: { values: boolean }) {
   return (
     <TableHeader>
       <TableRow>
-        {(['number', 'date', 'description', 'docType', 'author', 'party'] as const).map((key) => (
+        {(['number', 'date', 'description', 'docType', 'party'] as const).map((key) => (
           <TableHead key={key} className={key === 'party' ? GROUP_END : undefined}>
             {t(`reports.books.columns.${key}`)}
           </TableHead>
@@ -359,7 +360,10 @@ function StockDocumentsHead({ values }: { values: boolean }) {
           <TableHead className="text-right">{t('reports.books.columns.cost')}</TableHead>
         ) : null}
         <TableHead className="text-right">{t('reports.books.columns.total')}</TableHead>
-        <TableHead className="text-right">{t('reports.books.columns.net')}</TableHead>
+        <TableHead className={cn('text-right', GROUP_END)}>
+          {t('reports.books.columns.net')}
+        </TableHead>
+        <TableHead>{t('reports.books.columns.author')}</TableHead>
       </TableRow>
     </TableHeader>
   );
@@ -421,12 +425,14 @@ function StockDocumentsTable(props: {
                 <TableCell className="tabular-nums">{row.date}</TableCell>
                 <TextCell text={describe(row)} />
                 <TextCell text={t(`reports.books.docTypes.${row.docType}`)} />
-                <TextCell text={row.authorName ?? ''} />
                 <TextCell text={row.partyName ?? ''} className={GROUP_END} />
                 <TableCell className={NUM}>{movedQty(row)}</TableCell>
                 {values ? <TableCell className={NUM}>{money(movedValue(row))}</TableCell> : null}
                 <TableCell className={NUM}>{row.total === null ? '' : money(row.total)}</TableCell>
-                <TableCell className={NUM}>{row.net === null ? '' : money(row.net)}</TableCell>
+                <TableCell className={cn(NUM, GROUP_END)}>
+                  {row.net === null ? '' : money(row.net)}
+                </TableCell>
+                <TextCell text={row.authorName ?? ''} />
               </DrillRow>
               {expanded ? (
                 <DocumentDetail
@@ -437,14 +443,17 @@ function StockDocumentsTable(props: {
                   span={span}
                 />
               ) : (
-                <ReceiptBonusRow freeInQty={row.freeInQty} quantityColumn={7} columns={span} />
+                <ReceiptBonusRow freeInQty={row.freeInQty} quantityColumn={6} columns={span} />
               )}
             </Fragment>
           );
         })}
-        <TotalRow labelSpan={values ? 8 : 7}>
+        <TotalRow labelSpan={values ? 7 : 6}>
           <TableCell className={NUM}>{money(props.report.totals.total, '0')}</TableCell>
-          <TableCell className={NUM}>{money(props.report.totals.net, '0')}</TableCell>
+          <TableCell className={cn(NUM, GROUP_END)}>
+            {money(props.report.totals.net, '0')}
+          </TableCell>
+          <TableCell />
         </TotalRow>
         {props.report.truncated ? (
           <NoteRow colSpan={span}>{t('reports.prompt.truncated')}</NoteRow>
@@ -516,7 +525,7 @@ function DocumentDetail(props: {
           <Fragment key={`${line.productId}:${line.warehouseId}`}>
             <DetailRow emphasized href={href} peek={peek} label={detailText(line.sku, parts)}>
               <DetailLabel number={line.sku} parts={parts} colSpan={3} />
-              <TextCell text={line.warehouseName} colSpan={3} className={GROUP_END} />
+              <TextCell text={line.warehouseName} colSpan={2} className={GROUP_END} />
               <TableCell className={NUM}>
                 {quantity(regularQty(line.qty, line.freeInQty))}
               </TableCell>
@@ -524,9 +533,10 @@ function DocumentDetail(props: {
                 <TableCell className={NUM}>{amount(line.value, props.precision)}</TableCell>
               ) : null}
               <TableCell />
+              <TableCell className={GROUP_END} />
               <TableCell />
             </DetailRow>
-            <ReceiptBonusRow freeInQty={line.freeInQty} quantityColumn={7} columns={props.span} />
+            <ReceiptBonusRow freeInQty={line.freeInQty} quantityColumn={6} columns={props.span} />
           </Fragment>
         );
       })}

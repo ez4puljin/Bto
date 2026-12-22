@@ -85,7 +85,7 @@ export function stockBalanceWorkbook(report: StockBalanceReport): Promise<Buffer
 /** «Борлуулалт /Бараагаар/» as an Excel sheet. */
 export function productSalesWorkbook(report: ProductSalesReport): Promise<Buffer> {
   const costs = report.totals.cost !== null;
-  // A category is a column already; a brand, segment or author gets one in front.
+  // A category is a column already; a location, brand, segment or author gets one in front.
   const groupColumn = report.by === 'none' || report.by === 'category' ? null : report.by;
   const amountOf = (paid: readonly { key: string; amount: string }[], key: string) =>
     paid.find((p) => p.key === key)?.amount ?? null;
@@ -102,7 +102,12 @@ export function productSalesWorkbook(report: ProductSalesReport): Promise<Buffer
     ...(costs ? [number(L.cost), number(L.profit), number(L.margin)] : []),
     ...report.payments.map((payment) => number(payment.name)),
   ];
-  const rows: ExcelRow[] = report.rows.map((row) => [
+  // Each location's products stand together, as on the screen (the sort keeps the rows' order).
+  const sorted =
+    report.by === 'warehouse'
+      ? [...report.rows].sort((a, b) => (a.groupName ?? '').localeCompare(b.groupName ?? '', 'mn'))
+      : report.rows;
+  const rows: ExcelRow[] = sorted.map((row) => [
     ...(groupColumn ? [row.groupName] : []),
     row.sku,
     row.name,
@@ -131,13 +136,13 @@ export function stockDocumentsWorkbook(report: StockDocumentsReport): Promise<Bu
     date(L.date),
     text(L.docType),
     text(L.description),
-    text(L.author),
     text(L.party),
     number(L.inQty),
     number(L.outQty),
     ...(values ? [number(L.inValue), number(L.outValue)] : []),
     number(L.total),
     number(L.net),
+    text(L.author),
   ];
   const rows = report.rows.flatMap((row) => {
     const document = [row.number, row.date, types[row.docType]];
@@ -155,15 +160,25 @@ export function stockDocumentsWorkbook(report: StockDocumentsReport): Promise<Bu
       (qty) => [
         ...document,
         description,
-        row.authorName,
         row.partyName,
         qty,
         row.outQty,
         ...(values ? [row.inValue, row.outValue] : []),
         row.total,
         row.net,
+        row.authorName,
       ],
-      (qty) => [...document, L.freeInQty, row.authorName, row.partyName, qty],
+      (qty) => [
+        ...document,
+        L.freeInQty,
+        row.partyName,
+        qty,
+        null,
+        ...(values ? [null, null] : []),
+        null,
+        null,
+        row.authorName,
+      ],
     );
   });
   return tableWorkbook(

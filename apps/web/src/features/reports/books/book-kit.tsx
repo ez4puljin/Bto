@@ -1069,6 +1069,19 @@ export function NoteRow({ colSpan, children }: { colSpan: number; children: Reac
   );
 }
 
+/** The end of a group drawn in part (`useShownRows`): how many rows are left and all of them on a click. */
+export function MoreRows(props: { colSpan: number; rest: number; onShowAll: () => void }) {
+  const { t } = useTranslation();
+  if (props.rest <= 0) return null;
+  return (
+    <NoteRow colSpan={props.colSpan}>
+      <Button variant="link" size="sm" className="h-auto px-1" onClick={props.onShowAll}>
+        {t('reports.prompt.moreRows', { rest: props.rest.toLocaleString('en-US') })}
+      </Button>
+    </NoteRow>
+  );
+}
+
 /** The one row of an empty result: «Энэ нөхцөлд мөр алга» and «Нөхцөл өөрчлөх». */
 export function EmptyRow({ colSpan, onPrompt }: { colSpan: number; onPrompt: () => void }) {
   const { t } = useTranslation();

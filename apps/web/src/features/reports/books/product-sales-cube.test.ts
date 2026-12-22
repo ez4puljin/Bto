@@ -83,6 +83,10 @@ function data(): ProductSalesData {
     ],
     customers: [{ id: 5, name: 'Дэлгүүр', categoryId: 9 }],
     names: {
+      warehouses: [
+        { id: 3, name: 'Агуулах' },
+        { id: 6, name: 'Заал' },
+      ],
       categories: [],
       brands: [{ id: 50, name: 'Брэнд А' }],
       segments: [
@@ -194,6 +198,21 @@ describe('salesDocuments', () => {
       { key: 'T2', amount: '166.67' },
     ]);
     expect(docs.rows[0]?.customerName).toBe('Дэлгүүр');
+  });
+});
+
+describe('by location', () => {
+  it('puts a product under each location that sold it, with its own documents', () => {
+    const cube = buildCube(data());
+    const report = salesReport(cube, ALL, 'warehouse', false, NAMES);
+    expect(report.rows.map((row) => [row.groupName, row.productId, row.qty, row.sales])).toEqual([
+      ['Агуулах', 100, '9', '900.00'],
+      ['Заал', 100, '3', '333.33'],
+      ['Агуулах', 101, '2', '300.00'],
+      ['Заал', 101, '1.5', '150.00'],
+    ]);
+    const documents = salesDocuments(cube, ALL, 'warehouse', 100, '6', false);
+    expect(documents.rows.map((doc) => doc.number)).toEqual(['POS-1']);
   });
 });
 
