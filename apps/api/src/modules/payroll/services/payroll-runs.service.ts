@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { WeekPlan } from '@tugeel/shared/hr';
 import { Decimal, toMoney } from '@tugeel/shared/money';
 import {
+  BUILT_KPI_SOURCES,
   attendanceCounts,
   attendanceScore,
   capDeductions,
@@ -13,12 +14,13 @@ import {
   type KpiFrequency,
   type KpiRule,
   type KpiSource,
+  KPI_RACE_LIMITS,
+  KPI_RACE_PERCENT_PATTERN,
   kpiEarned,
   type PayrollAdjustmentKind,
   type PayrollAttendanceCounts,
   type PayrollAttendanceDay,
   PAYROLL_LIMITS,
-  PAYROLL_PERCENT_PATTERN,
   type PayrollRunStatus,
   type PayrollSalaryDays,
   type PayrollSettings,
@@ -49,7 +51,9 @@ import {
 import { employedIn, PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
 import { PayrollPositionKpisService } from './payroll-position-kpis.service';
 import { PayrollSettingsService, settingsOf } from './payroll-settings.service';
-import { type MeasuredKpiScore, PayrollKpiRatingsService } from './payroll-kpi-ratings.service';
+import type { MeasuredKpiScore } from '../kpi-measures';
+import { PayrollKpiRatingsService } from './payroll-kpi-ratings.service';
+import { PayrollKpiScoresService } from './payroll-kpi-scores.service';
 import {
   type ActivePayTerms,
   KPI_ITEM_KEY,
@@ -281,7 +285,7 @@ interface MonthFacts {
   attendanceTo: string | null;
   /** Each person's week plan: the fixed salary's workdays (ADR-0235, 2026-11-21). */
   plans: Map<number, WeekPlan>;
-  /** By user and item key: the ratings' month scores (ADR-0385). */
+  /** By user and item key: the ratings' and the tills' month scores (ADR-0385, ADR-0386). */
   scores: Map<number, Map<string, MeasuredKpiScore>>;
 }
 
@@ -291,6 +295,12 @@ const NO_SCORES: ReadonlyMap<string, MeasuredKpiScore> = new Map();
 /** An item its evaluator rates period by period (ADR-0385): its score is the ratings' average. */
 const isRatedItem = (item: Pick<ItemRow, 'source' | 'frequency'>): boolean =>
   item.source === 'MANUAL' && isRatedFrequency(item.frequency);
+/** An item Bto scores by itself, from the ratings or the tills: typing over it needs a reason. */
+const isMeasuredItem = (item: Pick<ItemRow, 'source' | 'frequency' | 'basis'>): boolean =>
+  isRatedItem(item) || (item.source !== 'MANUAL' && item.basis !== null);
+/** The plan and the race already say what passes: the threshold is part of the measure (ADR-0386). */
+const passesByItself = (source: KpiSource): boolean =>
+  source === 'SALES_PLAN' || source === 'SALES_RACE';
 /** No score, or one computed while ratings are still waiting: the month is not ready. */
 const isUnscored = (item: ItemRow): boolean =>
   item.scorePercent === null || (item.scoredBy === null && (item.basis?.missing ?? 0) > 0);
@@ -321,10 +331,11 @@ export class PayrollRunsService {
     private readonly sources: PayrollSourceDeductionsService,
     private readonly positionKpis: PayrollPositionKpisService,
     private readonly ratings: PayrollKpiRatingsService,
+    private readonly kpiScores: PayrollKpiScoresService,
   ) {
     this.sources.useLineRecompute((tx, month, userId) => this.lineChangedInTx(tx, month, userId));
     this.ratings.useRatingsChanged((ctx, month, userIds) =>
-      this.ratingsChanged(ctx, month, userIds),
+      this.scoresChanged(ctx, month, userIds),
     );
   }
 
@@ -387,7 +398,8 @@ export class PayrollRunsService {
              count(i.id) FILTER (WHERE i.score_percent IS NULL)::text AS unscored
         FROM payroll_runs r
         LEFT JOIN payroll_lines l ON l.run_id = r.id
-        LEFT JOIN payroll_line_items i ON i.line_id = l.id AND i.source <> 'ATTENDANCE'
+        LEFT JOIN payroll_line_items i ON i.line_id = l.id
+         AND i.source NOT IN (${sql.raw(BUILT_KPI_SOURCES.map((value) => `'${value}'`).join(', '))})
          AND NOT (i.source = 'MANUAL' AND i.frequency IN (${sql.raw(KPI_RATED_FREQUENCIES.map((value) => `'${value}'`).join(', '))}))
        GROUP BY r.id
        ORDER BY r.month DESC`);
@@ -532,7 +544,7 @@ export class PayrollRunsService {
       throw invalid('scores', 'arrayMaxSize', `at most ${PAYROLL_LIMITS.maxScores} scores`);
     }
     const wanted = scores.map((entry, index) => {
-      if (entry.scorePercent !== null && !PAYROLL_PERCENT_PATTERN.test(entry.scorePercent)) {
+      if (entry.scorePercent !== null && !KPI_RACE_PERCENT_PATTERN.test(entry.scorePercent)) {
         throw invalid(`scores[${index}].scorePercent`, 'isPercent', '0 to 100, two decimals');
       }
       return {
@@ -547,7 +559,7 @@ export class PayrollRunsService {
     // A hand-typed score taken back gives the ratings' own again.
     const { month } = await this.runRow(this.db, id);
     const measured = wanted.some((entry) => entry.scorePercent === null)
-      ? await this.ratings.scoresOf(month)
+      ? await this.kpiScores.scoresOf(month)
       : null;
     await inTransaction(this.db, async (tx) => {
       const run = await this.editableInTx(tx, ctx, id);
@@ -582,12 +594,16 @@ export class PayrollRunsService {
             'the attendance item is scored by the attendance system',
           );
         }
-        // Bto has the score from the ratings: replacing it by hand says why (ADR-0385).
-        if (isRatedItem(row.item) && entry.scorePercent !== null && entry.note === null) {
+        // Only the race pays more than an item's own amount.
+        if (row.item.source !== 'SALES_RACE' && entry.scorePercent?.gt(100)) {
+          throw invalid(`scores[${index}].scorePercent`, 'isPercent', '0 to 100, two decimals');
+        }
+        // Bto has the score from the ratings or the tills: replacing it by hand says why (ADR-0385).
+        if (isMeasuredItem(row.item) && entry.scorePercent !== null && entry.note === null) {
           throw invalid(
             `scores[${index}].note`,
             'isNotEmpty',
-            'say why the ratings’ score is replaced',
+            'say why Bto’s own score is replaced',
           );
         }
         await tx
@@ -863,27 +879,38 @@ export class PayrollRunsService {
     if (line) await this.computeLineInTx(tx, month, line, settingsOf(run.settings));
   }
 
+  /** Whether the month's pay is approved: nothing it was computed from changes any more. */
+  async isApproved(month: string): Promise<boolean> {
+    const [run] = await this.db
+      .select({ status: payrollRuns.status })
+      .from(payrollRuns)
+      .where(eq(payrollRuns.month, month));
+    return run?.status === 'APPROVED';
+  }
+
   /**
-   * New ratings of a month that already has a run (ADR-0385): its open run takes their score at
-   * once, and one under review returns to HR's draft like any edit. An approved run stays.
+   * New ratings (ADR-0385) or a changed sales plan (ADR-0386) of a month that already has a run: its
+   * open run takes the scores at once, and one under review returns to HR's draft like any edit. An
+   * approved run stays. Without `userIds`, everyone's.
    */
-  private async ratingsChanged(
-    ctx: AuthContext,
-    month: string,
-    userIds: readonly number[],
-  ): Promise<void> {
+  async scoresChanged(ctx: AuthContext, month: string, userIds?: readonly number[]): Promise<void> {
     const [open] = await this.db
       .select({ id: payrollRuns.id, status: payrollRuns.status })
       .from(payrollRuns)
       .where(eq(payrollRuns.month, month));
     if (!open || open.status === 'APPROVED') return;
-    const scores = await this.ratings.scoresOf(month);
+    const scores = await this.kpiScores.scoresOf(month);
     await inTransaction(this.db, async (tx) => {
       const run = await this.editableInTx(tx, ctx, open.id);
       const lines = await tx
         .select()
         .from(payrollLines)
-        .where(and(eq(payrollLines.runId, run.id), inArray(payrollLines.userId, [...userIds])))
+        .where(
+          and(
+            eq(payrollLines.runId, run.id),
+            userIds ? inArray(payrollLines.userId, [...userIds]) : undefined,
+          ),
+        )
         .orderBy(asc(payrollLines.id));
       for (const line of lines) {
         await this.computeLineInTx(
@@ -911,7 +938,7 @@ export class PayrollRunsService {
       range.from > today
         ? Promise.resolve({ rows: [] })
         : this.reports.days({ from: range.from, to: range.to }),
-      this.ratings.scoresOf(month),
+      this.kpiScores.scoresOf(month),
     ]);
     const days = new Map<number, PayrollAttendanceDay[]>();
     for (const row of report.rows) {
@@ -1184,8 +1211,8 @@ export class PayrollRunsService {
    * One line's arithmetic, all of it through @tugeel/shared/payroll: the fixed salary split by the
    * workdays, each item's earned amount, the adjustment lines, the month's live advances, then the
    * totals. With `fresh` the attendance item is scored anew and the salary's day counts are taken
-   * again; without it the counts and that score stay as they were (the snapshot). A rated item takes
-   * its ratings' score from `scores` (ADR-0385) unless a person typed another over it.
+   * again; without it the counts and that score stay as they were (the snapshot). An item Bto
+   * measures takes its score from `scores` (ADR-0385, ADR-0386) unless a person typed another over it.
    */
   private async computeLineInTx(
     tx: Tx,
@@ -1218,8 +1245,8 @@ export class PayrollRunsService {
       let penalty = item.penaltyPercent;
       let basis = item.basis;
       const measured = scores?.get(item.key);
-      if (isRatedItem(item) && measured) {
-        // The basis follows the ratings even under a hand-typed score, so both can be compared.
+      if (measured) {
+        // The basis follows what was measured even under a hand-typed score, so both can be compared.
         basis = measured.basis;
         if (item.scoredBy === null) score = measured.scorePercent;
       }
@@ -1236,7 +1263,15 @@ export class PayrollRunsService {
           penalty = null;
         }
       }
-      const amount = score === null ? ZERO : kpiEarned(item.amount, score, item.thresholdPercent);
+      const amount =
+        score === null
+          ? ZERO
+          : kpiEarned(
+              item.amount,
+              score,
+              passesByItself(item.source) ? null : item.thresholdPercent,
+              item.source === 'SALES_RACE' ? KPI_RACE_LIMITS.maxPercent : 100,
+            );
       earned.push(amount);
       await tx
         .update(payrollLineItems)

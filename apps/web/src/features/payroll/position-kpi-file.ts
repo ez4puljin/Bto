@@ -2,6 +2,7 @@ import {
   isAutomaticKpiSource,
   KPI_EVALUATOR_KINDS,
   KPI_FREQUENCIES,
+  KPI_RACE_LIMITS,
   KPI_SOURCES,
   PAYROLL_AMOUNT_PATTERN,
   PAYROLL_LIMITS,
@@ -27,8 +28,13 @@ const itemSchema = z
     evaluatorKind: z.enum(KPI_EVALUATOR_KINDS),
     evaluatorName: z.string().nullable().default(null),
     frequency: z.enum(KPI_FREQUENCIES),
+    prizes: z
+      .array(z.string().regex(PAYROLL_AMOUNT_PATTERN))
+      .max(KPI_RACE_LIMITS.maxPrizes)
+      .default([]),
   })
-  .refine((item) => (item.evaluatorKind === 'AUTO') === isAutomaticKpiSource(item.source));
+  .refine((item) => (item.evaluatorKind === 'AUTO') === isAutomaticKpiSource(item.source))
+  .refine((item) => item.source !== 'SALES_RACE' || item.prizes.length > 0);
 const fileSchema = z.object({
   kind: z.literal(KIND),
   version: z.literal(1),
@@ -68,6 +74,7 @@ export function positionKpiFile(
           evaluatorName:
             item.evaluatorUserId === null ? null : (names.get(item.evaluatorUserId) ?? null),
           frequency: item.frequency,
+          prizes: item.prizes,
         })),
       })),
   };
@@ -124,6 +131,7 @@ export function importedItems(
       evaluatorKind: item.evaluatorKind === 'USER' && !person ? 'MANAGER' : item.evaluatorKind,
       evaluatorUserId: person?.userId ?? null,
       frequency: item.frequency,
+      prizes: item.prizes,
     };
   });
   return { items, unknown: [...new Set(unknown)] };

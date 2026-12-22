@@ -27,6 +27,7 @@ import { ReportingWorkerModule } from './modules/reporting';
 import { FacilityWorkerModule } from './modules/facility';
 import { PartnersWorkerModule } from './modules/partners';
 import { StockProblemsWorkerModule } from './modules/stock-problems';
+import { StoreKpiModule } from './modules/store-kpi';
 
 /** The pg-boss worker (ROLE=worker): job handlers and their schedules (ADR-0040), no public HTTP. */
 @Module({
@@ -34,6 +35,8 @@ import { StockProblemsWorkerModule } from './modules/stock-problems';
     CoreModule.forRoot('worker'),
     ExpiryCommerceModule,
     CountPayrollModule,
+    // A pay line recomputed here reads the same automatic KPI measures as in the api (ADR-0386).
+    StoreKpiModule,
     SupplierPricingModule,
     DbModule,
     JobsModule,

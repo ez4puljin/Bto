@@ -180,6 +180,10 @@ export const PERMISSIONS = [
   // ADR-0367 (owner 2026-12-15): deleting a till's sale at the office with a reason: it leaves the
   // stock, the books and the reports for «Архив». No role holds it: the admin holds every code.
   'pos.sales.delete',
+  // ADR-0386: «Борлуулалтын төлөвлөгөө»: seeing the tills' sales plans and how they go; typing,
+  // changing and approving them. No role holds them: ticked onto a position by the admin.
+  'pos.plans.view',
+  'pos.plans.manage',
   // The bonus card (ADR-0112): registering members, their PINs, blocks and hand adjustments.
   'pos.loyalty.manage',
   // App notices (ADR-0062 #5): writing, listing and withdrawing the notices the rep app shows.

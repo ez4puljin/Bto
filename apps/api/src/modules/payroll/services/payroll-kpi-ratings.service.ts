@@ -1,12 +1,10 @@
 import type { Readable } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
 import mn from '@tugeel/shared/i18n/mn.json';
-import { Decimal } from '@tugeel/shared/money';
 import {
   isRatedFrequency,
   KPI_RATING_LIMITS,
   KPI_RATING_OUTCOMES,
-  type KpiBasis,
   type KpiCountedSpan,
   kpiCountedSpan,
   type KpiRatedFrequency,
@@ -28,6 +26,7 @@ import { HrReportsService } from '../../hr';
 import { type AuthContext, AuditService, StorageService, UserNamesService } from '../../identity';
 import { assertMonth, lockMonth } from '../payroll-month';
 import { assertPayroll, PAYROLL_MANAGE, PAYROLL_SCORE, PAYROLL_VIEW } from '../payroll.rights';
+import type { MeasuredKpiScore } from '../kpi-measures';
 import type { PositionKpiItem } from '../position-kpis';
 import {
   type KpiRatingChange,
@@ -107,11 +106,6 @@ export interface KpiRatingInput {
   outcome: KpiRatingOutcome;
   comment?: string | null;
   photoIds?: readonly number[];
-}
-
-export interface MeasuredKpiScore {
-  scorePercent: Decimal | null;
-  basis: KpiBasis;
 }
 
 interface RatedItem {

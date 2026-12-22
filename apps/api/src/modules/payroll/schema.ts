@@ -408,7 +408,8 @@ export const payrollLineItems = pgTable(
     check('payroll_line_items_amount', sql`${t.amount} >= 0 AND ${t.earned} >= 0`),
     check(
       'payroll_line_items_score',
-      sql`${t.scorePercent} IS NULL OR ${t.scorePercent} BETWEEN 0 AND 100`,
+      // A race's prize may be worth more than the person's own share (ADR-0386).
+      sql`${t.scorePercent} IS NULL OR ${t.scorePercent} BETWEEN 0 AND CASE WHEN ${t.source} = 'SALES_RACE' THEN 999.99 ELSE 100 END`,
     ),
     check('payroll_line_items_note', sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 300`),
   ],

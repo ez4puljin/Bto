@@ -512,3 +512,6 @@ export * from './office-returns';
 
 // The till's transfer code of the day, read back from bank statements (ADR-0331).
 export * from './transfer-code';
+
+// «Борлуулалтын төлөвлөгөө» (ADR-0386).
+export * from './sales-plans';

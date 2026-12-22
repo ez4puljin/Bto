@@ -47,6 +47,7 @@ import { ReportingHttpModule } from './modules/reporting';
 import { SalesHttpModule } from './modules/sales';
 import { SegmentsHttpModule } from './modules/segments';
 import { FacilityHttpModule } from './modules/facility';
+import { StoreKpiHttpModule } from './modules/store-kpi';
 import { StockProblemsHttpModule } from './modules/stock-problems';
 
 /** The HTTP API (ROLE=api). Business modules are added here, one per session. */
@@ -98,6 +99,8 @@ import { StockProblemsHttpModule } from './modules/stock-problems';
     FacebookHttpModule,
     PrintingHttpModule,
     FacilityHttpModule,
+    // It binds payroll's KPI_MEASURES (ADR-0386): the KPI items the tills score.
+    StoreKpiHttpModule,
     StockProblemsHttpModule,
     PhoneAgentHttpModule,
     MarketingHttpModule,

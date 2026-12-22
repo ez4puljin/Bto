@@ -1576,6 +1576,13 @@
       "when": 1797958964367,
       "tag": "0239_stage_hidden_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 235,
+      "version": "7",
+      "when": 1797961880057,
+      "tag": "0240_store_sales_plans",
+      "breakpoints": true
     }
   ]
 }

@@ -69637,6 +69637,227 @@
         ]
       }
     },
+    "/api/v1/store-kpi/sales-plans": {
+      "get": {
+        "operationId": "SalesPlans_month",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesPlanMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`pos.plans.view` or `manage`, as the chart below.",
+        "tags": [
+          "store-kpi"
+        ]
+      },
+      "put": {
+        "operationId": "SalesPlans_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesPlanMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
+    "/api/v1/store-kpi/sales-plans/series": {
+      "get": {
+        "operationId": "SalesPlans_series",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tillId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "description": "One cashier of the till",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "unit",
+            "required": true,
+            "in": "query",
+            "description": "The month by day, its year by month, or the years",
+            "schema": {
+              "$ref": "#/components/schemas/SalesPlanUnit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesPlanSeries"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
+    "/api/v1/store-kpi/sales-plans/places": {
+      "put": {
+        "operationId": "SalesPlans_savePlaces",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesPlanPlacesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesPlanMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
     "/api/v1/stock-problems/warehouses": {
       "get": {
         "operationId": "StockProblems_warehouses",
@@ -72794,6 +73015,8 @@
           "pos.stockouts.order",
           "pos.returns.manage",
           "pos.sales.delete",
+          "pos.plans.view",
+          "pos.plans.manage",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -99103,14 +99326,118 @@
           "SCORE"
         ]
       },
+      "KpiBasisKind": {
+        "type": "string",
+        "enum": [
+          "RATINGS",
+          "SALES_PLAN",
+          "SALES_RACE"
+        ]
+      },
+      "PayrollKpiShare": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number"
+          },
+          "monthDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "days",
+          "monthDays"
+        ]
+      },
+      "PayrollKpiPlanBasis": {
+        "type": "object",
+        "properties": {
+          "place": {
+            "type": "string",
+            "description": "The till the plan is of"
+          },
+          "own": {
+            "type": "boolean",
+            "description": "The person’s own plan, not the whole till’s"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "actual": {
+            "type": "string",
+            "description": "Net sales in the plan’s days so far",
+            "example": "300000.00"
+          },
+          "percent": {
+            "type": "string",
+            "description": "Percent of the plan sold, rounded down"
+          },
+          "met": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Null while the plan still runs"
+          }
+        },
+        "required": [
+          "place",
+          "own",
+          "from",
+          "to",
+          "amount",
+          "actual",
+          "percent",
+          "met"
+        ]
+      },
+      "PayrollKpiRaceBasis": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "number"
+          },
+          "of": {
+            "type": "number"
+          },
+          "sales": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "prize": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "final": {
+            "type": "boolean",
+            "description": "False while the month still runs"
+          }
+        },
+        "required": [
+          "rank",
+          "of",
+          "sales",
+          "prize",
+          "final"
+        ]
+      },
       "PayrollKpiBasis": {
         "type": "object",
         "properties": {
           "kind": {
-            "enum": [
-              "RATINGS"
-            ],
-            "type": "string"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiBasisKind"
+              }
+            ]
           },
           "from": {
             "type": "string",
@@ -99146,7 +99473,35 @@
           "measuredPercent": {
             "type": "string",
             "nullable": true,
-            "description": "The counted days’ average percent"
+            "description": "The counted days’ measured percent"
+          },
+          "share": {
+            "nullable": true,
+            "description": "The workdays of someone who joined or left inside the month, sharing the score",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiShare"
+              }
+            ]
+          },
+          "plan": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiPlanBasis"
+              }
+            ]
+          },
+          "race": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiRaceBasis"
+              }
+            ]
           }
         },
         "required": [
@@ -100200,6 +100555,13 @@
                 "$ref": "#/components/schemas/KpiRule"
               }
             ]
+          },
+          "prizes": {
+            "description": "SALES_RACE: the prizes by rank; else empty",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -100213,7 +100575,8 @@
           "evaluatorUserId",
           "evaluatorName",
           "frequency",
-          "rule"
+          "rule",
+          "prizes"
         ]
       },
       "PayrollPositionPay": {
@@ -100341,6 +100704,13 @@
                 "$ref": "#/components/schemas/KpiRule"
               }
             ]
+          },
+          "prizes": {
+            "description": "SALES_RACE: the prizes by rank, the first place first (ADR-0386)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -149025,6 +149395,444 @@
           "name",
           "sortOrder",
           "active"
+        ]
+      },
+      "SalesPlanMode": {
+        "type": "string",
+        "enum": [
+          "PLACE",
+          "PERSON"
+        ],
+        "description": "Null: the till has no plan"
+      },
+      "SalesPlanPosition": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "SalesPlanStatus": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "APPROVED"
+        ]
+      },
+      "SalesPlanChange": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byName": {
+            "type": "string",
+            "nullable": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesPlanStatus"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "at",
+          "byName",
+          "from",
+          "to",
+          "amount",
+          "status",
+          "reason"
+        ]
+      },
+      "SalesPlan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesPlanStatus"
+              }
+            ]
+          },
+          "approvedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "history": {
+            "description": "What it said before, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPlanChange"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to",
+          "amount",
+          "status",
+          "approvedByName",
+          "approvedAt",
+          "history"
+        ]
+      },
+      "SalesPlanEntry": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: the whole till"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesPlan"
+              }
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26",
+            "description": "The plan’s days, or those a new one would take"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "actual": {
+            "type": "string",
+            "description": "Net sales in those days so far",
+            "example": "300000.00"
+          },
+          "percent": {
+            "type": "string",
+            "nullable": true,
+            "description": "Percent sold, rounded down"
+          },
+          "suggested": {
+            "type": "string",
+            "nullable": true,
+            "description": "The past pace over those days"
+          },
+          "forecast": {
+            "type": "string",
+            "nullable": true,
+            "description": "Where the running plan ends"
+          },
+          "daysLeft": {
+            "type": "number",
+            "description": "The plan’s days still to come, today with them"
+          },
+          "dailyNeeded": {
+            "type": "string",
+            "nullable": true,
+            "description": "What each day left must bring"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "plan",
+          "from",
+          "to",
+          "actual",
+          "percent",
+          "suggested",
+          "forecast",
+          "daysLeft",
+          "dailyNeeded"
+        ]
+      },
+      "SalesPlanPlace": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "nullable": true,
+            "description": "Null: the till has no plan",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesPlanMode"
+              }
+            ]
+          },
+          "positions": {
+            "description": "Whose KPI the plan is",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPlanPosition"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPlanEntry"
+            }
+          }
+        },
+        "required": [
+          "tillId",
+          "code",
+          "name",
+          "mode",
+          "positions",
+          "entries"
+        ]
+      },
+      "SalesPlanMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "The month’s pay is approved: its plans no longer change"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPlanPlace"
+            }
+          },
+          "positions": {
+            "description": "Those a plan may be measured for",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPlanPosition"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "today",
+          "locked",
+          "places",
+          "positions"
+        ]
+      },
+      "SalesPlanUnit": {
+        "type": "string",
+        "enum": [
+          "DAY",
+          "MONTH",
+          "YEAR"
+        ]
+      },
+      "SalesPlanPoint": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`, `YYYY-MM` or `YYYY`"
+          },
+          "net": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          },
+          "plan": {
+            "type": "string",
+            "nullable": true,
+            "description": "The period’s approved plan"
+          }
+        },
+        "required": [
+          "period",
+          "net",
+          "plan"
+        ]
+      },
+      "SalesPlanSeries": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPlanPoint"
+            }
+          }
+        },
+        "required": [
+          "points"
+        ]
+      },
+      "SalesPlanRequest": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "tillId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "userId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The cashier, else the till"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesPlanStatus"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300,
+            "description": "Required when an approved plan changes"
+          }
+        },
+        "required": [
+          "month",
+          "tillId",
+          "from",
+          "to",
+          "amount",
+          "status"
+        ]
+      },
+      "SalesPlanPlaceRequest": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "mode": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesPlanMode"
+              }
+            ]
+          },
+          "positionIds": {
+            "description": "The positions the plan is measured for",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "tillId",
+          "mode",
+          "positionIds"
+        ]
+      },
+      "SalesPlanPlacesRequest": {
+        "type": "object",
+        "properties": {
+          "places": {
+            "minItems": 1,
+            "description": "A till left out stays as it is",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPlanPlaceRequest"
+            }
+          }
+        },
+        "required": [
+          "places"
         ]
       },
       "StockProblemWarehouseDto": {
