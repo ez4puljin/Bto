@@ -41,9 +41,10 @@ RUN mkdir -p /out/own \
 FROM ${NODE_IMAGE} AS runtime
 # What never changes with our code comes first, so an update reuses these layers instead of running
 # them again (2026-12-16: apt-get alone took 25 s of every update, twice with the till server's).
-# Price labels (ADR-0226) are drawn with Pango through sharp: a font with Cyrillic and Arial's metrics.
+# Price labels (ADR-0226) are drawn with Pango through sharp in the till's font, Inter (Cyrillic and
+# ₮, ADR-0342); Liberation Sans stays as the fallback.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends fontconfig fonts-liberation \
+ && apt-get install -y --no-install-recommends fontconfig fonts-liberation fonts-inter \
  && rm -rf /var/lib/apt/lists/*
 # File storage (STORAGE_LOCAL_DIR): the named volume shared by api and worker is mounted here and
 # takes this owner when Docker creates it.

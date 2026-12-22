@@ -1,19 +1,19 @@
 import type { OverlayOptions, Sharp, SharpOptions } from 'sharp';
 
 /**
- * The supermarket price label of the old system, drawn on the server (ADR-0226 #2). The old
- * system wrote Erxes' «Шошго» template as HTML (pos_label.py `_TEMPLATE`, `_RECEIPT_CSS`,
- * `_FIT_JS`) and had a headless browser draw it 272 CSS px wide, scaled to the printer's 576 dots.
- * This draws the same boxes and text with libvips' Pango (sharp's `text` input) at the same
- * sizes: every length below is the template's CSS pixels, multiplied by `dots / 272`.
+ * The supermarket price label drawn on the server for the staff app's Bluetooth printers, the LAN
+ * printers and the PC bridge (ADR-0226 #2), in the till's design (owner 2026-12-22, ADR-0342):
+ * the web's `PriceLabelCard` as the till prints it at 1rem on its 72 mm roll, drawn with libvips'
+ * Pango (sharp's `text` input). Every length is the card's CSS pixels × `dots / 272`.
  *
- *   ┌──────────────────────────────────┐  2 px frame, 3 px padding, no bottom border
- *   │        Product name (16 bold)     │  centred, wraps
- *   │ code: 101007 (12 b, 14 b)  date10 │  flex, baseline, space-between
- *   ├──────────────────────────────────┤
- *   │ Үнэ :(18)  29,700 (22 bold)       │
- *   │ Бөөний ширхэг 2 Бөөний үнэ: 29,130│  16 / 20 bold, shrunk to one line
- *   └──────────────────────────────────┘
+ *   ╭──────────────────────────────────╮  2 px rounded frame, 12 / 10 px padding
+ *   │ Product name (15 semibold, 2 lines)│
+ *   │ 29,700₮ (32 bold)                  │  the old price struck before it (17)
+ *   │ Хямдрал −10% · 1+1 урамшуулалтай    │  14 bold, when there is an offer
+ *   │ 2 ш-с дээш: 29,130₮ (13 medium)     │  when there is a bulk price
+ *   │ ────────────────────────────────── │
+ *   │ Код 101007 · ш          2026-12-22 │  11
+ *   ╰──────────────────────────────────╯
  */
 
 /** What one label says; the strings are printed as given (the caller formats them). */
@@ -33,6 +33,8 @@ export interface LabelFace {
   percent?: string;
   /** The product's N+M, «1+1»; empty without one (owner 2026-12-16). */
   bonus?: string;
+  /** The base unit's name; «ш» when not given. */
+  unit?: string;
 }
 
 /** A label as 8-bit grey pixels, one byte a dot, rows top to bottom; 255 is white. */
@@ -53,20 +55,11 @@ async function vips(): Promise<SharpFactory> {
 }
 
 const CSS_WIDTH = 272;
-/** Arial's metrics (Liberation Sans has the same): ascent, descent and line gap per em. */
-const ASCENT = 1854 / 2048;
-const DESCENT = 434 / 2048;
-const LINE_GAP = 67 / 2048;
-/** CSS `line-height: normal` and where the baseline sits in that line. */
-const lineHeight = (px: number) => (ASCENT + DESCENT + LINE_GAP) * px;
-const baselineIn = (px: number) => (LINE_GAP / 2 + ASCENT) * px;
-/** The receipt CSS's root size: the `<p>`s' strut and their 1em margins. */
-const ROOT_PX = 11;
-const BORDER = 2;
-const PADDING = 3;
-const MARGIN = ROOT_PX;
-/** Arial first; Liberation Sans is metric-compatible and has Cyrillic; then any sans. */
-const FONT = 'Arial, Liberation Sans, Helvetica, DejaVu Sans, sans-serif';
+/**
+ * Inter, the till's and the web's font (Debian's `fonts-inter`: Cyrillic and ₮); then Liberation
+ * Sans and any sans, which may lack ₮.
+ */
+const FONT = 'Inter, Liberation Sans, DejaVu Sans, sans-serif';
 /** Invisible glyphs taller and deeper than any text, so every run's image has the same frame. */
 const STRUT = 'ÉЙqу|';
 const NBSP = ' ';
@@ -75,6 +68,8 @@ interface Segment {
   text: string;
   px: number;
   bold?: boolean;
+  /** Pango's weight name; `bold` alone is «bold». */
+  weight?: 'medium' | 'semibold' | 'bold';
   strike?: boolean;
 }
 
@@ -92,7 +87,7 @@ const escapeMarkup = (value: string) =>
 
 const span = (segment: Segment, scale: number) =>
   `<span size="${Math.max(1, Math.round(segment.px * scale * 1024))}"${
-    segment.bold ? ' weight="bold"' : ''
+    segment.weight ? ` weight="${segment.weight}"` : segment.bold ? ' weight="bold"' : ''
   }${segment.strike ? ' strikethrough="true"' : ''} foreground="#000000">${escapeMarkup(segment.text)}</span>`;
 
 async function rasterise(markup: string): Promise<{ data: Buffer; width: number; height: number }> {
@@ -163,65 +158,77 @@ async function run(segments: readonly Segment[], scale: number): Promise<Run> {
   return { rgba, width, height: image.height, baseline };
 }
 
-/** The name in lines no wider than `limit` dots: by words, a word too long by characters. */
-async function wrapName(name: string, scale: number, limit: number): Promise<Run[]> {
-  const style = (text: string): Segment[] => [{ text, px: 16, bold: true }];
-  const whole = await run(style(name), scale);
-  if (whole.width <= limit) return [whole];
-  const lines: Run[] = [];
-  let current = '';
-  let currentRun: Run | null = null;
-  const pieces = name.split(/\s+/).filter((word) => word.length > 0);
-  for (const word of pieces) {
-    const candidate = current ? `${current} ${word}` : word;
-    const tried = await run(style(candidate), scale);
-    if (tried.width <= limit) {
-      current = candidate;
-      currentRun = tried;
-      continue;
-    }
-    if (currentRun) lines.push(currentRun);
-    const alone = await run(style(word), scale);
-    if (alone.width <= limit) {
-      current = word;
-      currentRun = alone;
-      continue;
-    }
-    // A word wider than the label: as many characters a line as fit.
-    let chunk = '';
-    let chunkRun: Run | null = null;
-    for (const char of word) {
-      const next = await run(style(chunk + char), scale);
-      if (next.width > limit && chunkRun) {
-        lines.push(chunkRun);
-        chunk = char;
-        chunkRun = await run(style(chunk), scale);
-      } else {
-        chunk += char;
-        chunkRun = next;
-      }
-    }
-    current = chunk;
-    currentRun = chunkRun;
-  }
-  if (currentRun) lines.push(currentRun);
-  return lines;
-}
-
-/** The bulk line's spans at a factor of their sizes. */
-const bulkSegments = (face: LabelFace, factor: number): Segment[] => [
-  { text: `Бөөний ширхэг${NBSP}`, px: 16 * factor },
-  { text: face.bulkQty, px: 16 * factor, bold: true },
-  { text: `${NBSP}Бөөний үнэ: `, px: 16 * factor },
-  { text: face.bulkPrice, px: 20 * factor, bold: true },
-];
-
 /** The offer line (owner 2026-12-16): «Хямдрал −10%», «1+1 урамшуулалтай», or both. */
 function dealText(face: LabelFace): string {
   const parts: string[] = [];
   if (face.percent) parts.push(`Хямдрал −${face.percent}%`);
   if (face.bonus) parts.push(`${face.bonus} урамшуулалтай`);
   return parts.join(`${NBSP}·${NBSP}`);
+}
+
+/** Inter's metrics (the till's and the web's font): ascent and descent per em. */
+const INTER_ASCENT = 1984 / 2048;
+const INTER_DESCENT = 494 / 2048;
+
+/** Where the baseline sits in a CSS line box `lineHeightPx` tall holding text of `px`. */
+const baselineInLine = (px: number, lineHeightPx: number) =>
+  (lineHeightPx - (INTER_ASCENT + INTER_DESCENT) * px) / 2 + INTER_ASCENT * px;
+
+/**
+ * `text` in lines no wider than `limit` dots, by words (a word too long by characters), at most
+ * `maxLines`; the last line kept ends with «…» when text was left over (CSS `line-clamp`).
+ */
+async function wrapText(
+  text: string,
+  style: (text: string) => Segment[],
+  scale: number,
+  limit: number,
+  maxLines: number,
+): Promise<Run[]> {
+  const words = text.split(/\s+/).filter((word) => word.length > 0);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if ((await run(style(candidate), scale)).width <= limit) {
+      current = candidate;
+      continue;
+    }
+    if (current) lines.push(current);
+    current = '';
+    for (const char of word) {
+      if (current && (await run(style(current + char), scale)).width > limit) {
+        lines.push(current);
+        current = char;
+      } else {
+        current += char;
+      }
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length > maxLines) {
+    let last = lines[maxLines - 1] ?? '';
+    while (last.length > 0 && (await run(style(`${last}…`), scale)).width > limit) {
+      last = last.slice(0, -1).trimEnd();
+    }
+    lines.splice(maxLines - 1, lines.length, `${last}…`);
+  }
+  return Promise.all(lines.map((line) => run(style(line), scale)));
+}
+
+/** A one-line run shrunk 3 % at a time until it fits `limit` dots, never below half. */
+async function fitted(
+  segments: (factor: number) => Segment[],
+  scale: number,
+  limit: number,
+): Promise<{ run: Run; factor: number }> {
+  let factor = 1;
+  let line = await run(segments(factor), scale);
+  while (line.width > limit && factor > 0.5) {
+    factor -= 0.03;
+    line = await run(segments(factor), scale);
+  }
+  return { run: line, factor };
 }
 
 interface Placed {
@@ -232,113 +239,133 @@ interface Placed {
   baselineY: number;
 }
 
+/** «29,700» → «29,700₮»: the till's money as the label prints it. */
+const tugrik = (thousands: string) => (thousands ? `${thousands}₮` : '');
+
 /**
- * Draws one label `widthDots` wide (576 for 80 mm paper, 384 for 58 mm), as tall as its frame:
- * the old system cut the browser's picture to the frame the same way.
+ * Draws one label `widthDots` wide (576 for 80 mm paper, 384 for 58 mm), as tall as its frame,
+ * in the till's «Үнэ шалгах → Шошго хэвлэх» design (owner 2026-12-22, ADR-0342): the web's
+ * `PriceLabelCard` at 1rem on the 72 mm the roll prints — a rounded 2 px frame, the name (two
+ * lines at most), the big price (the old one struck before it), the offer, the bulk price, then
+ * the code and the day under a line. Every length below is that card's CSS pixels × `dots / 272`.
  */
 export async function renderLabel(face: LabelFace, widthDots = 576): Promise<LabelBitmap> {
   const scale = widthDots / CSS_WIDTH;
   const dots = (css: number) => css * scale;
-  const contentLeft = BORDER + PADDING;
-  const contentWidth = CSS_WIDTH - 2 * (BORDER + PADDING);
+  const frame = 2;
+  const padX = 12;
+  const padY = 10;
+  const gap = 4;
+  const contentLeft = frame + padX;
+  const contentWidth = CSS_WIDTH - 2 * contentLeft;
   const limit = Math.floor(dots(contentWidth));
   const placed: Placed[] = [];
-
-  // The top box.
-  let y = BORDER + PADDING + MARGIN;
-  const nameLines = await wrapName(face.name.trim(), scale, limit);
-  for (const line of nameLines) {
+  const unit = face.unit || 'ш';
+  const line = (one: Run, px: number, lineHeightPx: number, top: number) =>
     placed.push({
-      run: line,
-      x: dots(contentLeft) + (dots(contentWidth) - line.width) / 2,
-      baselineY: dots(y + baselineIn(16)),
+      run: one,
+      x: dots(contentLeft),
+      baselineY: dots(top + baselineInLine(px, lineHeightPx)),
     });
-    y += lineHeight(16);
+  let y = frame + padY;
+
+  // The name: 15 px semibold, tight lines, two at most.
+  const nameLines = await wrapText(
+    face.name.trim(),
+    (text) => [{ text, px: 15, weight: 'semibold' }],
+    scale,
+    limit,
+    2,
+  );
+  for (const one of nameLines) {
+    line(one, 15, 18.75, y);
+    y += 18.75;
   }
-  y += MARGIN;
-  const codeRun = await run(
-    [
-      { text: 'code', px: 12, bold: true },
-      { text: ': ', px: ROOT_PX },
-      { text: `${face.code} `, px: 14, bold: true },
+  y += gap;
+
+  // The price: 32 px bold, the price before the discount struck before it.
+  const price = await fitted(
+    (factor) => [
+      ...(face.regularPrice
+        ? [
+            {
+              text: tugrik(face.regularPrice),
+              px: 17 * factor,
+              weight: 'semibold' as const,
+              strike: true,
+            },
+            { text: `${NBSP}${NBSP}`, px: 17 * factor },
+          ]
+        : []),
+      { text: tugrik(face.price), px: 32 * factor, weight: 'bold' as const },
     ],
     scale,
+    limit,
   );
-  const dateRun = await run([{ text: face.date, px: 10 }], scale);
-  const codeBaseline = dots(y + baselineIn(14));
-  placed.push({ run: codeRun, x: dots(contentLeft), baselineY: codeBaseline });
+  line(price.run, 32 * price.factor, 32 * price.factor, y);
+  y += 32 * price.factor + gap;
+
+  // The offer (owner 2026-12-16): «Хямдрал −10%», «1+1 урамшуулалтай», or both; 14 px bold.
+  const deal = dealText(face);
+  if (deal) {
+    const fit = await fitted(
+      (factor) => [{ text: deal, px: 14 * factor, weight: 'bold' }],
+      scale,
+      limit,
+    );
+    line(fit.run, 14 * fit.factor, 14 * 1.375, y);
+    y += 14 * 1.375 + gap;
+  }
+
+  // The bulk price: «2 ш-с дээш: 29,130₮», 13 px medium.
+  if (face.bulkQty && face.bulkPrice) {
+    const text = `${face.bulkQty} ${unit}-с дээш: ${tugrik(face.bulkPrice)}`;
+    const fit = await fitted(
+      (factor) => [{ text, px: 13 * factor, weight: 'medium' }],
+      scale,
+      limit,
+    );
+    line(fit.run, 13 * fit.factor, 13 * 1.375, y);
+    y += 13 * 1.375 + gap;
+  }
+
+  // The footer: a line, then «Код 101007 · ш» on the left and the day on the right, 11 px.
+  const ruleTop = y;
+  const rule = Math.max(2, Math.round(dots(1)));
+  y += 1 + 4;
+  const codeRun = await run([{ text: `Код ${face.code} · ${unit}`, px: 11 }], scale);
+  const dateRun = await run([{ text: face.date, px: 11 }], scale);
+  const footBaseline = dots(y + baselineInLine(11, 16.5));
+  placed.push({ run: codeRun, x: dots(contentLeft), baselineY: footBaseline });
   placed.push({
     run: dateRun,
     x: dots(contentLeft + contentWidth) - dateRun.width,
-    baselineY: codeBaseline,
+    baselineY: footBaseline,
   });
-  y += lineHeight(14) + MARGIN + PADDING;
-  const dividerTop = y;
-
-  // The bottom box.
-  y += BORDER + PADDING + MARGIN;
-  const priceRun = await run(
-    [
-      { text: 'Үнэ :', px: 18 },
-      { text: `${NBSP} `, px: ROOT_PX },
-      // A discounted price follows its old price, struck through (owner 2026-12-16).
-      ...(face.regularPrice
-        ? [
-            { text: face.regularPrice, px: 16, strike: true },
-            { text: `${NBSP} `, px: ROOT_PX },
-          ]
-        : []),
-      { text: `${face.price} `, px: 22, bold: true },
-    ],
-    scale,
-  );
-  placed.push({ run: priceRun, x: dots(contentLeft), baselineY: dots(y + baselineIn(22)) });
-  y += lineHeight(22) + MARGIN;
-  const deal = dealText(face);
-  if (deal) {
-    let dealFactor = 1;
-    const dealSegments = (at: number): Segment[] => [{ text: deal, px: 18 * at, bold: true }];
-    let dealRun = await run(dealSegments(dealFactor), scale);
-    while (dealRun.width > dots(contentWidth + 1) && dealFactor > 0.5) {
-      dealFactor -= 0.03;
-      dealRun = await run(dealSegments(dealFactor), scale);
-    }
-    const dealLine = Math.max(18 * dealFactor, ROOT_PX);
-    placed.push({ run: dealRun, x: dots(contentLeft), baselineY: dots(y + baselineIn(dealLine)) });
-    y += lineHeight(dealLine) + MARGIN;
-  }
-  // _FIT_JS: every span 3 % smaller at a time until the line fits, never below half.
-  let factor = 1;
-  let bulkRun = await run(bulkSegments(face, factor), scale);
-  while (bulkRun.width > dots(contentWidth + 1) && factor > 0.5) {
-    factor -= 0.03;
-    bulkRun = await run(bulkSegments(face, factor), scale);
-  }
-  const bulkLine = Math.max(20 * factor, ROOT_PX);
-  placed.push({ run: bulkRun, x: dots(contentLeft), baselineY: dots(y + baselineIn(bulkLine)) });
-  y += lineHeight(bulkLine) + MARGIN + PADDING + BORDER;
+  y += 16.5 + padY + frame;
 
   const height = Math.round(dots(y));
-  const border = Math.max(1, Math.round(dots(BORDER)));
-  const black = (left: number, top: number, width: number, tall: number) => ({
-    input: {
-      create: {
-        width: Math.max(1, width),
-        height: Math.max(1, tall),
-        channels: 4 as const,
-        background: { r: 0, g: 0, b: 0, alpha: 1 },
-      },
-    },
-    left,
-    top,
-  });
-  const divider = Math.round(dots(dividerTop));
+  const border = Math.max(2, Math.round(dots(frame)));
+  const radius = dots(6);
+  const outline = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${widthDots}" height="${height}">` +
+      `<rect x="${border / 2}" y="${border / 2}" width="${widthDots - border}" height="${height - border}"` +
+      ` rx="${radius}" ry="${radius}" fill="none" stroke="#000" stroke-width="${border}"/></svg>`,
+  );
   const layers: OverlayOptions[] = [
-    black(0, 0, widthDots, border),
-    black(0, divider, widthDots, border),
-    black(0, height - border, widthDots, border),
-    black(0, 0, border, height),
-    black(widthDots - border, 0, border, height),
+    { input: outline, left: 0, top: 0 },
+    {
+      input: {
+        create: {
+          width: Math.max(1, Math.round(dots(contentWidth))),
+          height: rule,
+          channels: 4 as const,
+          background: { r: 0, g: 0, b: 0, alpha: 1 },
+        },
+      },
+      left: Math.round(dots(contentLeft)),
+      top: Math.round(dots(ruleTop)),
+    },
   ];
   for (const item of placed) {
     if (item.run.width === 0) continue;

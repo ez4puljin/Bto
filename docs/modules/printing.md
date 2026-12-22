@@ -1,6 +1,6 @@
 # Module `printing` — contract (price labels on 80 mm printers, ADR-0226)
 
-A staff member a till names as its cashier prints supermarket price labels from the staff app: the old system's label, drawn by the server, at the price and bulk price that till charges today. The bytes go back to the phone (its Bluetooth printer), to an 80 mm printer on the LAN, or to a printer on a Windows PC through its print bridge.
+A staff member a till names as its cashier prints supermarket price labels from the staff app: the till's «Үнэ шалгах» label (ADR-0342 #5; the old system's until 2026-12-22), drawn by the server, at the price and bulk price that till charges today. The bytes go back to the phone (its Bluetooth printer), to an 80 mm printer on the LAN, or to a printer on a Windows PC through its print bridge.
 
 Status: the api side, the print bridge and the office's page, built 2026-11-20. The staff app's screen is the task `label-print-app`.
 
