@@ -27,6 +27,10 @@ export interface PdfOptions {
   height?: number;
   /** JPEG quality, 0..1. */
   quality?: number;
+  /** Called after each page is turned into its picture, with how many are done. */
+  onPage?: (done: number) => void;
+  /** Stops between two pages: the promise then rejects with the signal's reason. */
+  signal?: AbortSignal;
 }
 
 export function canvasBlob(
@@ -58,14 +62,15 @@ const num = (value: number) => (Math.round(value * 100) / 100).toString();
 export async function picturePdf(pages: PdfPage[], options: PdfOptions): Promise<Blob> {
   const width = options.width ?? 595.28;
   const height = options.height ?? 841.89;
-  const jpegs = await Promise.all(
-    pages.map(
-      async (page) =>
-        new Uint8Array(
-          await (await canvasBlob(page.canvas, 'image/jpeg', options.quality ?? 0.9)).arrayBuffer(),
-        ),
-    ),
-  );
+  // One page at a time: a long list keeps the window answering, and can be stopped.
+  const jpegs: Uint8Array[] = [];
+  for (const page of pages) {
+    options.signal?.throwIfAborted();
+    const jpeg = await canvasBlob(page.canvas, 'image/jpeg', options.quality ?? 0.9);
+    jpegs.push(new Uint8Array(await jpeg.arrayBuffer()));
+    options.onPage?.(jpegs.length);
+  }
+  options.signal?.throwIfAborted();
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [];

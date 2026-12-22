@@ -578,15 +578,43 @@ export function useRecordSupplierSalesPdf() {
   });
 }
 
+export type ReceivedReceiptsReport = Body<'/api/v1/reports/received-products/receipts'>;
+export type ReceivedReceipt = ReceivedReceiptsReport['receipts'][number];
 export type ReceivedProductsReport = Body<'/api/v1/reports/received-products'>;
+export type ReceivedPdf = Body<'/api/v1/reports/received-products/pdfs'>['data'][number];
+export type ReceivedPdfRequest = components['schemas']['ReceivedPdfRequest'];
 
-export interface ReceivedProductsFilter {
+export interface ReceivedReceiptsFilter {
   from: string;
   to: string;
   warehouseIds: number[];
 }
 
-/** «Агуулахад буусан бараа» (owner 2026-12-21): products received in a period, for the PDF. */
+/** The period's receipts to tick for the «Агуулахад буусан бараа» PDF (owner 2026-12-23). */
+export function useReceivedReceipts(filter: ReceivedReceiptsFilter | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...REPORTS, 'received-receipts', filter],
+    enabled: filter !== null,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const { from, to, warehouseIds } = filter ?? { from: '', to: '', warehouseIds: [] };
+      return unwrap(
+        await api.GET('/api/v1/reports/received-products/receipts', {
+          params: { query: { from, to, ...(warehouseIds.length ? { warehouseIds } : {}) } },
+          signal,
+        }),
+      );
+    },
+  });
+}
+
+export interface ReceivedProductsFilter extends ReceivedReceiptsFilter {
+  /** The ticked receipts, comma separated. */
+  receiptIds: string;
+}
+
+/** «Агуулахад буусан бараа» (owner 2026-12-21): the ticked receipts' products, for the PDF. */
 export function useReceivedProducts(filter: ReceivedProductsFilter | null) {
   const api = useApiClient();
   return useQuery({
@@ -594,13 +622,14 @@ export function useReceivedProducts(filter: ReceivedProductsFilter | null) {
     enabled: filter !== null,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
-      const query = filter ?? { from: '', to: '', warehouseIds: [] };
+      const query = filter ?? { from: '', to: '', warehouseIds: [], receiptIds: '' };
       return unwrap(
         await api.GET('/api/v1/reports/received-products', {
           params: {
             query: {
               from: query.from,
               to: query.to,
+              receiptIds: query.receiptIds,
               ...(query.warehouseIds.length ? { warehouseIds: query.warehouseIds } : {}),
             },
           },
@@ -608,5 +637,42 @@ export function useReceivedProducts(filter: ReceivedProductsFilter | null) {
         }),
       );
     },
+  });
+}
+
+const RECEIVED_PDFS = [...REPORTS, 'received-products-pdfs'];
+
+/** Who downloaded the page's PDFs, newest first (owner 2026-12-23). */
+export function useReceivedPdfs(enabled: boolean) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    queryKey: RECEIVED_PDFS,
+    enabled,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/api/v1/reports/received-products/pdfs', {
+          params: { query: { ...(pageParam ? { cursor: pageParam } : {}), limit: 50 } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+/** Writes a downloaded PDF into the history. */
+export function useRecordReceivedPdf() {
+  const api = useApiClient();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: ReceivedPdfRequest): Promise<void> => {
+      unwrap(
+        await api.POST('/api/v1/reports/received-products/pdfs', {
+          params: { header: idempotencyKey(crypto.randomUUID()) },
+          body,
+        }),
+      );
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: RECEIVED_PDFS }),
   });
 }

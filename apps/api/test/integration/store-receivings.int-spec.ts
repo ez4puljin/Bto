@@ -264,6 +264,26 @@ describe('store receivings', () => {
     // Approved: closed for everyone.
     await step(organizer, id, 'cancel').expect(409);
     await expectReconciled(app);
+    // «Агуулахад буусан бараа» names the seller who scanned the goods in, not the organizer.
+    const { rows: posted } = await sql.query<{ day: string; entered_by: string; poster: string }>(
+      `SELECT r.effective_date::text AS day, l.entered_by, r.posted_by AS poster
+         FROM goods_receipts r
+         JOIN store_receivings s ON s.receipt_id = r.id
+         JOIN store_receiving_lines l ON l.receiving_id = s.id
+        WHERE r.id = $1 LIMIT 1`,
+      [approved.receiptId],
+    );
+    const receipt = posted[0]!;
+    expect(receipt.entered_by).not.toBe(receipt.poster);
+    const listed = await http()
+      .get('/api/v1/reports/received-products/receipts')
+      .query({ from: receipt.day, to: receipt.day })
+      .set(bearer(admin))
+      .expect(200);
+    const row = (listed.body.receipts as { id: number; receivers: { id: number }[] }[]).find(
+      (item) => item.id === approved.receiptId,
+    );
+    expect(row?.receivers.map((item) => String(item.id))).toEqual([receipt.entered_by]);
   });
 
   it('a changed price is shown to the organizer and told to the price-alert holders', async () => {
