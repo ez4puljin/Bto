@@ -54821,6 +54821,111 @@
         ]
       }
     },
+    "/api/v1/reports/supplier-sales/pdfs": {
+      "get": {
+        "operationId": "Reports_supplierSalesPdfs",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierSalesPdfList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who downloaded the page's PDFs, when and with which conditions (owner 2026-12-22).",
+        "tags": [
+          "reports"
+        ]
+      },
+      "post": {
+        "operationId": "Reports_recordSupplierSalesPdf",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierSalesPdfRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/reports/suppliers/{partyId}/entries": {
       "get": {
         "operationId": "Reports_supplierEntries",
@@ -130446,6 +130551,137 @@
           "moves",
           "movesTotals",
           "truncated"
+        ]
+      },
+      "SupplierSalesPdf": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "downloadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "number",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "tab": {
+            "enum": [
+              "repDocuments",
+              "repProducts",
+              "otherProducts",
+              "moves"
+            ],
+            "type": "string"
+          },
+          "byProduct": {
+            "type": "boolean"
+          },
+          "supplierId": {
+            "type": "number",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "repUserId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null when not chosen by hand"
+          },
+          "repNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "downloadedAt",
+          "userId",
+          "userName",
+          "from",
+          "to",
+          "tab",
+          "byProduct",
+          "supplierId",
+          "supplierName",
+          "repUserId",
+          "repNames"
+        ]
+      },
+      "SupplierSalesPdfList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierSalesPdf"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "SupplierSalesPdfRequest": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-12-21"
+          },
+          "supplierId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Main supplier; the first named «Милко…» when absent"
+          },
+          "repUserId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The rep; the staff whose staff-app setting names the supplier when absent"
+          },
+          "tab": {
+            "enum": [
+              "repDocuments",
+              "repProducts",
+              "otherProducts",
+              "moves"
+            ],
+            "type": "string"
+          },
+          "byProduct": {
+            "type": "boolean",
+            "description": "Summed into one row per product"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "tab",
+          "byProduct"
         ]
       },
       "SupplierEntry": {

@@ -2,6 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
+import { inTransaction } from '../../../common/db/transaction';
+import {
+  type AuthContext,
+  AuditQueryService,
+  AuditService,
+  UserNamesService,
+} from '../../identity';
 import { checkedRange, type DateRange } from './report-periods';
 import { dateText, dec, int, intOrNull, money, rowsOf, textOrNull } from './report-sql';
 
@@ -94,6 +101,47 @@ export interface SupplierSalesReport extends DateRange {
   truncated: boolean;
 }
 
+/** The page's tabs, each its own PDF. */
+export const SUPPLIER_SALES_TABS = [
+  'repDocuments',
+  'repProducts',
+  'otherProducts',
+  'moves',
+] as const;
+export type SupplierSalesTab = (typeof SUPPLIER_SALES_TABS)[number];
+
+/** What a PDF was made of: the tab, whether summed by product, and the page's filters. */
+export interface SupplierSalesPdfInput extends SupplierSalesFilter {
+  tab: SupplierSalesTab;
+  byProduct: boolean;
+}
+
+/** One downloaded PDF: who, when, with which conditions (names as they were then). */
+export interface SupplierSalesPdf {
+  id: number;
+  downloadedAt: Date;
+  userId: number | null;
+  userName: string;
+  from: string;
+  to: string;
+  tab: SupplierSalesTab;
+  byProduct: boolean;
+  supplierId: number | null;
+  supplierName: string | null;
+  /** The rep chosen by hand; null when the staff-app settings gave the reps. */
+  repUserId: number | null;
+  repNames: string[];
+}
+
+/**
+ * The downloads live in the append-only audit log, not in a table of their own: nobody can change
+ * or remove one, and `audit_log_entity_idx` reads them newest first.
+ */
+const PDF_ENTITY = 'report_pdf';
+const PDF_ENTITY_ID = 'supplier-sales';
+
+type PdfSnapshot = Omit<SupplierSalesPdf, 'id' | 'downloadedAt' | 'userId' | 'userName'>;
+
 const MAX_ROWS = 3_000;
 
 const ids = (list: readonly number[]): string => `{${list.join(',')}}`;
@@ -119,7 +167,62 @@ const PRODUCT_JOIN = sql`JOIN public.products p ON p.id = g.product_id
  */
 @Injectable()
 export class SupplierSalesService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly audit: AuditService,
+    private readonly history: AuditQueryService,
+    private readonly names: UserNamesService,
+  ) {}
+
+  /** Records one downloaded PDF (owner 2026-12-22 «Хэн хэзээ ямар нөхцөлтэй pdf татсан»). */
+  async recordPdf(actor: AuthContext, input: SupplierSalesPdfInput): Promise<void> {
+    const range = checkedRange(input.from, input.to);
+    const supplier = await this.supplier(input.supplierId);
+    const reps = supplier ? await this.reps(supplier, input.repUserId) : [];
+    const after: PdfSnapshot = {
+      from: range.from,
+      to: range.to,
+      tab: input.tab,
+      byProduct: input.byProduct,
+      supplierId: supplier?.id ?? null,
+      supplierName: supplier?.name ?? null,
+      repUserId: input.repUserId ?? null,
+      repNames: reps.map((rep) => rep.name),
+    };
+    await inTransaction(this.db, (tx) =>
+      this.audit.record(tx, actor, {
+        action: 'PDF_DOWNLOADED',
+        entity: PDF_ENTITY,
+        entityId: PDF_ENTITY_ID,
+        after,
+      }),
+    );
+  }
+
+  /** The downloaded PDFs, newest first. */
+  async pdfs(
+    cursor?: string,
+    limit?: number,
+  ): Promise<{ data: SupplierSalesPdf[]; nextCursor: string | null }> {
+    const page = await this.history.entriesOf({
+      targets: [{ entity: PDF_ENTITY, ids: [PDF_ENTITY_ID] }],
+      ...(cursor ? { cursor } : {}),
+      ...(limit ? { limit } : {}),
+    });
+    const names = await this.names.namesOf(
+      page.data.flatMap((row) => (row.actorId === null ? [] : [row.actorId])),
+    );
+    return {
+      data: page.data.map((row) => ({
+        ...(row.after as PdfSnapshot),
+        id: row.id,
+        downloadedAt: row.occurredAt,
+        userId: row.actorId,
+        userName: (row.actorId === null ? null : names.get(row.actorId)) ?? row.actorUsername ?? '',
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
 
   async report(filter: SupplierSalesFilter, margins: boolean): Promise<SupplierSalesReport> {
     const range = checkedRange(filter.from, filter.to);

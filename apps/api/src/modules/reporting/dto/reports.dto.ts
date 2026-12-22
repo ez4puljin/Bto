@@ -24,6 +24,7 @@ import {
   type BoardExpenseEntryKind,
   type BoardExpenseRowKind,
 } from '../services/board-ledger.service';
+import { SUPPLIER_SALES_TABS, type SupplierSalesTab } from '../services/supplier-sales.service';
 import {
   BOARD_DIMENSIONS,
   BOARD_ROW_KINDS,
@@ -552,6 +553,39 @@ export class SupplierSalesReportDto extends ReportRangeDto {
   @ApiProperty({ type: [SupplierSalesMoveDto] }) moves: SupplierSalesMoveDto[];
   @ApiProperty({ type: SupplierSalesTotalsDto }) movesTotals: SupplierSalesTotalsDto;
   @ApiProperty() truncated: boolean;
+}
+
+@ApiSchema({ name: 'SupplierSalesPdfRequest' })
+export class SupplierSalesPdfRequestDto extends SupplierSalesQueryDto {
+  @ApiProperty({ enum: SUPPLIER_SALES_TABS })
+  @IsIn(SUPPLIER_SALES_TABS)
+  tab: SupplierSalesTab;
+  @ApiProperty({ description: 'Summed into one row per product' })
+  @IsBoolean()
+  byProduct: boolean;
+}
+
+@ApiSchema({ name: 'SupplierSalesPdf' })
+export class SupplierSalesPdfDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ format: 'date-time' }) downloadedAt: string;
+  @ApiProperty({ type: Number, nullable: true }) userId: number | null;
+  @ApiProperty() userName: string;
+  @ApiProperty() from: string;
+  @ApiProperty() to: string;
+  @ApiProperty({ enum: SUPPLIER_SALES_TABS }) tab: SupplierSalesTab;
+  @ApiProperty() byProduct: boolean;
+  @ApiProperty({ type: Number, nullable: true }) supplierId: number | null;
+  @ApiProperty({ type: String, nullable: true }) supplierName: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Null when not chosen by hand' })
+  repUserId: number | null;
+  @ApiProperty({ type: [String] }) repNames: string[];
+}
+
+@ApiSchema({ name: 'SupplierSalesPdfList' })
+export class SupplierSalesPdfListDto {
+  @ApiProperty({ type: [SupplierSalesPdfDto] }) data: SupplierSalesPdfDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
 }
 
 @ApiSchema({ name: 'SupplierEntriesQuery' })

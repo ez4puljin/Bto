@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type { paths } from '@tugeel/api-client';
+import { type components, idempotencyKey, type paths } from '@tugeel/api-client';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
 
@@ -535,6 +535,46 @@ export function useSupplierSales(filter: SupplierSalesFilter | null) {
         }),
       );
     },
+  });
+}
+
+export type SupplierSalesPdf = Body<'/api/v1/reports/supplier-sales/pdfs'>['data'][number];
+export type SupplierSalesPdfRequest = components['schemas']['SupplierSalesPdfRequest'];
+
+const SUPPLIER_SALES_PDFS = [...REPORTS, 'supplier-sales-pdfs'];
+
+/** Who downloaded the page's PDFs, newest first (owner 2026-12-22). */
+export function useSupplierSalesPdfs(enabled: boolean) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    queryKey: SUPPLIER_SALES_PDFS,
+    enabled,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/api/v1/reports/supplier-sales/pdfs', {
+          params: { query: { ...(pageParam ? { cursor: pageParam } : {}), limit: 50 } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+/** Writes a downloaded PDF into the history. */
+export function useRecordSupplierSalesPdf() {
+  const api = useApiClient();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: SupplierSalesPdfRequest): Promise<void> => {
+      unwrap(
+        await api.POST('/api/v1/reports/supplier-sales/pdfs', {
+          params: { header: idempotencyKey(crypto.randomUUID()) },
+          body,
+        }),
+      );
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: SUPPLIER_SALES_PDFS }),
   });
 }
 
