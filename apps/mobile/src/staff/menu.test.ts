@@ -54,6 +54,16 @@ describe('the staff menu', () => {
     expect(items).toContainEqual({ key: 'kpiRatings', href: '/ratings' });
   });
 
+  it('shows «Борлуулалтын биелэлт» to whoever a sales plan concerns (ADR-0394)', () => {
+    expect(keysOf([])).not.toContain('salesProgress');
+    const groups = menuOf(person([]), { salesPlan: true });
+    expect(groups.flatMap((group) => group.items)).toContainEqual({
+      key: 'salesProgress',
+      href: '/sales-progress',
+    });
+    expect(favouritesOf(null, groups).map((item) => item.key)).toContain('salesProgress');
+  });
+
   it('shows «Миний ээлж» to everyone and «Хүсэлт шийдэх» to who leads people (ADR-0391)', () => {
     expect(keysOf([])).toContain('roster');
     expect(keysOf([])).not.toContain('teamRequests');

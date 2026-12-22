@@ -57,7 +57,7 @@ const routes = () => ({
 });
 
 describe('supermarket pages (ADR-0063 #8)', () => {
-  it('shows the «Супермаркет» menu to the admin and hides it from the warehouse', async () => {
+  it('shows the «Супермаркет» menu to the admin', async () => {
     renderApp('/', signedIn(undefined, routes()));
     const sidebar = within(await findSidebar());
     expect(sidebar.getByRole('button', { name: mn.nav.groups.pos })).toBeInTheDocument();
@@ -75,10 +75,16 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     );
   });
 
-  it('keeps the menu from a warehouse worker', async () => {
+  it('shows a warehouse worker only «Борлуулалтын биелэлт» of the menu (ADR-0394)', async () => {
     renderApp('/', signedIn(WAREHOUSE_ME, routes()));
     const sidebar = within(await findSidebar());
-    expect(sidebar.queryByRole('button', { name: mn.nav.groups.pos })).toBeNull();
+    expect(sidebar.getByRole('link', { name: mn.nav.posProgress })).toHaveAttribute(
+      'href',
+      '/pos/progress',
+    );
+    for (const name of [mn.nav.posShifts, mn.nav.posVoids, mn.nav.posQuickButtons]) {
+      expect(sidebar.queryByRole('link', { name })).toBeNull();
+    }
   });
 
   it('shows the accountant the home tile of shifts waiting for their cash', async () => {

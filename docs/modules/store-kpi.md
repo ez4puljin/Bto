@@ -11,6 +11,7 @@
 ## Services
 
 - `SalesPlansService`: `month(month)` (the page: every active till with its entries), `save(ctx, input)`, `savePlaces(ctx, places)`, `series({ tillId, userId, unit, month })`, `approved(month)` (`planOf(userId, positionId)` for the measures). A plan's save refuses a month whose payroll is approved (409 `DOC_STATE_INVALID`); every write audits (`store_sales_plan`, `store_sales_plan_place`) and the month's open run is computed again (`PayrollRunsService.scoresChanged`).
+- `SalesProgressService` (ADR-0394): `view(ctx, period)`, `products(period, tillId)`, `concerned(ctx)` for «Борлуулалтын биелэлт»; approved plans only.
 - `StoreKpiMeasuresService` implements `KpiMeasures`: `SALES_PLAN` and `SALES_RACE`.
 - The arithmetic is in `@tugeel/shared/payroll` (`measures.ts`): `planFulfilment`, `planTarget`, `planMet`, `kpiPersonScore`, `raceResults`, `projectedSales`, `suggestedPlan`; the sales in `PosSalesFiguresService.byDay` (module pos).
 
@@ -23,6 +24,14 @@
 | `PUT /sales-plans` `{ month, tillId, userId?, from, to, amount, status, reason? }` | `pos.plans.manage` |
 | `PUT /sales-plans/places?month=` `{ places: { tillId, mode, positionIds }[] }` | `pos.plans.manage` |
 
+«Борлуулалтын биелэлт» (ADR-0394) answers any signed-in staff member under `/api/v1/reports/sales-progress`, on the reports' replica and through its gate:
+
+| Route | Answer |
+|---|---|
+| `GET /?period=TODAY\|WEEK\|MONTH\|LAST_MONTH` → `SalesProgress` | the plans' progress and each till's sales by hour or day |
+| `GET /products?period=&tillId=` → `{ byAmount, byQty }` | the twenty best sellers by money and by count |
+| `GET /status` → `{ concerned }` (not gated) | whether a plan concerns the caller: the staff app's menu entry |
+
 ## Rules worth knowing
 
 - A new plan's first day is `max(the month's first day, payroll_settings.kpi_from)`; the days are editable.
@@ -33,11 +42,13 @@
 
 ## Screens
 
+«Супермаркет → Борлуулалтын биелэлт» (`/pos/progress`, `progress-page.tsx`, `progress-chart.tsx`, `progress-api.ts`), everyone's; in the staff app `/sales-progress` (`src/progress/*`).
+
 «Супермаркет → Борлуулалтын төлөвлөгөө» (`/pos/plans`, `apps/web/src/features/pos/plans-page.tsx`, `plans-chart.tsx`, `plans-api.ts`). The race's prizes are typed on «Албан тушаалын KPI»; the run's line window and the staff app's payslip say the plan, what was sold and the place.
 
 ## Tests
 
-`apps/api/test/integration/store-kpi.int-spec.ts`, `packages/shared/src/payroll/measures.test.ts`, `apps/web/src/features/pos/plans-page.test.tsx`.
+`apps/api/test/integration/store-kpi.int-spec.ts`, `packages/shared/src/payroll/measures.test.ts`, `apps/web/src/features/pos/plans-page.test.tsx`, `progress-page.test.tsx`, `apps/api/src/modules/store-kpi/plan-figures.spec.ts`, `apps/mobile/src/progress/logic.test.ts`.
 
 ## Next
 
