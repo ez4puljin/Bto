@@ -24,11 +24,16 @@ describe('file kinds (ADR-0029)', () => {
     expect(isFileKind('toString')).toBe(false);
   });
 
-  it('lets every staff member upload only their own photo kind and a count clip (ADR-0209, ADR-0282)', () => {
+  // Anyone may be named the evaluator of a KPI item, so its raw photo asks no permission (ADR-0385).
+  it('lets every staff member upload only their own photo, a count clip and a rating photo (ADR-0209, ADR-0282, ADR-0385)', () => {
     const open = Object.entries(FILE_KINDS).filter(
       ([, definition]) => 'anyStaff' in definition && definition.anyStaff,
     );
-    expect(open.map(([kind]) => kind)).toEqual(['hr.employee_photo', 'inventory.count_video']);
+    expect(open.map(([kind]) => kind)).toEqual([
+      'hr.employee_photo',
+      'payroll.rating_upload',
+      'inventory.count_video',
+    ]);
   });
 
   it('recognises image signatures', () => {
