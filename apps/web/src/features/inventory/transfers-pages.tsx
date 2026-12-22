@@ -4,7 +4,6 @@ import { ArrowLeftRight, Plus, Printer, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { DocumentBarcode } from '@/components/document-barcode';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -2211,7 +2210,6 @@ function TransferLinesView({ detail }: { detail: TransferDetail }) {
         </CardHeader>
       ) : null}
       <CardContent className="flex flex-col gap-4">
-        {detail.number ? <DocumentBarcode number={detail.number} /> : null}
         <Table>
           <TableHeader>
             <TableRow>

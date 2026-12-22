@@ -111,6 +111,8 @@ interface Context {
   kind: DocumentTemplateKind;
   /** Printed again from the prepared quantities (ADR-0313): the heading says so. */
   reprint?: boolean;
+  /** The order's number as a barcode for the warehouse's door lock (ADR-0381). */
+  doorCode?: boolean;
   order: DocumentOrder;
   narrow: boolean;
   company: DocumentCompany;
@@ -130,6 +132,11 @@ interface Context {
 export function DocumentView(props: {
   kind: DocumentTemplateKind;
   reprint?: boolean;
+  /**
+   * Print the order's number as a barcode for the warehouse's door lock (ADR-0381): only when the
+   * order stands on a transfer board's stage that makes the movement (owner 2026-12-22).
+   */
+  doorCode?: boolean;
   order: DocumentOrder;
   layout: DocumentLayout | null;
   narrow: boolean;
@@ -307,8 +314,8 @@ function Heading({
   const { t } = useTranslation();
   const { order, narrow, company, kind } = context;
   const title = block.title ?? t(`sales.printKinds.${kind}`);
-  // A pick list carries the order's number as a barcode for the warehouse's door lock (ADR-0381).
-  const doorCode = kind === 'PICK_LIST' && !context.reprint ? order.number : null;
+  // The door lock's barcode (ADR-0381), only on a transfer board's movement stage (owner 2026-12-22).
+  const doorCode = context.doorCode && !context.reprint ? order.number : null;
   const number = [
     order.number ?? t('sales.order.draftNo', { id: order.id }),
     ...(context.reprint ? [t('sales.print.reprintMark')] : []),

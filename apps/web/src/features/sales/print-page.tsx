@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { type SalesOrder, useSalesOrder, useSalesOrderReprint } from './api';
 import { useDocumentLayouts } from './document-templates-api';
 import { DocumentView } from './document-view';
-import { useOrderBatch } from './pipelines-api';
+import { useMovementStages, useOrderBatch } from './pipelines-api';
 import { useOrderEbarimt } from './order-ebarimt';
 import { atPrepared } from './prepared';
 import { PrintFrame as SharedPrintFrame } from '@/components/print-frame';
@@ -94,6 +94,7 @@ function PrintFrame({
   const company = useCompany();
   const companyName = useCompanyName();
   const layouts = useDocumentLayouts((orders ?? []).map((order) => order.pipelineId));
+  const movement = useMovementStages((orders ?? []).map((order) => order.pipelineId));
   // A sales document carries its order's e-Barimt receipt and waits a little for it (ADR-0352).
   const ebarimt = useOrderEbarimt(
     (orders ?? []).flatMap((order) => (order.number ? [order.number] : [])),
@@ -104,6 +105,7 @@ function PrintFrame({
     !warehouses.isPending &&
     !company.isPending &&
     !layouts.isPending &&
+    !movement.isPending &&
     ebarimt.settled;
   const printedAt = Date.now();
   return (
@@ -128,6 +130,7 @@ function PrintFrame({
               <DocumentView
                 kind={kind}
                 reprint={reprint}
+                doorCode={order.stageId !== null && movement.stageIds.has(order.stageId)}
                 order={order}
                 layout={layouts.layoutOf(kind, order.pipelineId)}
                 narrow={narrow}
