@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import {
+  amountCut,
   averageKnown,
   KPI_RATING_PERCENT,
   KPI_WEEKLY_CHECKS,
@@ -27,7 +28,13 @@ import {
   StockCountParticipantsService,
 } from '../../inventory';
 import type { KpiMeasured, KpiMeasureRequest } from '../../payroll';
-import { type CameraDay, type CashierDayVoids, PosCheckFiguresService } from '../../pos';
+import {
+  type CameraDay,
+  type CashierDayVoids,
+  type PersonStockCharge,
+  PosCheckFiguresService,
+  PosStockDecisionsService,
+} from '../../pos';
 import { basisOf } from '../measure-basis';
 
 const FULL = new Decimal(100);
@@ -41,6 +48,7 @@ interface Records {
   camera: CameraDay[];
   equipment: EquipmentWeek[];
   counts: CountAttendance[];
+  charges: PersonStockCharge[];
   /** The days each person punched in. */
   punched: Map<number, Set<string>>;
 }
@@ -49,7 +57,8 @@ interface Records {
  * The KPI measures of the work itself, read from what Bto already records (ADR-0392): the voids of a
  * cashier, the later edits of the receipts somebody booked, how much of a seller's entry had to be
  * corrected, the seller's counter on the spot and by video, the camera operators' daily checks, their
- * weekly equipment check the organiser confirmed and taking part in the stocktakes (ADR-0393).
+ * weekly equipment check the organiser confirmed and taking part in the stocktakes (ADR-0393), and
+ * the outages and overstock charged to a seller (ADR-0395).
  * Nothing is stored: every recompute reads the records again.
  */
 @Injectable()
@@ -60,6 +69,7 @@ export class RecordMeasuresService {
     private readonly counters: CounterFiguresService,
     private readonly equipment: EquipmentService,
     private readonly participants: StockCountParticipantsService,
+    private readonly stockDecisions: PosStockDecisionsService,
     private readonly reports: HrReportsService,
   ) {}
 
@@ -97,19 +107,21 @@ export class RecordMeasuresService {
         : Promise.resolve([]);
     // A week's check stands under its Saturday, which may still lie ahead.
     const weeks = { from: range.from, to: last };
-    const [voids, edits, lines, counters, camera, equipment, counts, days] = await Promise.all([
-      on(['TILL_VOIDS'], () => this.checks.voids(range)),
-      on(['RECEIPT_EDITS'], () => this.receiving.receiptEdits(range)),
-      on(['RECEIVING_ACCURACY'], () => this.receiving.sellerLines(range)),
-      on(['SHELF_REVIEW'], () => this.counters.days(range)),
-      on(['CAMERA_CHECKS'], () => this.checks.cameraDays(range)),
-      on(['EQUIPMENT_CHECKS'], () => this.equipment.weeks(weeks)),
-      on(['STOCK_COUNTS'], () => this.participants.attendance(range)),
-      on(
-        ['SHELF_REVIEW', 'CAMERA_CHECKS', 'EQUIPMENT_CHECKS'],
-        async () => (await this.reports.days(range)).rows,
-      ),
-    ]);
+    const [voids, edits, lines, counters, camera, equipment, counts, charges, days] =
+      await Promise.all([
+        on(['TILL_VOIDS'], () => this.checks.voids(range)),
+        on(['RECEIPT_EDITS'], () => this.receiving.receiptEdits(range)),
+        on(['RECEIVING_ACCURACY'], () => this.receiving.sellerLines(range)),
+        on(['SHELF_REVIEW'], () => this.counters.days(range)),
+        on(['CAMERA_CHECKS'], () => this.checks.cameraDays(range)),
+        on(['EQUIPMENT_CHECKS'], () => this.equipment.weeks(weeks)),
+        on(['STOCK_COUNTS'], () => this.participants.attendance(range)),
+        on(['STOCK_ORDERING'], () => this.stockDecisions.charges(range)),
+        on(
+          ['SHELF_REVIEW', 'CAMERA_CHECKS', 'EQUIPMENT_CHECKS'],
+          async () => (await this.reports.days(range)).rows,
+        ),
+      ]);
     const punched = new Map<number, Set<string>>();
     for (const row of days) {
       if (row.firstIn === null) continue;
@@ -117,7 +129,7 @@ export class RecordMeasuresService {
       own.add(row.date);
       punched.set(row.userId, own);
     }
-    return { voids, edits, lines, counters, camera, equipment, counts, punched };
+    return { voids, edits, lines, counters, camera, equipment, counts, charges, punched };
   }
 }
 
@@ -328,6 +340,23 @@ function countScore(request: KpiMeasureRequest, { counts }: Records): Scored {
   };
 }
 
+/** The outages and overstock charged to the person in the counted days, by the amounts typed. */
+function chargeScore(request: KpiMeasureRequest, { charges }: Records): Scored {
+  const own = charges.filter((row) => row.userId === request.userId && inSpan(request, row.day));
+  const { total, percent } = amountCut({
+    amount: request.amount,
+    cut: own.reduce<Decimal>((sum, row) => sum.plus(row.amount), new Decimal(0)),
+    span: request.span,
+  });
+  const outages = own.filter((row) => row.kind === 'OUTAGE').length;
+  return {
+    scorePercent: kpiMonthScore(percent, request.span),
+    basis: basisOf('CHARGES', request, percent.toDecimalPlaces(2).toString(), {
+      charges: { outages, overstock: own.length - outages, total: total.toFixed(2) },
+    }),
+  };
+}
+
 const MEASURES: Partial<Record<KpiSource, Measure>> = {
   TILL_VOIDS: { kind: 'UNIT_CUTS', score: voidScore },
   RECEIPT_EDITS: { kind: 'UNIT_CUTS', score: editScore },
@@ -336,4 +365,5 @@ const MEASURES: Partial<Record<KpiSource, Measure>> = {
   CAMERA_CHECKS: { kind: 'DAYS_DONE', score: cameraScore },
   EQUIPMENT_CHECKS: { kind: 'WEEKS_DONE', score: equipmentScore },
   STOCK_COUNTS: { kind: 'COUNTS', score: countScore },
+  STOCK_ORDERING: { kind: 'CHARGES', score: chargeScore },
 };

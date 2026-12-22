@@ -60,6 +60,8 @@ import { PosCashiersService } from './services/pos-cashiers.service';
 import { PosConversionsService } from './services/pos-conversions.service';
 import { PosSaleDeletionsService } from './services/pos-sale-deletions.service';
 import { PosOfficeReturnsService } from './services/pos-office-returns.service';
+import { PosOverstockService } from './services/pos-overstock.service';
+import { PosStockDecisionsService } from './services/pos-stock-decisions.service';
 import { PosStockOutsService } from './services/pos-stock-outs.service';
 import { PosCustomersService } from './services/pos-customers.service';
 import { PosDayCountsService } from './services/pos-day-counts.service';
@@ -117,6 +119,8 @@ const SERVICES = [
   PosSnapshotService,
   PosConversionsService,
   PosStockOutsService,
+  PosOverstockService,
+  PosStockDecisionsService,
   PosHallOrdersService,
   PosOfficeReturnsService,
   PosSaleDeletionsService,

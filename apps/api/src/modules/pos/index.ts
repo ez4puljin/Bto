@@ -54,6 +54,18 @@ export {
   PosCheckFiguresService,
 } from './services/pos-check-figures.service';
 export {
+  type OverstockItem,
+  type OverstockQuery,
+  type OverstockReport,
+  PosOverstockService,
+} from './services/pos-overstock.service';
+export {
+  type PersonStockCharge,
+  PosStockDecisionsService,
+  type StockDecisionInput,
+  type StockDecisionView,
+} from './services/pos-stock-decisions.service';
+export {
   PosSalesFiguresService,
   type TillDaySales,
   type TillProductSales,

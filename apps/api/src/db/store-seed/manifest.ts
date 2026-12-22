@@ -275,6 +275,8 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.pos_day_counts': empty(DOCUMENT),
   'public.pos_shortfalls': empty(DOCUMENT),
   'public.pos_stock_out_charges': empty(DOCUMENT),
+  'public.pos_stock_decisions': empty(DOCUMENT),
+  'public.pos_stock_charges': empty(DOCUMENT),
   'public.pos_sync_rejections': empty(DOCUMENT),
   'public.pos_voucher_batches': empty(DOCUMENT),
   'public.pos_vouchers': empty(DOCUMENT),

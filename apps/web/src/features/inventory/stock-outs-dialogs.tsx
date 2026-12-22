@@ -3,23 +3,14 @@ import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckboxGroup } from '@/components/checkbox-group';
 import { DialogFormFooter, FormField } from '@/components/form';
-import { SearchField } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import { DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { formatUbMinute } from '@/lib/dayjs';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
-import { randomUuid } from '@/lib/uuid';
-import {
-  type StockOutPeakWindow,
-  useStockOutMutations,
-  useStockOutRules,
-  useStockOutStaff,
-} from './stock-outs-api';
+import { type StockOutPeakWindow, useStockOutMutations, useStockOutRules } from './stock-outs-api';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
@@ -186,94 +177,6 @@ export function StockOutRulesDialog(props: { onClose: () => void }) {
           pending={mutations.setRules.isPending}
           disabled={!current || current.windows.some((window) => window.days.length === 0)}
           submitLabel={t('common.save')}
-          onCancel={props.onClose}
-        />
-      </form>
-    </DialogContent>
-  );
-}
-
-/**
- * «Хариуцлага тооцох» (ADR-0337): the floor organiser picks the staff a hall's outage is held
- * against, by hand, with an optional note.
- */
-export function StockOutChargeDialog(props: {
-  warehouseId: number;
-  warehouseName: string;
-  productId: number;
-  productName: string;
-  outAt: string;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const staff = useStockOutStaff(true);
-  const mutations = useStockOutMutations();
-  const action = useAction();
-  const [key] = useState(randomUuid);
-  const [chosen, setChosen] = useState<number[]>([]);
-  const [q, setQ] = useState('');
-  const [note, setNote] = useState('');
-  const needle = q.trim().toLowerCase();
-  const people = (staff.data ?? []).filter(
-    (person) => chosen.includes(person.id) || person.fullName.toLowerCase().includes(needle),
-  );
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void action.run(async () => {
-      await mutations.charge.mutateAsync({
-        key,
-        body: {
-          warehouseId: props.warehouseId,
-          productId: props.productId,
-          outAt: props.outAt,
-          userIds: chosen,
-          note: note.trim() === '' ? null : note.trim(),
-        },
-      });
-      toast.success(t('inventory.stockOuts.charge.done'));
-      props.onClose();
-    });
-  };
-  return (
-    <DialogContent size="md" closeLabel={t('common.close')}>
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <DialogHeader>
-          <DialogTitle>{t('inventory.stockOuts.charge.title')}</DialogTitle>
-        </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          {t('inventory.stockOuts.charge.what', {
-            hall: props.warehouseName,
-            product: props.productName,
-            at: formatUbMinute(props.outAt),
-          })}
-        </p>
-        <ProblemAlert problem={action.problem ?? null} />
-        <SearchField
-          aria-label={t('inventory.stockOuts.charge.search')}
-          placeholder={t('inventory.stockOuts.charge.search')}
-          value={q}
-          onChange={(event) => setQ(event.target.value)}
-        />
-        <div className="max-h-72 overflow-y-auto">
-          <CheckboxGroup
-            name="stock-out-staff"
-            options={people.map((person) => ({ value: person.id, label: person.fullName }))}
-            value={chosen}
-            onChange={setChosen}
-          />
-        </div>
-        <FormField label={t('inventory.stockOuts.charge.note')} htmlFor="stock-out-note">
-          <Textarea
-            id="stock-out-note"
-            value={note}
-            maxLength={500}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </FormField>
-        <DialogFormFooter
-          pending={mutations.charge.isPending}
-          disabled={chosen.length === 0}
-          submitLabel={t('inventory.stockOuts.charge.submit', { count: chosen.length })}
           onCancel={props.onClose}
         />
       </form>

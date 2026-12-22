@@ -32,8 +32,8 @@ export interface StockOutQuery {
   q?: string;
   /** ADR-0337: only the halls' outages that began in (or outside) their peak hours. */
   time?: StockOutTime;
-  /** ADR-0337: only the outages that may be charged (peak hours or past the restock hours). */
-  liable?: boolean;
+  /** ADR-0395: only the halls' outages nobody has decided on yet. */
+  undecided?: boolean;
   /** The history's window (7, 30 or 90 days). */
   days?: number;
   offset?: number;
@@ -66,18 +66,21 @@ export interface StockOutRow {
   /** For a hall: the free stock at the product's home warehouse; null at a home warehouse. */
   homeOnHand: string | null;
   /**
-   * The open orders behind `orderedQty` (at most five): a hall's transfer orders (SALES), a home
-   * warehouse's purchase orders (PURCHASE).
+   * The orders behind `orderedQty` (at most five) and when each was made: a hall's transfer orders
+   * (SALES), a home warehouse's purchase orders (PURCHASE). A hall's past outage shows those made
+   * from three days before it until the goods came back, delivered or not (ADR-0395).
    */
-  orders: { kind: 'SALES' | 'PURCHASE'; id: number; number: string | null }[];
+  orders: { kind: 'SALES' | 'PURCHASE'; id: number; number: string | null; createdAt: string }[];
   /** A hall only: the quantity «Захиалга үүсгэх» asks for; null when the home has nothing free. */
   suggestQty: string | null;
   /** ADR-0337, a hall only: the outage began in its peak hours; null at a home warehouse. */
   peak: boolean | null;
   /** ADR-0337: it lasted past the hall's restock hours. */
   late: boolean;
-  /** The staff it is charged to (not cancelled). */
-  charges: { id: number; userId: number; name: string }[];
+  /** ADR-0395: a hall's outage since the KPIs are counted, so somebody decides who answers for it. */
+  decidable: boolean;
+  /** The standing decision; `charged` empty: nobody answers for it. */
+  decision: { id: number; byName: string | null; charged: string[] } | null;
 }
 
 export interface StockOutLocationTotal {
@@ -96,8 +99,6 @@ export interface StockOutReport {
   nextOffset: number | null;
   /** Rows per location, before the location filter. */
   locations: StockOutLocationTotal[];
-  /** ADR-0337: the halls whose peak hours and restock hours are not set (nothing is charged there). */
-  unsetHalls: { warehouseId: number; warehouseName: string }[];
 }
 
 const HALL_OPEN = sql`('DRAFT', 'SUBMITTED', 'APPROVAL_PENDING', 'CONFIRMED', 'PICKING', 'PACKED')`;
@@ -107,10 +108,6 @@ const PO_ON_THE_WAY = sql`('PREPARING', 'SENT', 'SHIPPING', 'IN_TRANSIT')`;
 export class StockOutsService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  charges(query: StockOutChargeQuery): Promise<StockOutCharges> {
-    return stockOutCharges(this.db, query);
-  }
-
   async report(query: StockOutQuery): Promise<StockOutReport> {
     const view = query.view ?? 'current';
     const days = query.days ?? DEFAULT_DAYS;
@@ -119,11 +116,20 @@ export class StockOutsService {
     const warehouse = query.warehouseId ?? null;
     const search = query.q ? (searchSql('p', query.q, 'sku') ?? sql`TRUE`) : null;
     const periods = view === 'current' ? currentSql() : historySql(days);
+    // A hall's orders for the product: those open now, or, of a past outage, those made around it.
+    const hallOrder = sql`l.product_id = page.product_id AND sp.kind = 'TRANSFER'
+      AND sp.transfer_warehouse_id = page.warehouse_id AND ${
+        view === 'current'
+          ? sql`so.status IN ${HALL_OPEN} AND so.archived_at IS NULL`
+          : sql`so.status <> 'CANCELLED'
+              AND so.created_at >= page.out_at - interval '3 days'
+              AND so.created_at < coalesce(page.back_at, now())`
+      }`;
     const filters = allOf([
       search,
       query.time === 'peak' ? sql`p.peak IS TRUE` : null,
       query.time === 'normal' ? sql`p.peak IS FALSE` : null,
-      query.liable ? sql`(p.peak IS TRUE OR p.late)` : null,
+      query.undecided ? sql`p.decidable AND p.decision_id IS NULL` : null,
     ]);
     const rows = await rowsOf(
       this.db,
@@ -161,11 +167,18 @@ export class StockOutsService {
                    END AS peak,
                    coalesce(ru.restock_hours IS NOT NULL
                      AND coalesce(o.back_at, now()) - o.out_at >= make_interval(hours => ru.restock_hours),
-                     false) AS late
+                     false) AS late,
+                   pl.warehouse_kind = 'STORE' AND coalesce(o.out_at >=
+                     kpi.kpi_from::timestamp AT TIME ZONE 'Asia/Ulaanbaatar', false) AS decidable,
+                   d.id AS decision_id, d.decided_by
               FROM periods o
               JOIN places pl ON pl.warehouse_id = o.warehouse_id
               JOIN public.products p ON p.id = o.product_id
-              LEFT JOIN public.pos_stock_out_rules ru ON ru.warehouse_id = o.warehouse_id),
+              LEFT JOIN public.pos_stock_out_rules ru ON ru.warehouse_id = o.warehouse_id
+              LEFT JOIN (SELECT kpi_from FROM public.payroll_settings LIMIT 1) kpi ON TRUE
+              LEFT JOIN public.pos_stock_decisions d
+                ON d.kind = 'OUTAGE' AND d.warehouse_id = o.warehouse_id
+               AND d.product_id = o.product_id AND d.out_at = o.out_at AND d.cancelled_at IS NULL),
           r AS (SELECT p.* FROM r0 p WHERE ${filters}),
           totals AS (
             SELECT warehouse_id, warehouse_name, warehouse_kind, count(*) AS n
@@ -177,15 +190,18 @@ export class StockOutsService {
              LIMIT ${limit + 1} OFFSET ${offset})
           SELECT 'row' AS kind, page.warehouse_id, page.warehouse_name, page.warehouse_kind,
                  page.product_id, page.sku, page.name, page.unit,
-                 -- To the microsecond: a charge names the outage by this moment (ADR-0337).
+                 -- To the microsecond: a decision names the outage by this moment (ADR-0395).
                  to_char(page.out_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS out_at,
                  page.back_at,
                  page.out_doc_type, NULL::bigint AS n, page.peak, page.late,
-                 (SELECT json_agg(json_build_object('id', c.id, 'userId', c.user_id, 'name', u.full_name)
-                                  ORDER BY c.id)
-                    FROM public.pos_stock_out_charges c JOIN public.users u ON u.id = c.user_id
-                   WHERE c.warehouse_id = page.warehouse_id AND c.product_id = page.product_id
-                     AND c.out_at = page.out_at AND c.cancelled_at IS NULL) AS charges,
+                 page.decidable,
+                 CASE WHEN page.decision_id IS NOT NULL THEN json_build_object(
+                   'id', page.decision_id,
+                   'byName', (SELECT u.full_name FROM public.users u WHERE u.id = page.decided_by),
+                   'charged', (SELECT coalesce(json_agg(u.full_name ORDER BY u.full_name), '[]'::json)
+                                 FROM public.pos_stock_charges c JOIN public.users u ON u.id = c.user_id
+                                WHERE c.decision_id = page.decision_id))
+                 END AS decision,
                  floor(extract(epoch FROM coalesce(page.back_at, now()) - page.out_at) / 3600)::bigint AS hours_out,
                  (SELECT h.min_qty FROM public.product_locations h
                    WHERE h.product_id = page.product_id AND h.warehouse_id = page.warehouse_id) AS min_qty,
@@ -193,9 +209,7 @@ export class StockOutsService {
                    (SELECT sum(l.qty_base) FROM public.sales_order_lines l
                       JOIN public.sales_orders so ON so.id = l.order_id
                       JOIN public.sales_pipelines sp ON sp.id = so.pipeline_id
-                     WHERE l.product_id = page.product_id AND sp.kind = 'TRANSFER'
-                       AND sp.transfer_warehouse_id = page.warehouse_id
-                       AND so.status IN ${HALL_OPEN} AND so.archived_at IS NULL)
+                     WHERE ${hallOrder})
                  ELSE
                    (SELECT sum(CASE WHEN s.status IN ('SHIPPING', 'IN_TRANSIT') AND l.shipped_qty IS NOT NULL
                                     THEN round(l.shipped_qty * l.factor_snapshot, 3) ELSE l.qty_base END)
@@ -207,19 +221,19 @@ export class StockOutsService {
                  END AS ordered_qty,
                  -- The orders behind «Захиалсан» (owner 2026-12-11: a click opens the order).
                  CASE WHEN page.warehouse_kind = 'STORE' THEN
-                   (SELECT json_agg(json_build_object('kind', 'SALES', 'id', x.id, 'number', x.number)
+                   (SELECT json_agg(json_build_object('kind', 'SALES', 'id', x.id, 'number', x.number,
+                                                      'at', x.created_at)
                                     ORDER BY x.id)
-                      FROM (SELECT DISTINCT so.id, so.number FROM public.sales_order_lines l
+                      FROM (SELECT DISTINCT so.id, so.number, so.created_at FROM public.sales_order_lines l
                               JOIN public.sales_orders so ON so.id = l.order_id
                               JOIN public.sales_pipelines sp ON sp.id = so.pipeline_id
-                             WHERE l.product_id = page.product_id AND sp.kind = 'TRANSFER'
-                               AND sp.transfer_warehouse_id = page.warehouse_id
-                               AND so.status IN ${HALL_OPEN} AND so.archived_at IS NULL
+                             WHERE ${hallOrder}
                              ORDER BY so.id LIMIT 5) x)
                  ELSE
-                   (SELECT json_agg(json_build_object('kind', 'PURCHASE', 'id', x.id, 'number', x.number)
+                   (SELECT json_agg(json_build_object('kind', 'PURCHASE', 'id', x.id, 'number', x.number,
+                                                      'at', x.created_at)
                                     ORDER BY x.id)
-                      FROM (SELECT DISTINCT po.id, po.number FROM public.purchase_order_lines l
+                      FROM (SELECT DISTINCT po.id, po.number, po.created_at FROM public.purchase_order_lines l
                               JOIN public.purchase_order_suppliers s ON s.id = l.order_supplier_id
                               JOIN public.purchase_orders po ON po.id = s.order_id
                              WHERE l.product_id = page.product_id AND s.status IN ${PO_ON_THE_WAY}
@@ -247,16 +261,8 @@ export class StockOutsService {
             FROM page
           UNION ALL
           SELECT 'total', warehouse_id, warehouse_name, warehouse_kind, NULL, NULL, NULL, NULL, NULL,
-                 NULL, NULL, n, NULL, false, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+                 NULL, NULL, n, NULL, false, false, NULL, NULL, NULL, NULL, NULL, NULL, NULL
             FROM totals`,
-    );
-    const unset = await rowsOf(
-      this.db,
-      sql`SELECT w.id, w.name FROM public.warehouses w
-            LEFT JOIN public.pos_stock_out_rules ru ON ru.warehouse_id = w.id
-           WHERE w.status = 'ACTIVE' AND w.kind = 'STORE'
-             AND ru.restock_hours IS NULL AND coalesce(ru.peak_windows, '[]'::jsonb) = '[]'::jsonb
-           ORDER BY w.name`,
     );
     const at = new Date().toISOString();
     const found = rows.filter((row) => row.kind === 'row');
@@ -292,13 +298,10 @@ export class StockOutsService {
           suggestQty: suggestOf(row.suggest_qty, free),
           peak: row.peak === null ? null : row.peak === true,
           late: row.late === true,
-          charges: chargesOf(row.charges),
+          decidable: row.decidable === true,
+          decision: decisionOf(row.decision),
         };
       }),
-      unsetHalls: unset.map((row) => ({
-        warehouseId: int(row.id),
-        warehouseName: scalar(row.name),
-      })),
       locations: rows
         .filter((row) => row.kind === 'total')
         .map((row) => ({
@@ -316,118 +319,13 @@ export class StockOutsService {
   }
 }
 
-export interface StockOutChargeQuery {
-  days?: number;
-  warehouseId?: number;
-  userId?: number;
-  q?: string;
-}
-
-export interface StockOutChargeRow {
-  id: number;
-  warehouseId: number;
-  warehouseName: string;
-  productId: number;
-  sku: string;
-  name: string;
-  outAt: string;
-  peak: boolean;
-  late: boolean;
-  userId: number;
-  userName: string;
-  note: string | null;
-  createdByName: string | null;
-  createdAt: string;
-}
-
-export interface StockOutChargePerson {
-  userId: number;
-  userName: string;
-  count: number;
-}
-
-export interface StockOutCharges {
-  days: number;
-  rows: StockOutChargeRow[];
-  /** Charges per person over the window (the filters but the person applied). */
-  people: StockOutChargePerson[];
-}
-
-/** At most this many charges are listed (the newest). */
-const CHARGE_LIMIT = 1000;
-
-/**
- * The charges of the last `days` days (ADR-0337): who answered for which hall's outage, why and
- * who charged them; cancelled ones left out.
- */
-export async function stockOutCharges(
-  db: Db,
-  query: StockOutChargeQuery,
-): Promise<StockOutCharges> {
-  const days = query.days ?? DEFAULT_DAYS;
-  const where = allOf([
-    sql`c.cancelled_at IS NULL`,
-    sql`c.out_at >= now() - make_interval(days => ${days}::int)`,
-    query.warehouseId ? sql`c.warehouse_id = ${query.warehouseId}::bigint` : null,
-    query.q ? (searchSql('p', query.q, 'sku') ?? sql`TRUE`) : null,
-  ]);
-  const rows = await rowsOf(
-    db,
-    sql`SELECT c.id, c.warehouse_id, w.name AS warehouse_name, c.product_id, p.sku, p.name,
-               c.out_at, c.peak, c.late, c.user_id, u.full_name AS user_name, c.note,
-               b.full_name AS created_by_name, c.created_at
-          FROM public.pos_stock_out_charges c
-          JOIN public.warehouses w ON w.id = c.warehouse_id
-          JOIN public.products p ON p.id = c.product_id
-          JOIN public.users u ON u.id = c.user_id
-          LEFT JOIN public.users b ON b.id = c.created_by
-         WHERE ${where}
-         ORDER BY c.out_at DESC, c.id DESC`,
-  );
-  const all = rows.map((row) => ({
-    id: int(row.id),
-    warehouseId: int(row.warehouse_id),
-    warehouseName: scalar(row.warehouse_name),
-    productId: int(row.product_id),
-    sku: scalar(row.sku),
-    name: scalar(row.name),
-    outAt: timeText(row.out_at),
-    peak: row.peak === true,
-    late: row.late === true,
-    userId: int(row.user_id),
-    userName: scalar(row.user_name),
-    note: textOrNull(row.note),
-    createdByName: textOrNull(row.created_by_name),
-    createdAt: timeText(row.created_at),
-  }));
-  const people = new Map<number, StockOutChargePerson>();
-  for (const row of all) {
-    const person = people.get(row.userId) ?? {
-      userId: row.userId,
-      userName: row.userName,
-      count: 0,
-    };
-    person.count += 1;
-    people.set(row.userId, person);
-  }
-  return {
-    days,
-    rows: all
-      .filter((row) => query.userId === undefined || row.userId === query.userId)
-      .slice(0, CHARGE_LIMIT),
-    people: [...people.values()].sort(
-      (a, b) => b.count - a.count || a.userName.localeCompare(b.userName),
-    ),
-  };
-}
-
-/** The charges column (json_agg, or null without any). */
 function ordersOf(value: unknown): StockOutRow['orders'] {
   if (!Array.isArray(value)) return [];
-  return value.map((item: { kind: unknown; id: unknown; number: unknown }) => ({
+  return value.map((item: { kind: unknown; id: unknown; number: unknown; at: unknown }) => ({
     kind: scalar(item.kind) === 'PURCHASE' ? 'PURCHASE' : 'SALES',
     id: int(item.id),
     number: textOrNull(item.number),
+    createdAt: timeText(item.at),
   }));
 }
 
@@ -441,13 +339,15 @@ function suggestOf(value: unknown, free: Decimal | null): string | null {
   return Decimal.min(wanted, free).toFixed();
 }
 
-function chargesOf(value: unknown): StockOutRow['charges'] {
-  if (!Array.isArray(value)) return [];
-  return value.map((item: { id: unknown; userId: unknown; name: unknown }) => ({
-    id: int(item.id),
-    userId: int(item.userId),
-    name: scalar(item.name),
-  }));
+/** The standing decision on the outage (ADR-0395), or null while it waits. */
+function decisionOf(value: unknown): StockOutRow['decision'] {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, byName, charged } = value as { id: unknown; byName: unknown; charged: unknown };
+  return {
+    id: int(id),
+    byName: textOrNull(byName),
+    charged: Array.isArray(charged) ? charged.map(scalar) : [],
+  };
 }
 
 /** A timestamptz column as ISO text (node-postgres may give a Date). */

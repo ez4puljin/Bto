@@ -11,22 +11,17 @@ import {
 import {
   HallSkipsRequestDto,
   HallSkipsResultDto,
-  StockOutChargeRequestDto,
-  StockOutChargeResultDto,
   StockOutOrderRequestDto,
   StockOutOrderResultDto,
   StockOutRulesDto,
   StockOutRulesRequestDto,
-  StockOutStaffDto,
 } from '../dto/stock-outs.dto';
 import { PosHallOrdersService } from '../services/pos-hall-orders.service';
 import { PosStockOutsService } from '../services/pos-stock-outs.service';
 
-const CHARGE = 'pos.stockouts.charge';
-
 /**
  * «Тасарсан бараа» at the halls (ADR-0337): the peak hours and restock deadline of each hall
- * (`pos.manage`), and the outages charged to the staff chosen by hand (`pos.stockouts.charge`).
+ * (`pos.manage`), ordering what ran out, and the products no hall sells.
  */
 @ApiTags('pos')
 @Controller('pos/stock-outs')
@@ -86,35 +81,5 @@ export class PosStockOutsController {
       restockHours: body.restockHours ?? null,
     });
     return this.stockOuts.rules();
-  }
-
-  @Get('staff')
-  @RequirePermission(CHARGE)
-  @ApiOkResponse({ type: [StockOutStaffDto] })
-  staff(): Promise<StockOutStaffDto[]> {
-    return this.stockOuts.staff();
-  }
-
-  @Post('charges')
-  @RequirePermission(CHARGE)
-  @Idempotent()
-  @HttpCode(200)
-  @ApiOkResponse({ type: StockOutChargeResultDto })
-  async charge(
-    @CurrentUser() ctx: AuthContext,
-    @Body() body: StockOutChargeRequestDto,
-  ): Promise<StockOutChargeResultDto> {
-    return { ids: await this.stockOuts.charge(ctx, body) };
-  }
-
-  @Post('charges/:id/cancel')
-  @RequirePermission(CHARGE)
-  @Idempotent()
-  @HttpCode(204)
-  async cancel(
-    @CurrentUser() ctx: AuthContext,
-    @Param('id', ParseIntPipe) id: number,
-  ): Promise<void> {
-    await this.stockOuts.cancel(ctx, id);
   }
 }

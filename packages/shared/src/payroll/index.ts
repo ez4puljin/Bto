@@ -64,6 +64,7 @@ export const BUILT_KPI_SOURCES: readonly KpiSource[] = [
   'CAMERA_CHECKS',
   'EQUIPMENT_CHECKS',
   'STOCK_COUNTS',
+  'STOCK_ORDERING',
 ];
 export const isBuiltKpiSource = (source: KpiSource): boolean => BUILT_KPI_SOURCES.includes(source);
 /** Sources that take a fixed amount off the item for each thing found (ADR-0392). */

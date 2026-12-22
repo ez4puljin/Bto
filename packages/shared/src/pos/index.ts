@@ -515,3 +515,7 @@ export * from './transfer-code';
 
 // «Борлуулалтын төлөвлөгөө» (ADR-0386).
 export * from './sales-plans';
+
+// ── Who answers for outages and overstock (ADR-0395) ─────────────────────────
+
+export * from './stock-ordering';

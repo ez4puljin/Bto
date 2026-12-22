@@ -12969,54 +12969,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/pos/stock-outs/staff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["PosStockOuts_staff"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/pos/stock-outs/charges": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["PosStockOuts_charge"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/pos/stock-outs/charges/{id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["PosStockOuts_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/pos/office-returns/settings": {
         parameters: {
             query?: never;
@@ -14599,23 +14551,6 @@ export interface paths {
         };
         /** «Заалд гараагүй» (ADR-0390): in stock at home, never held by a hall. */
         get: operations["StockOuts_unsent"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reports/stock-outs/charges": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** «Хариуцлага» (ADR-0337): the halls' outages charged to staff over the last days. */
-        get: operations["StockOuts_charges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -18327,6 +18262,71 @@ export interface paths {
         };
         /** The staff app's menu: whether the screen is this person's. */
         get: operations["SalesProgress_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-kpi/stock-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StockDecisions_month"];
+        put?: never;
+        post: operations["StockDecisions_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-kpi/stock-decisions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StockDecisions_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-kpi/stock-decisions/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whoever the stock KPI is measured for, with what is left of it this month. */
+        get: operations["StockDecisions_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/overstock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Overstock_read"];
         put?: never;
         post?: never;
         delete?: never;
@@ -26966,7 +26966,7 @@ export interface components {
         /** @enum {string} */
         KpiRule: "SCORE";
         /** @enum {string} */
-        KpiBasisKind: "RATINGS" | "SALES_PLAN" | "SALES_RACE" | "UNIT_CUTS" | "ACCURACY" | "SHELF" | "DAYS_DONE" | "WEEKS_DONE" | "COUNTS";
+        KpiBasisKind: "RATINGS" | "SALES_PLAN" | "SALES_RACE" | "UNIT_CUTS" | "ACCURACY" | "SHELF" | "DAYS_DONE" | "WEEKS_DONE" | "COUNTS" | "CHARGES";
         PayrollKpiShare: {
             days: number;
             monthDays: number;
@@ -27051,6 +27051,16 @@ export interface components {
             all: number;
             absent: number;
         };
+        PayrollKpiChargesBasis: {
+            /** @description Outages charged to the person (ADR-0395) */
+            outages: number;
+            overstock: number;
+            /**
+             * @description Taken off the item
+             * @example 300000.00
+             */
+            total: string;
+        };
         PayrollKpiBasis: {
             kind: components["schemas"]["KpiBasisKind"];
             /** @description The first counted day; null: none */
@@ -27078,6 +27088,7 @@ export interface components {
             weeks?: components["schemas"]["PayrollKpiWeeksBasis"] | null;
             /** @description How they took part is in good, fair and poor */
             counts?: components["schemas"]["PayrollKpiCountsBasis"] | null;
+            charges?: components["schemas"]["PayrollKpiChargesBasis"] | null;
         };
         PayrollPayslipItem: {
             id: number;
@@ -34576,22 +34587,6 @@ export interface components {
             /** @description Hours out before it is late */
             restockHours: number | null;
         };
-        StockOutStaff: {
-            id: number;
-            fullName: string;
-        };
-        StockOutChargeRequest: {
-            warehouseId: number;
-            productId: number;
-            /** @description outAt of the «Тасарсан бараа» row */
-            outAt: string;
-            userIds: number[];
-            note?: string | null;
-        };
-        StockOutChargeResult: {
-            /** @description The new charges (people already charged skipped) */
-            ids: number[];
-        };
         PosOfficeReturnSettings: {
             moneyAccountId: number | null;
             moneyAccountCode: string | null;
@@ -37029,11 +37024,14 @@ export interface components {
             kind: "SALES" | "PURCHASE";
             id: number;
             number: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
-        StockOutRowCharge: {
+        StockOutRowDecision: {
             id: number;
-            userId: number;
-            name: string;
+            byName: string | null;
+            /** @description Who answers for it; empty: nobody */
+            charged: string[];
         };
         StockOutRow: {
             warehouseId: number;
@@ -37052,11 +37050,11 @@ export interface components {
             /** @description Whole hours out, until it came back or until now */
             hoursOut: number;
             minQty: string | null;
-            /** @description Base units on open purchase orders (home) or open hall orders (hall) */
+            /** @description Base units on open purchase orders (home) or open hall orders (hall); in the history, on the hall orders made around the outage */
             orderedQty: string | null;
             /** @description A hall row: free stock at the product’s home warehouse */
             homeOnHand: string | null;
-            /** @description The open orders behind orderedQty */
+            /** @description The orders behind orderedQty */
             orders: components["schemas"]["StockOutRowOrder"][];
             /** @description A hall row: the quantity «Захиалга үүсгэх» asks for */
             suggestQty: string | null;
@@ -37064,17 +37062,15 @@ export interface components {
             peak: boolean | null;
             /** @description Lasted past the hall’s restock hours */
             late: boolean;
-            charges: components["schemas"]["StockOutRowCharge"][];
+            /** @description ADR-0395: somebody decides who answers for it */
+            decidable: boolean;
+            decision: components["schemas"]["StockOutRowDecision"] | null;
         };
         StockOutLocationTotal: {
             warehouseId: number;
             warehouseName: string;
             warehouseKind: string;
             count: number;
-        };
-        StockOutUnsetHall: {
-            warehouseId: number;
-            warehouseName: string;
         };
         StockOutReport: {
             /** @enum {string} */
@@ -37084,8 +37080,6 @@ export interface components {
             rows: components["schemas"]["StockOutRow"][];
             nextOffset: number | null;
             locations: components["schemas"]["StockOutLocationTotal"][];
-            /** @description Halls without peak or restock hours */
-            unsetHalls: components["schemas"]["StockOutUnsetHall"][];
         };
         HallUnsentOrder: {
             id: number;
@@ -37119,41 +37113,19 @@ export interface components {
             warehouseName: string;
             count: number;
         };
+        StockOutHall: {
+            warehouseId: number;
+            warehouseName: string;
+        };
         HallUnsentReport: {
             at: string;
             rows: components["schemas"]["HallUnsentRow"][];
             nextOffset: number | null;
             locations: components["schemas"]["HallUnsentLocation"][];
             /** @description The halls an order can go to */
-            halls: components["schemas"]["StockOutUnsetHall"][];
+            halls: components["schemas"]["StockOutHall"][];
             /** @description Home warehouses left out as a whole */
             skippedWarehouses: string[];
-        };
-        StockOutChargeRow: {
-            id: number;
-            warehouseId: number;
-            warehouseName: string;
-            productId: number;
-            sku: string;
-            name: string;
-            outAt: string;
-            peak: boolean;
-            late: boolean;
-            userId: number;
-            userName: string;
-            note: string | null;
-            createdByName: string | null;
-            createdAt: string;
-        };
-        StockOutChargePerson: {
-            userId: number;
-            userName: string;
-            count: number;
-        };
-        StockOutCharges: {
-            days: number;
-            rows: components["schemas"]["StockOutChargeRow"][];
-            people: components["schemas"]["StockOutChargePerson"][];
         };
         ReceivedProductsCategory: {
             id: number | null;
@@ -41763,6 +41735,166 @@ export interface components {
             /** @description A till’s plan concerns the caller: the staff app shows the screen */
             concerned: boolean;
         };
+        /** @enum {string} */
+        StockDecisionKind: "OUTAGE" | "OVERSTOCK";
+        StockDecisionItem: {
+            warehouseId: number;
+            productId: number;
+            /** @description OUTAGE: outAt of the «Тасарсан бараа» row, as it was given */
+            outAt?: string | null;
+        };
+        StockChargeInput: {
+            userId: number;
+            /**
+             * @description Money as text
+             * @example 15000.00
+             */
+            amount: string;
+        };
+        StockDecisionRequest: {
+            kind: components["schemas"]["StockDecisionKind"];
+            /** @description One, when somebody is charged */
+            items: components["schemas"]["StockDecisionItem"][];
+            /** @description Empty: nobody is liable */
+            charges: components["schemas"]["StockChargeInput"][];
+            note?: string | null;
+        };
+        StockDecisionResult: {
+            /** @description Already decided, or no longer standing */
+            skipped: number;
+        };
+        StockDecisionFacts: {
+            /** Format: date-time */
+            backAt?: string | null;
+            /**
+             * @description Base units
+             * @example 12.000
+             */
+            onHand?: string;
+            /**
+             * @description Base units
+             * @example 12.000
+             */
+            soldPerDay?: string;
+            /**
+             * @description Base units
+             * @example 12.000
+             */
+            excess?: string;
+            /**
+             * @description Money as text
+             * @example 15000.00
+             */
+            amount?: string;
+        };
+        StockCharge: {
+            userId: number;
+            name: string;
+            /**
+             * @description Money as text
+             * @example 15000.00
+             */
+            amount: string;
+        };
+        StockDecision: {
+            id: number;
+            kind: components["schemas"]["StockDecisionKind"];
+            warehouseId: number;
+            warehouseName: string;
+            productId: number;
+            sku: string;
+            productName: string;
+            /** Format: date-time */
+            outAt: string | null;
+            facts: components["schemas"]["StockDecisionFacts"];
+            note: string | null;
+            decidedByName: string | null;
+            /** Format: date-time */
+            decidedAt: string;
+            /** @description Empty: nobody was liable */
+            charges: components["schemas"]["StockCharge"][];
+        };
+        StockChargedPerson: {
+            userId: number;
+            name: string;
+            count: number;
+            /**
+             * @description Money as text
+             * @example 15000.00
+             */
+            total: string;
+        };
+        StockDecisionMonth: {
+            /** @example 2026-12 */
+            month: string;
+            /** @description The month’s pay is approved */
+            locked: boolean;
+            rows: components["schemas"]["StockDecision"][];
+            people: components["schemas"]["StockChargedPerson"][];
+        };
+        StockLiablePerson: {
+            userId: number;
+            fullName: string;
+            position: string | null;
+            /**
+             * @description What of the stock KPI this month’s decisions can take
+             * @example 15000.00
+             */
+            atStake: string;
+            /**
+             * @description Charged by this month’s decisions
+             * @example 15000.00
+             */
+            charged: string;
+        };
+        OverstockRow: {
+            warehouseId: number;
+            warehouseName: string;
+            productId: number;
+            sku: string;
+            name: string;
+            unit: string | null;
+            /**
+             * @description Base units
+             * @example 12.000
+             */
+            onHand: string;
+            /**
+             * @description Sold a day, over the last 30 or since it came
+             * @example 12.000
+             */
+            soldPerDay: string;
+            /** @description Null: nothing sold */
+            daysLeft: number | null;
+            /**
+             * @description More than 60 days sell
+             * @example 12.000
+             */
+            excess: string;
+            /** @description The excess at the warehouse price */
+            amount: string | null;
+            /** Format: date-time */
+            arrivedAt: string | null;
+            decisionId: number | null;
+            decidedByName: string | null;
+            /** @description Who answers for it */
+            charged: string[];
+        };
+        OverstockHall: {
+            warehouseId: number;
+            warehouseName: string;
+            count: number;
+            /**
+             * @description Money as text
+             * @example 15000.00
+             */
+            amount: string;
+        };
+        OverstockReport: {
+            rows: components["schemas"]["OverstockRow"][];
+            nextOffset: number | null;
+            halls: components["schemas"]["OverstockHall"][];
+        };
         StockProblemWarehouseDto: {
             warehouseId: number;
             warehouseCode: string;
@@ -42462,7 +42594,7 @@ export interface components {
             recent: components["schemas"]["MarketingUsageRow"][];
         };
         /** @enum {string} */
-        ErrorCode: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "QUERY_TIMEOUT" | "REPORTS_BUSY" | "REPORT_VIEW_LIMIT" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_IN_PROGRESS" | "DUPLICATE_VALUE" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "SESSION_EXPIRED" | "PASSWORD_CODE_INVALID" | "PASSWORD_TOO_WEAK" | "CURRENT_PASSWORD_INCORRECT" | "LAST_ADMIN" | "SELF_EDIT_FORBIDDEN" | "ROLE_SYSTEM_READONLY" | "ROLE_IN_USE" | "ROLE_NAMED_ON_RECORDS" | "WAREHOUSE_KIND_NOT_ALLOWED" | "SETTING_NOT_EDITABLE" | "SETTING_MISSING" | "FILE_NOT_UPLOADED" | "FILE_KIND_MISMATCH" | "IN_USE" | "CATEGORY_CYCLE" | "CATEGORY_NOT_EMPTY" | "UNIT_FACTOR_INEXACT" | "UNIT_BASE_LOCKED" | "UNIT_BASE_IN_USE" | "UNIT_BASE_WHOLE_ONLY" | "BARCODE_INVALID" | "BARCODE_TAKEN" | "BARCODE_AMBIGUOUS" | "TAX_ATTRIBUTES_MISSING" | "SELECTION_TOO_LARGE" | "CUSTOMER_INACTIVE" | "SUPPLIER_INACTIVE" | "PARTNER_CODE_TAKEN" | "EXPENSE_TYPE_INACTIVE" | "CUSTOMER_CATEGORY_INACTIVE" | "CUSTOMER_CATEGORY_HAS_CHILDREN" | "SUPPLIER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_HAS_CHILDREN" | "PRODUCT_INACTIVE" | "SKU_OUT_OF_RANGE" | "SKU_RESERVED" | "SKU_RANGE_FULL" | "SKU_RANGE_OVERLAP" | "DOC_ALREADY_POSTED" | "ALREADY_POSTED" | "STOCK_INSUFFICIENT" | "BIN_LOCKED_FOR_COUNT" | "BIN_NOT_EMPTY" | "BIN_ARCHIVED" | "DOC_STATE_INVALID" | "PRODUCT_NOT_IN_WAREHOUSE" | "PRODUCT_NO_HOME" | "PRODUCT_NOT_SELLABLE" | "STAGE_IN_USE" | "BOARD_NOT_EMPTY" | "PIPELINE_IN_USE" | "ORDER_NUMBER_TAKEN" | "CUSTOMER_APP_CLOSED" | "CUSTOMER_ORDERS_HELD" | "PRODUCT_NOT_IN_APP" | "ORDER_BELOW_MINIMUM" | "PRODUCT_OUT_OF_APP_STOCK" | "ATTENDANCE_NO_SITE" | "ATTENDANCE_OUT_OF_RANGE" | "ATTENDANCE_LOCATION_IMPRECISE" | "ATTENDANCE_ALREADY_IN" | "ATTENDANCE_NOT_IN" | "SHIFT_SWAP_OPEN" | "ATTENDANCE_EVENT_ORDER" | "ATTENDANCE_REQUEST_INSIDE" | "ATTENDANCE_OFFLINE_TOO_OLD" | "COSTING_CLOSED" | "RECEIPT_DISCOUNT_TOO_LARGE" | "RECEIPT_FROM_ORDER" | "RECEIPT_LINES_UNCHECKED" | "RECEIPT_NOTE_MISSING" | "STORE_RECEIVING_STATUS" | "STORE_RECEIVING_PHOTO_MISSING" | "STORE_RECEIVING_BATCH_STATUS" | "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS" | "STORE_RECEIVING_NO_SUPPLIER" | "SUPPLIER_RETURN_NO_LOCATION" | "PRICE_REVIEW_STALE" | "RECEIPT_NOTE_QTY_MISMATCH" | "RECEIPT_NOTHING_ARRIVED" | "RECEIPT_WAREHOUSE_CONFIRMED" | "RECEIPT_NOTE_AMOUNT_MISMATCH" | "RECEIPT_PRODUCT_INACTIVE" | "RECEIPT_LINE_EXPIRY" | "RECEIPT_GOODS_USED" | "RECEIPT_PAID" | "RECEIPT_PERIOD_CLOSED" | "POS_SALE_DELETE_RETURN" | "POS_SALE_DELETE_RETURNED" | "POS_SALE_DELETE_CREDIT" | "POS_SALE_DELETE_CREDIT_PAID" | "POS_SALE_DELETE_INVOICE_RECEIPT" | "POS_SALE_DELETE_VOUCHER" | "POS_SALE_DELETE_EXPIRY" | "POS_SALE_DELETE_SHORTFALL" | "POS_SALE_DELETE_SHIFT_BOOKED" | "POS_SALE_HANDIN_SETTLED" | "POS_SALE_PERIOD_CLOSED" | "ISSUE_LINES_UNCHECKED" | "ISSUE_WAREHOUSE_CONFIRMED" | "ISSUE_PARTLY_POSTED" | "ISSUE_RECIPIENT_KIND" | "ISSUE_CORRECTION_OPEN" | "ISSUE_NOT_SENT" | "ISSUE_CORRECTED" | "ISSUE_REVISE_NOT_ALLOWED" | "PO_NOT_ARCHIVABLE" | "PO_NOT_EDITABLE" | "PO_LOAD_OVER" | "PO_BUYER_HAS_SUPPLIERS" | "PO_SUPPLIER_EMPTY" | "PO_STATUS_INVALID" | "PO_LINE_SKIPPED" | "PRODUCT_HAS_STOCK" | "SALE_PRICE_NO_TERMS" | "TRANSFER_NOTHING_SHIPPED" | "TRANSFER_LINES_UNCOUNTED" | "TRANSFER_REQUEST_EMPTY" | "LOCATION_MOVE_EMPTY" | "HR_POLL_CLOSED" | "HR_POLL_ANSWERED" | "STOCKTAKE_BINS_UNFINISHED" | "IMPORT_FILE_INVALID" | "IMPORT_STATE_INVALID" | "IMPORT_HAS_ERRORS" | "IMPORT_BUSY" | "IMPORT_REVERT_BLOCKED" | "DISCOUNT_PROGRAM_STARTED" | "DISCOUNT_PROGRAM_OVERLAP" | "PRICE_PROFILE_ARCHIVED" | "PRICE_PROFILE_IN_USE" | "SEGMENT_INVALID" | "EXPORT_TOO_LARGE" | "SEGMENT_TOO_LARGE" | "AI_NOT_CONFIGURED" | "AI_PROVIDER_FAILED" | "AI_QUERY_FAILED" | "AI_DATA_FORBIDDEN" | "AI_BUDGET_REACHED" | "AI_USER_LIMIT_REACHED" | "AI_KEY_SECRET_MISSING" | "AI_PRICE_REQUIRED" | "PICTURE_NOT_CONFIGURED" | "PICTURE_PROVIDER_FAILED" | "MARKETING_NOT_CONFIGURED" | "MARKETING_SKILL_NOT_FOUND" | "MARKETING_BUSY" | "MARKETING_DAILY_LIMIT" | "NOTE_READING_STATE" | "SCANNER_NOT_FOUND" | "SCANNER_FAILED" | "ERKHET_NOT_CONFIGURED" | "ERKHET_KEY_SECRET_MISSING" | "ERKHET_SYNC_RUNNING" | "ERKHET_RUN_SUPERSEDED" | "SMS_NOT_CONFIGURED" | "SMS_KEY_SECRET_MISSING" | "SMS_TEMPLATE_INVALID" | "SMS_TOO_LONG" | "UNIT_SUPERSEDED" | "PRICE_MISSING" | "DISCOUNT_OVER_CAP" | "CREDIT_BLOCKED" | "CREDIT_NEEDS_APPROVAL" | "ORDER_STATE_INVALID" | "STAGE_SKIP" | "SALE_STAGE_SKIPPED" | "SALE_NOTHING_PREPARED" | "ORDER_IN_BATCH" | "BATCH_DISSOLVED" | "ORDER_CHANGED" | "ORDER_ALREADY_LOADED" | "ORDER_NOT_LOADABLE" | "LOAD_UNDO_FORBIDDEN" | "REPRINT_NOTHING_PREPARED" | "EBARIMT_FILE_UNREADABLE" | "EBARIMT_FILE_COLUMNS" | "EBARIMT_FILE_EMPTY" | "EBARIMT_FILE_ROW" | "EBARIMT_FILE_MONTHS" | "EBARIMT_FILE_LIMIT" | "EBARIMT_CELL_CONFLICT" | "EBARIMT_FILE_CHANGED" | "PICK_INCOMPLETE" | "PICK_PART_TRANSFERRED" | "HALL_ALREADY_ORDERED" | "HALL_NOTHING_TO_ORDER" | "STOCK_OUT_NOT_FOUND" | "STOCK_OUT_NOT_LIABLE" | "COUNT_SESSIONS_OPEN" | "COUNT_SESSION_REQUIRED" | "COUNT_BARCODE_REQUIRED" | "COUNT_BARCODE_MISMATCH" | "COUNT_OFFLINE_CODE_UNKNOWN" | "COUNT_VIDEO_REQUIRED" | "PICK_TAKEN" | "LINE_EDIT_PART_DONE" | "LINE_EDIT_STAGE" | "PICK_STATE_INVALID" | "PICKER_INVALID" | "PIPELINE_KIND_STAGE" | "PIPELINE_KIND_CHANNEL" | "PIPELINE_NO_TRANSFER_WAREHOUSE" | "PIPELINE_TRANSFER_STAGE_NEEDS_STORE" | "PIPELINE_TRANSFER_WAREHOUSE_INVALID" | "EBARIMT_ATTRIBUTES_MISSING" | "TIN_PENDING" | "EBARIMT_INDETERMINATE" | "PAYMENT_NOT_VERIFIED" | "INVOICE_STATE_INVALID" | "PAYMENT_STATE_INVALID" | "PAYMENT_BANK_MATCHED" | "PAYMENT_TILL_HANDIN" | "PAYMENT_OWNED_ELSEWHERE" | "PAYMENT_PERIOD_CLOSED" | "PAYMENT_ALLOCATED" | "ALLOCATION_EXCEEDS" | "JOURNAL_UNBALANCED" | "JOURNAL_NOT_CORRECTABLE" | "ACCOUNT_ROLE_TAKEN" | "ACCOUNT_ROLE_MISSING" | "POS_TILL_PARTY_MISSING" | "BANK_STATEMENT_UNREADABLE" | "BANK_STATEMENT_NO_ACCOUNT" | "BANK_STATEMENT_EMPTY" | "BANK_STATEMENT_POSTED" | "BANK_STATEMENT_UNLINKED" | "BANK_STATEMENT_CURRENCY" | "BANK_LINE_LOCKED" | "BANK_LINE_POSTED" | "BANK_LINE_INCOMPLETE" | "POS_NOT_CONFIGURED" | "CONVERSION_LOCATION_MISSING" | "CONVERSION_STATE_INVALID" | "CONVERSION_GOODS_NOT_ARRIVED" | "TRANSFER_CORRECTION_STALE" | "TRANSFER_CHECK_STATE" | "TRANSFER_CHECK_NOT_FOUND" | "TRANSFER_CHECK_NOT_ON_ORDER" | "TRANSFER_CORRECTION_CONVERTED" | "POS_TOTALS_MISMATCH" | "POS_TAX_MISMATCH" | "POS_SHIFT_STATE_INVALID" | "POS_TILL_BUSY" | "POS_TILL_INACTIVE" | "POS_CASHIER_INACTIVE" | "POS_CASHIER_NOT_ON_TILL" | "POS_SUPERVISOR_NOT_ON_TILL" | "POS_PRODUCT_NOT_ON_TILL" | "POS_RETURN_EXCEEDS" | "POS_RETURN_WINDOW" | "POS_OFFICE_RETURN_BLOCKED" | "POS_OFFICE_RETURN_NOT_SET" | "POS_NUMBER_TAKEN" | "POS_DEV_ONLY" | "POS_PAIRING_INVALID" | "POS_DEVICE_UNKNOWN" | "EDGE_LINK_INVALID" | "EDGE_LINK_PEPPER_MISSING" | "EDGE_ALREADY_LINKED" | "EDGE_LINK_UNREACHABLE" | "POS_PIN_INVALID" | "POS_CASHIER_LOCKED" | "POS_PIN_WEAK" | "POS_PIN_CHANGE_OFFLINE" | "POS_SESSION_EXPIRED" | "POS_SNAPSHOT_MISSING" | "POS_SUPERVISOR_REQUIRED" | "POS_APPROVAL_CODE_INVALID" | "POS_APPROVAL_CODE_NOT_HERE" | "POS_APPROVAL_CODE_OFFLINE" | "POS_APPROVAL_CODE_LOCKED" | "POS_APPROVAL_ASK_NOT_FOUND" | "POS_APPROVAL_ASK_DONE" | "POS_APPROVAL_ASK_NOT_APPROVED" | "POS_PARKED_LIMIT" | "POS_BUYER_REQUIRED" | "POS_CUSTOMER_REQUIRED" | "POS_CREDIT_OFFLINE_OVER_LIMIT" | "POS_VOUCHER_INVALID" | "POS_VOUCHER_USED" | "POS_VOUCHER_WITH_CREDIT" | "POS_RETURN_VOUCHER_PART" | "POS_VOUCHER_NOTHING_TO_CHECK" | "POS_CARD_PENDING" | "POS_CARD_NOT_CHARGED" | "POS_CARD_ATTEMPT_STATE" | "QPAY_DISABLED" | "QPAY_UNAVAILABLE" | "QPAY_REJECTED" | "POS_QPAY_OFFLINE" | "POS_QPAY_NOT_PAID" | "POS_QPAY_INVOICE_USED" | "POS_QPAY_AMOUNT_MISMATCH" | "POS_QPAY_ALREADY_PAID" | "POS_QPAY_STATE" | "POS_MEMBER_NOT_FOUND" | "POS_MEMBER_BLOCKED" | "POS_MEMBER_PHONE_TAKEN" | "POS_MEMBER_PIN_INVALID" | "POS_MEMBER_LOCKED" | "POS_POINTS_INSUFFICIENT" | "POS_POINTS_WITH_CREDIT" | "POS_LOYALTY_NOTHING_TO_CHECK" | "EBARIMT_LOOKUP_UNAVAILABLE" | "EBARIMT_TAXPAYER_NOT_FOUND" | "EBARIMT_RECEIPT_STATE_INVALID" | "EBARIMT_POSAPI_UNAVAILABLE" | "EBARIMT_STAGE_LOCKED" | "EBARIMT_BUYER_REQUIRED" | "EXPIRY_ITEM_EXISTS" | "EXPIRY_ITEM_CHANGED" | "EXPIRY_ITEM_ARCHIVED" | "EXPIRY_MOVE_TOO_MUCH" | "EXPIRY_MOVE_HALL" | "EXPIRY_MOVE_NOT_FREE" | "EXPIRY_MOVE_NOT_SELLABLE" | "FACEBOOK_NOT_CONNECTED" | "FACEBOOK_REFUSED" | "FACEBOOK_WINDOW_CLOSED";
+        ErrorCode: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "QUERY_TIMEOUT" | "REPORTS_BUSY" | "REPORT_VIEW_LIMIT" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_IN_PROGRESS" | "DUPLICATE_VALUE" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "SESSION_EXPIRED" | "PASSWORD_CODE_INVALID" | "PASSWORD_TOO_WEAK" | "CURRENT_PASSWORD_INCORRECT" | "LAST_ADMIN" | "SELF_EDIT_FORBIDDEN" | "ROLE_SYSTEM_READONLY" | "ROLE_IN_USE" | "ROLE_NAMED_ON_RECORDS" | "WAREHOUSE_KIND_NOT_ALLOWED" | "SETTING_NOT_EDITABLE" | "SETTING_MISSING" | "FILE_NOT_UPLOADED" | "FILE_KIND_MISMATCH" | "IN_USE" | "CATEGORY_CYCLE" | "CATEGORY_NOT_EMPTY" | "UNIT_FACTOR_INEXACT" | "UNIT_BASE_LOCKED" | "UNIT_BASE_IN_USE" | "UNIT_BASE_WHOLE_ONLY" | "BARCODE_INVALID" | "BARCODE_TAKEN" | "BARCODE_AMBIGUOUS" | "TAX_ATTRIBUTES_MISSING" | "SELECTION_TOO_LARGE" | "CUSTOMER_INACTIVE" | "SUPPLIER_INACTIVE" | "PARTNER_CODE_TAKEN" | "EXPENSE_TYPE_INACTIVE" | "CUSTOMER_CATEGORY_INACTIVE" | "CUSTOMER_CATEGORY_HAS_CHILDREN" | "SUPPLIER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_HAS_CHILDREN" | "PRODUCT_INACTIVE" | "SKU_OUT_OF_RANGE" | "SKU_RESERVED" | "SKU_RANGE_FULL" | "SKU_RANGE_OVERLAP" | "DOC_ALREADY_POSTED" | "ALREADY_POSTED" | "STOCK_INSUFFICIENT" | "BIN_LOCKED_FOR_COUNT" | "BIN_NOT_EMPTY" | "BIN_ARCHIVED" | "DOC_STATE_INVALID" | "PRODUCT_NOT_IN_WAREHOUSE" | "PRODUCT_NO_HOME" | "PRODUCT_NOT_SELLABLE" | "STAGE_IN_USE" | "BOARD_NOT_EMPTY" | "PIPELINE_IN_USE" | "ORDER_NUMBER_TAKEN" | "CUSTOMER_APP_CLOSED" | "CUSTOMER_ORDERS_HELD" | "PRODUCT_NOT_IN_APP" | "ORDER_BELOW_MINIMUM" | "PRODUCT_OUT_OF_APP_STOCK" | "ATTENDANCE_NO_SITE" | "ATTENDANCE_OUT_OF_RANGE" | "ATTENDANCE_LOCATION_IMPRECISE" | "ATTENDANCE_ALREADY_IN" | "ATTENDANCE_NOT_IN" | "SHIFT_SWAP_OPEN" | "ATTENDANCE_EVENT_ORDER" | "ATTENDANCE_REQUEST_INSIDE" | "ATTENDANCE_OFFLINE_TOO_OLD" | "COSTING_CLOSED" | "RECEIPT_DISCOUNT_TOO_LARGE" | "RECEIPT_FROM_ORDER" | "RECEIPT_LINES_UNCHECKED" | "RECEIPT_NOTE_MISSING" | "STORE_RECEIVING_STATUS" | "STORE_RECEIVING_PHOTO_MISSING" | "STORE_RECEIVING_BATCH_STATUS" | "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS" | "STORE_RECEIVING_NO_SUPPLIER" | "SUPPLIER_RETURN_NO_LOCATION" | "PRICE_REVIEW_STALE" | "RECEIPT_NOTE_QTY_MISMATCH" | "RECEIPT_NOTHING_ARRIVED" | "RECEIPT_WAREHOUSE_CONFIRMED" | "RECEIPT_NOTE_AMOUNT_MISMATCH" | "RECEIPT_PRODUCT_INACTIVE" | "RECEIPT_LINE_EXPIRY" | "RECEIPT_GOODS_USED" | "RECEIPT_PAID" | "RECEIPT_PERIOD_CLOSED" | "POS_SALE_DELETE_RETURN" | "POS_SALE_DELETE_RETURNED" | "POS_SALE_DELETE_CREDIT" | "POS_SALE_DELETE_CREDIT_PAID" | "POS_SALE_DELETE_INVOICE_RECEIPT" | "POS_SALE_DELETE_VOUCHER" | "POS_SALE_DELETE_EXPIRY" | "POS_SALE_DELETE_SHORTFALL" | "POS_SALE_DELETE_SHIFT_BOOKED" | "POS_SALE_HANDIN_SETTLED" | "POS_SALE_PERIOD_CLOSED" | "ISSUE_LINES_UNCHECKED" | "ISSUE_WAREHOUSE_CONFIRMED" | "ISSUE_PARTLY_POSTED" | "ISSUE_RECIPIENT_KIND" | "ISSUE_CORRECTION_OPEN" | "ISSUE_NOT_SENT" | "ISSUE_CORRECTED" | "ISSUE_REVISE_NOT_ALLOWED" | "PO_NOT_ARCHIVABLE" | "PO_NOT_EDITABLE" | "PO_LOAD_OVER" | "PO_BUYER_HAS_SUPPLIERS" | "PO_SUPPLIER_EMPTY" | "PO_STATUS_INVALID" | "PO_LINE_SKIPPED" | "PRODUCT_HAS_STOCK" | "SALE_PRICE_NO_TERMS" | "TRANSFER_NOTHING_SHIPPED" | "TRANSFER_LINES_UNCOUNTED" | "TRANSFER_REQUEST_EMPTY" | "LOCATION_MOVE_EMPTY" | "HR_POLL_CLOSED" | "HR_POLL_ANSWERED" | "STOCKTAKE_BINS_UNFINISHED" | "IMPORT_FILE_INVALID" | "IMPORT_STATE_INVALID" | "IMPORT_HAS_ERRORS" | "IMPORT_BUSY" | "IMPORT_REVERT_BLOCKED" | "DISCOUNT_PROGRAM_STARTED" | "DISCOUNT_PROGRAM_OVERLAP" | "PRICE_PROFILE_ARCHIVED" | "PRICE_PROFILE_IN_USE" | "SEGMENT_INVALID" | "EXPORT_TOO_LARGE" | "SEGMENT_TOO_LARGE" | "AI_NOT_CONFIGURED" | "AI_PROVIDER_FAILED" | "AI_QUERY_FAILED" | "AI_DATA_FORBIDDEN" | "AI_BUDGET_REACHED" | "AI_USER_LIMIT_REACHED" | "AI_KEY_SECRET_MISSING" | "AI_PRICE_REQUIRED" | "PICTURE_NOT_CONFIGURED" | "PICTURE_PROVIDER_FAILED" | "MARKETING_NOT_CONFIGURED" | "MARKETING_SKILL_NOT_FOUND" | "MARKETING_BUSY" | "MARKETING_DAILY_LIMIT" | "NOTE_READING_STATE" | "SCANNER_NOT_FOUND" | "SCANNER_FAILED" | "ERKHET_NOT_CONFIGURED" | "ERKHET_KEY_SECRET_MISSING" | "ERKHET_SYNC_RUNNING" | "ERKHET_RUN_SUPERSEDED" | "SMS_NOT_CONFIGURED" | "SMS_KEY_SECRET_MISSING" | "SMS_TEMPLATE_INVALID" | "SMS_TOO_LONG" | "UNIT_SUPERSEDED" | "PRICE_MISSING" | "DISCOUNT_OVER_CAP" | "CREDIT_BLOCKED" | "CREDIT_NEEDS_APPROVAL" | "ORDER_STATE_INVALID" | "STAGE_SKIP" | "SALE_STAGE_SKIPPED" | "SALE_NOTHING_PREPARED" | "ORDER_IN_BATCH" | "BATCH_DISSOLVED" | "ORDER_CHANGED" | "ORDER_ALREADY_LOADED" | "ORDER_NOT_LOADABLE" | "LOAD_UNDO_FORBIDDEN" | "REPRINT_NOTHING_PREPARED" | "EBARIMT_FILE_UNREADABLE" | "EBARIMT_FILE_COLUMNS" | "EBARIMT_FILE_EMPTY" | "EBARIMT_FILE_ROW" | "EBARIMT_FILE_MONTHS" | "EBARIMT_FILE_LIMIT" | "EBARIMT_CELL_CONFLICT" | "EBARIMT_FILE_CHANGED" | "PICK_INCOMPLETE" | "PICK_PART_TRANSFERRED" | "HALL_ALREADY_ORDERED" | "HALL_NOTHING_TO_ORDER" | "STOCK_DECISION_STALE" | "COUNT_SESSIONS_OPEN" | "COUNT_SESSION_REQUIRED" | "COUNT_BARCODE_REQUIRED" | "COUNT_BARCODE_MISMATCH" | "COUNT_OFFLINE_CODE_UNKNOWN" | "COUNT_VIDEO_REQUIRED" | "PICK_TAKEN" | "LINE_EDIT_PART_DONE" | "LINE_EDIT_STAGE" | "PICK_STATE_INVALID" | "PICKER_INVALID" | "PIPELINE_KIND_STAGE" | "PIPELINE_KIND_CHANNEL" | "PIPELINE_NO_TRANSFER_WAREHOUSE" | "PIPELINE_TRANSFER_STAGE_NEEDS_STORE" | "PIPELINE_TRANSFER_WAREHOUSE_INVALID" | "EBARIMT_ATTRIBUTES_MISSING" | "TIN_PENDING" | "EBARIMT_INDETERMINATE" | "PAYMENT_NOT_VERIFIED" | "INVOICE_STATE_INVALID" | "PAYMENT_STATE_INVALID" | "PAYMENT_BANK_MATCHED" | "PAYMENT_TILL_HANDIN" | "PAYMENT_OWNED_ELSEWHERE" | "PAYMENT_PERIOD_CLOSED" | "PAYMENT_ALLOCATED" | "ALLOCATION_EXCEEDS" | "JOURNAL_UNBALANCED" | "JOURNAL_NOT_CORRECTABLE" | "ACCOUNT_ROLE_TAKEN" | "ACCOUNT_ROLE_MISSING" | "POS_TILL_PARTY_MISSING" | "BANK_STATEMENT_UNREADABLE" | "BANK_STATEMENT_NO_ACCOUNT" | "BANK_STATEMENT_EMPTY" | "BANK_STATEMENT_POSTED" | "BANK_STATEMENT_UNLINKED" | "BANK_STATEMENT_CURRENCY" | "BANK_LINE_LOCKED" | "BANK_LINE_POSTED" | "BANK_LINE_INCOMPLETE" | "POS_NOT_CONFIGURED" | "CONVERSION_LOCATION_MISSING" | "CONVERSION_STATE_INVALID" | "CONVERSION_GOODS_NOT_ARRIVED" | "TRANSFER_CORRECTION_STALE" | "TRANSFER_CHECK_STATE" | "TRANSFER_CHECK_NOT_FOUND" | "TRANSFER_CHECK_NOT_ON_ORDER" | "TRANSFER_CORRECTION_CONVERTED" | "POS_TOTALS_MISMATCH" | "POS_TAX_MISMATCH" | "POS_SHIFT_STATE_INVALID" | "POS_TILL_BUSY" | "POS_TILL_INACTIVE" | "POS_CASHIER_INACTIVE" | "POS_CASHIER_NOT_ON_TILL" | "POS_SUPERVISOR_NOT_ON_TILL" | "POS_PRODUCT_NOT_ON_TILL" | "POS_RETURN_EXCEEDS" | "POS_RETURN_WINDOW" | "POS_OFFICE_RETURN_BLOCKED" | "POS_OFFICE_RETURN_NOT_SET" | "POS_NUMBER_TAKEN" | "POS_DEV_ONLY" | "POS_PAIRING_INVALID" | "POS_DEVICE_UNKNOWN" | "EDGE_LINK_INVALID" | "EDGE_LINK_PEPPER_MISSING" | "EDGE_ALREADY_LINKED" | "EDGE_LINK_UNREACHABLE" | "POS_PIN_INVALID" | "POS_CASHIER_LOCKED" | "POS_PIN_WEAK" | "POS_PIN_CHANGE_OFFLINE" | "POS_SESSION_EXPIRED" | "POS_SNAPSHOT_MISSING" | "POS_SUPERVISOR_REQUIRED" | "POS_APPROVAL_CODE_INVALID" | "POS_APPROVAL_CODE_NOT_HERE" | "POS_APPROVAL_CODE_OFFLINE" | "POS_APPROVAL_CODE_LOCKED" | "POS_APPROVAL_ASK_NOT_FOUND" | "POS_APPROVAL_ASK_DONE" | "POS_APPROVAL_ASK_NOT_APPROVED" | "POS_PARKED_LIMIT" | "POS_BUYER_REQUIRED" | "POS_CUSTOMER_REQUIRED" | "POS_CREDIT_OFFLINE_OVER_LIMIT" | "POS_VOUCHER_INVALID" | "POS_VOUCHER_USED" | "POS_VOUCHER_WITH_CREDIT" | "POS_RETURN_VOUCHER_PART" | "POS_VOUCHER_NOTHING_TO_CHECK" | "POS_CARD_PENDING" | "POS_CARD_NOT_CHARGED" | "POS_CARD_ATTEMPT_STATE" | "QPAY_DISABLED" | "QPAY_UNAVAILABLE" | "QPAY_REJECTED" | "POS_QPAY_OFFLINE" | "POS_QPAY_NOT_PAID" | "POS_QPAY_INVOICE_USED" | "POS_QPAY_AMOUNT_MISMATCH" | "POS_QPAY_ALREADY_PAID" | "POS_QPAY_STATE" | "POS_MEMBER_NOT_FOUND" | "POS_MEMBER_BLOCKED" | "POS_MEMBER_PHONE_TAKEN" | "POS_MEMBER_PIN_INVALID" | "POS_MEMBER_LOCKED" | "POS_POINTS_INSUFFICIENT" | "POS_POINTS_WITH_CREDIT" | "POS_LOYALTY_NOTHING_TO_CHECK" | "EBARIMT_LOOKUP_UNAVAILABLE" | "EBARIMT_TAXPAYER_NOT_FOUND" | "EBARIMT_RECEIPT_STATE_INVALID" | "EBARIMT_POSAPI_UNAVAILABLE" | "EBARIMT_STAGE_LOCKED" | "EBARIMT_BUYER_REQUIRED" | "EXPIRY_ITEM_EXISTS" | "EXPIRY_ITEM_CHANGED" | "EXPIRY_ITEM_ARCHIVED" | "EXPIRY_MOVE_TOO_MUCH" | "EXPIRY_MOVE_HALL" | "EXPIRY_MOVE_NOT_FREE" | "EXPIRY_MOVE_NOT_SELLABLE" | "FACEBOOK_NOT_CONNECTED" | "FACEBOOK_REFUSED" | "FACEBOOK_WINDOW_CLOSED";
         ProblemFieldError: {
             /** @example quantity */
             path: string;
@@ -72998,100 +73130,6 @@ export interface operations {
             };
         };
     };
-    PosStockOuts_staff: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StockOutStaff"][];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    PosStockOuts_charge: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Client-generated UUID, kept until a response arrives */
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StockOutChargeRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StockOutChargeResult"];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    PosStockOuts_cancel: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Client-generated UUID, kept until a response arrives */
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     PosOfficeReturns_settings: {
         parameters: {
             query?: never;
@@ -76576,8 +76614,8 @@ export interface operations {
                 q?: string;
                 /** @description ADR-0337: halls only */
                 time?: "peak" | "normal";
-                /** @description ADR-0337: only outages that may be charged */
-                liable?: boolean;
+                /** @description ADR-0395: only the halls’ outages nobody decided on yet */
+                undecided?: boolean;
                 /** @description History window */
                 days?: 7 | 30 | 90;
                 /** @description nextOffset of the previous page */
@@ -76635,39 +76673,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HallUnsentReport"];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    StockOuts_charges: {
-        parameters: {
-            query?: {
-                days?: 7 | 30 | 90;
-                warehouseId?: number;
-                userId?: number;
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StockOutCharges"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -84615,6 +84620,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalesProgressStatus"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockDecisions_month: {
+        parameters: {
+            query: {
+                month: string;
+                /** @description False: also those nobody answers for */
+                charged?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDecisionMonth"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockDecisions_decide: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockDecisionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDecisionResult"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockDecisions_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockDecisions_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockLiablePerson"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Overstock_read: {
+        parameters: {
+            query?: {
+                warehouseId?: number;
+                q?: string;
+                /** @description True: those already decided, not those waiting */
+                decided?: boolean;
+                /** @description nextOffset of the previous page */
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverstockReport"];
                 };
             };
             /** @description RFC 9457 problem details */

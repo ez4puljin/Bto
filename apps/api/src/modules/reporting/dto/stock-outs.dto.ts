@@ -29,11 +29,11 @@ export class StockOutsQueryDto {
   @IsOptional()
   @IsIn(STOCK_OUT_TIMES)
   time?: StockOutTime;
-  @ApiPropertyOptional({ description: 'ADR-0337: only outages that may be charged' })
+  @ApiPropertyOptional({ description: 'ADR-0395: only the halls’ outages nobody decided on yet' })
   @IsOptional()
   @Transform(queryBoolean)
   @IsBoolean()
-  liable?: boolean;
+  undecided?: boolean;
   @ApiPropertyOptional({ enum: STOCK_OUT_DAY_OPTIONS, default: 30, description: 'History window' })
   @IsOptional()
   @Type(() => Number)
@@ -54,11 +54,12 @@ export class StockOutsQueryDto {
   limit?: number;
 }
 
-@ApiSchema({ name: 'StockOutRowCharge' })
-export class StockOutRowChargeDto {
+@ApiSchema({ name: 'StockOutRowDecision' })
+export class StockOutRowDecisionDto {
   @ApiProperty() id: number;
-  @ApiProperty() userId: number;
-  @ApiProperty() name: string;
+  @ApiProperty({ type: String, nullable: true }) byName: string | null;
+  @ApiProperty({ type: [String], description: 'Who answers for it; empty: nobody' })
+  charged: string[];
 }
 
 @ApiSchema({ name: 'StockOutRowOrder' })
@@ -66,10 +67,11 @@ export class StockOutRowOrderDto {
   @ApiProperty({ enum: ['SALES', 'PURCHASE'] }) kind: 'SALES' | 'PURCHASE';
   @ApiProperty() id: number;
   @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty({ format: 'date-time' }) createdAt: string;
 }
 
-@ApiSchema({ name: 'StockOutUnsetHall' })
-export class StockOutUnsetHallDto {
+@ApiSchema({ name: 'StockOutHall' })
+export class StockOutHallDto {
   @ApiProperty() warehouseId: number;
   @ApiProperty() warehouseName: string;
 }
@@ -94,7 +96,9 @@ export class StockOutRowDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Base units on open purchase orders (home) or open hall orders (hall)',
+    description:
+      'Base units on open purchase orders (home) or open hall orders (hall); in the history, on ' +
+      'the hall orders made around the outage',
   })
   orderedQty: string | null;
   @ApiProperty({
@@ -103,7 +107,7 @@ export class StockOutRowDto {
     description: 'A hall row: free stock at the product’s home warehouse',
   })
   homeOnHand: string | null;
-  @ApiProperty({ type: [StockOutRowOrderDto], description: 'The open orders behind orderedQty' })
+  @ApiProperty({ type: [StockOutRowOrderDto], description: 'The orders behind orderedQty' })
   orders: StockOutRowOrderDto[];
   @ApiProperty({
     type: String,
@@ -114,7 +118,9 @@ export class StockOutRowDto {
   @ApiProperty({ type: Boolean, nullable: true, description: 'A hall: began in its peak hours' })
   peak: boolean | null;
   @ApiProperty({ description: 'Lasted past the hall’s restock hours' }) late: boolean;
-  @ApiProperty({ type: [StockOutRowChargeDto] }) charges: StockOutRowChargeDto[];
+  @ApiProperty({ description: 'ADR-0395: somebody decides who answers for it' }) decidable: boolean;
+  @ApiProperty({ type: StockOutRowDecisionDto, nullable: true })
+  decision: StockOutRowDecisionDto | null;
 }
 
 @ApiSchema({ name: 'StockOutLocationTotal' })
@@ -133,52 +139,6 @@ export class StockOutReportDto {
   @ApiProperty({ type: [StockOutRowDto] }) rows: StockOutRowDto[];
   @ApiProperty({ type: Number, nullable: true }) nextOffset: number | null;
   @ApiProperty({ type: [StockOutLocationTotalDto] }) locations: StockOutLocationTotalDto[];
-  @ApiProperty({ type: [StockOutUnsetHallDto], description: 'Halls without peak or restock hours' })
-  unsetHalls: StockOutUnsetHallDto[];
-}
-
-@ApiSchema({ name: 'StockOutChargesQuery' })
-export class StockOutChargesQueryDto {
-  @ApiPropertyOptional({ enum: STOCK_OUT_DAY_OPTIONS, default: 30 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsIn(STOCK_OUT_DAY_OPTIONS)
-  days?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) warehouseId?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) userId?: number;
-  @ApiPropertyOptional() @IsOptional() @Transform(trimmed) @IsString() @MaxLength(100) q?: string;
-}
-
-@ApiSchema({ name: 'StockOutChargeRow' })
-export class StockOutChargeRowDto {
-  @ApiProperty() id: number;
-  @ApiProperty() warehouseId: number;
-  @ApiProperty() warehouseName: string;
-  @ApiProperty() productId: number;
-  @ApiProperty() sku: string;
-  @ApiProperty() name: string;
-  @ApiProperty() outAt: string;
-  @ApiProperty() peak: boolean;
-  @ApiProperty() late: boolean;
-  @ApiProperty() userId: number;
-  @ApiProperty() userName: string;
-  @ApiProperty({ type: String, nullable: true }) note: string | null;
-  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
-  @ApiProperty() createdAt: string;
-}
-
-@ApiSchema({ name: 'StockOutChargePerson' })
-export class StockOutChargePersonDto {
-  @ApiProperty() userId: number;
-  @ApiProperty() userName: string;
-  @ApiProperty() count: number;
-}
-
-@ApiSchema({ name: 'StockOutCharges' })
-export class StockOutChargesDto {
-  @ApiProperty() days: number;
-  @ApiProperty({ type: [StockOutChargeRowDto] }) rows: StockOutChargeRowDto[];
-  @ApiProperty({ type: [StockOutChargePersonDto] }) people: StockOutChargePersonDto[];
 }
 
 @ApiSchema({ name: 'HallUnsentQuery' })
@@ -257,8 +217,8 @@ export class HallUnsentReportDto {
   @ApiProperty({ type: [HallUnsentRowDto] }) rows: HallUnsentRowDto[];
   @ApiProperty({ type: Number, nullable: true }) nextOffset: number | null;
   @ApiProperty({ type: [HallUnsentLocationDto] }) locations: HallUnsentLocationDto[];
-  @ApiProperty({ type: [StockOutUnsetHallDto], description: 'The halls an order can go to' })
-  halls: StockOutUnsetHallDto[];
+  @ApiProperty({ type: [StockOutHallDto], description: 'The halls an order can go to' })
+  halls: StockOutHallDto[];
   @ApiProperty({ type: [String], description: 'Home warehouses left out as a whole' })
   skippedWarehouses: string[];
 }

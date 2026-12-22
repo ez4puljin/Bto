@@ -112,6 +112,14 @@ function countLines(t: TFunction, basis: PayrollKpiBasis): string[] {
   return [t('payroll.basis.counts', { ...counts, good, fair, poor, percent: share })];
 }
 
+/** ADR-0395: the outages and overstock the person answered for. */
+function chargeLines(t: TFunction, { charges }: PayrollKpiBasis): string[] {
+  if (!charges || charges.outages + charges.overstock === 0) {
+    return [t('payroll.basis.chargesNone')];
+  }
+  return [t('payroll.basis.charges', { ...charges, total: money(charges.total) })];
+}
+
 const LINES: Record<PayrollKpiBasis['kind'], (t: TFunction, basis: PayrollKpiBasis) => string[]> = {
   RATINGS: ratingLines,
   SALES_PLAN: planLines,
@@ -122,6 +130,7 @@ const LINES: Record<PayrollKpiBasis['kind'], (t: TFunction, basis: PayrollKpiBas
   DAYS_DONE: dayLines,
   WEEKS_DONE: weekLines,
   COUNTS: countLines,
+  CHARGES: chargeLines,
 };
 
 /** What the approval waits for, where it is not a rating. */

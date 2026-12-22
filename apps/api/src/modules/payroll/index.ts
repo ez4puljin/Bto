@@ -10,6 +10,8 @@ export {
 export { PAYROLL_MANAGE, PAYROLL_SCORE, PAYROLL_VIEW } from './payroll.rights';
 // The store's sales plans (`store-kpi`, ADR-0386) ask whether a month is approved and pass on a change.
 export { PayrollRunsService } from './services/payroll-runs.service';
+// Whose KPI a decision on stock takes from (ADR-0395).
+export { PayrollPositionKpisService } from './services/payroll-position-kpis.service';
 export { PayrollSettingsService } from './services/payroll-settings.service';
 export {
   PayrollSourceDeductionsService,

@@ -157,6 +157,8 @@ export const KPI_BASIS_KINDS = [
   'WEEKS_DONE',
   // The stocktakes the person was called to, by how they took part.
   'COUNTS',
+  // ADR-0395: outages and overstock charged to the person, each with an amount typed by hand.
+  'CHARGES',
 ] as const;
 export type KpiBasisKind = (typeof KPI_BASIS_KINDS)[number];
 
@@ -231,6 +233,14 @@ export interface KpiCountsBasis {
   absent: number;
 }
 
+/** ADR-0395: the goods charged to the person in the counted days and what they took off the item. */
+export interface KpiChargesBasis {
+  outages: number;
+  overstock: number;
+  /** Never more than the counted days are worth. */
+  total: string;
+}
+
 /** What a payslip's KPI item was computed from, kept on the item (jsonb) for whoever asks why. */
 export interface KpiBasis {
   kind: KpiBasisKind;
@@ -257,6 +267,7 @@ export interface KpiBasis {
   days?: KpiDaysBasis | null;
   weeks?: KpiWeeksBasis | null;
   counts?: KpiCountsBasis | null;
+  charges?: KpiChargesBasis | null;
 }
 
 export interface KpiRatingsInput {

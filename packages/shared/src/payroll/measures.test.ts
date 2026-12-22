@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Decimal } from '../money';
 import {
+  amountCut,
   averageKnown,
   kpiMonthScore,
   kpiPersonScore,
@@ -211,6 +212,14 @@ describe('scores read from the records', () => {
     });
     expect(text(whole.total)).toBe('0.00');
     expect(text(whole.percent)).toBe('100.00');
+  });
+
+  it('takes the typed amounts of the floor organiser off, down to what is counted (ADR-0395)', () => {
+    const span = { fullDays: 0, monthDays: 30 };
+    const cut = (sum: string) => amountCut({ amount: '100000', cut: sum, span });
+    expect(text(cut('12500').percent)).toBe('87.50');
+    expect(text(cut('250000').total)).toBe('100000.00');
+    expect(cut('250000').percent.isZero()).toBe(true);
   });
 
   it('asks for four weekly checks a month, a fifth Saturday adds none', () => {

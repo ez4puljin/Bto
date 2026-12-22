@@ -37,6 +37,7 @@ import {
   OFFICE_RETURN_MODES,
   OFFICE_RETURN_RECEIPT_STATES,
   OFFICE_RETURN_SIDES,
+  STOCK_DECISION_KINDS,
 } from '@tugeel/shared/pos';
 import { REG_NO_MAX_LENGTH } from '@tugeel/shared/taxpayer';
 import { PRICE_BASES } from '@tugeel/shared/pricing';
@@ -1821,7 +1822,8 @@ export const posStockOutRules = pgTable(
  * A hall's outage charged to a person (ADR-0337, owner 2026-12-11: «Заалны зохион байгуулагч +
  * эрхтэй хүмүүс гараар ажилтан сонгож хариуцлага тооцдог»): the outage is the hall, the product and
  * the moment it reached zero (the ledger's time, ADR-0334); why it was held against them is fixed
- * when charged. Taken back by cancelling, never deleted.
+ * when charged. Taken back by cancelling, never deleted. No longer written since ADR-0395
+ * (`pos_stock_decisions` with its amounts); never used on the live system.
  */
 export const posStockOutCharges = pgTable(
   'pos_stock_out_charges',
@@ -1862,6 +1864,85 @@ export const posStockOutCharges = pgTable(
       'pos_stock_out_charges_cancel',
       sql`(${t.cancelledAt} IS NULL) = (${t.cancelledBy} IS NULL)`,
     ),
+  ],
+);
+
+/** What was seen when the decision was made: kept, because the stock moves on. */
+export interface StockDecisionFacts {
+  /** OUTAGE: when the goods came back; null while still out. */
+  backAt?: string | null;
+  /** OVERSTOCK: the stock, what a day sells and the amount of what is over, at the selling price. */
+  onHand?: string;
+  soldPerDay?: string;
+  excess?: string;
+  amount?: string;
+}
+
+/**
+ * The floor organiser's decision on one outage or one overstocked product of a hall (ADR-0395):
+ * with charges it takes their amounts off those people's KPI, without any nobody is liable. An
+ * outage is the hall, the product and the moment it reached zero (ADR-0334). An overstocked
+ * product stays decided until goods come in again: `arrival_id` is the hall's last incoming
+ * movement then (0: none, only opening stock). A wrong decision is cancelled, never deleted.
+ */
+export const posStockDecisions = pgTable(
+  'pos_stock_decisions',
+  {
+    id: id(),
+    kind: text('kind', { enum: STOCK_DECISION_KINDS }).notNull(),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    outAt: timestamp('out_at', { withTimezone: true }),
+    arrivalId: ref('arrival_id'),
+    facts: jsonValue('facts').$type<StockDecisionFacts>().notNull(),
+    note: text('note'),
+    decidedBy: userRef('decided_by').notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
+    cancelledBy: userRef('cancelled_by'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('pos_stock_decisions_outage_key')
+      .on(t.warehouseId, t.productId, t.outAt)
+      .where(sql`${t.kind} = 'OUTAGE' AND ${t.cancelledAt} IS NULL`),
+    uniqueIndex('pos_stock_decisions_overstock_key')
+      .on(t.warehouseId, t.productId, t.arrivalId)
+      .where(sql`${t.kind} = 'OVERSTOCK' AND ${t.cancelledAt} IS NULL`),
+    index('pos_stock_decisions_decided_idx').on(t.decidedAt),
+    check('pos_stock_decisions_kind', sql`${t.kind} IN ('OUTAGE', 'OVERSTOCK')`),
+    check(
+      'pos_stock_decisions_what',
+      sql`(${t.kind} = 'OUTAGE') = (${t.outAt} IS NOT NULL) AND (${t.kind} = 'OVERSTOCK') = (${t.arrivalId} IS NOT NULL)`,
+    ),
+    check(
+      'pos_stock_decisions_note',
+      sql`${t.note} IS NULL OR length(btrim(${t.note})) BETWEEN 1 AND 300`,
+    ),
+    check(
+      'pos_stock_decisions_cancelled',
+      sql`(${t.cancelledAt} IS NULL) = (${t.cancelledBy} IS NULL)`,
+    ),
+  ],
+);
+
+/** What a decision takes off a person's KPI, typed by hand. */
+export const posStockCharges = pgTable(
+  'pos_stock_charges',
+  {
+    decisionId: ref('decision_id')
+      .notNull()
+      .references(() => posStockDecisions.id),
+    userId: userRef('user_id').notNull(),
+    amount: money('amount').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.decisionId, t.userId] }),
+    index('pos_stock_charges_user_idx').on(t.userId),
+    check('pos_stock_charges_amount', sql`${t.amount} > 0`),
   ],
 );
 

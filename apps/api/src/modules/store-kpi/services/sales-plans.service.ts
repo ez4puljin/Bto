@@ -574,6 +574,6 @@ const planFacts = (plan: {
   status: plan.status,
 });
 
-function assertPlanMonth(month: string): void {
+export function assertPlanMonth(month: string): void {
   if (!isPayrollMonth(month)) throw invalid('month', 'isMonth', 'YYYY-MM');
 }

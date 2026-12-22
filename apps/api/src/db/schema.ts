@@ -232,6 +232,8 @@ export {
   posShifts,
   posShortfalls,
   posHallSkips,
+  posStockCharges,
+  posStockDecisions,
   posStockOutCharges,
   posStockOutRules,
   posSyncRejections,
