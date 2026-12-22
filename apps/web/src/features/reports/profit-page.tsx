@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompanyName } from '@/features/company/api';
+import { useOrganisation } from '@/features/company/api';
 import { DateRangeFilter } from '@/features/finance/date-range-filter';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { saveBlob } from '@/lib/download';
@@ -607,7 +607,7 @@ export function ProfitPrintPage() {
   const { t } = useTranslation();
   const { by, filter, valid, label } = useProfitParams();
   const report = useProfit(by, valid ? filter : null);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = `${t('reports.profit.title')} · ${t(`reports.profit.by.${by}`)}`;
   const notes = [
     t('reports.common.range', { from: filter.from, to: filter.to }),
@@ -615,11 +615,15 @@ export function ProfitPrintPage() {
     label,
   ].filter(Boolean);
   return (
-    <PrintFrame ready={report.data !== undefined} error={report.error} title={title}>
+    <PrintFrame
+      ready={report.data !== undefined && organisation.ready}
+      error={report.error}
+      title={title}
+    >
       {() =>
         report.data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
-            <PrintHeading company={company} title={title} note={notes.join(' · ') || NONE} />
+            <PrintHeading title={title} note={notes.join(' · ') || NONE} />
             <ProfitTable report={report.data} />
           </div>
         ) : null

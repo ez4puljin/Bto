@@ -34,7 +34,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompanyName } from '@/features/company/api';
+import { useOrganisation } from '@/features/company/api';
+import { CompanyHead } from '@/features/company/company-head';
 import { formatMnt } from '@/lib/money';
 import { problemFromError, unwrap } from '@/lib/problem';
 import { useAction } from '@/lib/use-action';
@@ -393,22 +394,27 @@ export function StatementPrintPage() {
   const from = search.get('from') ?? yearStart();
   const to = search.get('to') ?? businessDate();
   const statement = useStatement(DATE.test(from) && DATE.test(to) ? { kind, from, to } : null);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = `${t(`finance.statements.kinds.${kind}`)} ${from} – ${to}`;
   return (
-    <PrintFrame ready={statement.data !== undefined} error={statement.error} title={title}>
+    <PrintFrame
+      ready={statement.data !== undefined && organisation.ready}
+      error={statement.error}
+      title={title}
+    >
       {() =>
         statement.data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
             <div>
-              <p className="text-[0.8125rem] font-semibold">{company}</p>
+              <CompanyHead className="mb-1" />
               <h1 className="text-[1rem] font-semibold">{title}</h1>
             </div>
             <StatementTable statement={statement.data} accounts={false} />
             <div className="mt-8 grid grid-cols-2 gap-8">
               {(['director', 'accountant'] as const).map((role) => (
                 <div key={role} className="border-t border-foreground pt-1">
-                  {t(`finance.statements.signatures.${role}`)}
+                  {t(`finance.statements.signatures.${role}`)}{' '}
+                  {role === 'director' ? organisation.directorName : organisation.accountantName}
                 </div>
               ))}
             </div>

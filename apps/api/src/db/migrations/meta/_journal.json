@@ -1555,6 +1555,13 @@
       "when": 1797916457833,
       "tag": "0236_credit_sale_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1797950331286,
+      "tag": "0237_company_profiles",
+      "breakpoints": true
     }
   ]
 }

@@ -43,6 +43,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TableBody, TableCell } from '@/components/ui/table';
+import { CompanyContacts } from '@/features/company/company-head';
 import { useAuthState } from '@/app/auth-context';
 import { useCompanyName } from '@/features/company/api';
 import { ProductSearch } from '@/features/inventory/shared';
@@ -651,6 +652,7 @@ export function BookSheet(props: {
             <p className="mt-0.5 text-xs text-muted-foreground">
               {t('reports.prompt.companyNote')}
             </p>
+            <CompanyContacts className="mt-0.5 hidden max-w-[24rem] text-xs print:block" />
           </div>
           <div className="text-right">
             <p className="tabular-nums">{periodText(props.period.from, props.period.to)}</p>

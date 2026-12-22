@@ -1,8 +1,8 @@
 import { Plus, Printer } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { DateInput } from '@/components/date-input';
 import { FormField } from '@/components/form';
@@ -11,22 +11,15 @@ import { PageHeader } from '@/components/page-header';
 import { SearchSelect } from '@/components/search-select';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { useCompany } from '@/features/company/api';
+import { type Organisation, useOrganisation } from '@/features/company/api';
 import { useStaff } from '@/features/hr/workforce-api';
 import { ubTodayDate } from '@/lib/dayjs';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { DocumentSheet } from './document-sheet';
-import { ORG_FIELDS, type OrgDetails, readDraft, useOrgDetails, writeDraft } from './storage';
+import { readDraft, writeDraft } from './storage';
 import {
   type DocField,
   type DocTemplate,
@@ -110,16 +103,15 @@ const isHint = (key: FieldKey): key is HintKey => (HINTS as readonly string[]).i
 /**
  * «Бичиг баримт → Албан бичгийн загвар» (owner 2026-12-21): the template list at the left, the
  * template's blanks in the middle, the paper at the right as it will print; «Хэвлэх» prints the
- * paper alone. What is typed stays in this browser per template until «Цэвэрлэх».
+ * paper alone. The letterhead and the signers are «Байгууллагын мэдээлэл»'s (ADR-0383). What is typed stays in this browser per template until «Цэвэрлэх».
  */
 export function DocumentsPage() {
   const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const template = templateOf(search.get('t'));
-  const org = useResolvedOrg();
-  const [orgOpen, setOrgOpen] = useState(false);
+  const org = useOrganisation();
   const [paper, setPaper] = usePaper();
-  const defaults = useDefaults(template, org.details);
+  const defaults = useDefaults(template, org);
   const [draft, setDraft] = useState<DocValues>(() => readDraft(template.key) ?? {});
   const [draftOf, setDraftOf] = useState(template.key);
   if (draftOf !== template.key) {
@@ -162,8 +154,8 @@ export function DocumentsPage() {
               onChange={setPaper}
               name={t('officeDocs.paper')}
             />
-            <Button variant="outline" onClick={() => setOrgOpen(true)}>
-              {t('officeDocs.orgButton')}
+            <Button variant="outline" asChild>
+              <Link to="/company">{t('officeDocs.orgButton')}</Link>
             </Button>
             <Button variant="outline" onClick={clear}>
               {t('officeDocs.clear')}
@@ -190,7 +182,7 @@ export function DocumentsPage() {
             </CardContent>
           </Card>
           <Preview paper={paper} className="col-start-2 @[76rem]:col-start-3">
-            <DocumentSheet template={template} values={values} org={org.details} paper={paper} />
+            <DocumentSheet template={template} values={values} org={org} paper={paper} />
           </Preview>
         </div>
       </div>
@@ -202,46 +194,18 @@ export function DocumentsPage() {
           )}
         >
           <style>{printRules(paper)}</style>
-          <DocumentSheet template={template} values={values} org={org.details} paper={paper} />
+          <DocumentSheet template={template} values={values} org={org} paper={paper} />
         </div>,
         document.body,
       )}
-      <OrgDialog
-        open={orgOpen}
-        onOpenChange={setOrgOpen}
-        details={org.details}
-        onSave={(next) => {
-          org.save(next);
-          setOrgOpen(false);
-          toast.success(t('officeDocs.orgSaved'));
-        }}
-      />
     </div>
   );
-}
-
-/** This computer's organisation details, the company's name and register number filling the gaps. */
-function useResolvedOrg(): { details: OrgDetails; save: (next: Partial<OrgDetails>) => void } {
-  const company = useCompany().data;
-  const [stored, save] = useOrgDetails();
-  const details: OrgDetails = {
-    name: stored.name || company?.legalName || '',
-    registerNo: stored.registerNo || company?.registerNo || '',
-    address: stored.address ?? '',
-    phone: stored.phone ?? '',
-    email: stored.email ?? '',
-    city: stored.city ?? '',
-    directorTitle: stored.directorTitle ?? '',
-    directorName: stored.directorName ?? '',
-    accountantName: stored.accountantName ?? '',
-  };
-  return { details, save };
 }
 
 const PERSONAL: ReadonlySet<string> = new Set(['request', 'application', 'explanation']);
 
 /** The values a fresh template starts with: today, the director as signer and as addressee. */
-function useDefaults(template: DocTemplate, org: OrgDetails): DocValues {
+function useDefaults(template: DocTemplate, org: Organisation): DocValues {
   const { t } = useTranslation();
   const has = (key: FieldKey) => template.fields.some((field) => field.key === key);
   const out: DocValues = {};
@@ -514,67 +478,5 @@ function Preview({
         </div>
       </div>
     </section>
-  );
-}
-
-function OrgDialog(props: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  details: OrgDetails;
-  onSave: (next: OrgDetails) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent closeLabel={t('common.close')} size="lg">
-        <DialogHeader>
-          <DialogTitle>{t('officeDocs.orgTitle')}</DialogTitle>
-          <DialogDescription>{t('officeDocs.orgHint')}</DialogDescription>
-        </DialogHeader>
-        {props.open ? (
-          <OrgForm
-            details={props.details}
-            onCancel={() => props.onOpenChange(false)}
-            onSave={props.onSave}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function OrgForm(props: {
-  details: OrgDetails;
-  onCancel: () => void;
-  onSave: (next: OrgDetails) => void;
-}) {
-  const { t } = useTranslation();
-  const [form, setForm] = useState<OrgDetails>(props.details);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    props.onSave(form);
-  };
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-        {ORG_FIELDS.map((key) => (
-          <div key={key} className={key === 'name' || key === 'address' ? 'col-span-2' : ''}>
-            <FormField label={t(`officeDocs.org.${key}`)} htmlFor={`org-${key}`}>
-              <Input
-                id={`org-${key}`}
-                value={form[key]}
-                onChange={(event) => setForm({ ...form, [key]: event.target.value })}
-              />
-            </FormField>
-          </div>
-        ))}
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={props.onCancel}>
-          {t('officeDocs.cancel')}
-        </Button>
-        <Button type="submit">{t('officeDocs.save')}</Button>
-      </div>
-    </form>
   );
 }

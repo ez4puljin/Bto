@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
-import type { OrgDetails } from './storage';
+import type { Organisation } from '@/features/company/api';
 import {
   type DocTemplate,
   type DocValues,
@@ -18,7 +18,7 @@ import {
 interface SheetProps {
   template: DocTemplate;
   values: DocValues;
-  org: OrgDetails;
+  org: Organisation;
   /** A5 fits fewer ruled lines for a body written by hand. */
   paper?: 'A4' | 'A5';
 }

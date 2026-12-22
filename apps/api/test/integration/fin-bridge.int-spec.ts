@@ -212,6 +212,51 @@ describe('fin-bridge', () => {
       expect(cleared.body).toMatchObject({ registerNo: null, tin: null });
     });
 
+    it('keeps the letterhead once for everyone: saved whole, blank clears, audited (ADR-0383)', async () => {
+      const worker = await seedUser(app, { roles: ['WAREHOUSE'] });
+      const workerToken = (await login(app, worker)).accessToken;
+      const empty = {
+        address: null,
+        phone: null,
+        email: null,
+        city: null,
+        directorTitle: null,
+        directorName: null,
+        accountantName: null,
+      };
+      const first = await http().get('/api/v1/company').set(bearer(workerToken)).expect(200);
+      expect(first.body.profile).toEqual(empty);
+      await http()
+        .put('/api/v1/company/profile')
+        .set(bearer(workerToken))
+        .send({ ...empty, city: 'Мөрөн' })
+        .expect(403);
+
+      const save = (body: object) =>
+        http().put('/api/v1/company/profile').set(bearer(adminToken)).send(body);
+      await save({
+        ...empty,
+        address: ' Хөвсгөл аймаг, Мөрөн сум ',
+        directorName: 'Б.Болд',
+        phone: '  ',
+      }).expect(200);
+      const read = await http().get('/api/v1/company').set(bearer(workerToken)).expect(200);
+      expect(read.body).toMatchObject({
+        legalName: 'Бүтэн-Оргил ХХК',
+        profile: { ...empty, address: 'Хөвсгөл аймаг, Мөрөн сум', directorName: 'Б.Болд' },
+      });
+
+      const cleared = await save({ ...empty, directorName: 'Б.Болд' }).expect(200);
+      expect(cleared.body.profile).toEqual({ ...empty, directorName: 'Б.Болд' });
+      await save({ ...empty, directorName: 'Б.Болд' }).expect(200);
+      expect(
+        await one(
+          `SELECT count(*)::int AS n FROM audit_log WHERE entity = 'company_profiles' AND entity_id = 'BO'`,
+        ),
+      ).toEqual({ n: 2 });
+      await save({ ...empty, address: 'х'.repeat(301) }).expect(422);
+    });
+
     it('checks the Mongolian shapes of the register number and the TIN', async () => {
       const base = { legalName: 'Бүтэн-Оргил ХХК', registerNo: null, tin: null };
       for (const [body, path] of [

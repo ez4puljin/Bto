@@ -29,7 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompanyName } from '@/features/company/api';
+import { useOrganisation } from '@/features/company/api';
 import { DateRangeFilter } from '@/features/finance/date-range-filter';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { saveBlob } from '@/lib/download';
@@ -467,15 +467,18 @@ export function SuppliersPrintPage() {
     splitDiscounts: search.get('discounts') === '1' || undefined,
   };
   const report = useSupplierReport(range.valid ? filter : null);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = t('reports.suppliers.title');
   return (
-    <PrintFrame ready={report.data !== undefined} error={report.error} title={title}>
+    <PrintFrame
+      ready={report.data !== undefined && organisation.ready}
+      error={report.error}
+      title={title}
+    >
       {() =>
         report.data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
             <PrintHeading
-              company={company}
               title={title}
               note={t('reports.common.range', { from: filter.from, to: filter.to })}
             />

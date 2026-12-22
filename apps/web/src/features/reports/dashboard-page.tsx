@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompanyName } from '@/features/company/api';
+import { useOrganisation } from '@/features/company/api';
 import { saveBlob } from '@/lib/download';
 import { formatCount, formatMnt, formatQty, formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
@@ -549,7 +549,7 @@ export function DashboardPrintPage() {
   const [search] = useSearchParams();
   const month = search.get('month') ?? businessDate().slice(0, 7);
   const dashboard = useDashboard(MONTH.test(month) ? month : null);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = `${t('reports.dashboard.title')} ${month}`;
   const data = dashboard.data;
   const money = (value: string | null) => (value === null ? NONE : formatMnt(value));
@@ -590,12 +590,15 @@ export function DashboardPrintPage() {
       ]
     : [];
   return (
-    <PrintFrame ready={data !== undefined} error={dashboard.error} title={title}>
+    <PrintFrame
+      ready={data !== undefined && organisation.ready}
+      error={dashboard.error}
+      title={title}
+    >
       {() =>
         data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
             <PrintHeading
-              company={company}
               title={title}
               note={t('reports.common.range', { from: data.current.from, to: data.current.to })}
             />

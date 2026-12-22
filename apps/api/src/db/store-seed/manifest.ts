@@ -63,6 +63,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.branches': copy(),
   'public.settings': copy('VAT and city-tax rates and the other dated settings'),
   'public.company_contacts': copy(),
+  'public.company_profiles': copy(),
   'public.auth_sessions': empty(SESSION),
   'public.password_resets': empty(SESSION),
   'public.audit_log': empty(HISTORY),

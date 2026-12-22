@@ -21,11 +21,20 @@ import {
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
-import { type Company, useCompany, useUpdateCompany } from './api';
+import {
+  type Company,
+  type CompanyProfile,
+  hasProfile,
+  useCompany,
+  useSaveCompanyProfile,
+  useUpdateCompany,
+} from './api';
+import { typedDetails } from './typed-details';
 
 /**
- * «Компани» (ADR-0084): the Finance Core company this installation books into. Every staff member
- * reads it; its legal identity is edited with finance.settings.manage. The tax registrations and
+ * «Байгууллагын мэдээлэл» (ADR-0084, ADR-0383; «Компани» until 2026-12-22): the company this
+ * installation books into and the letterhead every paper and report prints. Every staff member
+ * reads it; both cards are edited with finance.settings.manage. The tax registrations and
  * the mapped branches are shown, never edited here (settings and «Салбар» feed them).
  */
 export function CompanyPage() {
@@ -43,6 +52,12 @@ export function CompanyPage() {
             canEdit={canEdit}
             view={<IdentityView company={company.data} />}
             edit={(close) => <IdentityForm company={company.data} onClose={close} />}
+          />
+          <DetailCard
+            title={t('company.profile.title')}
+            canEdit={canEdit}
+            view={<ProfileView profile={company.data.profile} />}
+            edit={(close) => <ProfileForm profile={company.data.profile} onClose={close} />}
           />
           <TaxRegistrationsCard company={company.data} />
           <BranchesCard company={company.data} />
@@ -202,6 +217,94 @@ function IdentityForm({ company, onClose }: { company: Company; onClose: () => v
         </Button>
       </FormFooter>
     </form>
+  );
+}
+
+/** The api's limits (`PROFILE_LIMITS`), in the order of the paper: the letterhead, the signers. */
+const PROFILE_FIELDS = [
+  ['address', 300],
+  ['phone', 100],
+  ['email', 200],
+  ['city', 100],
+  ['directorTitle', 100],
+  ['directorName', 100],
+  ['accountantName', 100],
+] as const satisfies readonly (readonly [keyof CompanyProfile, number])[];
+
+function ProfileView({ profile }: { profile: CompanyProfile }) {
+  const { t } = useTranslation();
+  const waiting = !hasProfile(profile) && typedDetails() !== null;
+  return (
+    <div className="@container space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {t(waiting ? 'company.profile.typedHint' : 'company.profile.hint')}
+      </p>
+      <FieldList
+        columns={2}
+        items={PROFILE_FIELDS.map(([key]) => ({
+          label: t(`company.profile.fields.${key}`),
+          value: profile[key],
+        }))}
+      />
+    </div>
+  );
+}
+
+function ProfileForm({ profile, onClose }: { profile: CompanyProfile; onClose: () => void }) {
+  const { t } = useTranslation();
+  const save = useSaveCompanyProfile();
+  const action = useAction();
+  const [values, setValues] = useState<CompanyProfile>(() =>
+    hasProfile(profile) ? profile : { ...profile, ...pickTyped() },
+  );
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action
+      .run(async () => {
+        await save.mutateAsync(values);
+        toast.success(t('company.saved'));
+      })
+      .then((ok) => {
+        if (ok) onClose();
+      });
+  };
+  return (
+    <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+      <FormSection>
+        {PROFILE_FIELDS.map(([key, maxLength]) => (
+          <FormRow
+            key={key}
+            label={t(`company.profile.fields.${key}`)}
+            htmlFor={`company-${key}`}
+            hint={t(`company.profile.hints.${key}`)}
+          >
+            <Input
+              id={`company-${key}`}
+              value={values[key] ?? ''}
+              maxLength={maxLength}
+              onChange={(event) => setValues({ ...values, [key]: event.target.value })}
+            />
+          </FormRow>
+        ))}
+      </FormSection>
+      <ProblemAlert problem={action.problem} />
+      <FormFooter>
+        <Button type="button" variant="ghost" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type="submit" disabled={save.isPending}>
+          {t('common.save')}
+        </Button>
+      </FormFooter>
+    </form>
+  );
+}
+
+/** What this computer kept before the server did, cut to the server's limits. */
+function pickTyped(): Partial<CompanyProfile> {
+  const typed = typedDetails() ?? {};
+  return Object.fromEntries(
+    PROFILE_FIELDS.flatMap(([key, max]) => (typed[key] ? [[key, typed[key].slice(0, max)]] : [])),
   );
 }
 
