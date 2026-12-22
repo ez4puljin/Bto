@@ -2,6 +2,7 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -89,6 +90,35 @@ export function usePipeline(id: number | null) {
           signal,
         }),
       ),
+  });
+}
+
+/**
+ * The stages that make the movement on the transfer boards of the given pipelines (a TRANSFER
+ * pipeline's stage whose action is TRANSFER): the door lock's barcode prints only there (ADR-0381,
+ * owner 2026-12-22). A pipeline the caller can't read counts as having none.
+ */
+export function useMovementStages(pipelineIds: readonly (number | null)[]) {
+  const api = useApiClient();
+  const ids = [...new Set(pipelineIds.filter((id): id is number => id !== null))];
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: SALES_KEYS.pipeline(id),
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        unwrap(await api.GET('/api/v1/sales-pipelines/{id}', { params: { path: { id } }, signal })),
+    })),
+    combine: (results) => ({
+      isPending: results.some((result) => result.isPending && !result.isError),
+      stageIds: new Set(
+        results.flatMap((result) =>
+          result.data?.kind === 'TRANSFER'
+            ? result.data.stages
+                .filter((stage) => stage.action === 'TRANSFER')
+                .map((stage) => stage.id)
+            : [],
+        ),
+      ),
+    }),
   });
 }
 

@@ -44,6 +44,11 @@ warehouse parts go into the hall as pushes noted with the order's number (ADR-01
 5. **The barcode.** A transfer's printed sheet carries its number as Code 128 (set B added beside
    set C, `lib/barcode/code128.ts`); a sales order's pick list carries the order's number (Code 128,
    or QR for a number with other letters). The delivery note and other papers are unchanged.
+   Owner 2026-12-22 («Хаалга онгойлгох баркод нь зөвхөн Хөдөлгөөний самбарын Хөдөлгөөн хийгддэг
+   шат дээр л хэвлэгддэг байна. Бусад баримт дээр хэвлэгдэхгүй»): the barcode prints only on an
+   order's document printed while the order stands on a stage with the TRANSFER action of a
+   TRANSFER pipeline; the transfer sheet and every other paper carry none. The lock still accepts
+   TR and MV numbers typed or scanned from elsewhere.
 
 ## Consequences
 
