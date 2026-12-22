@@ -44,6 +44,7 @@ import {
   SquareKanban,
   ShieldCheck,
   Video,
+  Wrench,
 } from 'lucide-react-native';
 import { useCallback, useMemo } from 'react';
 import { feedCount, useFeed, useToday } from '../api/community';
@@ -56,6 +57,7 @@ import { useRatingsStatus } from '../payroll/ratings-api';
 import { useProgressStatus } from '../progress/api';
 import {
   isRep,
+  mayCheckEquipment,
   mayRecordFacility,
   mayStoreReceive,
   mayTakeCleaningPhotos,
@@ -97,6 +99,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   kpiRatings: { Icon: Star, color: colors.tint.orange },
   salesProgress: { Icon: ChartColumn, color: colors.tint.blue },
   shelfPhotos: { Icon: Store, color: colors.tint.green },
+  equipmentCheck: { Icon: Wrench, color: colors.tint.brown },
   labels: { Icon: Tag, color: colors.tint.orange },
   stock: { Icon: Boxes, color: colors.tint.blue },
   productNew: { Icon: PackagePlus, color: colors.tint.blue },
@@ -161,7 +164,10 @@ export function useStaffMenu(): {
   );
   // «Орчны хяналт» (ADR-0271): what is left of today's sheet keeps its count on the menu and home.
   const facility = useFacilityStatus(
-    mayRecordFacility(me) || mayTakeCleaningPhotos(me) || mayTakeShelfPhotos(me),
+    mayRecordFacility(me) ||
+      mayTakeCleaningPhotos(me) ||
+      mayTakeShelfPhotos(me) ||
+      mayCheckEquipment(me),
   ).data;
   // The swaps a colleague asked of this person, and what the people they lead wait for (ADR-0391).
   const team = useTeamStatus().data;
@@ -197,6 +203,8 @@ export function useStaffMenu(): {
           return (team?.pendingRequests ?? 0) + (team?.swapsToDecide ?? 0);
         case 'shelfPhotos':
           return facility?.shelfDue ? 1 : 0;
+        case 'equipmentCheck':
+          return (facility?.equipmentToDecide ?? 0) + (facility?.equipmentDue ? 1 : 0);
         default:
           return 0;
       }

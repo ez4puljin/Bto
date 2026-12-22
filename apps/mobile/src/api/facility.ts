@@ -265,3 +265,69 @@ export function useMyRatedVideos() {
     queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/handover/mine/videos')),
   });
 }
+
+// «Төхөөрөмжийн шалгалт» (ADR-0393).
+
+export type EquipmentCheck = Schemas['FacilityEquipmentCheckDto'];
+export type EquipmentAnswerInput = Schemas['FacilityEquipmentAnswerInputDto'];
+
+/** The camera operator's own sheet: the week to fill now and what they sent before. */
+export function useMyEquipment() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'equipment', 'mine'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/equipment/mine')),
+  });
+}
+
+export function useSendEquipment() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      weekDate: string;
+      answers: EquipmentAnswerInput[];
+      note: string | null;
+    }) =>
+      unwrap(
+        await session.client.PUT('/api/v1/facility/equipment/mine/{weekDate}', {
+          params: { path: { weekDate: input.weekDate } },
+          body: { answers: input.answers, note: input.note },
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** A month's checks by person and week, for the organiser; `null` is the running week's month. */
+export function useEquipmentMonth(month: string | null) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'equipment', 'month', month ?? 'current'],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/facility/equipment', {
+          params: { query: month ? { month } : {} },
+        }),
+      ),
+  });
+}
+
+export function useDecideEquipment() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      id: number;
+      status: 'CONFIRMED' | 'RETURNED';
+      note: string | null;
+    }) =>
+      unwrap(
+        await session.client.PUT('/api/v1/facility/equipment/checks/{id}/decision', {
+          params: { path: { id: input.id } },
+          body: { status: input.status, note: input.note },
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}

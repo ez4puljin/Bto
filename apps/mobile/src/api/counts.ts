@@ -39,6 +39,16 @@ export function useOpenCounts() {
   return Object.assign({}, query, kept);
 }
 
+/** The counts this person was called to and how they were marked (ADR-0393), newest first. */
+export function useMyParticipation() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...COUNTS, 'participation'],
+    queryFn: async () =>
+      unwrap(await session.client.GET('/api/v1/stock-counts/participation/mine')),
+  });
+}
+
 /** One count with this person's open session and what they have typed in it, newest first. */
 export function useMyCount(id: number) {
   const { session, server, me } = useSignedIn();

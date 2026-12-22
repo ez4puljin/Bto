@@ -12,6 +12,7 @@ import {
   sharePercent,
   suggestedPlan,
   unitCuts,
+  weeklyChecks,
 } from './index';
 
 const text = (value: { toFixed(places: number): string } | null) =>
@@ -210,5 +211,12 @@ describe('scores read from the records', () => {
     });
     expect(text(whole.total)).toBe('0.00');
     expect(text(whole.percent)).toBe('100.00');
+  });
+
+  it('asks for four weekly checks a month, a fifth Saturday adds none', () => {
+    expect(weeklyChecks(1, 2)).toEqual({ done: 1, due: 2 });
+    expect(weeklyChecks(4, 5)).toEqual({ done: 4, due: 4 });
+    expect(weeklyChecks(5, 5)).toEqual({ done: 4, due: 4 });
+    expect(weeklyChecks(0, 0)).toEqual({ done: 0, due: 0 });
   });
 });

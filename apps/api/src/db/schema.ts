@@ -83,6 +83,7 @@ export {
   stockCountLines,
   stockCountRefreshDocs,
   stockCountRefreshLines,
+  stockCountParticipants,
   stockCountRefreshes,
   stockCountSessions,
   stockCountShares,
@@ -422,6 +423,9 @@ export {
 } from '../modules/phone-agent/schema';
 export {
   facilityCleaningTasks,
+  facilityEquipmentAnswers,
+  facilityEquipmentChecks,
+  facilityEquipmentItems,
   facilityPhotos,
   facilityPoints,
   facilityReadings,

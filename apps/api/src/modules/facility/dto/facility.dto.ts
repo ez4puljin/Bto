@@ -87,7 +87,7 @@ export class FacilityPhotoDto {
   @ApiProperty({ description: 'The business day (Ulaanbaatar)' }) checkDate: string;
   @ApiProperty({
     enum: FACILITY_PHOTO_KINDS,
-    description: 'CLEANING (a cleaner’s task), SHELF (a seller’s counter) or REVIEW (evidence)',
+    description: 'CLEANING (a cleaner’s task), SHELF (a seller’s counter), REVIEW, EQUIPMENT',
   })
   kind: FacilityPhotoKind;
   @ApiProperty({ type: Number, nullable: true, description: 'The cleaning task (CLEANING only)' })
@@ -150,6 +150,10 @@ export class FacilityStatusDto {
   @ApiProperty({ description: 'The evening came and the seller took no shelf photo today' })
   shelfDue: boolean;
   @ApiProperty() reviewedToday: boolean;
+  @ApiProperty({ description: 'The caller’s weekly equipment check is not sent, or came back' })
+  equipmentDue: boolean;
+  @ApiProperty({ description: 'Equipment checks waiting for the organiser' })
+  equipmentToDecide: number;
 }
 
 export class FacilityCriterionDto {

@@ -18,9 +18,15 @@ import { type MediaMonth, useMediaInRange, useMediaUsage, usePurgeMedia } from '
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** The table's columns: a kind and what it holds. */
-const COLUMNS = ['SHELF_VIDEO', 'SHELF_IMAGE', 'REVIEW_IMAGE', 'CLEANING_IMAGE'] as const;
+const COLUMNS = [
+  'SHELF_VIDEO',
+  'SHELF_IMAGE',
+  'REVIEW_IMAGE',
+  'CLEANING_IMAGE',
+  'EQUIPMENT_IMAGE',
+] as const;
 type Column = (typeof COLUMNS)[number];
-const KINDS: FacilityPhotoKind[] = ['SHELF', 'REVIEW', 'CLEANING'];
+const KINDS: FacilityPhotoKind[] = ['SHELF', 'REVIEW', 'CLEANING', 'EQUIPMENT'];
 
 /** «12.4 MB», «1.25 GB»: the size as people say it. */
 function sizeText(bytes: number): string {

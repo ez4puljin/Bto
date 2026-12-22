@@ -238,6 +238,9 @@ export const PERMISSIONS = [
   // The seller's evening photos of their department's shelves and their own handover reviews
   // (ADR-0273); the organiser reviews them with `facility.checks.record`.
   'facility.shelf.photos',
+  // The camera operator's weekly check of the store's equipment (ADR-0393); the organiser confirms
+  // it with `facility.checks.record`.
+  'facility.equipment.check',
   // The company's Facebook Page (ADR-0276): answering its Messenger conversations in Bto;
   // publishing a kept marketing picture on the Page; connecting the Page (its token and app secret).
   'facebook.messages.answer',
@@ -498,8 +501,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     // The roster, the shift swaps and the time requests of the people they lead (ADR-0391).
     'hr.team.manage',
   ],
-  // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
-  CCTV_OPERATOR: ['pos.voids.review'],
+  // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app, and the store's
+  // equipment once a week (ADR-0393).
+  CCTV_OPERATOR: ['pos.voids.review', 'facility.equipment.check'],
   // The rep app only (ADR-0061 #5): not sales.orders.read/manage (other orders), not
   // partners.customers.read (credit data); /sales-rep/* serves what an order needs.
   // The chat of the stores on the rep's own round, nobody else's (ADR-0224 #5).

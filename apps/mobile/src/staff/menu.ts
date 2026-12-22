@@ -1,5 +1,6 @@
 import {
   isRep,
+  mayCheckEquipment,
   mayConvert,
   mayCountStockProblems,
   mayRecordFacility,
@@ -48,6 +49,7 @@ export type MenuKey =
   | 'kpiRatings'
   | 'salesProgress'
   | 'shelfPhotos'
+  | 'equipmentCheck'
   | 'labels'
   | 'stock'
   | 'productNew'
@@ -143,6 +145,13 @@ export function menuOf(me: Rights, { kpiEvaluator = false, salesPlan = false } =
         // «Борлуулалтын биелэлт» (ADR-0394): whoever a till's sales plan concerns.
         ...(salesPlan ? [{ key: 'salesProgress' as const, href: '/sales-progress' }] : []),
         ...(mayTakeShelfPhotos(me) ? [{ key: 'shelfPhotos' as const, href: '/shelf' }] : []),
+        // «Төхөөрөмжийн шалгалт» (ADR-0393): the camera operator fills the week's sheet, the
+        // organiser confirms them.
+        ...(mayRecordFacility(me)
+          ? [{ key: 'equipmentCheck' as const, href: '/equipment' }]
+          : mayCheckEquipment(me)
+            ? [{ key: 'equipmentCheck' as const, href: '/equipment/mine' }]
+            : []),
         // «Үнийн шошго»: the store seller's, who prints the labels of their till's products; every
         // holder of the label right too (owner 2026-12-12).
         ...(mayRequestTransfers(me) || mayPrintLabels(me)
@@ -208,6 +217,7 @@ const FIRST_FAVOURITES: readonly MenuKey[] = [
   'kpiRatings',
   'salesProgress',
   'shelfPhotos',
+  'equipmentCheck',
   'rep',
   'visits',
   'picking',

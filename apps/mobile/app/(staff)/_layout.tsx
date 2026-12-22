@@ -20,6 +20,7 @@ import {
   mayRecordFacility,
   mayTakeCleaningPhotos,
   mayTakeShelfPhotos,
+  mayCheckEquipment,
   mayLoad,
   mayMoveStages,
   mayPick,
@@ -64,6 +65,7 @@ export default function StaffLayout() {
   const camera = mayReviewVoids(me);
   const converter = mayConvert(me);
   const shelfSeller = mayTakeShelfPhotos(me);
+  const equipmentChecker = mayCheckEquipment(me);
   return (
     // The rep's orders wait in the outbox (owner 2026-11-19): nothing locks the cart any more.
     <ShopProvider server={server} userId={me.id} keepsPending={false}>
@@ -170,6 +172,12 @@ export default function StaffLayout() {
                         <Stack.Screen name="facility/photo/[id]" />
                         <Stack.Screen name="handover/index" />
                         <Stack.Screen name="handover/[sellerId]" />
+                        <Stack.Screen name="equipment/index" />
+                        <Stack.Screen name="equipment/[id]" />
+                      </Stack.Protected>
+                      {/* «Төхөөрөмжийн шалгалт» (ADR-0393): the camera operator's weekly sheet. */}
+                      <Stack.Protected guard={equipmentChecker}>
+                        <Stack.Screen name="equipment/mine" />
                       </Stack.Protected>
                       {/* «Лангууны зураг» (ADR-0273): the seller's evening photos and reviews. */}
                       <Stack.Protected guard={shelfSeller}>

@@ -104,6 +104,8 @@ describe('store-kpi: scores read from what Bto records', () => {
           'RECEIVING_ACCURACY',
           'SHELF_REVIEW',
           'CAMERA_CHECKS',
+          'EQUIPMENT_CHECKS',
+          'STOCK_COUNTS',
         ].includes(source),
     );
     for (const source of others) await expect(measure(source, anu)).rejects.toThrow('not measured');
@@ -357,6 +359,85 @@ describe('store-kpi: scores read from what Bto records', () => {
     await punched(camera, '2026-04-27');
     const scored = await measure('CAMERA_CHECKS', camera);
     expect(scored.basis.days).toEqual({ done: 1, due: 2 });
+    expect(scored.scorePercent?.toFixed(2)).toBe('83.33');
+  });
+
+  it('scores the weekly equipment checks by the weeks the organiser confirmed', async () => {
+    const camera = (await seedUser(app, { roles: ['SELLER'] })).id;
+    // The whole month, and its Saturdays the 4th, 11th, 18th and 25th.
+    const span = { from: '2026-04-01', to: TO, fullDays: 0, monthDays: 30 };
+    const checked = (day: string, status: string) =>
+      insert(
+        `INSERT INTO facility_equipment_checks (week_date, user_id, status, decided_at, decided_by,
+                                                decision_note)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          day,
+          camera,
+          status,
+          status === 'SENT' ? null : at(day),
+          status === 'SENT' ? null : organiser,
+          status === 'RETURNED' ? 'Дутуу' : null,
+        ],
+      );
+    const score = () => measure('EQUIPMENT_CHECKS', camera, { span });
+    // Someone who never punches owes every week; someone who does, the weeks they came in.
+    expect((await score()).basis.weeks).toEqual({ done: 0, due: 4 });
+    for (const day of ['2026-04-02', '2026-04-07', '2026-04-24']) await punched(camera, day);
+    expect((await score()).basis.weeks).toEqual({ done: 0, due: 3 });
+
+    await checked('2026-04-04', 'CONFIRMED');
+    await checked('2026-04-11', 'RETURNED');
+    await checked('2026-04-25', 'SENT');
+    const waiting = await score();
+    expect(waiting.basis).toMatchObject({ missing: 1, weeks: { done: 1, due: 2 } });
+    expect(waiting.scorePercent?.toFixed(2)).toBe('50.00');
+    // The next month's first Saturday is the next month's week.
+    await checked('2026-05-02', 'CONFIRMED');
+    expect((await score()).basis.weeks).toEqual({ done: 1, due: 2 });
+  });
+
+  it('scores the stocktakes a person was called to by how they took part', async () => {
+    const seller = (await seedUser(app, { roles: ['SELLER'] })).id;
+    const count = (day: string) =>
+      insert(
+        `INSERT INTO stocktakes (warehouse_id, kind, status, scope_mode, started_at, created_by)
+         VALUES ($1, 'PRODUCT', 'COUNTING', 'ALL', $2, $3)`,
+        [hall.store.id, at(day), organiser],
+      );
+    const called = async (day: string, came: boolean | null, rating: string | null) =>
+      sql.query(
+        `INSERT INTO stock_count_participants (stocktake_id, user_id, came, rating, note, marked_at,
+                                               marked_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          await count(day),
+          seller,
+          came,
+          rating,
+          rating === 'FAIR' ? 'Удаан' : null,
+          came === null ? null : at(day),
+          came === null ? null : organiser,
+        ],
+      );
+    const none = await measure('STOCK_COUNTS', seller);
+    expect(none.basis).toMatchObject({ kind: 'COUNTS', counts: { all: 0, absent: 0 } });
+    expect(none.scorePercent?.toFixed(2)).toBe('100.00');
+
+    await called('2026-04-20', false, null);
+    await called('2026-04-22', true, 'GOOD');
+    await called('2026-04-23', true, 'FAIR');
+    await called('2026-04-24', false, null);
+    await called('2026-04-25', null, null);
+    const scored = await measure('STOCK_COUNTS', seller);
+    expect(scored.basis).toMatchObject({
+      good: 1,
+      fair: 1,
+      poor: 0,
+      missing: 1,
+      counts: { all: 3, absent: 1 },
+    });
+    // 150 of 300 points over the ten counted days, the twenty before them whole.
     expect(scored.scorePercent?.toFixed(2)).toBe('83.33');
   });
 });

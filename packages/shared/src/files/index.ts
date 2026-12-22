@@ -158,8 +158,14 @@ export const FILE_KINDS = {
     contentTypes: ['image/jpeg'],
     maxBytes: 2 * 1024 * 1024,
     visibility: 'private',
-    // The cleaner's, the seller's shelf photos and the organiser's evidence (ADR-0273).
-    permissions: ['facility.photos.take', 'facility.shelf.photos', 'facility.checks.record'],
+    // The cleaner's, the seller's shelf photos, the organiser's evidence (ADR-0273) and the camera
+    // operator's equipment (ADR-0393).
+    permissions: [
+      'facility.photos.take',
+      'facility.shelf.photos',
+      'facility.checks.record',
+      'facility.equipment.check',
+    ],
   },
   /**
    * The stamped cleaning photo (ADR-0271), written by the server; public under its random name

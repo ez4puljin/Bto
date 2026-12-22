@@ -3,6 +3,9 @@ export { Decimal, type DecimalInput, isDecimal, roundHalfUp, toMoney, toWholeMnt
 // «Орчны хяналт» (ADR-0271): no subpath of its own, the root serves it.
 export {
   FACILITY_CLOCK_SKEW_MINUTES,
+  FACILITY_EQUIPMENT_LATE_DAYS,
+  FACILITY_EQUIPMENT_STATES,
+  FACILITY_EQUIPMENT_STATUSES,
   FACILITY_HANDOVER_HOUR,
   FACILITY_MEDIA,
   FACILITY_MY_REVIEWS,
@@ -18,11 +21,14 @@ export {
   FACILITY_SHELF_HOUR,
   FACILITY_VALUE_PATTERN,
   FACILITY_VIDEO,
+  type FacilityEquipmentState,
+  type FacilityEquipmentStatus,
   type FacilityMedia,
   type FacilityPhotoKind,
   type FacilityPointKind,
   type FacilityRating,
   facilityOutOfRange,
+  facilityWeekOf,
 } from './facility';
 // «Асуудалтай бараа» (ADR-0230): no subpath of its own, the root serves it.
 export {

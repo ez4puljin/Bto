@@ -13,6 +13,7 @@ import {
   Download,
   FileSpreadsheet,
   LockOpen,
+  Printer,
   RefreshCw,
   Send,
   TriangleAlert,
@@ -464,7 +465,7 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                       ? t('payroll.web.line.bonus')
                       : t(`payroll.web.line.kinds.${adjustment.kind}`)}
                   </Badge>
-                  <span className="min-w-0 flex-1 truncate">{adjustment.name}</span>
+                  <span className="min-w-0 flex-1 break-words">{adjustment.name}</span>
                   <span className="font-mono">{money(adjustment.amount)}</span>
                   {editable ? (
                     <Button
@@ -728,6 +729,14 @@ export function PayrollRunPage() {
                 <Download />
                 {t('payroll.web.run.excel')}
               </Button>
+              {lines.length > 0 ? (
+                <Button variant="outline" size="sm" asChild>
+                  <Link to={`/hr/payroll/runs/${data.id}/print`} target="_blank">
+                    <Printer />
+                    {t('payroll.web.print.print')}
+                  </Link>
+                </Button>
+              ) : null}
               {data.status === 'APPROVED' ? (
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>

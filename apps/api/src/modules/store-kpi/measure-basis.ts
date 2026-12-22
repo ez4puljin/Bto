@@ -3,7 +3,7 @@ import type { KpiMeasureRequest } from '../payroll';
 
 type Details = Pick<
   KpiBasis,
-  'plan' | 'race' | 'share' | 'cuts' | 'accuracy' | 'shelf' | 'days'
+  'plan' | 'race' | 'share' | 'cuts' | 'accuracy' | 'shelf' | 'days' | 'weeks' | 'counts'
 > & { missing?: number };
 
 /** What a measure keeps on the payslip's item: the counted days and its own details. */

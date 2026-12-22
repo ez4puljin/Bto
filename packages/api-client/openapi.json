@@ -13902,6 +13902,210 @@
         ]
       }
     },
+    "/api/v1/stock-counts/participation/mine": {
+      "get": {
+        "operationId": "StockCountParticipants_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyStockCountParticipation"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The counts the caller was called to, with their own mark and its note; nobody else's.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/participants": {
+      "get": {
+        "operationId": "StockCountParticipants_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockCountParticipant"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      },
+      "put": {
+        "operationId": "StockCountParticipants_set",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountParticipantsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockCountParticipant"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The whole list; a mark goes with whoever is taken off.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/participants/marks": {
+      "put": {
+        "operationId": "StockCountParticipants_mark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountMarksRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockCountParticipant"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Ирсэн» with how they took part, or «Ирээгүй»; before or after the count is approved.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/stock-counts": {
       "get": {
         "operationId": "StockCounts_list",
@@ -69015,6 +69219,368 @@
         ]
       }
     },
+    "/api/v1/facility/equipment": {
+      "get": {
+        "operationId": "Equipment_month",
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM; absent: the month the running week belongs to",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityEquipmentMonthDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A month's checks by person and week, for the organiser; the running week's month by default.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/equipment/mine": {
+      "get": {
+        "operationId": "Equipment_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityEquipmentMineDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The caller's own checks and the week to fill now.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/equipment/mine/{weekDate}": {
+      "put": {
+        "operationId": "Equipment_send",
+        "parameters": [
+          {
+            "name": "weekDate",
+            "required": true,
+            "in": "path",
+            "description": "The Saturday closing the week",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityEquipmentSendDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityEquipmentCheckDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "This week's check, or one sent back; sent again before it is confirmed it replaces itself.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/equipment/checks/{id}/decision": {
+      "put": {
+        "operationId": "Equipment_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityEquipmentDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityEquipmentCheckDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Баталгаажуулах» or «Буцаах»; the operator reads the note.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/equipment/items": {
+      "get": {
+        "operationId": "Equipment_items",
+        "parameters": [
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "description": "\"true\" lists the archived ones too",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacilityEquipmentItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What is checked: the organiser's list.",
+        "tags": [
+          "facility"
+        ]
+      },
+      "post": {
+        "operationId": "Equipment_createItem",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityEquipmentItemRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityEquipmentItemDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/equipment/items/{id}": {
+      "put": {
+        "operationId": "Equipment_updateItem",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityEquipmentItemRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityEquipmentItemDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
     "/api/v1/facility/setup": {
       "get": {
         "operationId": "Facility_setup",
@@ -69336,7 +69902,8 @@
                 "enum": [
                   "CLEANING",
                   "SHELF",
-                  "REVIEW"
+                  "REVIEW",
+                  "EQUIPMENT"
                 ]
               }
             }
@@ -73831,6 +74398,7 @@
           "facility.checks.record",
           "facility.settings.manage",
           "facility.shelf.photos",
+          "facility.equipment.check",
           "facebook.messages.answer",
           "facebook.posts.publish",
           "facebook.settings.manage"
@@ -85756,6 +86324,173 @@
           }
         }
       },
+      "MyStockCountParticipation": {
+        "type": "object",
+        "properties": {
+          "stocktakeId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the count began"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "scopeLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "came": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Null until marked"
+          },
+          "rating": {
+            "nullable": true,
+            "enum": [
+              "GOOD",
+              "FAIR",
+              "POOR"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "stocktakeId",
+          "number",
+          "day",
+          "warehouseName",
+          "scopeLabel",
+          "came",
+          "rating",
+          "note"
+        ]
+      },
+      "StockCountParticipant": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "came": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Null until marked"
+          },
+          "rating": {
+            "nullable": true,
+            "enum": [
+              "GOOD",
+              "FAIR",
+              "POOR"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "markedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "markedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "products": {
+            "type": "number",
+            "description": "Products this person counted here"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "came",
+          "rating",
+          "note",
+          "markedAt",
+          "markedByName",
+          "products"
+        ]
+      },
+      "StockCountParticipantsRequest": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "description": "The whole list; who is left out is taken off",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "userIds"
+        ]
+      },
+      "StockCountMarkInput": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "came": {
+            "type": "boolean"
+          },
+          "rating": {
+            "nullable": true,
+            "enum": [
+              "GOOD",
+              "FAIR",
+              "POOR"
+            ],
+            "type": "string",
+            "description": "Required of someone who came"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300,
+            "description": "Required with FAIR and POOR; the person reads it"
+          }
+        },
+        "required": [
+          "userId",
+          "came"
+        ]
+      },
+      "StockCountMarksRequest": {
+        "type": "object",
+        "properties": {
+          "marks": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountMarkInput"
+            }
+          }
+        },
+        "required": [
+          "marks"
+        ]
+      },
       "StockCountSummary": {
         "type": "object",
         "properties": {
@@ -85830,6 +86565,14 @@
           "counted": {
             "type": "number",
             "description": "Products with a sent count"
+          },
+          "participants": {
+            "type": "number",
+            "description": "People called to the count (ADR-0393)"
+          },
+          "unmarked": {
+            "type": "number",
+            "description": "Of them, those nobody marked yet"
           }
         },
         "required": [
@@ -85847,7 +86590,9 @@
           "postedAt",
           "effectiveDate",
           "lines",
-          "counted"
+          "counted",
+          "participants",
+          "unmarked"
         ]
       },
       "StockCountPage": {
@@ -85913,6 +86658,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "participantIds": {
+            "maxItems": 200,
+            "description": "Who is called to the count (ADR-0393)",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
           }
         },
         "required": [
@@ -86162,6 +86916,14 @@
             "type": "number",
             "description": "Products with a sent count"
           },
+          "participants": {
+            "type": "number",
+            "description": "People called to the count (ADR-0393)"
+          },
+          "unmarked": {
+            "type": "number",
+            "description": "Of them, those nobody marked yet"
+          },
           "scopeIds": {
             "type": "array",
             "items": {
@@ -86237,6 +86999,8 @@
           "effectiveDate",
           "lines",
           "counted",
+          "participants",
+          "unmarked",
           "scopeIds",
           "uncounted",
           "startedByName",
@@ -100784,7 +101548,9 @@
           "UNIT_CUTS",
           "ACCURACY",
           "SHELF",
-          "DAYS_DONE"
+          "DAYS_DONE",
+          "WEEKS_DONE",
+          "COUNTS"
         ]
       },
       "PayrollKpiShare": {
@@ -100971,6 +101737,38 @@
           "due"
         ]
       },
+      "PayrollKpiWeeksBasis": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "number"
+          },
+          "due": {
+            "type": "number",
+            "description": "Of the four weekly checks a month asks for, those due so far"
+          }
+        },
+        "required": [
+          "done",
+          "due"
+        ]
+      },
+      "PayrollKpiCountsBasis": {
+        "type": "object",
+        "properties": {
+          "all": {
+            "type": "number",
+            "description": "Stocktakes the person was called to and marked on"
+          },
+          "absent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "all",
+          "absent"
+        ]
+      },
       "PayrollKpiBasis": {
         "type": "object",
         "properties": {
@@ -101078,6 +101876,25 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/PayrollKpiDaysBasis"
+              }
+            ]
+          },
+          "weeks": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiWeeksBasis"
+              }
+            ]
+          },
+          "counts": {
+            "nullable": true,
+            "description": "How they took part is in good, fair and poor",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiCountsBasis"
               }
             ]
           }
@@ -150164,6 +150981,377 @@
           "ok"
         ]
       },
+      "FacilityEquipmentWeekDto": {
+        "type": "object",
+        "properties": {
+          "weekDate": {
+            "type": "string"
+          },
+          "weekFrom": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "weekDate",
+          "weekFrom"
+        ]
+      },
+      "FacilityEquipmentPersonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fullName"
+        ]
+      },
+      "FacilityEquipmentAnswerDto": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "number"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "OK",
+              "FAULTY"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "description": "What is wrong; always with FAULTY"
+          },
+          "photoId": {
+            "type": "number",
+            "nullable": true
+          },
+          "photoUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "itemId",
+          "itemName",
+          "state",
+          "note",
+          "photoId",
+          "photoUrl"
+        ]
+      },
+      "FacilityEquipmentCheckDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "weekDate": {
+            "type": "string",
+            "description": "The Saturday closing the week"
+          },
+          "weekFrom": {
+            "type": "string",
+            "description": "The Sunday the week began"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "SENT",
+              "CONFIRMED",
+              "RETURNED"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "sentAt": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "Always with RETURNED"
+          },
+          "faulty": {
+            "type": "number",
+            "description": "Pieces that do not work"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityEquipmentAnswerDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "weekDate",
+          "weekFrom",
+          "userId",
+          "userName",
+          "status",
+          "note",
+          "sentAt",
+          "decidedAt",
+          "decidedByName",
+          "decisionNote",
+          "faulty",
+          "answers"
+        ]
+      },
+      "FacilityEquipmentMonthDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityEquipmentWeekDto"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityEquipmentPersonDto"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityEquipmentCheckDto"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "today",
+          "weeks",
+          "people",
+          "checks"
+        ]
+      },
+      "FacilityEquipmentItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sortOrder",
+          "active"
+        ]
+      },
+      "FacilityEquipmentOpenDto": {
+        "type": "object",
+        "properties": {
+          "weekDate": {
+            "type": "string"
+          },
+          "weekFrom": {
+            "type": "string"
+          },
+          "check": {
+            "nullable": true,
+            "description": "What was sent for that week already; sending again replaces it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FacilityEquipmentCheckDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "weekDate",
+          "weekFrom",
+          "check"
+        ]
+      },
+      "FacilityEquipmentMineDto": {
+        "type": "object",
+        "properties": {
+          "weekDate": {
+            "type": "string"
+          },
+          "weekFrom": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityEquipmentItemDto"
+            }
+          },
+          "open": {
+            "nullable": true,
+            "description": "The week to fill now; null when this week’s check is confirmed",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FacilityEquipmentOpenDto"
+              }
+            ]
+          },
+          "checks": {
+            "description": "Newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityEquipmentCheckDto"
+            }
+          }
+        },
+        "required": [
+          "weekDate",
+          "weekFrom",
+          "today",
+          "items",
+          "open",
+          "checks"
+        ]
+      },
+      "FacilityEquipmentAnswerInputDto": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "state": {
+            "enum": [
+              "OK",
+              "FAULTY"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          },
+          "photoId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "An EQUIPMENT photo"
+          }
+        },
+        "required": [
+          "itemId",
+          "state"
+        ]
+      },
+      "FacilityEquipmentSendDto": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Every active piece",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityEquipmentAnswerInputDto"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "answers"
+        ]
+      },
+      "FacilityEquipmentDecisionDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "CONFIRMED",
+              "RETURNED"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300,
+            "description": "Required with RETURNED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "FacilityEquipmentItemRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "sortOrder",
+          "active"
+        ]
+      },
       "FacilityPointDto": {
         "type": "object",
         "properties": {
@@ -150294,6 +151482,14 @@
           },
           "reviewedToday": {
             "type": "boolean"
+          },
+          "equipmentDue": {
+            "type": "boolean",
+            "description": "The caller’s weekly equipment check is not sent, or came back"
+          },
+          "equipmentToDecide": {
+            "type": "number",
+            "description": "Equipment checks waiting for the organiser"
           }
         },
         "required": [
@@ -150308,7 +151504,9 @@
           "handoverDue",
           "myShelfPhotosToday",
           "shelfDue",
-          "reviewedToday"
+          "reviewedToday",
+          "equipmentDue",
+          "equipmentToDecide"
         ]
       },
       "FacilityReadingDto": {
@@ -150443,10 +151641,11 @@
             "enum": [
               "CLEANING",
               "SHELF",
-              "REVIEW"
+              "REVIEW",
+              "EQUIPMENT"
             ],
             "type": "string",
-            "description": "CLEANING (a cleaner’s task), SHELF (a seller’s counter) or REVIEW (evidence)"
+            "description": "CLEANING (a cleaner’s task), SHELF (a seller’s counter), REVIEW, EQUIPMENT"
           },
           "taskId": {
             "type": "number",
@@ -150648,7 +151847,8 @@
             "enum": [
               "CLEANING",
               "SHELF",
-              "REVIEW"
+              "REVIEW",
+              "EQUIPMENT"
             ],
             "type": "string",
             "description": "CLEANING when left out"
@@ -150686,7 +151886,8 @@
             "enum": [
               "CLEANING",
               "SHELF",
-              "REVIEW"
+              "REVIEW",
+              "EQUIPMENT"
             ],
             "type": "string"
           },
@@ -150771,7 +151972,8 @@
               "enum": [
                 "CLEANING",
                 "SHELF",
-                "REVIEW"
+                "REVIEW",
+                "EQUIPMENT"
               ]
             }
           }

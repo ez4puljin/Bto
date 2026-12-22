@@ -55,8 +55,10 @@ import {
 } from './counts-api';
 import { useWarehouseOptions } from './helpers';
 import { useDefaultWarehouse } from './last-warehouse';
+import type { DirectoryEntry } from '@/features/hr/directory-api';
 import { DocStatusBadge, WarehouseSelect } from './shared';
 import { signedQty } from './stock-count-helpers';
+import { PeopleField } from './stock-count-participants';
 import { SettlementText } from './stock-count-settlement';
 
 // Counts by product (ADR-0176): the list, a new count and the variance report.
@@ -187,7 +189,15 @@ export function StockCountsPage() {
                   {t('inventory.counts.progress', { counted: row.counted, lines: row.lines })}
                 </TableCell>
                 <TableCell>
-                  <DocStatusBadge status={row.status} />
+                  <div className="flex flex-col items-start gap-0.5">
+                    <DocStatusBadge status={row.status} />
+                    {/* The count is over and somebody called to it has no mark yet (ADR-0393). */}
+                    {row.unmarked > 0 && (row.status === 'REVIEW' || row.status === 'APPROVED') ? (
+                      <span className="text-xs text-warning">
+                        {t('inventory.counts.people.unmarked', { count: row.unmarked })}
+                      </span>
+                    ) : null}
+                  </div>
                 </TableCell>
                 <TableCell className="font-mono">
                   {row.effectiveDate ??
@@ -228,6 +238,7 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
   const [showStock, setShowStock] = useState(false);
   const [requireVideo, setRequireVideo] = useState(false);
   const [note, setNote] = useState('');
+  const [people, setPeople] = useState<DirectoryEntry[]>([]);
   const [supplierQ, setSupplierQ] = useState('');
   const warehouseId = picked ?? defaultId;
   const segments = useSegments('PRODUCT', { enabled: scope === 'SEGMENT' });
@@ -286,6 +297,7 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
           ...(chosen.label ? { scopeLabel: chosen.label.slice(0, 200) } : {}),
           showStock,
           requireVideo,
+          ...(people.length > 0 ? { participantIds: people.map((person) => person.userId) } : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
         });
         remember(warehouseId);
@@ -433,6 +445,7 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
               </div>
             </FormField>
           ) : null}
+          <PeopleField value={people} onChange={setPeople} />
           <label className="flex items-start gap-3 text-sm">
             <Switch className="mt-0.5" checked={showStock} onCheckedChange={setShowStock} />
             <span className="flex flex-col">

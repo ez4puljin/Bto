@@ -18,7 +18,7 @@ import type { Permission } from '@tugeel/shared/auth';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { addDays, businessDate, businessDateTime, daysInMonth } from '@tugeel/shared/time';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -38,6 +38,7 @@ import {
   facilityReadings,
   facilityShiftReviews,
 } from '../schema';
+import { EquipmentService } from './equipment.service';
 
 const UPLOAD = 'facility.photo_upload';
 const PHOTO = 'facility.cleaning_photo';
@@ -47,13 +48,17 @@ const MY_RATED = 30;
 const RECORD: Permission = 'facility.checks.record';
 const TAKE: Permission = 'facility.photos.take';
 const SHELF: Permission = 'facility.shelf.photos';
+const EQUIPMENT: Permission = 'facility.equipment.check';
 
 /** The right each kind of photo takes. */
 const PHOTO_RIGHT: Record<FacilityPhotoKind, Permission> = {
   CLEANING: TAKE,
   SHELF,
   REVIEW: RECORD,
+  EQUIPMENT,
 };
+/** What «Орчны хяналт» and a person's own list show: a document's own photos stay beside it. */
+const LISTED_KINDS: FacilityPhotoKind[] = ['CLEANING', 'SHELF'];
 
 type PointRow = typeof facilityPoints.$inferSelect;
 type TaskRow = typeof facilityCleaningTasks.$inferSelect;
@@ -150,6 +155,10 @@ export interface StatusView {
   shelfDue: boolean;
   /** For the seller: whether they were reviewed today. */
   reviewedToday: boolean;
+  /** For the camera operator: this week's equipment check is not sent, or came back (ADR-0393). */
+  equipmentDue: boolean;
+  /** For the organiser: equipment checks waiting to be confirmed. */
+  equipmentToDecide: number;
 }
 
 export interface CleanerView {
@@ -280,6 +289,7 @@ export class FacilityService {
     private readonly storage: StorageService,
     private readonly names: UserNamesService,
     private readonly holders: PermissionHoldersService,
+    private readonly equipment: EquipmentService,
   ) {}
 
   // ------------------------------------------------------------------------------ settings
@@ -388,7 +398,7 @@ export class FacilityService {
     const photoRows = await this.db
       .select()
       .from(facilityPhotos)
-      .where(and(eq(facilityPhotos.checkDate, date), ne(facilityPhotos.kind, 'REVIEW')))
+      .where(and(eq(facilityPhotos.checkDate, date), inArray(facilityPhotos.kind, LISTED_KINDS)))
       .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
     const photos = await this.photoViews(photoRows, today);
     const names = await this.names.namesOf(readings.map((row) => row.recordedBy));
@@ -664,7 +674,7 @@ export class FacilityService {
         and(
           eq(facilityPhotos.checkDate, date),
           eq(facilityPhotos.takenBy, ctx.userId),
-          ne(facilityPhotos.kind, 'REVIEW'),
+          inArray(facilityPhotos.kind, LISTED_KINDS),
         ),
       )
       .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
@@ -759,7 +769,14 @@ export class FacilityService {
       myShelfPhotosToday: 0,
       shelfDue: false,
       reviewedToday: false,
+      equipmentDue: false,
+      equipmentToDecide: 0,
     };
+    if (records || ctx.permissions.has(EQUIPMENT)) {
+      const equipment = await this.equipment.status(ctx);
+      status.equipmentDue = equipment.due;
+      status.equipmentToDecide = equipment.toDecide;
+    }
     if (!records && !takes && !shelf) return status;
 
     if (records || takes) {
@@ -1184,7 +1201,7 @@ function checkRange(range: MediaRange): void {
 /** A photo whose picture is still there, within its days: a counter video's are longer (ADR-0392). */
 function rateable(row: Pick<PhotoRow, 'checkDate' | 'purgedAt' | 'kind'>, today: string): boolean {
   return (
-    row.kind !== 'REVIEW' &&
+    LISTED_KINDS.includes(row.kind) &&
     row.purgedAt === null &&
     row.checkDate >=
       addDays(today, -((row.kind === 'SHELF' ? FACILITY_SHELF_RATE_DAYS : FACILITY_RATE_DAYS) - 1))

@@ -2,7 +2,9 @@
  * «Орчны хяналт» (ADR-0271): the floor organiser's daily check of the store's chillers, freezers
  * and hall, and the cleaners' photos the organiser rates. Shared by the api and the staff app.
  */
+import { weekdayIndex } from '../hr';
 import { Decimal } from '../money';
+import { addDays } from '../time';
 
 /**
  * What a check point measures: a chiller's or a freezer's temperature, the hall's temperature (°C)
@@ -50,9 +52,10 @@ export function facilityOutOfRange(value: string, min: string | null, max: strin
 
 /**
  * What a photo is (ADR-0273): a cleaner's photo of a cleaning task, a seller's evening photo of
- * their department's shelves, or the organiser's evidence beside a shift handover review.
+ * their department's shelves, the organiser's evidence beside a shift handover review, or a piece of
+ * equipment in the weekly check (ADR-0393).
  */
-export const FACILITY_PHOTO_KINDS = ['CLEANING', 'SHELF', 'REVIEW'] as const;
+export const FACILITY_PHOTO_KINDS = ['CLEANING', 'SHELF', 'REVIEW', 'EQUIPMENT'] as const;
 export type FacilityPhotoKind = (typeof FACILITY_PHOTO_KINDS)[number];
 
 /** What a facility photo row holds: a stamped picture, or a seller's counter video (ADR-0312). */
@@ -80,3 +83,21 @@ export const FACILITY_HANDOVER_HOUR = 16;
 export const FACILITY_SHELF_HOUR = 18;
 /** A seller's reviews shown to them: the latest this many. */
 export const FACILITY_MY_REVIEWS = 60;
+
+/**
+ * The weekly equipment check (ADR-0393): the camera operator goes round the fire alarm, the
+ * lights, the cameras, the computers, the printers and the fridges once a week, on any day of it,
+ * and says of each whether it works; the floor organiser confirms the check or sends it back.
+ */
+export const FACILITY_EQUIPMENT_STATES = ['OK', 'FAULTY'] as const;
+export type FacilityEquipmentState = (typeof FACILITY_EQUIPMENT_STATES)[number];
+/** SENT waits for the floor organiser; a RETURNED one is done again and sent again. */
+export const FACILITY_EQUIPMENT_STATUSES = ['SENT', 'CONFIRMED', 'RETURNED'] as const;
+export type FacilityEquipmentStatus = (typeof FACILITY_EQUIPMENT_STATUSES)[number];
+/** A returned check is sent again until this many days after its week closed. */
+export const FACILITY_EQUIPMENT_LATE_DAYS = 7;
+
+/** The Saturday closing the week a day is in: the key of a weekly check, as of a weekly rating. */
+export function facilityWeekOf(day: string): string {
+  return addDays(day, (5 - weekdayIndex(day) + 7) % 7);
+}

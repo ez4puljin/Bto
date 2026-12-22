@@ -23,6 +23,7 @@ export type StaffAppMenuKey =
   | 'voidReviews'
   | 'handover'
   | 'shelfPhotos'
+  | 'equipmentCheck'
   | 'labels'
   | 'productNew'
   | 'attendance'
@@ -60,11 +61,12 @@ export const STAFF_APP_MENU_RIGHTS: readonly StaffAppMenuRight[] = [
   { permission: 'inventory.store_receivings.manage', menus: ['receivings'] },
   { permission: 'inventory.store_receivings.approve', menus: ['receivings'] },
   { permission: 'problems.count', menus: ['stockProblems'] },
-  { permission: 'facility.checks.record', menus: ['facilityChecks', 'cleaningPhotos', 'handover'] },
+  { permission: 'facility.checks.record', menus: ['facilityChecks', 'cleaningPhotos', 'handover', 'equipmentCheck'] },
   { permission: 'facility.photos.take', menus: ['cleaningPhotos'] },
   { permission: 'pos.approval.codes', menus: ['approvalCode'] },
   { permission: 'pos.voids.review', menus: ['voidReviews'] },
   { permission: 'facility.shelf.photos', menus: ['shelfPhotos'] },
+  { permission: 'facility.equipment.check', menus: ['equipmentCheck'] },
   { permission: 'catalog.products.register', menus: ['productNew'] },
   // Price labels at every till's prices (owner 2026-12-12).
   { permission: 'pricing.labels.print', menus: ['labels'] },

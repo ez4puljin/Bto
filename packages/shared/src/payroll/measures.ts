@@ -105,6 +105,15 @@ export function averageKnown(parts: readonly (Decimal | null)[]): Decimal | null
     .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 }
 
+/** The weekly equipment check: a month asks for four, so a fifth Saturday adds none (ADR-0393). */
+export const KPI_WEEKLY_CHECKS = 4;
+
+/** The checks a month asks for out of the weeks passed so far, and how many of them were done. */
+export function weeklyChecks(done: number, weeks: number): { done: number; due: number } {
+  const due = Math.min(weeks, KPI_WEEKLY_CHECKS);
+  return { done: Math.min(done, due), due };
+}
+
 /** At most this many prizes in a race. */
 export const KPI_RACE_LIMITS = { maxPrizes: 20, maxPercent: 999.99 } as const;
 /** A race's score as text: 0 to 999.99, the prize against the item's own amount. */

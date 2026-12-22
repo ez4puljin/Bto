@@ -78,6 +78,7 @@ import {
 } from '../schema';
 import { BinsService } from './bins.service';
 import { ProductLocationsService } from './product-locations.service';
+import { StockCountParticipantsService } from './stock-count-participants.service';
 import {
   type CountMovedDocument,
   MAX_MOVEMENTS_PER_POST,
@@ -148,6 +149,8 @@ export interface StockCountInput {
   showStock?: boolean;
   /** Every number from a phone comes with a short clip of the product (ADR-0282). */
   requireVideo?: boolean;
+  /** Who is called to the count (ADR-0393). */
+  participantIds?: readonly number[];
 }
 
 export interface StockCountSession {
@@ -177,6 +180,9 @@ export interface StockCountSummary {
   effectiveDate: string | null;
   lines: number;
   counted: number;
+  /** People called to it (ADR-0393), and those nobody marked yet; both 0 once cancelled. */
+  participants: number;
+  unmarked: number;
 }
 
 export interface StockCountDetail extends StockCountSummary {
@@ -570,6 +576,7 @@ export class StockCountsService implements OnModuleInit {
     private readonly customers: CustomersService,
     private readonly locations: ProductLocationsService,
     private readonly org: OrgService,
+    private readonly participants: StockCountParticipantsService,
     private readonly posting: StockPostingService,
     private readonly productQuery: ProductQueryService,
     private readonly productSuppliers: ProductSuppliersService,
@@ -649,11 +656,16 @@ export class StockCountsService implements OnModuleInit {
           .insert(stockCountLines)
           .values(part.map((productId) => ({ stocktakeId: header.id, productId })));
       }
+      const participants = await this.participants.callInTx(
+        tx,
+        header.id,
+        input.participantIds ?? [],
+      );
       await this.audit.record(tx, ctx, {
         action: 'CREATE',
         entity: 'stocktakes',
         entityId: header.id,
-        after: { ...header, products: productIds.length },
+        after: { ...header, products: productIds.length, participants },
       });
       return header.id;
     });
@@ -753,6 +765,10 @@ export class StockCountsService implements OnModuleInit {
       )
       .groupBy(stockCountLines.stocktakeId);
     const byId = new Map(totals.map((row) => [row.stocktakeId, row]));
+    const called = await this.participants.totals(
+      rows.filter((row) => row.status !== 'CANCELLED').map((row) => row.id),
+      executor,
+    );
     return rows.map((row) => ({
       id: row.id,
       warehouseId: row.warehouseId,
@@ -769,6 +785,8 @@ export class StockCountsService implements OnModuleInit {
       effectiveDate: row.effectiveDate,
       lines: byId.get(row.id)?.lines ?? 0,
       counted: byId.get(row.id)?.counted ?? 0,
+      participants: called.get(row.id)?.participants ?? 0,
+      unmarked: called.get(row.id)?.unmarked ?? 0,
     }));
   }
 

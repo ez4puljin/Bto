@@ -3622,6 +3622,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-counts/participation/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The counts the caller was called to, with their own mark and its note; nobody else's. */
+        get: operations["StockCountParticipants_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/participants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StockCountParticipants_list"];
+        /** The whole list; a mark goes with whoever is taken off. */
+        put: operations["StockCountParticipants_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/participants/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Ирсэн» with how they took part, or «Ирээгүй»; before or after the count is approved. */
+        put: operations["StockCountParticipants_mark"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-counts": {
         parameters: {
             query?: never;
@@ -17674,6 +17725,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facility/equipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A month's checks by person and week, for the organiser; the running week's month by default. */
+        get: operations["Equipment_month"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/equipment/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own checks and the week to fill now. */
+        get: operations["Equipment_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/equipment/mine/{weekDate}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** This week's check, or one sent back; sent again before it is confirmed it replaces itself. */
+        put: operations["Equipment_send"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/equipment/checks/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Баталгаажуулах» or «Буцаах»; the operator reads the note. */
+        put: operations["Equipment_decide"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/equipment/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is checked: the organiser's list. */
+        get: operations["Equipment_items"];
+        put?: never;
+        post: operations["Equipment_createItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/equipment/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Equipment_updateItem"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/facility/setup": {
         parameters: {
             query?: never;
@@ -19049,7 +19201,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "inventory.customer_returns.enter" | "inventory.customer_returns.confirm" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.boards.overview" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.transfers.check" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.sales.delete" | "pos.plans.view" | "pos.plans.manage" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.team.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "hr.payroll.approve" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "inventory.customer_returns.enter" | "inventory.customer_returns.confirm" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.boards.overview" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.transfers.check" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.sales.delete" | "pos.plans.view" | "pos.plans.manage" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.team.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "hr.payroll.approve" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facility.equipment.check" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -22548,6 +22700,54 @@ export interface components {
             /** @description Surplus lines, cost holders only; lines without a cost take the average */
             costs?: components["schemas"]["StocktakeCostRequest"][];
         };
+        MyStockCountParticipation: {
+            stocktakeId: number;
+            number: string | null;
+            /**
+             * Format: date
+             * @description The day the count began
+             */
+            day: string;
+            warehouseName: string;
+            scopeLabel: string | null;
+            /** @description Null until marked */
+            came: boolean | null;
+            /** @enum {string|null} */
+            rating: "GOOD" | "FAIR" | "POOR" | null;
+            note: string | null;
+        };
+        StockCountParticipant: {
+            userId: number;
+            name: string;
+            /** @description Null until marked */
+            came: boolean | null;
+            /** @enum {string|null} */
+            rating: "GOOD" | "FAIR" | "POOR" | null;
+            note: string | null;
+            /** Format: date-time */
+            markedAt: string | null;
+            markedByName: string | null;
+            /** @description Products this person counted here */
+            products: number;
+        };
+        StockCountParticipantsRequest: {
+            /** @description The whole list; who is left out is taken off */
+            userIds: number[];
+        };
+        StockCountMarkInput: {
+            userId: number;
+            came: boolean;
+            /**
+             * @description Required of someone who came
+             * @enum {string|null}
+             */
+            rating?: "GOOD" | "FAIR" | "POOR" | null;
+            /** @description Required with FAIR and POOR; the person reads it */
+            note?: string | null;
+        };
+        StockCountMarksRequest: {
+            marks: components["schemas"]["StockCountMarkInput"][];
+        };
         StockCountSummary: {
             id: number;
             warehouseId: number;
@@ -22573,6 +22773,10 @@ export interface components {
             lines: number;
             /** @description Products with a sent count */
             counted: number;
+            /** @description People called to the count (ADR-0393) */
+            participants: number;
+            /** @description Of them, those nobody marked yet */
+            unmarked: number;
         };
         StockCountPage: {
             data: components["schemas"]["StockCountSummary"][];
@@ -22593,6 +22797,8 @@ export interface components {
             /** @description Counters record a short clip of each product they count */
             requireVideo?: boolean;
             note?: string | null;
+            /** @description Who is called to the count (ADR-0393) */
+            participantIds?: number[];
         };
         StockCountParty: {
             /** @enum {string} */
@@ -22676,6 +22882,10 @@ export interface components {
             lines: number;
             /** @description Products with a sent count */
             counted: number;
+            /** @description People called to the count (ADR-0393) */
+            participants: number;
+            /** @description Of them, those nobody marked yet */
+            unmarked: number;
             scopeIds: number[];
             /** @enum {string|null} */
             uncounted: "ZERO" | "LEAVE" | null;
@@ -26756,7 +26966,7 @@ export interface components {
         /** @enum {string} */
         KpiRule: "SCORE";
         /** @enum {string} */
-        KpiBasisKind: "RATINGS" | "SALES_PLAN" | "SALES_RACE" | "UNIT_CUTS" | "ACCURACY" | "SHELF" | "DAYS_DONE";
+        KpiBasisKind: "RATINGS" | "SALES_PLAN" | "SALES_RACE" | "UNIT_CUTS" | "ACCURACY" | "SHELF" | "DAYS_DONE" | "WEEKS_DONE" | "COUNTS";
         PayrollKpiShare: {
             days: number;
             monthDays: number;
@@ -26831,6 +27041,16 @@ export interface components {
             done: number;
             due: number;
         };
+        PayrollKpiWeeksBasis: {
+            done: number;
+            /** @description Of the four weekly checks a month asks for, those due so far */
+            due: number;
+        };
+        PayrollKpiCountsBasis: {
+            /** @description Stocktakes the person was called to and marked on */
+            all: number;
+            absent: number;
+        };
         PayrollKpiBasis: {
             kind: components["schemas"]["KpiBasisKind"];
             /** @description The first counted day; null: none */
@@ -26855,6 +27075,9 @@ export interface components {
             accuracy?: components["schemas"]["PayrollKpiAccuracyBasis"] | null;
             shelf?: components["schemas"]["PayrollKpiShelfBasis"] | null;
             days?: components["schemas"]["PayrollKpiDaysBasis"] | null;
+            weeks?: components["schemas"]["PayrollKpiWeeksBasis"] | null;
+            /** @description How they took part is in good, fair and poor */
+            counts?: components["schemas"]["PayrollKpiCountsBasis"] | null;
         };
         PayrollPayslipItem: {
             id: number;
@@ -40833,6 +41056,97 @@ export interface components {
             /** @description Windows’ error, when not ok */
             message?: string | null;
         };
+        FacilityEquipmentWeekDto: {
+            weekDate: string;
+            weekFrom: string;
+        };
+        FacilityEquipmentPersonDto: {
+            id: number;
+            fullName: string;
+        };
+        FacilityEquipmentAnswerDto: {
+            itemId: number;
+            itemName: string;
+            /** @enum {string} */
+            state: "OK" | "FAULTY";
+            /** @description What is wrong; always with FAULTY */
+            note: string | null;
+            photoId: number | null;
+            photoUrl: string | null;
+        };
+        FacilityEquipmentCheckDto: {
+            id: number;
+            /** @description The Saturday closing the week */
+            weekDate: string;
+            /** @description The Sunday the week began */
+            weekFrom: string;
+            userId: number;
+            userName: string;
+            /** @enum {string} */
+            status: "SENT" | "CONFIRMED" | "RETURNED";
+            note: string | null;
+            sentAt: string;
+            decidedAt: string | null;
+            decidedByName: string | null;
+            /** @description Always with RETURNED */
+            decisionNote: string | null;
+            /** @description Pieces that do not work */
+            faulty: number;
+            answers: components["schemas"]["FacilityEquipmentAnswerDto"][];
+        };
+        FacilityEquipmentMonthDto: {
+            month: string;
+            today: string;
+            weeks: components["schemas"]["FacilityEquipmentWeekDto"][];
+            people: components["schemas"]["FacilityEquipmentPersonDto"][];
+            checks: components["schemas"]["FacilityEquipmentCheckDto"][];
+        };
+        FacilityEquipmentItemDto: {
+            id: number;
+            name: string;
+            sortOrder: number;
+            active: boolean;
+        };
+        FacilityEquipmentOpenDto: {
+            weekDate: string;
+            weekFrom: string;
+            /** @description What was sent for that week already; sending again replaces it */
+            check: components["schemas"]["FacilityEquipmentCheckDto"] | null;
+        };
+        FacilityEquipmentMineDto: {
+            weekDate: string;
+            weekFrom: string;
+            today: string;
+            items: components["schemas"]["FacilityEquipmentItemDto"][];
+            /** @description The week to fill now; null when this week’s check is confirmed */
+            open: components["schemas"]["FacilityEquipmentOpenDto"] | null;
+            /** @description Newest first */
+            checks: components["schemas"]["FacilityEquipmentCheckDto"][];
+        };
+        FacilityEquipmentAnswerInputDto: {
+            itemId: number;
+            /** @enum {string} */
+            state: "OK" | "FAULTY";
+            note?: string | null;
+            /** @description An EQUIPMENT photo */
+            photoId?: number | null;
+        };
+        FacilityEquipmentSendDto: {
+            /** @description Every active piece */
+            answers: components["schemas"]["FacilityEquipmentAnswerInputDto"][];
+            note?: string | null;
+        };
+        FacilityEquipmentDecisionDto: {
+            /** @enum {string} */
+            status: "CONFIRMED" | "RETURNED";
+            /** @description Required with RETURNED */
+            note?: string | null;
+        };
+        FacilityEquipmentItemRequestDto: {
+            name: string;
+            sortOrder: number;
+            active: boolean;
+        };
         FacilityPointDto: {
             id: number;
             /**
@@ -40873,6 +41187,10 @@ export interface components {
             /** @description The evening came and the seller took no shelf photo today */
             shelfDue: boolean;
             reviewedToday: boolean;
+            /** @description The caller’s weekly equipment check is not sent, or came back */
+            equipmentDue: boolean;
+            /** @description Equipment checks waiting for the organiser */
+            equipmentToDecide: number;
         };
         FacilityReadingDto: {
             pointId: number;
@@ -40913,10 +41231,10 @@ export interface components {
             /** @description The business day (Ulaanbaatar) */
             checkDate: string;
             /**
-             * @description CLEANING (a cleaner’s task), SHELF (a seller’s counter) or REVIEW (evidence)
+             * @description CLEANING (a cleaner’s task), SHELF (a seller’s counter), REVIEW, EQUIPMENT
              * @enum {string}
              */
-            kind: "CLEANING" | "SHELF" | "REVIEW";
+            kind: "CLEANING" | "SHELF" | "REVIEW" | "EQUIPMENT";
             /** @description The cleaning task (CLEANING only) */
             taskId: number | null;
             /** @description The task’s name, or what the photo is */
@@ -40977,7 +41295,7 @@ export interface components {
              * @description CLEANING when left out
              * @enum {string}
              */
-            kind?: "CLEANING" | "SHELF" | "REVIEW";
+            kind?: "CLEANING" | "SHELF" | "REVIEW" | "EQUIPMENT";
             /** @description The cleaning task; required for CLEANING */
             taskId?: number;
             /** @description The phone’s clock at the shutter, ISO 8601 */
@@ -40992,7 +41310,7 @@ export interface components {
             /** @description YYYY-MM */
             month: string;
             /** @enum {string} */
-            kind: "CLEANING" | "SHELF" | "REVIEW";
+            kind: "CLEANING" | "SHELF" | "REVIEW" | "EQUIPMENT";
             /** @enum {string} */
             media: "IMAGE" | "VIDEO";
             count: number;
@@ -41014,7 +41332,7 @@ export interface components {
             from: string;
             /** @description The last day, YYYY-MM-DD */
             to: string;
-            kinds: ("CLEANING" | "SHELF" | "REVIEW")[];
+            kinds: ("CLEANING" | "SHELF" | "REVIEW" | "EQUIPMENT")[];
         };
         FacilityRatingRequestDto: {
             /** @enum {string} */
@@ -50852,6 +51170,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StocktakeDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCountParticipants_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyStockCountParticipation"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCountParticipants_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountParticipant"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCountParticipants_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountParticipantsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountParticipant"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCountParticipants_mark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountMarksRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountParticipant"][];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -82935,6 +83379,234 @@ export interface operations {
             };
         };
     };
+    Equipment_month: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM; absent: the month the running week belongs to */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityEquipmentMonthDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Equipment_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityEquipmentMineDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Equipment_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Saturday closing the week */
+                weekDate: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityEquipmentSendDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityEquipmentCheckDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Equipment_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityEquipmentDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityEquipmentCheckDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Equipment_items: {
+        parameters: {
+            query?: {
+                /** @description "true" lists the archived ones too */
+                includeArchived?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityEquipmentItemDto"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Equipment_createItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityEquipmentItemRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityEquipmentItemDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Equipment_updateItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityEquipmentItemRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityEquipmentItemDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Facility_setup: {
         parameters: {
             query?: {
@@ -83129,7 +83801,7 @@ export interface operations {
                 from: string;
                 /** @description The last day, YYYY-MM-DD */
                 to: string;
-                kinds: ("CLEANING" | "SHELF" | "REVIEW")[];
+                kinds: ("CLEANING" | "SHELF" | "REVIEW" | "EQUIPMENT")[];
             };
             header?: never;
             path?: never;
