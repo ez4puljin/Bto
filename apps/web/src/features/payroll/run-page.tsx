@@ -1,5 +1,6 @@
 import { Decimal, toMoney } from '@tugeel/shared/money';
 import {
+  isRatedFrequency,
   isSalaryProrated,
   PAYROLL_AMOUNT_PATTERN,
   PAYROLL_LIMITS,
@@ -66,6 +67,7 @@ import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import {
   PAYROLL_REPORTS,
+  type PayrollKpiBasis,
   type PayrollLine,
   type PayrollReport,
   type PayrollRunDetail,
@@ -108,13 +110,23 @@ const proratedOf = (line: PayrollLine): { days: number; total: number } | null =
 /** ADR-0359 #4: one KPI item (key `kpi`) = the KPI amount × the month's percent. */
 const kpiOf = (line: PayrollLine) => line.items.find((item) => item.key === 'kpi');
 
-/** The manual items nobody has scored yet, by person: what blocks the approval. */
+type LineItem = PayrollLine['items'][number];
+
+/** An item whose score is the average of its evaluator's ratings (ADR-0385). */
+const isRated = (item: LineItem): boolean =>
+  item.source === 'MANUAL' && isRatedFrequency(item.frequency);
+
+/** The items not scored yet, or with ratings still to give, by person: what blocks the approval. */
 function unscoredOf(lines: readonly PayrollLine[]) {
   return lines
     .map((line) => ({
       line,
       names: line.items
-        .filter((item) => item.source === 'MANUAL' && item.scorePercent === null)
+        .filter(
+          (item) =>
+            item.scorePercent === null ||
+            (item.scoredByName === null && (item.basis?.missing ?? 0) > 0),
+        )
         .map((item) => item.name),
     }))
     .filter((entry) => entry.names.length > 0);
@@ -146,6 +158,43 @@ function Figure(props: {
   );
 }
 
+/** What the ratings of an item came to: how many of each, their average, what is still missing. */
+function BasisNote({ basis }: { basis: PayrollKpiBasis }) {
+  const { t } = useTranslation();
+  const lines = [
+    basis.from === null
+      ? t('payroll.ratings.basisWhole')
+      : basis.measuredPercent === null
+        ? t('payroll.ratings.basisNothing')
+        : t('payroll.ratings.basis', {
+            good: basis.good,
+            fair: basis.fair,
+            poor: basis.poor,
+            percent: percent(basis.measuredPercent),
+          }),
+    basis.from !== null && basis.fullDays > 0
+      ? t('payroll.ratings.basisFull', {
+          days: basis.fullDays,
+          from: basis.from.replaceAll('-', '.'),
+        })
+      : null,
+  ].filter((text) => text !== null);
+  return (
+    <span className="mt-1 block text-xs whitespace-normal text-muted-foreground">
+      {lines.map((text) => (
+        <span key={text} className="block">
+          {text}
+        </span>
+      ))}
+      {basis.missing > 0 ? (
+        <span className="block text-destructive">
+          {t('payroll.ratings.basisMissing', { count: basis.missing })}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 /** One person's line: the pay sheet, each KPI item with its score, the free lines. */
 function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: () => void }) {
   const { t } = useTranslation();
@@ -157,7 +206,8 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
   const scoreAction = useAction();
   const adjustAction = useAction();
   const adjustKey = useRef(randomUuid());
-  const manual = line.items.filter((item) => item.source === 'MANUAL');
+  // Everything but the attendance may be scored by hand (over the ratings: with a reason).
+  const manual = line.items.filter((item) => item.source !== 'ATTENDANCE');
   const prorated = proratedOf(line);
   const [scores, setScores] = useState<Record<number, { score: string; note: string }>>(() =>
     Object.fromEntries(
@@ -185,6 +235,8 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
       const draft = scores[item.id];
       if (draft && draft.score !== '' && !PAYROLL_PERCENT_PATTERN.test(draft.score)) {
         errors[item.id] = 'validation.percent';
+      } else if (draft && isRated(item) && draft.score !== '' && draft.note.trim() === '') {
+        errors[item.id] = 'payroll.web.line.noteRequired';
       }
     }
     setScoreErrors(errors);
@@ -281,7 +333,7 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                   ) : null}
                   {line.items.map((item) => {
                     const draft = scores[item.id];
-                    const scoring = editable && item.source === 'MANUAL' && draft !== undefined;
+                    const scoring = editable && item.source !== 'ATTENDANCE' && draft !== undefined;
                     return (
                       <TableRow key={item.id}>
                         <TableCell className="align-top">
@@ -312,6 +364,7 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                                 .join(' · ')}
                             </span>
                           ) : null}
+                          {item.basis ? <BasisNote basis={item.basis} /> : null}
                         </TableCell>
                         <TableCell className="text-right align-top font-mono">
                           {money(item.amount)}
@@ -338,8 +391,11 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                                 }}
                               />
                               {scoreErrors[item.id] ? (
-                                <span role="alert" className="font-sans text-xs text-destructive">
-                                  {t('validation.percent')}
+                                <span
+                                  role="alert"
+                                  className="max-w-40 font-sans text-xs whitespace-normal text-destructive"
+                                >
+                                  {t(scoreErrors[item.id] as 'validation.percent')}
                                 </span>
                               ) : null}
                             </div>

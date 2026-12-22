@@ -5,7 +5,10 @@ import {
   attendanceCounts,
   attendanceScore,
   capDeductions,
-  isAutomaticKpiSource,
+  isBuiltKpiSource,
+  isRatedFrequency,
+  KPI_RATED_FREQUENCIES,
+  type KpiBasis,
   type KpiEvaluatorKind,
   type KpiFrequency,
   type KpiRule,
@@ -46,6 +49,7 @@ import {
 import { employedIn, PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
 import { PayrollPositionKpisService } from './payroll-position-kpis.service';
 import { PayrollSettingsService, settingsOf } from './payroll-settings.service';
+import { type MeasuredKpiScore, PayrollKpiRatingsService } from './payroll-kpi-ratings.service';
 import {
   type ActivePayTerms,
   KPI_ITEM_KEY,
@@ -89,6 +93,8 @@ export interface PayrollItemView {
   evaluatorName: string | null;
   frequency: KpiFrequency;
   rule: KpiRule;
+  /** ADR-0385: what Bto computed the score from; null when a person typed it. */
+  basis: KpiBasis | null;
 }
 
 export interface PayrollAdjustmentView {
@@ -134,7 +140,7 @@ export interface PayrollLineView {
   adjustments: PayrollAdjustmentView[];
   advances: PayrollAdvanceBrief[];
   sourceDeductions: PayrollSourcePayslipEntry[];
-  /** MANUAL items without a score. */
+  /** Items without a score, or with ratings still waiting: approval needs 0. */
   unscoredCount: number;
   kpiTotal: string;
   taxableAdditions: string;
@@ -262,6 +268,8 @@ interface LineFacts {
   attendance: Attendance;
   /** Null when hr knows no week plan of the person: the salary is then paid whole. */
   salary: PayrollSalaryDays | null;
+  /** By item key: what Bto measured (ADR-0385). */
+  scores: ReadonlyMap<string, MeasuredKpiScore>;
 }
 
 /** Everything read outside the transaction before a run is built or recomputed. */
@@ -273,9 +281,19 @@ interface MonthFacts {
   attendanceTo: string | null;
   /** Each person's week plan: the fixed salary's workdays (ADR-0235, 2026-11-21). */
   plans: Map<number, WeekPlan>;
+  /** By user and item key: the ratings' month scores (ADR-0385). */
+  scores: Map<number, Map<string, MeasuredKpiScore>>;
 }
 
 const ZERO = new Decimal(0);
+const NO_SCORES: ReadonlyMap<string, MeasuredKpiScore> = new Map();
+
+/** An item its evaluator rates period by period (ADR-0385): its score is the ratings' average. */
+const isRatedItem = (item: Pick<ItemRow, 'source' | 'frequency'>): boolean =>
+  item.source === 'MANUAL' && isRatedFrequency(item.frequency);
+/** No score, or one computed while ratings are still waiting: the month is not ready. */
+const isUnscored = (item: ItemRow): boolean =>
+  item.scorePercent === null || (item.scoredBy === null && (item.basis?.missing ?? 0) > 0);
 const money = (value: Decimal): string => value.toFixed(2);
 const percentText = (value: Decimal | null): string | null =>
   value === null ? null : value.toString();
@@ -302,8 +320,12 @@ export class PayrollRunsService {
     private readonly terms: PayrollTermsService,
     private readonly sources: PayrollSourceDeductionsService,
     private readonly positionKpis: PayrollPositionKpisService,
+    private readonly ratings: PayrollKpiRatingsService,
   ) {
     this.sources.useLineRecompute((tx, month, userId) => this.lineChangedInTx(tx, month, userId));
+    this.ratings.useRatingsChanged((ctx, month, userIds) =>
+      this.ratingsChanged(ctx, month, userIds),
+    );
   }
 
   // ── reads ─────────────────────────────────────────────────────────────────
@@ -365,7 +387,8 @@ export class PayrollRunsService {
              count(i.id) FILTER (WHERE i.score_percent IS NULL)::text AS unscored
         FROM payroll_runs r
         LEFT JOIN payroll_lines l ON l.run_id = r.id
-        LEFT JOIN payroll_line_items i ON i.line_id = l.id AND i.source = 'MANUAL'
+        LEFT JOIN payroll_line_items i ON i.line_id = l.id AND i.source <> 'ATTENDANCE'
+         AND NOT (i.source = 'MANUAL' AND i.frequency IN (${sql.raw(KPI_RATED_FREQUENCIES.map((value) => `'${value}'`).join(', '))}))
        GROUP BY r.id
        ORDER BY r.month DESC`);
     return rows.map((row) => ({
@@ -398,7 +421,8 @@ export class PayrollRunsService {
           attendedDays: line.attendedDays,
           lateDays: line.lateDays,
           items: line.items
-            .filter((item) => !isAutomaticKpiSource(item.source))
+            // What a rater gives period by period is on «KPI-ийн үнэлгээ», not here (ADR-0385).
+            .filter((item) => !isBuiltKpiSource(item.source) && !isRatedItem(item))
             .map((item) => ({
               itemId: item.id,
               name: item.name,
@@ -520,6 +544,11 @@ export class PayrollRunsService {
     if (new Set(wanted.map((entry) => entry.itemId)).size !== wanted.length) {
       throw invalid('scores', 'unique', 'an item is scored once in a request');
     }
+    // A hand-typed score taken back gives the ratings' own again.
+    const { month } = await this.runRow(this.db, id);
+    const measured = wanted.some((entry) => entry.scorePercent === null)
+      ? await this.ratings.scoresOf(month)
+      : null;
     await inTransaction(this.db, async (tx) => {
       const run = await this.editableInTx(tx, ctx, id);
       const items = await tx
@@ -546,11 +575,19 @@ export class PayrollRunsService {
             `item ${entry.itemId} is not on this run`,
           );
         }
-        if (isAutomaticKpiSource(row.item.source)) {
+        if (row.item.source === 'ATTENDANCE') {
           throw invalid(
             `scores[${index}].itemId`,
             'manualOnly',
             'the attendance item is scored by the attendance system',
+          );
+        }
+        // Bto has the score from the ratings: replacing it by hand says why (ADR-0385).
+        if (isRatedItem(row.item) && entry.scorePercent !== null && entry.note === null) {
+          throw invalid(
+            `scores[${index}].note`,
+            'isNotEmpty',
+            'say why the ratings’ score is replaced',
           );
         }
         await tx
@@ -572,7 +609,14 @@ export class PayrollRunsService {
         touched.set(row.line.id, row.line);
       }
       for (const line of touched.values()) {
-        await this.computeLineInTx(tx, run.month, line, settingsOf(run.settings));
+        await this.computeLineInTx(
+          tx,
+          run.month,
+          line,
+          settingsOf(run.settings),
+          undefined,
+          measured?.get(line.userId),
+        );
       }
     });
     return this.scoring(ctx, id);
@@ -668,13 +712,21 @@ export class PayrollRunsService {
   }
 
   /**
-   * HR sends a DRAFT to the accountant (ADR-0359 #10): it must have lines and every MANUAL item
-   * scored, the same as approval asks. Any edit afterwards returns it to DRAFT.
+   * HR sends a DRAFT to the accountant (ADR-0359 #10): computed afresh, so the ratings given since
+   * are on it (ADR-0385), it must have lines and every item scored, the same as approval asks. Any
+   * edit afterwards returns it to DRAFT.
    */
   async submit(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
     assertPayroll(ctx, PAYROLL_MANAGE);
+    const { month } = await this.runRow(this.db, id);
+    const facts = await this.facts(month);
     await inTransaction(this.db, async (tx) => {
       const run = await this.draftInTx(tx, id);
+      await tx
+        .update(payrollRuns)
+        .set({ settings: facts.settings, attendanceTo: facts.attendanceTo, computedAt: sql`now()` })
+        .where(eq(payrollRuns.id, id));
+      await this.computeRunInTx(tx, run, facts);
       const lines = await this.lineViews(tx, [run], {});
       assertApprovable(run, lines);
       await tx
@@ -811,19 +863,55 @@ export class PayrollRunsService {
     if (line) await this.computeLineInTx(tx, month, line, settingsOf(run.settings));
   }
 
+  /**
+   * New ratings of a month that already has a run (ADR-0385): its open run takes their score at
+   * once, and one under review returns to HR's draft like any edit. An approved run stays.
+   */
+  private async ratingsChanged(
+    ctx: AuthContext,
+    month: string,
+    userIds: readonly number[],
+  ): Promise<void> {
+    const [open] = await this.db
+      .select({ id: payrollRuns.id, status: payrollRuns.status })
+      .from(payrollRuns)
+      .where(eq(payrollRuns.month, month));
+    if (!open || open.status === 'APPROVED') return;
+    const scores = await this.ratings.scoresOf(month);
+    await inTransaction(this.db, async (tx) => {
+      const run = await this.editableInTx(tx, ctx, open.id);
+      const lines = await tx
+        .select()
+        .from(payrollLines)
+        .where(and(eq(payrollLines.runId, run.id), inArray(payrollLines.userId, [...userIds])))
+        .orderBy(asc(payrollLines.id));
+      for (const line of lines) {
+        await this.computeLineInTx(
+          tx,
+          month,
+          line,
+          settingsOf(run.settings),
+          undefined,
+          scores.get(line.userId),
+        );
+      }
+    });
+  }
+
   // ── inside ────────────────────────────────────────────────────────────────
 
   /** The rates, the staff and the month's attendance, read before the transaction opens. */
   private async facts(month: string): Promise<MonthFacts> {
     const range = payrollMonthRange(month);
     const today = businessDate();
-    const [settings, people, plans, report] = await Promise.all([
+    const [settings, people, plans, report, scores] = await Promise.all([
       this.settings.get(),
       this.people.byId(),
       this.people.plans(),
       range.from > today
         ? Promise.resolve({ rows: [] })
         : this.reports.days({ from: range.from, to: range.to }),
+      this.ratings.scoresOf(month),
     ]);
     const days = new Map<number, PayrollAttendanceDay[]>();
     for (const row of report.rows) {
@@ -842,6 +930,7 @@ export class PayrollRunsService {
       attendance: new Map([...days].map(([userId, list]) => [userId, attendanceCounts(list)])),
       attendanceTo: range.from > today ? null : range.to > today ? today : range.to,
       plans,
+      scores,
     };
   }
 
@@ -856,6 +945,7 @@ export class PayrollRunsService {
     return {
       attendance: this.attendanceOf(facts, userId),
       salary: person && plan ? salaryDays(month, plan, person.employedOn, person.leftOn) : null,
+      scores: facts.scores.get(userId) ?? NO_SCORES,
     };
   }
 
@@ -1052,6 +1142,7 @@ export class PayrollRunsService {
           .set({
             ...values,
             scorePercent: null,
+            basis: null,
             basePercent: null,
             penaltyPercent: null,
             note: null,
@@ -1093,7 +1184,8 @@ export class PayrollRunsService {
    * One line's arithmetic, all of it through @tugeel/shared/payroll: the fixed salary split by the
    * workdays, each item's earned amount, the adjustment lines, the month's live advances, then the
    * totals. With `fresh` the attendance item is scored anew and the salary's day counts are taken
-   * again; without it the counts and that score stay as they were (the snapshot).
+   * again; without it the counts and that score stay as they were (the snapshot). A rated item takes
+   * its ratings' score from `scores` (ADR-0385) unless a person typed another over it.
    */
   private async computeLineInTx(
     tx: Tx,
@@ -1101,6 +1193,7 @@ export class PayrollRunsService {
     line: LineRow,
     settings: PayrollSettings,
     fresh?: LineFacts,
+    scores: ReadonlyMap<string, MeasuredKpiScore> | undefined = fresh?.scores,
   ): Promise<PayrollCarryInput> {
     const attendance = fresh?.attendance;
     const [items, adjustments, advances, sourceTotals] = await Promise.all([
@@ -1123,6 +1216,13 @@ export class PayrollRunsService {
       let score = item.scorePercent;
       let base = item.basePercent;
       let penalty = item.penaltyPercent;
+      let basis = item.basis;
+      const measured = scores?.get(item.key);
+      if (isRatedItem(item) && measured) {
+        // The basis follows the ratings even under a hand-typed score, so both can be compared.
+        basis = measured.basis;
+        if (item.scoredBy === null) score = measured.scorePercent;
+      }
       if (item.source === 'ATTENDANCE' && attendance) {
         if (attendance.measured) {
           const result = attendanceScore(attendance.counts, settings.latePenaltyPercent);
@@ -1140,7 +1240,13 @@ export class PayrollRunsService {
       earned.push(amount);
       await tx
         .update(payrollLineItems)
-        .set({ scorePercent: score, basePercent: base, penaltyPercent: penalty, earned: amount })
+        .set({
+          scorePercent: score,
+          basis,
+          basePercent: base,
+          penaltyPercent: penalty,
+          earned: amount,
+        })
         .where(eq(payrollLineItems.id, item.id));
     }
     const of = (kind: PayrollAdjustmentKind, taxable: boolean) =>
@@ -1419,6 +1525,7 @@ export class PayrollRunsService {
               item.evaluatorUserId === null ? null : (names.get(item.evaluatorUserId) ?? null),
             frequency: item.frequency,
             rule: item.rule,
+            basis: item.basis,
           })),
           adjustments: adjustments
             .filter((row) => row.lineId === line.id)
@@ -1441,7 +1548,7 @@ export class PayrollRunsService {
           sourceDeductions: (sourceEntries.get(run.id) ?? [])
             .filter((entry) => entry.userId === line.userId)
             .map(({ userId: _userId, ...entry }) => entry),
-          unscoredCount: own.filter((item) => item.scorePercent === null).length,
+          unscoredCount: own.filter(isUnscored).length,
           kpiTotal: money(line.kpiTotal),
           taxableAdditions: money(line.taxableAdditions),
           gross: money(line.gross),

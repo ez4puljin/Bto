@@ -16,13 +16,43 @@ import { weekdayIndex } from '../hr';
 import { Decimal, type DecimalInput, roundHalfUp, toMoney } from '../money';
 import { addDays, daysInMonth } from '../time';
 
-/** Where a KPI item's score comes from: the attendance system, or a person. New automatic sources are added here. */
-export const KPI_SOURCES = ['ATTENDANCE', 'MANUAL'] as const;
+export * from './ratings';
+
+/**
+ * The library of measures (ADR-0385): where a KPI item's score comes from. `MANUAL` = a person;
+ * every other source is Bto's own data. A measure whose reading is not built yet is scored by hand
+ * on the month's run, so a position is defined once and its items never change name or amount.
+ */
+export const KPI_SOURCES = [
+  'ATTENDANCE',
+  'MANUAL',
+  // The month's sales plan of a till's location or of a cashier: met = 100 %, else 0.
+  'SALES_PLAN',
+  // The cashiers' race: a pool shared by rank.
+  'SALES_RACE',
+  // The display, the labels and the cleanliness of a seller's counter: on the spot and by video.
+  'SHELF_REVIEW',
+  // Out-of-stock and overstocked goods charged to an employee by the floor organiser.
+  'STOCK_ORDERING',
+  // Taking part in the stocktakes.
+  'STOCK_COUNTS',
+  // The share of received goods whose price and count nobody had to correct.
+  'RECEIVING_ACCURACY',
+  // Goods taken off a till's screen with an approval.
+  'TILL_VOIDS',
+  // Goods receipts edited after they were booked.
+  'RECEIPT_EDITS',
+  // The camera operator's checks of the till's sales and voids.
+  'CAMERA_CHECKS',
+  // The weekly check of the store's equipment.
+  'EQUIPMENT_CHECKS',
+] as const;
 export type KpiSource = (typeof KPI_SOURCES)[number];
-/** The sources no person scores. */
-export const AUTOMATIC_KPI_SOURCES: readonly KpiSource[] = ['ATTENDANCE'];
-export const isAutomaticKpiSource = (source: KpiSource): boolean =>
-  AUTOMATIC_KPI_SOURCES.includes(source);
+/** Scored from Bto's data; an item of these names no person as its evaluator. */
+export const isAutomaticKpiSource = (source: KpiSource): boolean => source !== 'MANUAL';
+/** The measures Bto reads today; an item of another automatic source waits for a hand-typed score. */
+export const BUILT_KPI_SOURCES: readonly KpiSource[] = ['ATTENDANCE'];
+export const isBuiltKpiSource = (source: KpiSource): boolean => BUILT_KPI_SOURCES.includes(source);
 
 /** ADR-0359 #10: HR sends a DRAFT for review; the accountant approves it from REVIEW. */
 export const PAYROLL_RUN_STATUSES = ['DRAFT', 'REVIEW', 'APPROVED'] as const;

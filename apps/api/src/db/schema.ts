@@ -291,6 +291,8 @@ export {
 } from '../modules/hr/schema';
 export {
   payrollAdvances,
+  payrollKpiRatingPhotos,
+  payrollKpiRatings,
   payrollKpiTemplates,
   payrollLineAdjustments,
   payrollLineItems,

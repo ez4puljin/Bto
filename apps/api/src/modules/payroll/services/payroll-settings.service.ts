@@ -8,6 +8,7 @@ import {
   type PayrollSettings,
   type PayrollTaxCreditBracket,
 } from '@tugeel/shared/payroll';
+import { isIsoDate } from '@tugeel/shared/time';
 import { eq, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -107,6 +108,51 @@ export class PayrollSettingsService {
         after: { banks },
       });
       return banks;
+    });
+  }
+
+  /** The day KPI results are counted from (ADR-0385); null = every day is counted. */
+  async kpiFrom(executor: Db | Tx = this.db): Promise<string | null> {
+    const [row] = await executor
+      .select({ kpiFrom: payrollSettings.kpiFrom })
+      .from(payrollSettings)
+      .where(eq(payrollSettings.id, 1));
+    return row?.kpiFrom ?? null;
+  }
+
+  async saveKpiFrom(ctx: AuthContext, kpiFrom: string | null): Promise<string | null> {
+    assertPayroll(ctx, PAYROLL_MANAGE);
+    if (kpiFrom !== null && !isIsoDate(kpiFrom)) throw invalid('kpiFrom', 'isDate', 'YYYY-MM-DD');
+    return inTransaction(this.db, async (tx) => {
+      const before = await this.kpiFrom(tx);
+      const current = await this.get(tx);
+      // The row may not exist yet: it is created with the rates as they read now.
+      await tx
+        .insert(payrollSettings)
+        .values({
+          id: 1,
+          latePenaltyPercent: new Decimal(current.latePenaltyPercent),
+          employeeSiPercent: new Decimal(current.employeeSiPercent),
+          employerSiPercent: new Decimal(current.employerSiPercent),
+          minimumWage: toMoney(current.minimumWage),
+          siCapMultiplier: new Decimal(current.siCapMultiplier),
+          pitPercent: new Decimal(current.pitPercent),
+          pitCredits: current.pitCredits,
+          kpiFrom,
+          updatedBy: ctx.userId,
+        })
+        .onConflictDoUpdate({
+          target: payrollSettings.id,
+          set: { kpiFrom, updatedBy: ctx.userId, updatedAt: sql`now()` },
+        });
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'payroll_settings',
+        entityId: 1,
+        before: { kpiFrom: before },
+        after: { kpiFrom },
+      });
+      return kpiFrom;
     });
   }
 

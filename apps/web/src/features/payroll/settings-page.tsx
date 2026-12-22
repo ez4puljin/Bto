@@ -3,6 +3,7 @@ import { Info, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
+import { DateInput } from '@/components/date-input';
 import { FormFooter, FormRow, FormSection } from '@/components/form';
 import { MoneyInput } from '@/components/money-input';
 import { PageHeader } from '@/components/page-header';
@@ -17,6 +18,7 @@ import { useAction } from '@/lib/use-action';
 import {
   type PayrollSettings,
   useBanks,
+  useKpiSettings,
   usePayrollMutations,
   usePayrollSettings,
 } from './payroll-api';
@@ -251,6 +253,54 @@ function SettingsForm({ settings }: { settings: PayrollSettings }) {
   );
 }
 
+/** The day KPI results are counted from (ADR-0385): the days before it are earned whole. */
+function KpiStartForm(props: { kpiFrom: string | null }) {
+  const { t } = useTranslation();
+  const canManage = useHasPermission('hr.payroll.manage');
+  const mutations = usePayrollMutations();
+  const action = useAction();
+  const [kpiFrom, setKpiFrom] = useState(props.kpiFrom ?? '');
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const ok = await action.run(() =>
+      mutations.saveKpiSettings.mutateAsync(kpiFrom === '' ? null : kpiFrom),
+    );
+    if (ok) toast.success(t('payroll.web.settings.kpiFromSaved'));
+  };
+  return (
+    <form className="mt-6 flex flex-col gap-3" noValidate onSubmit={(event) => void submit(event)}>
+      <FormSection title={t('payroll.web.settings.kpi')}>
+        <ProblemAlert problem={action.problem} />
+        <FormRow
+          label={t('payroll.web.settings.kpiFrom')}
+          htmlFor="pay-kpiFrom"
+          hint={t('payroll.web.settings.kpiFromHint')}
+        >
+          <div className={FIELD_WIDTH}>
+            <DateInput
+              id="pay-kpiFrom"
+              disabled={!canManage}
+              value={kpiFrom}
+              onChange={setKpiFrom}
+            />
+          </div>
+        </FormRow>
+      </FormSection>
+      {canManage ? (
+        <FormFooter>
+          <Button
+            type="submit"
+            disabled={kpiFrom === (props.kpiFrom ?? '')}
+            pending={mutations.saveKpiSettings.isPending}
+          >
+            {t('common.save')}
+          </Button>
+        </FormFooter>
+      ) : null}
+    </form>
+  );
+}
+
 /** The banks an employee's account is chosen from (ADR-0359 #3), one per line. */
 function BanksForm(props: { banks: string[] }) {
   const { t } = useTranslation();
@@ -301,6 +351,7 @@ export function PayrollSettingsPage() {
   const { t } = useTranslation();
   const settings = usePayrollSettings();
   const banks = useBanks();
+  const kpi = useKpiSettings();
   return (
     <div>
       <PageHeader
@@ -311,6 +362,7 @@ export function PayrollSettingsPage() {
       {settings.data ? (
         <SettingsForm key={JSON.stringify(settings.data)} settings={settings.data} />
       ) : null}
+      {kpi.data ? <KpiStartForm key={kpi.data.kpiFrom ?? ''} kpiFrom={kpi.data.kpiFrom} /> : null}
       {banks.data ? <BanksForm key={banks.data.join('|')} banks={banks.data} /> : null}
     </div>
   );

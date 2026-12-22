@@ -361,6 +361,7 @@ export const ROUTES = [
     dialog: true,
     then: "document.querySelector('tbody tr')?.click()",
   },
+  { area: 'hr', name: 'payroll-ratings', path: '/hr/payroll/ratings?scope=all' },
   { area: 'hr', name: 'payroll-scoring', path: '/hr/payroll/scoring' },
   { area: 'hr', name: 'payroll-terms', path: '/hr/payroll/terms' },
   {

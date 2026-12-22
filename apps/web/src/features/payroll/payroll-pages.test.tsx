@@ -83,6 +83,7 @@ const line = (scored: boolean): Schemas['PayrollLine'] => ({
       basePercent: null,
       penaltyPercent: null,
       earned: scored ? '273800.00' : '0.00',
+      basis: null,
       note: null,
       scoredByName: null,
       scoredAt: null,
@@ -341,7 +342,7 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
     expect(dialog.getByLabelText(staff.account)).toBeDisabled();
   });
 
-  it('shows a scorer only «KPI үнэлгээ» in the menu', async () => {
+  it('shows a scorer the scoring and the ratings only', async () => {
     renderApp('/hr/payroll/scoring', signedIn(SCORER, routes(false)));
     const sidebar = within(await findSidebar());
     expect(

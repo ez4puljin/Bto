@@ -195,6 +195,9 @@ export default function StaffLayout() {
                         <Stack.Screen name="conversions/new" />
                         <Stack.Screen name="conversions/[id]" />
                       </Stack.Protected>
+                      {/* «KPI-ийн үнэлгээ» (ADR-0385): the server lists only one's own to rate. */}
+                      <Stack.Screen name="ratings/index" />
+                      <Stack.Screen name="ratings/rate" />
                       {/* «Ирц» (ADR-0131): everyone's. */}
                       <Stack.Screen name="attendance/index" />
                       <Stack.Screen name="attendance/history" />

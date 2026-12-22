@@ -213,6 +213,10 @@ For `pos.conversions.manage` (`mayConvert`; «Цэс → Хөрвүүлэлт»,
 
 The staff menu's «Агуулахын буцаалт» for who holds `inventory.customer_returns.enter` or `.confirm` (`mayCustomerReturn`): `app/(staff)/customer-returns/index.tsx` (the list, «Хүлээгдэж буй» first, the status chips and «Нярвын алдаа»), `new.tsx` (the accountant finds the sale by its number, types each line's quantity, marks «Нярвын алдаа», writes the reason) and `[id].tsx` (a card per warehouse: the keeper types what arrived and confirms, or closes the part as «Ирээгүй»; the accountant cancels while nobody answered). The server sends a keeper only their own warehouses' parts. `src/api/customer-returns.ts` holds the calls; nothing is kept on the phone.
 
+## 1s. «KPI-ийн үнэлгээ» (ADR-0385, 2026-12-23)
+
+`/ratings` lists what the signed-in person rates (`GET /payroll/ratings/mine`), unrated ones by default: «Сайн» and «Ажиллаагүй» save at one press, the rest of a period «Сайн» together, «Дунд» and «Муу» open `/ratings/rate`, which asks the reason and takes photos (`src/api/send-jpeg.ts`, shared with «Орчны хяналт»). Nobody holds a right for it: the reminder on «Нүүр» (`KpiRatingsReminder`), the entry in «Цэс» (`menuOf(me, { kpiEvaluator })`) and its badge follow `GET /payroll/ratings/status`. Everyone reads the ratings they received on «Миний цалин → Миний үнэлгээ» (`/payroll/ratings`), and a payslip's KPI item says what its score was made of. Code: `src/payroll/ratings-*.ts(x)`.
+
 ## 2. Pins (2026-10-15)
 
 | Package | Version |

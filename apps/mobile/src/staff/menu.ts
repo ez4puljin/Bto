@@ -44,6 +44,7 @@ export type MenuKey =
   | 'approvalCode'
   | 'voidReviews'
   | 'handover'
+  | 'kpiRatings'
   | 'shelfPhotos'
   | 'labels'
   | 'stock'
@@ -79,8 +80,11 @@ export interface MenuGroup {
 
 type Rights = Pick<Me, 'permissions'>;
 
-/** The groups with what this person may open, in the order «Цэс» draws them; an empty one is gone. */
-export function menuOf(me: Rights): MenuGroup[] {
+/**
+ * The groups with what this person may open, in the order «Цэс» draws them; an empty one is gone.
+ * `kpiEvaluator`: a KPI item names this person (ADR-0385), which no right says; the server does.
+ */
+export function menuOf(me: Rights, { kpiEvaluator = false } = {}): MenuGroup[] {
   const rep = isRep(me);
   const groups: MenuGroup[] = [
     {
@@ -129,6 +133,8 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayReviewVoids(me) ? [{ key: 'voidReviews' as const, href: '/void-reviews' }] : []),
         // «Ээлжийн үнэлгээ» (ADR-0273): the organiser's 16:00 review; the seller's counter photos.
         ...(mayRecordFacility(me) ? [{ key: 'handover' as const, href: '/handover' }] : []),
+        // «KPI-ийн үнэлгээ» (ADR-0385): whoever rates someone's KPI items.
+        ...(kpiEvaluator ? [{ key: 'kpiRatings' as const, href: '/ratings' }] : []),
         ...(mayTakeShelfPhotos(me) ? [{ key: 'shelfPhotos' as const, href: '/shelf' }] : []),
         // «Үнийн шошго»: the store seller's, who prints the labels of their till's products; every
         // holder of the label right too (owner 2026-12-12).
@@ -185,6 +191,7 @@ const FIRST_FAVOURITES: readonly MenuKey[] = [
   'facilityChecks',
   'cleaningPhotos',
   'handover',
+  'kpiRatings',
   'shelfPhotos',
   'rep',
   'visits',

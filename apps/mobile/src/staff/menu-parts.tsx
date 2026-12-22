@@ -13,6 +13,7 @@ import {
   ClipboardList,
   ClipboardPen,
   Sparkles,
+  Star,
   Thermometer,
   HeartHandshake,
   History,
@@ -47,6 +48,7 @@ import { useFacilityStatus } from '../api/facility';
 import { useNotificationSummary } from '../api/notifications';
 import { readJson, userKey, writeJson } from '../device/storage';
 import { useStoreReceivingCounts } from '../api/store-receivings';
+import { useRatingsStatus } from '../payroll/ratings-api';
 import {
   isRep,
   mayRecordFacility,
@@ -87,6 +89,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   approvalCode: { Icon: ShieldCheck, color: colors.tint.indigo },
   voidReviews: { Icon: Video, color: colors.tint.purple },
   handover: { Icon: ClipboardCheck, color: colors.tint.purple },
+  kpiRatings: { Icon: Star, color: colors.tint.orange },
   shelfPhotos: { Icon: Store, color: colors.tint.green },
   labels: { Icon: Tag, color: colors.tint.orange },
   stock: { Icon: Boxes, color: colors.tint.blue },
@@ -141,7 +144,9 @@ export function useStaffMenu(): {
   const unread = useNotificationSummary(isRep(me)).data?.unread ?? 0;
   // The organizer's notes waiting for review, the seller's returned ones (ADR-0272).
   const receivings = useStoreReceivingCounts(mayStoreReceive(me)).data;
-  const groups = useMemo(() => menuOf(me), [me]);
+  const ratings = useRatingsStatus().data;
+  const kpiEvaluator = ratings?.evaluator ?? false;
+  const groups = useMemo(() => menuOf(me, { kpiEvaluator }), [me, kpiEvaluator]);
   // «Орчны хяналт» (ADR-0271): what is left of today's sheet keeps its count on the menu and home.
   const facility = useFacilityStatus(
     mayRecordFacility(me) || mayTakeCleaningPhotos(me) || mayTakeShelfPhotos(me),
@@ -170,13 +175,15 @@ export function useStaffMenu(): {
             : (facility?.tasksWithoutPhoto ?? 0);
         case 'handover':
           return facility?.handoverDue ? facility.sellersNotReviewed : 0;
+        case 'kpiRatings':
+          return ratings?.pending ?? 0;
         case 'shelfPhotos':
           return facility?.shelfDue ? 1 : 0;
         default:
           return 0;
       }
     },
-    [feed, unread, receivings, facility, me],
+    [feed, unread, receivings, facility, ratings, me],
   );
   const open = useCallback(
     (item: MenuItem) => {

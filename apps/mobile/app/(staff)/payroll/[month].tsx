@@ -223,6 +223,24 @@ function KpiItem({
           />
         </>
       ) : null}
+      {item.basis && item.basis.measuredPercent !== null ? (
+        <Text style={[type.secondary, styles.basis]}>
+          {t('payroll.ratings.basis', {
+            good: item.basis.good,
+            fair: item.basis.fair,
+            poor: item.basis.poor,
+            percent: `${percentText(item.basis.measuredPercent) ?? '0'}%`,
+          })}
+        </Text>
+      ) : null}
+      {item.basis?.from && item.basis.fullDays > 0 ? (
+        <Text style={[type.secondary, styles.basis]}>
+          {t('payroll.ratings.basisFull', {
+            days: item.basis.fullDays,
+            from: item.basis.from.replaceAll('-', '.'),
+          })}
+        </Text>
+      ) : null}
       {item.note ? (
         <Text style={type.secondary}>{`${t('payroll.app.note')}: ${item.note}`}</Text>
       ) : null}
@@ -246,6 +264,7 @@ const styles = StyleSheet.create({
   negative: { color: colors.destructive },
   fraction: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, marginTop: -spacing.xs },
   itemName: { paddingHorizontal: spacing.lg },
+  basis: { paddingHorizontal: spacing.lg },
   item: { paddingHorizontal: 0, gap: 0, paddingVertical: spacing.md },
   net: {
     alignItems: 'center',
