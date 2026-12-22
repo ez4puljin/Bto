@@ -18,6 +18,14 @@ export interface FinReleasedItem {
   amount: string;
 }
 
+/** A document that settled another one's item, or did until it was taken back. */
+export interface FinSettlement {
+  /** The document on the other side (the voucher), by its number. */
+  number: string;
+  /** That document was itself reversed (a voided voucher): it stays as history and cannot leave. */
+  voided: boolean;
+}
+
 /** An error's message with its causes' (the driver's text sits under drizzle's). */
 function errorText(error: unknown): string {
   const parts: string[] = [];
@@ -68,6 +76,31 @@ export class FinPurge {
       id: Number.parseInt(row.id, 10),
       companyId: Number.parseInt(row.company_id, 10),
     }));
+  }
+
+  /**
+   * Every document ever paired with the items these documents opened for their own party (a payment,
+   * a credit note, an advance settled later), also where the pairing was taken back: what
+   * `purgeInTx` would refuse as settled, by name, for the caller to say which one is in the way.
+   */
+  async settlementsOfInTx(tx: FinTx, ids: readonly number[]): Promise<FinSettlement[]> {
+    if (ids.length === 0) return [];
+    const { rows } = await tx.execute<{ number: string; voided: boolean }>(sql`
+      SELECT o.number, EXISTS (SELECT 1 FROM fin.documents r
+                                WHERE r.company_id = o.company_id AND r.reverses_document_id = o.id) AS voided
+        FROM fin.documents o
+       WHERE (o.company_id, o.id) IN (
+         SELECT other.company_id, other.document_id
+           FROM fin.documents d
+           JOIN fin.open_items own ON own.company_id = d.company_id AND own.document_id = d.id
+                                  AND own.party_id = d.party_id
+           JOIN fin.allocations a ON a.company_id = own.company_id
+                                 AND own.id IN (a.debit_item_id, a.credit_item_id)
+           JOIN fin.open_items other ON other.company_id = a.company_id AND other.id <> own.id
+                                    AND other.id IN (a.debit_item_id, a.credit_item_id)
+          WHERE d.id = ANY (${`{${ids.join(',')}}`}::bigint[]))
+       ORDER BY o.number`);
+    return rows.map((row) => ({ number: row.number, voided: row.voided }));
   }
 
   /**
