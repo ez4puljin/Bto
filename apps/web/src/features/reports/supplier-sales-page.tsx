@@ -1,12 +1,15 @@
 import { Factory, FileDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useAuthState } from '@/app/auth-context';
 import { Combobox } from '@/components/combobox';
 import {
+  ButtonRow,
+  ChevronHead,
   EmptyState,
   FilterBar,
+  LinkRow,
   ListCard,
   ListTable,
   SegmentedControl,
@@ -34,12 +37,17 @@ import { formatMnt, formatQty } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { useAction } from '@/lib/use-action';
-import { type SupplierSalesDocument, type SupplierSalesReport, useSupplierSales } from './api';
+import {
+  type SupplierSalesDocument,
+  type SupplierSalesProduct,
+  type SupplierSalesReport,
+  useSupplierSales,
+} from './api';
 import { useBookOptions } from './books/book-api';
-import { PeekLink } from './books/record-peek';
+import { PeekLink, type RecordPeek } from './books/record-peek';
 import { usePeek } from './books/use-peek';
 import { idParam, useRange } from './report-helpers';
-import { RefreshControl } from './report-kit';
+import { RefreshControl, ROW_NAME } from './report-kit';
 import { type PdfColumn, reportPdf } from './report-pdf';
 
 const TABS = ['repDocuments', 'repProducts', 'otherProducts', 'moves'] as const;
@@ -204,36 +212,96 @@ function useRowTexts(): RowTexts {
   };
 }
 
+/**
+ * «Борлуулалт /Бараагаар/» on one product of the same days and the same order author, its documents
+ * open (owner 2026-12-22 «дээр нь дарахад тайлан руу үсэрдэг»). An author the report cannot be
+ * asked for (the customer app, unknown, several reps) shows as its groups by author instead.
+ */
+function productSalesHref(
+  report: SupplierSalesReport,
+  row: SupplierSalesProduct,
+  authorId: number | null,
+): string {
+  const params = new URLSearchParams({
+    from: report.from,
+    to: report.to,
+    src: 'WHOLESALE',
+    pr: String(row.productId),
+    prn: `${row.sku} - ${row.name}`,
+    dt: '1',
+  });
+  if (authorId) params.set('rep', String(authorId));
+  else params.set('by', 'user');
+  return `/reports/product-sales?${params.toString()}`;
+}
+
+/** Where a row leads: a product to the report of its sales, a document to its panel. */
+function targetOf(
+  tab: Tab,
+  report: SupplierSalesReport,
+  index: number,
+): { to: string } | { peek: RecordPeek } | null {
+  switch (tab) {
+    case 'repDocuments': {
+      const doc = report.repDocuments[index];
+      return doc ? { peek: documentPeek(doc) } : null;
+    }
+    case 'repProducts': {
+      const row = report.repProducts[index];
+      const only = report.reps.length === 1 ? (report.reps[0]?.id ?? null) : null;
+      return row ? { to: productSalesHref(report, row, only) } : null;
+    }
+    case 'otherProducts': {
+      const row = report.otherProducts[index];
+      return row ? { to: productSalesHref(report, row, row.app ? null : row.creatorId) } : null;
+    }
+    case 'moves': {
+      const move = report.moves[index];
+      return move ? { peek: { kind: 'transfer', id: move.transferId } } : null;
+    }
+  }
+}
+
+function documentPeek(doc: SupplierSalesDocument): RecordPeek {
+  if (doc.kind === 'CREDIT_NOTE') return { kind: 'creditNote', id: doc.id };
+  return doc.orderId ? { kind: 'order', id: doc.orderId } : { kind: 'invoice', id: doc.id };
+}
+
 function ReportTable(props: { tab: Tab; report: SupplierSalesReport }) {
   const { t } = useTranslation();
   const peek = usePeek();
   const texts = useRowTexts();
   const columns = COLUMNS[props.tab];
-  const specs: ColumnSpec[] = columns.map((column) => ({
-    key: column.key,
-    kind: column.kind,
-    ...(column.weight ? { weight: column.weight } : {}),
-    ...(column.drop ? { drop: column.drop } : {}),
-  }));
+  const specs: ColumnSpec[] = [
+    ...columns.map((column) => ({
+      key: column.key,
+      kind: column.kind,
+      ...(column.weight ? { weight: column.weight } : {}),
+      ...(column.drop ? { drop: column.drop } : {}),
+    })),
+    { key: 'chevron', kind: 'chevron' },
+  ];
   const table = tableOf(props.tab, props.report, texts);
-  const openDoc = (doc: SupplierSalesDocument) =>
-    doc.kind === 'CREDIT_NOTE'
-      ? { kind: 'creditNote' as const, id: doc.id }
-      : doc.orderId
-        ? { kind: 'order' as const, id: doc.orderId }
-        : { kind: 'invoice' as const, id: doc.id };
-  /** A cell on screen: a sales document's number opens its record. */
-  const cell = (rowIndex: number, index: number, text: string): ReactNode => {
+  /** A cell on screen: a document's number and a product's name open what the row opens. */
+  const cell = (target: ReturnType<typeof targetOf>, index: number, text: string): ReactNode => {
     const column = columns[index];
     if (!column) return null;
-    const doc = props.tab === 'repDocuments' ? props.report.repDocuments[rowIndex] : undefined;
-    if (doc && column.key === 'number') {
+    if (target && 'peek' in target && column.key === 'number') {
       return (
         <TableCell key={column.key} className="font-mono">
-          <PeekLink peek={openDoc(doc)} onOpen={peek.open}>
+          <PeekLink peek={target.peek} onOpen={peek.open}>
             {text}
           </PeekLink>
         </TableCell>
+      );
+    }
+    if (target && 'to' in target && column.key === 'name') {
+      return (
+        <TruncateCell key={column.key} text={text}>
+          <Link to={target.to} className={ROW_NAME}>
+            {text}
+          </Link>
+        </TruncateCell>
       );
     }
     if (column.kind === 'text') {
@@ -270,14 +338,24 @@ function ReportTable(props: { tab: Tab; report: SupplierSalesReport }) {
                 {t(`${L}.columns.${column.key}`)}
               </TableHead>
             ))}
+            <ChevronHead />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {table.rows.map((cells, rowIndex) => (
-            <TableRow key={rowIndex}>
-              {cells.map((text, index) => cell(rowIndex, index, text))}
-            </TableRow>
-          ))}
+          {table.rows.map((texts, rowIndex) => {
+            const target = targetOf(props.tab, props.report, rowIndex);
+            const cells = texts.map((text, index) => cell(target, index, text));
+            if (!target) return <TableRow key={rowIndex}>{cells}</TableRow>;
+            return 'to' in target ? (
+              <LinkRow key={rowIndex} to={target.to}>
+                {cells}
+              </LinkRow>
+            ) : (
+              <ButtonRow key={rowIndex} onOpen={() => peek.open(target.peek)}>
+                {cells}
+              </ButtonRow>
+            );
+          })}
           <TableRow className="font-semibold">
             {columns.slice(0, lead).map((column, index) => (
               <TableCell key={column.key}>{index === 0 ? t('reports.common.total') : ''}</TableCell>
@@ -287,6 +365,7 @@ function ReportTable(props: { tab: Tab; report: SupplierSalesReport }) {
                 {text}
               </TableCell>
             ))}
+            <TableCell />
           </TableRow>
         </TableBody>
       </ListTable>
