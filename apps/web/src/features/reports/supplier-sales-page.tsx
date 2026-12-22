@@ -27,8 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompany } from '@/features/company/api';
-import { useOrgDetails } from '@/features/documents/storage';
+import { useOrganisation } from '@/features/company/api';
 import { DateRangeFilter } from '@/features/finance/date-range-filter';
 import type { ColumnKind, ColumnSpec } from '@/lib/column-layout';
 import { formatUbMinute } from '@/lib/dayjs';
@@ -471,8 +470,7 @@ export function SupplierSalesPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const recordPdf = useRecordSupplierSalesPdf();
   const auth = useAuthState();
-  const company = useCompany();
-  const [org] = useOrgDetails();
+  const org = useOrganisation();
   const texts = useRowTexts();
   const tabParam = search.get('tab');
   const tab: Tab = TABS.find((value) => value === tabParam) ?? 'repDocuments';
@@ -496,17 +494,15 @@ export function SupplierSalesPage() {
     setBusy(true);
     await action.run(async () => {
       const table = tableOf(view, value, texts);
-      const legal = company.data;
-      const registerNo = legal?.registerNo || org.registerNo;
       const orgLines = [
-        legal?.legalName ?? org.name ?? t('brand.company'),
+        org.name,
         [
-          registerNo ? t(`${L}.pdf.register`, { value: registerNo }) : '',
-          legal?.tin ? t(`${L}.pdf.tin`, { value: legal.tin }) : '',
+          org.registerNo ? t(`${L}.pdf.register`, { value: org.registerNo }) : '',
+          org.tin ? t(`${L}.pdf.tin`, { value: org.tin }) : '',
         ]
           .filter(Boolean)
           .join('   '),
-        org.address ?? '',
+        org.address,
         [
           org.phone ? t(`${L}.pdf.phone`, { value: org.phone }) : '',
           org.email ? t(`${L}.pdf.email`, { value: org.email }) : '',

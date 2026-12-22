@@ -400,6 +400,7 @@ export {
   stockProblemSheets,
 } from '../modules/stock-problems/schema';
 export { marketingImages, marketingImageSettings } from '../modules/marketing/schema';
+export { companyProfiles } from '../modules/fin-bridge/schema';
 export {
   facebookConversations,
   facebookMessages,

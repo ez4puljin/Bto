@@ -168,6 +168,52 @@
         ]
       }
     },
+    "/api/v1/company/profile": {
+      "put": {
+        "operationId": "Company_saveProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyProfileUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "company"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "Auth_login",
@@ -72014,6 +72060,54 @@
           "refs"
         ]
       },
+      "CompanyProfile": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "description": "Address on the letterhead"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "Phone numbers as printed"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "description": "City or province a paper is written in"
+          },
+          "directorTitle": {
+            "type": "string",
+            "nullable": true,
+            "description": "The signer's position"
+          },
+          "directorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who signs and approves"
+          },
+          "accountantName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The chief accountant who signs"
+          }
+        },
+        "required": [
+          "address",
+          "phone",
+          "email",
+          "city",
+          "directorTitle",
+          "directorName",
+          "accountantName"
+        ]
+      },
       "Company": {
         "type": "object",
         "properties": {
@@ -72067,6 +72161,14 @@
             "items": {
               "$ref": "#/components/schemas/CompanyBranch"
             }
+          },
+          "profile": {
+            "description": "The letterhead and the signers of official papers and report headers (ADR-0383)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CompanyProfile"
+              }
+            ]
           }
         },
         "required": [
@@ -72079,7 +72181,8 @@
           "fiscalYearStartMonth",
           "status",
           "taxRegistrations",
-          "branches"
+          "branches",
+          "profile"
         ]
       },
       "CompanyUpdateRequest": {
@@ -72106,6 +72209,55 @@
           "legalName",
           "registerNo",
           "tin"
+        ]
+      },
+      "CompanyProfileUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "directorTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "directorName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "accountantName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "address",
+          "phone",
+          "email",
+          "city",
+          "directorTitle",
+          "directorName",
+          "accountantName"
         ]
       },
       "LoginRequest": {

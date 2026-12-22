@@ -30,7 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompanyName } from '@/features/company/api';
+import { useOrganisation } from '@/features/company/api';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { saveBlob } from '@/lib/download';
 import { formatMnt, formatTugrik } from '@/lib/money';
@@ -415,15 +415,18 @@ export function AgingPrintPage() {
   const { t } = useTranslation();
   const filter = useAgingFilter();
   const report = useAging(filter);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = `${t('reports.aging.title')} ${report.data?.date ?? ''}`.trim();
   return (
-    <PrintFrame ready={report.data !== undefined} error={report.error} title={title}>
+    <PrintFrame
+      ready={report.data !== undefined && organisation.ready}
+      error={report.error}
+      title={title}
+    >
       {() =>
         report.data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
             <PrintHeading
-              company={company}
               title={title}
               note={
                 filter.settlementGroup

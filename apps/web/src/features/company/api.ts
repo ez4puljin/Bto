@@ -3,10 +3,12 @@ import type { components } from '@tugeel/api-client';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
+import { typedDetails } from './typed-details';
 
 type Schemas = components['schemas'];
 export type Company = Schemas['Company'];
 export type CompanyUpdate = Schemas['CompanyUpdateRequest'];
+export type CompanyProfile = Schemas['CompanyProfile'];
 
 const KEY = ['company'] as const;
 
@@ -25,6 +27,55 @@ export function useCompany() {
 export function useCompanyName(): string {
   const { t } = useTranslation();
   return useCompany().data?.legalName ?? t('brand.company');
+}
+
+/** The organisation as papers print it: '' where nothing is given. */
+export type Organisation = {
+  /** The company has loaded (or failed to): a print dialog may open. */
+  ready: boolean;
+  name: string;
+  registerNo: string;
+  tin: string;
+} & Record<keyof CompanyProfile, string>;
+
+/** Whether the organisation's details were ever saved on the server. */
+export const hasProfile = (profile: CompanyProfile) =>
+  Object.values(profile).some((value) => value !== null);
+
+/**
+ * «Байгууллагын мэдээлэл» (ADR-0383), the one source of every letterhead, report header and
+ * director's signature. Until it is first saved on the server, what this computer kept before
+ * then («Бичиг баримт», 2026-12-21) stands in.
+ */
+export function useOrganisation(): Organisation {
+  const company = useCompany();
+  const name = useCompanyName();
+  const profile = company.data?.profile;
+  const typed = profile && !hasProfile(profile) ? typedDetails() : null;
+  const of = (key: keyof CompanyProfile) => profile?.[key] ?? typed?.[key] ?? '';
+  return {
+    ready: !company.isPending,
+    name,
+    registerNo: company.data?.registerNo ?? typed?.registerNo ?? '',
+    tin: company.data?.tin ?? '',
+    address: of('address'),
+    phone: of('phone'),
+    email: of('email'),
+    city: of('city'),
+    directorTitle: of('directorTitle'),
+    directorName: of('directorName'),
+    accountantName: of('accountantName'),
+  };
+}
+
+export function useSaveCompanyProfile() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CompanyProfile) =>
+      unwrap(await api.PUT('/api/v1/company/profile', { body })),
+    onSuccess: (company) => queryClient.setQueryData(KEY, company),
+  });
 }
 
 export function useUpdateCompany() {

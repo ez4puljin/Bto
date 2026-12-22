@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompanyName } from '@/features/company/api';
+import { useOrganisation } from '@/features/company/api';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { saveBlob } from '@/lib/download';
 import { formatCount, formatQty, formatTugrik } from '@/lib/money';
@@ -329,15 +329,18 @@ export function StockPrintPage() {
   const { t } = useTranslation();
   const filter = useStockFilter();
   const report = useStockPrint(filter);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = `${t('reports.stock.title')} ${report.data?.date ?? ''}`.trim();
   return (
-    <PrintFrame ready={report.data !== undefined} error={report.error} title={title}>
+    <PrintFrame
+      ready={report.data !== undefined && organisation.ready}
+      error={report.error}
+      title={title}
+    >
       {() =>
         report.data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
             <PrintHeading
-              company={company}
               title={title}
               note={`${t(`reports.stock.filters.${filter.filter}`)} · ${t('reports.stock.slowDaysOption', { days: filter.slowDays })}`}
             />

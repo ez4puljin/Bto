@@ -18,7 +18,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompanyName } from '@/features/company/api';
+import { useOrganisation } from '@/features/company/api';
+import { CompanyHead } from '@/features/company/company-head';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatMnt } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
@@ -217,15 +218,19 @@ export function OpeningCheckPrintPage() {
   const [search] = useSearchParams();
   const asked = search.get('date');
   const report = useOpeningCheck(asked && DATE.test(asked) ? asked : null);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = `${t('finance.reports.openingCheck.title')} ${report.data?.date ?? ''}`;
   return (
-    <PrintFrame ready={report.data !== undefined} error={report.error} title={title}>
+    <PrintFrame
+      ready={report.data !== undefined && organisation.ready}
+      error={report.error}
+      title={title}
+    >
       {() =>
         report.data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
             <div>
-              <p className="text-[0.8125rem] font-semibold">{company}</p>
+              <CompanyHead className="mb-1" />
               <h1 className="text-[1rem] font-semibold">{title}</h1>
             </div>
             <OpeningCheckTable report={report.data} print />

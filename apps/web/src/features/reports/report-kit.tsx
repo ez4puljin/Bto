@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { TableCell } from '@/components/ui/table';
+import { CompanyHead } from '@/features/company/company-head';
 import { formatMnt } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { useRefreshReports, useRefreshState } from './api';
@@ -100,11 +101,11 @@ export function AmountCell(props: { value: string | null; className?: string }) 
   );
 }
 
-/** The company name and the report's title on paper. */
-export function PrintHeading(props: { company: string; title: string; note?: string }) {
+/** The organisation (ADR-0383) and the report's title on paper. */
+export function PrintHeading(props: { title: string; note?: string }) {
   return (
     <div>
-      <p className="text-[0.8125rem] font-semibold">{props.company}</p>
+      <CompanyHead className="mb-1" />
       <h1 className="text-[1rem] font-semibold">{props.title}</h1>
       {props.note ? <p className="text-[0.75rem]">{props.note}</p> : null}
     </div>

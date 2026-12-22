@@ -15,7 +15,18 @@ import {
 
 type Company = components['schemas']['Company'];
 
+const NO_PROFILE: Company['profile'] = {
+  address: null,
+  phone: null,
+  email: null,
+  city: null,
+  directorTitle: null,
+  directorName: null,
+  accountantName: null,
+};
+
 const COMPANY: Company = {
+  profile: NO_PROFILE,
   code: 'BO',
   legalName: 'Бүтэн-Оргил ХХК',
   registerNo: null,
@@ -118,5 +129,47 @@ describe('«Компани» (ADR-0084)', () => {
     const card = await identityCard();
     expect(card.getByText('Бүтэн-Оргил ХХК')).toBeInTheDocument();
     expect(card.queryByRole('button', { name: EDIT })).toBeNull();
+  });
+
+  it('offers what this computer kept, saves it for everyone, and the paper reads it (ADR-0383)', async () => {
+    window.localStorage.setItem(
+      'tugeel.officeDocs.org.v1',
+      JSON.stringify({ address: 'Мөрөн сум', directorName: 'Б.Болд', city: '' }),
+    );
+    let sent: unknown;
+    let company = COMPANY;
+    renderApp(
+      '/company',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/company': () => json(company),
+        'PUT /api/v1/company/profile': async (request) => {
+          sent = await request.json();
+          company = { ...COMPANY, profile: { ...NO_PROFILE, ...(sent as object) } };
+          return json(company);
+        },
+      }),
+    );
+    const card = within(await screen.findByRole('region', { name: mn.company.profile.title }));
+    expect(card.getByText(mn.company.profile.typedHint)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(
+      card.getByRole('button', {
+        name: mn.common.editRecord.replace('{{name}}', mn.company.profile.title),
+      }),
+    );
+    expect(card.getByLabelText(mn.company.profile.fields.address)).toHaveValue('Мөрөн сум');
+    await user.type(card.getByLabelText(mn.company.profile.fields.phone), '99112233');
+    await user.click(card.getByRole('button', { name: mn.common.save }));
+    await waitFor(() =>
+      expect(sent).toEqual({
+        ...NO_PROFILE,
+        address: 'Мөрөн сум',
+        directorName: 'Б.Болд',
+        phone: '99112233',
+      }),
+    );
+    expect(await card.findByText('99112233')).toBeInTheDocument();
+    expect(card.getByText(mn.company.profile.hint)).toBeInTheDocument();
+    window.localStorage.clear();
   });
 });

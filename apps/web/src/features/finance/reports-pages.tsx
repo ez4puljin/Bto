@@ -25,7 +25,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useCompanyName } from '@/features/company/api';
+import { useOrganisation } from '@/features/company/api';
+import { CompanyHead } from '@/features/company/company-head';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatMnt } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
@@ -300,15 +301,19 @@ export function TrialBalancePrintPage() {
   const to = search.get('to') ?? businessDate();
   const all = search.get('all') === '1';
   const report = useTrialBalance(DATE.test(from) && DATE.test(to) ? { from, to, all } : null);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = `${t('finance.reports.trialBalance.title')} ${from} – ${to}`;
   return (
-    <PrintFrame ready={report.data !== undefined} error={report.error} title={title}>
+    <PrintFrame
+      ready={report.data !== undefined && organisation.ready}
+      error={report.error}
+      title={title}
+    >
       {() =>
         report.data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
             <div>
-              <p className="text-[0.8125rem] font-semibold">{company}</p>
+              <CompanyHead className="mb-1" />
               <h1 className="text-[1rem] font-semibold">{title}</h1>
             </div>
             <TrialBalanceTable report={report.data} print />
@@ -547,15 +552,19 @@ export function VatPrintPage() {
   const [search] = useSearchParams();
   const period = search.get('period') ?? businessDate().slice(0, 7);
   const report = useVatReport(PERIOD.test(period) ? period : null);
-  const company = useCompanyName();
+  const organisation = useOrganisation();
   const title = `${t('finance.reports.vat.title')} ${period}`;
   return (
-    <PrintFrame ready={report.data !== undefined} error={report.error} title={title}>
+    <PrintFrame
+      ready={report.data !== undefined && organisation.ready}
+      error={report.error}
+      title={title}
+    >
       {() =>
         report.data ? (
           <div className="flex flex-col gap-3 text-[0.75rem]">
             <div>
-              <p className="text-[0.8125rem] font-semibold">{company}</p>
+              <CompanyHead className="mb-1" />
               <h1 className="text-[1rem] font-semibold">{title}</h1>
             </div>
             <VatSheet report={report.data} print />

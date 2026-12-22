@@ -52,6 +52,22 @@ export interface paths {
         patch: operations["Company_update"];
         trace?: never;
     };
+    "/api/v1/company/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Company_saveProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -18569,6 +18585,21 @@ export interface components {
             status: "ACTIVE" | "INACTIVE";
             refs: components["schemas"]["CompanyBranchRef"][];
         };
+        CompanyProfile: {
+            /** @description Address on the letterhead */
+            address: string | null;
+            /** @description Phone numbers as printed */
+            phone: string | null;
+            email: string | null;
+            /** @description City or province a paper is written in */
+            city: string | null;
+            /** @description The signer's position */
+            directorTitle: string | null;
+            /** @description Who signs and approves */
+            directorName: string | null;
+            /** @description The chief accountant who signs */
+            accountantName: string | null;
+        };
         Company: {
             /**
              * @description The Finance Core company code (bto.company_code)
@@ -18590,6 +18621,8 @@ export interface components {
             taxRegistrations: components["schemas"]["CompanyTaxRegistration"][];
             /** @description Branches mapped from source systems */
             branches: components["schemas"]["CompanyBranch"][];
+            /** @description The letterhead and the signers of official papers and report headers (ADR-0383) */
+            profile: components["schemas"]["CompanyProfile"];
         };
         CompanyUpdateRequest: {
             legalName: string;
@@ -18597,6 +18630,15 @@ export interface components {
             registerNo: string | null;
             /** @description Taxpayer number: 11 digits for a company; null or blank clears it */
             tin: string | null;
+        };
+        CompanyProfileUpdateRequest: {
+            address: string | null;
+            phone: string | null;
+            email: string | null;
+            city: string | null;
+            directorTitle: string | null;
+            directorName: string | null;
+            accountantName: string | null;
         };
         LoginRequest: {
             /**
@@ -40953,6 +40995,38 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CompanyUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Company"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Company_saveProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyProfileUpdateRequest"];
             };
         };
         responses: {

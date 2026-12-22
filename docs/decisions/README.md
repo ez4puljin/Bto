@@ -361,6 +361,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0121](ADR-0121-purchase-order-truck-loads.md) | The purchase order's front page (tiles, status counts, suppliers by orderer as cards with their lines, status moves and the orderer in place) and its truck loads: `trucks`, `purchase_order_loads`, a supplier rides whole on one load or none, «Машины ачилт» beside the groups; the order shows no status of its own (migration `0056_po_loads`) | Accepted | 2026-10-30 |
 | [ADR-0120](ADR-0120-faster-development-manual-testing.md) | Faster development: the owner tests by hand on dev, `pnpm check:quick` before a pull request and CI's full check before the merge, an ADR only for a decision, up to three worker sessions, agent bug hunts between slices; automated integration and integrity tests stay for every change that moves stock, money or rights | Accepted | 2026-10-29 |
 | [ADR-0382](ADR-0382-credit-sale-delete.md) | A till's sale on credit is deleted like any other: its own invoice, the debt and the books' documents go with it (migration `0223`, `purge_pos_sale`); refused once the debt was settled, returned, waived or voided | Proposed (amends ADR-0367 #8) | 2026-12-16 |
+| [ADR-0383](ADR-0383-organisation-details.md) | The organisation's details (letterhead, contacts, signers) are kept once on the server and every paper and report header reads them | Accepted | 2026-12-22 |
 
 ## Template
 
