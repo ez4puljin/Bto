@@ -198,6 +198,8 @@ export default function StaffLayout() {
                       {/* «KPI-ийн үнэлгээ» (ADR-0385): the server lists only one's own to rate. */}
                       <Stack.Screen name="ratings/index" />
                       <Stack.Screen name="ratings/rate" />
+                      {/* «Борлуулалтын биелэлт» (ADR-0394): in the menu of who a sales plan concerns. */}
+                      <Stack.Screen name="sales-progress/index" />
                       {/* «Ирц» (ADR-0131): everyone's. */}
                       <Stack.Screen name="attendance/index" />
                       <Stack.Screen name="attendance/history" />

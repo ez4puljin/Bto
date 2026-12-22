@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { DB } from '../../src/common/db/db.tokens';
 import type { Db } from '../../src/common/db/db.types';
+import { SalesPlansService } from '../../src/modules/store-kpi/services/sales-plans.service';
 import { connectAs, createHttpApp, sqlStateOf } from '../harness/apps';
 import { idempotency } from '../harness/catalog';
 import { bearer, customRoleUser, uniquePhone } from '../harness/identity';
@@ -392,6 +393,85 @@ describe('store-kpi: sales plans and the KPIs they score', () => {
       daysLeft: 1,
       dailyNeeded: '2000000.00',
     });
+  });
+
+  it('shows every staff member the approved plans, the tills’ sales and the best sellers', async () => {
+    const path = '/api/v1/reports/sales-progress';
+    const outsider = await customRoleUser(app, admin, ['pos.read']);
+    const read = async (period: string, token = outsider) =>
+      (await http().get(path).query({ period }).set(bearer(token)).expect(200)).body as {
+        month: string;
+        points: string[];
+        tills: { tillId: number; net: string; nets: string[] }[];
+        places: { tillId: number; mine: boolean; entries: Record<string, unknown>[] }[];
+      };
+    await http().get(path).query({ period: 'TODAY' }).expect(401);
+    await http().get(path).query({ period: 'YEAR' }).set(bearer(outsider)).expect(422);
+
+    const till = (view: Awaited<ReturnType<typeof read>>, id: number) =>
+      view.tills.find((row) => row.tillId === id);
+    // The suggestion's test above put a million on each of the fourteen days before today.
+    const week = await read('WEEK');
+    expect(week.points).toHaveLength(7);
+    expect(week.points.at(-1)).toBe(hall.today);
+    expect(till(week, liquor.id)).toMatchObject({ net: '6000000.00' });
+    expect(till(week, liquor.id)?.nets.at(-1)).toBe('0.00');
+    const place = week.places.find((row) => row.tillId === liquor.id);
+    expect(place).toMatchObject({ mine: false });
+    expect(place?.entries.find((row) => row.userId === dorj)).toMatchObject({
+      plan: '2000000.00',
+      actual: '0.00',
+      percent: '0.00',
+      state: 'ON_TRACK',
+      expected: '0.00',
+      today: '0.00',
+      todayNeeded: '2000000.00',
+      daysLeft: 1,
+      mine: false,
+    });
+    // No plan of the hall is approved for this month: only what it sold is said.
+    expect(week.places.find((row) => row.tillId === hall.till.id)?.entries).toMatchObject([
+      { userId: null, plan: null, state: null, percent: null },
+    ]);
+
+    // Today by the hour: one product sold twice and brought back once.
+    const product = await hall.product(`${Date.now()}`, 'Сүү', '9000', '20');
+    const line = async (saleId: number, qty: string, total: string) =>
+      db.execute(
+        sql`INSERT INTO pos_sale_lines (sale_id, line_no, product_id, product_unit_id, product_sku,
+              product_name, uom_name, qty, factor_snapshot, qty_base, basis, list_price, unit_price,
+              discount_amount, subtotal, total, vat_type, vat_rate_pct, vat_amount)
+            SELECT ${saleId}, 1, p.id, u.id, p.sku, p.name, 'ш', ${qty}, 1, ${qty}, 'RETAIL',
+                   0, 0, 0, ${total}, ${total}, p.vat_type, 10, 0
+            FROM products p JOIN product_units u ON u.product_id = p.id AND u.is_base
+            WHERE p.id = ${product.id} AND u.superseded_at IS NULL`,
+      );
+    const sale = await sold(hall.till, anu, hall.today, '50000');
+    await line(sale, '5', '50000');
+    await line(await sold(hall.till, bat, hall.today, '10000', sale), '1', '10000');
+    const now = await read('TODAY');
+    expect(till(now, hall.till.id)).toMatchObject({ net: '40000.00' });
+    expect(till(now, hall.till.id)?.nets[now.points.indexOf('21')]).toBe('40000.00');
+
+    const products = (
+      await http()
+        .get(`${path}/products`)
+        .query({ period: 'TODAY', tillId: hall.till.id })
+        .set(bearer(outsider))
+        .expect(200)
+    ).body as { byAmount: unknown[]; byQty: unknown[] };
+    const best = { productId: product.id, qty: '4.000', net: '40000.00' };
+    expect(products.byAmount).toMatchObject([best]);
+    expect(products.byQty).toMatchObject([best]);
+
+    const status = async (token: string) =>
+      (await http().get(`${path}/status`).set(bearer(token)).expect(200)).body as unknown;
+    expect(await status(outsider)).toEqual({ concerned: false });
+    expect(await status(admin)).toEqual({ concerned: true });
+    const plans = app.get(SalesPlansService);
+    expect(await plans.concerns(anu, cashierPosition, hall.today)).toBe(true);
+    expect(await plans.concerns(dorj, null, hall.today)).toBe(true);
+    expect(await plans.concerns(anu, null, hall.today)).toBe(false);
   });
 
   it('scores the plan and the race in the month’s payroll, and follows a changed plan', async () => {

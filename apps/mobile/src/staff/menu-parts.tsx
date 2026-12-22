@@ -10,6 +10,7 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarRange,
+  ChartColumn,
   ClipboardCheck,
   ClipboardList,
   ClipboardPen,
@@ -52,6 +53,7 @@ import { readJson, userKey, writeJson } from '../device/storage';
 import { useTeamStatus } from '../api/roster';
 import { useStoreReceivingCounts } from '../api/store-receivings';
 import { useRatingsStatus } from '../payroll/ratings-api';
+import { useProgressStatus } from '../progress/api';
 import {
   isRep,
   mayRecordFacility,
@@ -93,6 +95,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   voidReviews: { Icon: Video, color: colors.tint.purple },
   handover: { Icon: ClipboardCheck, color: colors.tint.purple },
   kpiRatings: { Icon: Star, color: colors.tint.orange },
+  salesProgress: { Icon: ChartColumn, color: colors.tint.blue },
   shelfPhotos: { Icon: Store, color: colors.tint.green },
   labels: { Icon: Tag, color: colors.tint.orange },
   stock: { Icon: Boxes, color: colors.tint.blue },
@@ -151,7 +154,11 @@ export function useStaffMenu(): {
   const receivings = useStoreReceivingCounts(mayStoreReceive(me)).data;
   const ratings = useRatingsStatus().data;
   const kpiEvaluator = ratings?.evaluator ?? false;
-  const groups = useMemo(() => menuOf(me, { kpiEvaluator }), [me, kpiEvaluator]);
+  const salesPlan = useProgressStatus().data?.concerned ?? false;
+  const groups = useMemo(
+    () => menuOf(me, { kpiEvaluator, salesPlan }),
+    [me, kpiEvaluator, salesPlan],
+  );
   // «Орчны хяналт» (ADR-0271): what is left of today's sheet keeps its count on the menu and home.
   const facility = useFacilityStatus(
     mayRecordFacility(me) || mayTakeCleaningPhotos(me) || mayTakeShelfPhotos(me),

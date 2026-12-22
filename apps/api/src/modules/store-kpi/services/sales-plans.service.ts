@@ -514,6 +514,25 @@ export class SalesPlansService {
     }));
   }
 
+  /** Whether a till's plan is this position's KPI, or this person has a plan of the day's month. */
+  async concerns(userId: number, positionId: number | null, day: string): Promise<boolean> {
+    const [places, own] = await Promise.all([
+      this.db.select().from(storeSalesPlanPlaces),
+      this.db
+        .select({ id: storeSalesPlans.id })
+        .from(storeSalesPlans)
+        .where(and(eq(storeSalesPlans.userId, userId), eq(storeSalesPlans.month, day.slice(0, 7))))
+        .limit(1),
+    ]);
+    return (
+      own.length > 0 ||
+      places.some(
+        (place) =>
+          place.mode !== null && positionId !== null && place.positionIds.includes(positionId),
+      )
+    );
+  }
+
   /** For payroll: whose KPI reads which approved plan. */
   async approved(month: string): Promise<ApprovedPlans> {
     const [plans, places] = await Promise.all([

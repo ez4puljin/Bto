@@ -46,6 +46,7 @@ export type MenuKey =
   | 'voidReviews'
   | 'handover'
   | 'kpiRatings'
+  | 'salesProgress'
   | 'shelfPhotos'
   | 'labels'
   | 'stock'
@@ -85,9 +86,10 @@ type Rights = Pick<Me, 'permissions'>;
 
 /**
  * The groups with what this person may open, in the order «Цэс» draws them; an empty one is gone.
- * `kpiEvaluator`: a KPI item names this person (ADR-0385), which no right says; the server does.
+ * `kpiEvaluator`: a KPI item names this person (ADR-0385), and `salesPlan`: a till's sales plan
+ * concerns them (ADR-0394); no right says either, the server does.
  */
-export function menuOf(me: Rights, { kpiEvaluator = false } = {}): MenuGroup[] {
+export function menuOf(me: Rights, { kpiEvaluator = false, salesPlan = false } = {}): MenuGroup[] {
   const rep = isRep(me);
   const groups: MenuGroup[] = [
     {
@@ -138,6 +140,8 @@ export function menuOf(me: Rights, { kpiEvaluator = false } = {}): MenuGroup[] {
         ...(mayRecordFacility(me) ? [{ key: 'handover' as const, href: '/handover' }] : []),
         // «KPI-ийн үнэлгээ» (ADR-0385): whoever rates someone's KPI items.
         ...(kpiEvaluator ? [{ key: 'kpiRatings' as const, href: '/ratings' }] : []),
+        // «Борлуулалтын биелэлт» (ADR-0394): whoever a till's sales plan concerns.
+        ...(salesPlan ? [{ key: 'salesProgress' as const, href: '/sales-progress' }] : []),
         ...(mayTakeShelfPhotos(me) ? [{ key: 'shelfPhotos' as const, href: '/shelf' }] : []),
         // «Үнийн шошго»: the store seller's, who prints the labels of their till's products; every
         // holder of the label right too (owner 2026-12-12).
@@ -202,6 +206,7 @@ const FIRST_FAVOURITES: readonly MenuKey[] = [
   'cleaningPhotos',
   'handover',
   'kpiRatings',
+  'salesProgress',
   'shelfPhotos',
   'rep',
   'visits',

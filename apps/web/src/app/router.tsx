@@ -201,6 +201,7 @@ import { PosSettingsPage } from '@/features/pos/settings-page';
 import { PosTillSettingsPage } from '@/features/pos/till-settings-page';
 import { PosHandinsPage } from '@/features/pos/handins-page';
 import { SalesPlansPage } from '@/features/pos/plans-page';
+import { SalesProgressPage } from '@/features/pos/progress-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
 import { PosConversionDetailPage } from '@/features/pos/conversion-detail-page';
@@ -1268,6 +1269,8 @@ function posRoutes(): RouteObject[] {
     { path: 'pos/sales', handle: { width: 'wide' }, element: read(<PosSalesPage />) },
     // ADR-0310: a month of what the tills handed in against what they sold, with its charts.
     { path: 'pos/handins', handle: { width: 'wide' }, element: read(<PosHandinsPage />) },
+    // ADR-0394: how far the plans got, the tills' sales and the best sellers: every signed-in person.
+    { path: 'pos/progress', handle: { width: 'record' }, element: <SalesProgressPage /> },
     // ADR-0386: the tills' sales plans of a month, how far each got, and their charts.
     {
       path: 'pos/plans',
