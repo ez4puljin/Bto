@@ -33,3 +33,7 @@ An ADMIN cannot change the rights (permissions, admin grant) of their own bound 
 ## Verification
 
 `hr-positions.int-spec.ts`: ADMIN configuration, required registration, existing role IDs and company mirror, password guard, next-month rate upsert, legacy mapping, dated reassignment, ADMIN/self-access, canonical labels and monetary privacy. Existing workforce/directory registration fixtures select explicit catalog positions. `hr-position-guards.spec.ts`: current/past rate/assignment immutability, insert month limits, deferred direct-role drift guards and table truncation refusal. Payroll's position integration suite covers resulting runs and the explicit legacy fallback.
+
+## Direct manager and the positions' catalogue (ADR-0378)
+
+`hr_employees.manager_user_id` is the employee's «Шууд дарга»: another staff user, never the person themselves (a CHECK) and never someone who reports to them (`WorkforceService.setManager` walks the chain). `PUT /hr/staff/:userId/manager` (`hr.attendance.manage`) `{ managerUserId: number | null }` → `HrStaff`, which adds `managerUserId` and `managerName`. Payroll reads it to name who scores a manager-scored KPI item. `PositionsService.catalog(executor)` lists every position's id, name, `archivedAt` and head count without its rights, for payroll's «Албан тушаалын KPI»; the caller checks its own right.

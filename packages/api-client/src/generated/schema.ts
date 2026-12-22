@@ -6258,6 +6258,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/staff/{userId}/manager": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Workforce_setManager"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/staff/{userId}/photo": {
         parameters: {
             query?: never;
@@ -7166,6 +7182,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["Payroll_applyTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_positionPays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/positions/{positionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_positionPay"];
+        put: operations["Payroll_savePositionPay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/positions/{positionId}/salaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Payroll_applyPositionPay"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -25186,6 +25250,9 @@ export interface components {
             district: string | null;
             jobLevel: components["schemas"]["HrJobLevel"] | null;
             leftReasonKind: components["schemas"]["HrLeftReasonKind"] | null;
+            /** @description «Шууд дарга» (ADR-0378) */
+            managerUserId: number | null;
+            managerName: string | null;
             children: components["schemas"]["HrStaffChild"][];
         };
         HrStaffRequest: {
@@ -25212,6 +25279,10 @@ export interface components {
         };
         HrStaffPasswordRequest: {
             password: string;
+        };
+        HrStaffManagerRequest: {
+            /** @description «Шууд дарга»; null = nobody */
+            managerUserId: number | null;
         };
         HrStaffPhotoRequest: {
             fileId: number | null;
@@ -25899,6 +25970,12 @@ export interface components {
         PayrollRunStatus: "DRAFT" | "REVIEW" | "APPROVED";
         /** @enum {string} */
         KpiSource: "ATTENDANCE" | "MANUAL";
+        /** @enum {string} */
+        KpiEvaluatorKind: "MANAGER" | "USER" | "AUTO";
+        /** @enum {string} */
+        KpiFrequency: "MONTHLY" | "QUARTERLY" | "HALF_YEARLY" | "YEARLY";
+        /** @enum {string} */
+        KpiRule: "SCORE";
         PayrollPayslipItem: {
             id: number;
             key: string;
@@ -25924,6 +26001,12 @@ export interface components {
             scoredByName: string | null;
             /** Format: date-time */
             scoredAt: string | null;
+            /** @description A score below this percent earns nothing (ADR-0378); null: no threshold */
+            thresholdPercent: string | null;
+            evaluatorKind: components["schemas"]["KpiEvaluatorKind"] | null;
+            evaluatorName: string | null;
+            frequency: components["schemas"]["KpiFrequency"];
+            rule: components["schemas"]["KpiRule"];
         };
         /** @enum {string} */
         PayrollAdjustmentKind: "ADDITION" | "DEDUCTION";
@@ -26282,6 +26365,98 @@ export interface components {
             /** Format: date-time */
             updatedAt: string | null;
         };
+        PayrollPositionKpiItem: {
+            key: string;
+            name: string;
+            source: components["schemas"]["KpiSource"];
+            /**
+             * @description What a full score pays for one period
+             * @example 300000.00
+             */
+            amount: string;
+            sort: number;
+            /**
+             * @description A percent 0–100 as text: a score below it earns nothing; «0» = no threshold
+             * @example 80
+             */
+            thresholdPercent: string;
+            evaluatorKind: components["schemas"]["KpiEvaluatorKind"];
+            /** @description The named employee (USER) */
+            evaluatorUserId: number | null;
+            evaluatorName: string | null;
+            frequency: components["schemas"]["KpiFrequency"];
+            rule: components["schemas"]["KpiRule"];
+        };
+        PayrollPositionPay: {
+            positionId: number;
+            name: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** @description People holding the position now */
+            employeeCount: number;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            baseSalary: string;
+            items: components["schemas"]["PayrollPositionKpiItem"][];
+            /**
+             * @description The monthly items' sum
+             * @example 300000.00
+             */
+            kpiMonthlyTotal: string;
+            /**
+             * @description Base salary + the monthly KPI amount
+             * @example 300000.00
+             */
+            monthlyTotal: string;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedByName: string | null;
+        };
+        PayrollPositionKpiItemRequest: {
+            /** @description Send the key of an existing item back so its score survives; omit for a new item */
+            key?: string | null;
+            name: string;
+            source: components["schemas"]["KpiSource"];
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            amount: string;
+            sort?: number | null;
+            /**
+             * @description A percent 0–100 as text: a score below it earns nothing; «0» = no threshold
+             * @example 80
+             */
+            thresholdPercent: string;
+            /** @description MANAGER: the direct manager; USER: evaluatorUserId; AUTO: an automatic source */
+            evaluatorKind: components["schemas"]["KpiEvaluatorKind"];
+            evaluatorUserId?: number | null;
+            frequency: components["schemas"]["KpiFrequency"];
+            rule?: components["schemas"]["KpiRule"] | null;
+        };
+        PayrollPositionPayRequest: {
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            baseSalary: string;
+            /** @description Any number of items */
+            items: components["schemas"]["PayrollPositionKpiItemRequest"][];
+        };
+        PayrollPositionApplyRequest: {
+            /**
+             * @description From when the holders' salaries take the position's amounts
+             * @enum {string}
+             */
+            effective: "THIS_MONTH" | "NEXT_MONTH";
+        };
+        PayrollPositionApplyResult: {
+            /** @description How many employees took the amounts */
+            applied: number;
+            position: components["schemas"]["PayrollPositionPay"];
+        };
         PayrollTermsRequest: {
             paysSocialInsurance: boolean;
             active: boolean;
@@ -26371,6 +26546,11 @@ export interface components {
             scoredByName: string | null;
             /** Format: date-time */
             scoredAt: string | null;
+            /** @description Below it the item earns nothing */
+            thresholdPercent: string | null;
+            evaluatorKind: components["schemas"]["KpiEvaluatorKind"] | null;
+            evaluatorName: string | null;
+            frequency: components["schemas"]["KpiFrequency"];
         };
         PayrollScoringLine: {
             lineId: number;
@@ -55596,6 +55776,40 @@ export interface operations {
             };
         };
     };
+    Workforce_setManager: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HrStaffManagerRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HrStaff"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Workforce_setPhoto: {
         parameters: {
             query?: never;
@@ -57891,6 +58105,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollTerms"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_positionPays: {
+        parameters: {
+            query?: {
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPositionPay"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_positionPay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                positionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPositionPay"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_savePositionPay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                positionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollPositionPayRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPositionPay"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_applyPositionPay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                positionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollPositionApplyRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPositionApplyResult"];
                 };
             };
             /** @description RFC 9457 problem details */

@@ -220,6 +220,22 @@ export function useWorkforceMutations() {
         ),
       onSuccess: refresh,
     }),
+    setManager: useMutation({
+      mutationFn: async ({
+        userId,
+        managerUserId,
+      }: {
+        userId: number;
+        managerUserId: number | null;
+      }) =>
+        unwrap(
+          await api.PUT('/api/v1/hr/staff/{userId}/manager', {
+            ...user(userId),
+            body: { managerUserId },
+          }),
+        ),
+      onSuccess: refresh,
+    }),
     setPhoto: useMutation({
       mutationFn: async ({ userId, fileId }: { userId: number; fileId: number | null }) =>
         unwrap(

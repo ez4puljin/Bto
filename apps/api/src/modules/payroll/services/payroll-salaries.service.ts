@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Decimal } from '@tugeel/shared/money';
 import type { PayrollSalaryEffective } from '@tugeel/shared/payroll';
 import { and, eq, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -11,6 +12,7 @@ import { lockMonth } from '../payroll-month';
 import { assertPayroll, PAYROLL_MANAGE } from '../payroll.rights';
 import { payrollRuns, payrollSalaries } from '../schema';
 import { PayrollPeopleService } from './payroll-people.service';
+import { PayrollPositionKpisService, type PositionPay } from './payroll-position-kpis.service';
 import { PayrollRunsService } from './payroll-runs.service';
 import { nextMonthOf, type PayTerms, PayrollTermsService } from './payroll-terms.service';
 
@@ -33,7 +35,48 @@ export class PayrollSalariesService {
     private readonly people: PayrollPeopleService,
     private readonly runs: PayrollRunsService,
     private readonly terms: PayrollTermsService,
+    private readonly positionKpis: PayrollPositionKpisService,
   ) {}
+
+  /**
+   * Gives every current holder of a position the position's amounts (ADR-0378 #4): the base salary
+   * and, as the KPI amount, the sum of the monthly KPI items — from this month or the next, each
+   * through `save`, so the same rules and the same audit apply. A position without a base salary is
+   * refused (it would set its holders' base to zero), and one without a monthly KPI item leaves each
+   * holder's own KPI amount as it is.
+   */
+  async applyPosition(
+    ctx: AuthContext,
+    positionId: number,
+    effective: PayrollSalaryEffective,
+  ): Promise<{ applied: number; position: PositionPay }> {
+    assertPayroll(ctx, PAYROLL_MANAGE);
+    const position = await this.positionKpis.one(positionId);
+    if (new Decimal(position.baseSalary).lte(0)) {
+      throw new AppError('DOC_STATE_INVALID', 'the position has no base salary', {
+        positionId,
+        reason: 'EMPTY_POSITION_PAY',
+      });
+    }
+    const definesKpi = new Decimal(position.kpiMonthlyTotal).gt(0);
+    const holders = (await this.people.all()).filter(
+      (person) => person.positionId === positionId && !person.left,
+    );
+    for (const person of holders) {
+      let kpiAmount = position.kpiMonthlyTotal;
+      if (!definesKpi) {
+        const own = await this.terms.one(person.userId);
+        kpiAmount =
+          effective === 'NEXT_MONTH' ? (own.nextKpiAmount ?? own.kpiAmount) : own.kpiAmount;
+      }
+      await this.save(ctx, person.userId, {
+        baseSalary: position.baseSalary,
+        kpiAmount,
+        effective,
+      });
+    }
+    return { applied: holders.length, position };
+  }
 
   async save(ctx: AuthContext, userId: number, input: SalaryInput): Promise<PayTerms> {
     assertPayroll(ctx, PAYROLL_MANAGE);

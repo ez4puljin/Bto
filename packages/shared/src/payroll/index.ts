@@ -34,8 +34,6 @@ export type PayrollAdjustmentKind = (typeof PAYROLL_ADJUSTMENT_KINDS)[number];
 export const PAYROLL_LIMITS = {
   maxName: 80,
   maxNote: 300,
-  /** KPI items on one sheet or template. */
-  maxItems: 30,
   maxBrackets: 12,
   /** One amount (a salary, an item, an advance): below a hundred million. */
   maxAmount: '99999999.99',
@@ -219,9 +217,77 @@ export function clampPercent(value: DecimalInput): Decimal {
   return Decimal.max(0, Decimal.min(100, new Decimal(value)));
 }
 
-/** What a KPI item earns: its amount × the score (held to 0–100 %), in money. */
-export function kpiEarned(amount: DecimalInput, scorePercent: DecimalInput): Decimal {
-  return toMoney(new Decimal(amount).times(clampPercent(scorePercent)).div(100));
+/**
+ * What a KPI item earns (ADR-0378 #3): its amount × the score, the score held to 0–100 %, in money.
+ * An item with a threshold earns nothing while the score is below it; at the threshold and above it
+ * earns amount × score, never more than the amount.
+ */
+export function kpiEarned(
+  amount: DecimalInput,
+  scorePercent: DecimalInput,
+  thresholdPercent?: DecimalInput | null,
+): Decimal {
+  const score = clampPercent(scorePercent);
+  if (thresholdPercent !== undefined && thresholdPercent !== null) {
+    if (score.lt(clampPercent(thresholdPercent))) return new Decimal(0);
+  }
+  return toMoney(new Decimal(amount).times(score).div(100));
+}
+
+/**
+ * Who scores a KPI item of a position (ADR-0378 #2): the employee's direct manager (the card's
+ * «Шууд дарга»), one named employee, or Bto itself from its own data (an automatic source).
+ */
+export const KPI_EVALUATOR_KINDS = ['MANAGER', 'USER', 'AUTO'] as const;
+export type KpiEvaluatorKind = (typeof KPI_EVALUATOR_KINDS)[number];
+
+/** How often a KPI item is scored and paid: it is on the run of its period's last month. */
+export const KPI_FREQUENCIES = ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] as const;
+export type KpiFrequency = (typeof KPI_FREQUENCIES)[number];
+
+/**
+ * How an item turns a result into money. `SCORE`: amount × score. The sales plan (met = 100 %, else
+ * 0) and the ranked pool (a pool shared by rank) are added here when they are built; the stored
+ * item and the payslip's item already carry the rule.
+ */
+export const KPI_RULES = ['SCORE'] as const;
+export type KpiRule = (typeof KPI_RULES)[number];
+
+const KPI_PERIOD_MONTHS: Record<KpiFrequency, number> = {
+  MONTHLY: 1,
+  QUARTERLY: 3,
+  HALF_YEARLY: 6,
+  YEARLY: 12,
+};
+
+/** An item is on a month's run when the month closes its period (March closes a quarter). */
+export function kpiDueInMonth(frequency: KpiFrequency, month: string): boolean {
+  const monthNumber = Number.parseInt(month.slice(5, 7), 10);
+  return monthNumber % KPI_PERIOD_MONTHS[frequency] === 0;
+}
+
+/**
+ * An employee's monthly KPI amount split over their position's monthly items (ADR-0378 #4): each
+ * item takes its share of the defined amounts, money HALF_UP, the last one what is left, so the
+ * parts always add up to the employee's amount. With the amount equal to the items' sum (a salary
+ * taken from the position) every item is worth exactly what the position says.
+ */
+export function splitKpiAmount(
+  kpiAmount: DecimalInput,
+  definedAmounts: readonly DecimalInput[],
+): Decimal[] {
+  const total = toMoney(kpiAmount);
+  const defined = definedAmounts.map((value) => new Decimal(value));
+  const sum = defined.reduce<Decimal>((acc, value) => acc.plus(value), new Decimal(0));
+  if (defined.length === 0) return [];
+  if (sum.lte(0)) return defined.map(() => new Decimal(0));
+  let left = total;
+  return defined.map((value, index) => {
+    if (index === defined.length - 1) return left;
+    const part = Decimal.min(left, toMoney(total.times(value).div(sum)));
+    left = left.minus(part);
+    return part;
+  });
 }
 
 /** One day of the time report as the attendance KPI reads it. */

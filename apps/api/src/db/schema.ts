@@ -295,6 +295,7 @@ export {
   payrollLineAdjustments,
   payrollLineItems,
   payrollLines,
+  payrollPositionKpis,
   payrollRuns,
   payrollSalaries,
   payrollSalaryOverrides,

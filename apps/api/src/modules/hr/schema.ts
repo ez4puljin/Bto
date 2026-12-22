@@ -224,6 +224,8 @@ export const hrEmployees = pgTable(
     district: text('district'),
     jobLevel: text('job_level', { enum: JOB_LEVELS }),
     leftReasonKind: text('left_reason_kind', { enum: LEFT_REASON_KINDS }),
+    /** «Шууд дарга» (ADR-0378 #5): who scores this person's manager-scored KPI items. */
+    managerUserId: userRef('manager_user_id'),
     /** Where the record came from, e.g. `timely:4184394`; unique when set. */
     externalRef: text('external_ref'),
     updatedBy: userRef('updated_by'),
@@ -235,6 +237,10 @@ export const hrEmployees = pgTable(
       .where(sql`${t.externalRef} IS NOT NULL`),
     index('hr_employees_division_idx').on(t.divisionId),
     index('hr_employees_position_idx').on(t.positionId),
+    check(
+      'hr_employees_manager_not_self',
+      sql`${t.managerUserId} IS NULL OR ${t.managerUserId} <> ${t.userId}`,
+    ),
     check(
       'hr_employees_employment_type',
       sql`${t.employmentType} IN ('PERMANENT', 'PROBATION', 'CONTRACT', 'PART_TIME', 'INTERN')`,

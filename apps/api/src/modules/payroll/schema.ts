@@ -1,4 +1,7 @@
 import {
+  KPI_EVALUATOR_KINDS,
+  KPI_FREQUENCIES,
+  KPI_RULES,
   KPI_SOURCES,
   PAYROLL_ADJUSTMENT_KINDS,
   PAYROLL_RUN_STATUSES,
@@ -20,6 +23,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { jsonValue, money, percent } from '../../common/db/types';
+import { hrPositions } from '../hr/schema';
 import { users } from '../identity/schema';
 
 // The tables owned by the payroll module (docs/modules/payroll.md, ADR-0235). Migration
@@ -148,6 +152,32 @@ export const payrollSalaries = pgTable(
     primaryKey({ columns: [t.userId, t.effectiveMonth] }),
     check('payroll_salaries_month', sql`${t.effectiveMonth} ~ ${MONTH}`),
     check('payroll_salaries_nonnegative', sql`${t.baseSalary} >= 0 AND ${t.kpiAmount} >= 0`),
+  ],
+);
+
+/**
+ * A position's pay definition (ADR-0378): the base salary its holders are offered and its KPI
+ * items — `{ key, name, source, amount, sort, thresholdPercent, evaluatorKind, evaluatorUserId,
+ * frequency, rule }[]`. A definition only: an employee's salary stays in `payroll_salaries`
+ * (ADR-0359 #1) and takes these amounts when HR applies the position to its holders. A run splits
+ * the employee's KPI amount over the items. Rewritten whole on a save, never deleted.
+ */
+export const payrollPositionKpis = pgTable(
+  'payroll_position_kpis',
+  {
+    positionId: ref('position_id')
+      .primaryKey()
+      .references(() => hrPositions.id),
+    baseSalary: money('base_salary')
+      .notNull()
+      .default(sql`0`),
+    items: jsonValue('items').notNull(),
+    updatedBy: userRef('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('payroll_position_kpis_salary', sql`${t.baseSalary} >= 0`),
+    check('payroll_position_kpis_items_array', sql`jsonb_typeof(${t.items}) = 'array'`),
   ],
 );
 
@@ -337,9 +367,28 @@ export const payrollLineItems = pgTable(
     note: text('note'),
     scoredBy: userRef('scored_by'),
     scoredAt: timestamp('scored_at', { withTimezone: true }),
+    // ADR-0378: the position item's terms as they stood when the line was built.
+    /** Below this score the item earns nothing; NULL = no threshold (every item before 0232). */
+    thresholdPercent: percent('threshold_percent'),
+    /** Who scores it; NULL on the single KPI item of ADR-0359 #4 (any holder of the score right). */
+    evaluatorKind: text('evaluator_kind', { enum: KPI_EVALUATOR_KINDS }),
+    /** The manager or the named employee at that moment; NULL when unknown or automatic. */
+    evaluatorUserId: userRef('evaluator_user_id'),
+    frequency: text('frequency', { enum: KPI_FREQUENCIES }).notNull().default('MONTHLY'),
+    rule: text('rule', { enum: KPI_RULES }).notNull().default('SCORE'),
   },
   (t) => [
     uniqueIndex('payroll_line_items_line_key').on(t.lineId, t.key),
+    check(
+      'payroll_line_items_threshold',
+      sql`${t.thresholdPercent} IS NULL OR ${t.thresholdPercent} BETWEEN 0 AND 100`,
+    ),
+    check(
+      'payroll_line_items_evaluator',
+      sql`${t.evaluatorKind} IS NULL OR ${t.evaluatorKind} IN (${inList(KPI_EVALUATOR_KINDS)})`,
+    ),
+    check('payroll_line_items_frequency', sql`${t.frequency} IN (${inList(KPI_FREQUENCIES)})`),
+    check('payroll_line_items_rule', sql`${t.rule} IN (${inList(KPI_RULES)})`),
     check('payroll_line_items_source', sql`${t.source} IN (${inList(KPI_SOURCES)})`),
     check('payroll_line_items_amount', sql`${t.amount} >= 0 AND ${t.earned} >= 0`),
     check(

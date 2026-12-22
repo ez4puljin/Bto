@@ -6,6 +6,9 @@ import {
   attendanceScore,
   capDeductions,
   isAutomaticKpiSource,
+  type KpiEvaluatorKind,
+  type KpiFrequency,
+  type KpiRule,
   type KpiSource,
   kpiEarned,
   type PayrollAdjustmentKind,
@@ -31,6 +34,7 @@ import { HrReportsService } from '../../hr';
 import { type AuthContext, AuditService, UserNamesService } from '../../identity';
 import { amountOf, type KpiSheetItem } from '../kpi-sheet';
 import { assertMonth, lockMonth } from '../payroll-month';
+import { monthlyKpiTotal, type PositionKpiItem, positionSheet } from '../position-kpis';
 import { assertPayroll, PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_SCORE } from '../payroll.rights';
 import {
   payrollAdvances,
@@ -40,6 +44,7 @@ import {
   payrollRuns,
 } from '../schema';
 import { employedIn, PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
+import { PayrollPositionKpisService } from './payroll-position-kpis.service';
 import { PayrollSettingsService, settingsOf } from './payroll-settings.service';
 import {
   type ActivePayTerms,
@@ -76,6 +81,14 @@ export interface PayrollItemView {
   scoredBy: number | null;
   scoredByName: string | null;
   scoredAt: Date | null;
+  /** ADR-0378: below this score the item earns nothing; null = no threshold. */
+  thresholdPercent: string | null;
+  /** Who scores it; null on the single KPI item (any holder of the score right). */
+  evaluatorKind: KpiEvaluatorKind | null;
+  evaluatorUserId: number | null;
+  evaluatorName: string | null;
+  frequency: KpiFrequency;
+  rule: KpiRule;
 }
 
 export interface PayrollAdjustmentView {
@@ -211,6 +224,10 @@ export interface PayrollScoringView {
       note: string | null;
       scoredByName: string | null;
       scoredAt: Date | null;
+      thresholdPercent: string | null;
+      evaluatorKind: KpiEvaluatorKind | null;
+      evaluatorName: string | null;
+      frequency: KpiFrequency;
     }[];
   }[];
 }
@@ -284,6 +301,7 @@ export class PayrollRunsService {
     private readonly settings: PayrollSettingsService,
     private readonly terms: PayrollTermsService,
     private readonly sources: PayrollSourceDeductionsService,
+    private readonly positionKpis: PayrollPositionKpisService,
   ) {
     this.sources.useLineRecompute((tx, month, userId) => this.lineChangedInTx(tx, month, userId));
   }
@@ -388,6 +406,10 @@ export class PayrollRunsService {
               note: item.note,
               scoredByName: item.scoredByName,
               scoredAt: item.scoredAt,
+              thresholdPercent: item.thresholdPercent,
+              evaluatorKind: item.evaluatorKind,
+              evaluatorName: item.evaluatorName,
+              frequency: item.frequency,
             })),
         }))
         .filter((line) => line.items.length > 0),
@@ -858,6 +880,7 @@ export class PayrollRunsService {
   ): Promise<{ added: number[]; removed: number[] }> {
     const range = payrollMonthRange(run.month);
     const terms = await this.terms.activeByUser(tx, run.month);
+    const kpis = await this.positionKpis.itemsByPosition(tx);
     const lines = await tx.select().from(payrollLines).where(eq(payrollLines.runId, run.id));
     const byUser = new Map(lines.map((line) => [line.userId, line]));
     const added: number[] = [];
@@ -876,19 +899,20 @@ export class PayrollRunsService {
       const person = facts.people.get(userId);
       const own = terms.get(userId);
       if (!person || !own || !employedIn(person, range.from, range.to)) continue;
-      const created = await this.upsertLineInTx(tx, run, person, own, byUser.get(userId));
+      const created = await this.upsertLineInTx(tx, run, person, own, byUser.get(userId), kpis);
       if (created) added.push(userId);
     }
     return { added, removed };
   }
 
-  /** Writes one person's snapshot and KPI item onto the run; true when the line is new. */
+  /** Writes one person's snapshot and KPI items onto the run; true when the line is new. */
   private async upsertLineInTx(
     tx: Tx,
     run: RunRow,
     person: PayrollPerson,
     own: ActivePayTerms,
     existing: LineRow | undefined,
+    kpis: ReadonlyMap<number, PositionKpiItem[]>,
   ): Promise<boolean> {
     const snapshot = {
       fullName: person.fullName,
@@ -926,8 +950,18 @@ export class PayrollRunsService {
         .returning();
       if (!line) throw new Error('payroll line insert returned no row');
     }
-    // ADR-0359 #4: one KPI item worth the KPI amount, earned by the month's percent.
-    const sheet = new Decimal(own.kpiAmount).gt(0) ? [kpiItem(own.kpiAmount)] : [];
+    // ADR-0359 #4: one KPI item worth the KPI amount, earned by the month's percent — unless the
+    // person's position defines KPI items (ADR-0378 #4): the amount is then split over them, and
+    // an item of a longer period joins in the month that closes it.
+    const single = new Decimal(own.kpiAmount).gt(0) ? [kpiItem(own.kpiAmount)] : [];
+    const defined = person.positionId === null ? [] : (kpis.get(person.positionId) ?? []);
+    const fromPosition = positionSheet(defined, own.kpiAmount, run.month, person.managerUserId);
+    const sheet =
+      fromPosition === null
+        ? single
+        : monthlyKpiTotal(defined).gt(0)
+          ? fromPosition
+          : [...single, ...fromPosition];
     await this.syncItemsInTx(tx, line.id, sheet);
     return !existing;
   }
@@ -954,7 +988,8 @@ export class PayrollRunsService {
       .select()
       .from(payrollLines)
       .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
-    await this.upsertLineInTx(tx, run, person, own, existing);
+    const kpis = await this.positionKpis.itemsByPosition(tx);
+    await this.upsertLineInTx(tx, run, person, own, existing, kpis);
     const [line] = await tx
       .select()
       .from(payrollLines)
@@ -992,6 +1027,14 @@ export class PayrollRunsService {
         source: item.source,
         amount: new Decimal(item.amount),
         sort: item.sort,
+        thresholdPercent:
+          item.thresholdPercent === undefined || item.thresholdPercent === null
+            ? null
+            : new Decimal(item.thresholdPercent),
+        evaluatorKind: item.evaluatorKind ?? null,
+        evaluatorUserId: item.evaluatorUserId ?? null,
+        frequency: item.frequency ?? ('MONTHLY' as const),
+        rule: item.rule ?? ('SCORE' as const),
       };
       if (!before) {
         // The KPI percent starts at 100 (ADR-0359 #4) until HR sets the month's own.
@@ -1093,7 +1136,7 @@ export class PayrollRunsService {
           penalty = null;
         }
       }
-      const amount = score === null ? ZERO : kpiEarned(item.amount, score);
+      const amount = score === null ? ZERO : kpiEarned(item.amount, score, item.thresholdPercent);
       earned.push(amount);
       await tx
         .update(payrollLineItems)
@@ -1325,7 +1368,9 @@ export class PayrollRunsService {
       )
       .orderBy(asc(payrollAdvances.paidOn), asc(payrollAdvances.id));
     const names = await this.names.namesOf(
-      items.flatMap((item) => (item.scoredBy === null ? [] : [item.scoredBy])),
+      items.flatMap((item) =>
+        [item.scoredBy, item.evaluatorUserId].filter((id): id is number => id !== null),
+      ),
       executor,
     );
     const byRunOrder = new Map(runs.map((run, index) => [run.id, index]));
@@ -1367,6 +1412,13 @@ export class PayrollRunsService {
             scoredBy: item.scoredBy,
             scoredByName: item.scoredBy === null ? null : (names.get(item.scoredBy) ?? null),
             scoredAt: item.scoredAt,
+            thresholdPercent: percentText(item.thresholdPercent),
+            evaluatorKind: item.evaluatorKind,
+            evaluatorUserId: item.evaluatorUserId,
+            evaluatorName:
+              item.evaluatorUserId === null ? null : (names.get(item.evaluatorUserId) ?? null),
+            frequency: item.frequency,
+            rule: item.rule,
           })),
           adjustments: adjustments
             .filter((row) => row.lineId === line.id)

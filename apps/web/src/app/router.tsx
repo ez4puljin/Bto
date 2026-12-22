@@ -178,6 +178,7 @@ import { SharesPage } from '@/features/hr/community/shares-page';
 import { SitesPage } from '@/features/hr/community/sites-page';
 import { HrHomePage } from '@/features/hr/home-page';
 import { PayrollAdvancesPage } from '@/features/payroll/advances-page';
+import { PayrollPositionKpisPage } from '@/features/payroll/position-kpis-page';
 import { PayrollRunPage } from '@/features/payroll/run-page';
 import { PayrollRunsPage } from '@/features/payroll/runs-page';
 import { PayrollScoringPage } from '@/features/payroll/scoring-page';
@@ -1479,6 +1480,11 @@ function payrollRoutes(): RouteObject[] {
       ),
     },
     { path: 'hr/payroll/terms', handle: { width: 'wide' }, element: view(<PayrollTermsPage />) },
+    {
+      path: 'hr/payroll/positions',
+      handle: { width: 'wide' },
+      element: view(<PayrollPositionKpisPage />),
+    },
     {
       path: 'hr/payroll/templates',
       handle: { width: 'wide' },

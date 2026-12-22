@@ -13,6 +13,9 @@ export type PayrollSettings = Schemas['PayrollSettings'];
 export type PayrollKpiItem = Schemas['PayrollKpiItem'];
 export type PayrollKpiItemRequest = Schemas['PayrollKpiItemRequest'];
 export type PayrollTemplate = Schemas['PayrollKpiTemplate'];
+export type PayrollPositionPay = Schemas['PayrollPositionPay'];
+export type PayrollPositionKpiItem = Schemas['PayrollPositionKpiItem'];
+export type PayrollPositionKpiItemRequest = Schemas['PayrollPositionKpiItemRequest'];
 export type PayrollTerms = Schemas['PayrollTerms'];
 export type PayrollTermsRequest = Schemas['PayrollTermsRequest'];
 export type PayrollSalaryRequest = Schemas['PayrollSalaryRequest'];
@@ -28,6 +31,7 @@ export const PAYROLL_KEYS = {
   all: ['payroll'] as const,
   settings: ['payroll', 'settings'] as const,
   templates: ['payroll', 'templates'] as const,
+  positions: ['payroll', 'positions'] as const,
   terms: ['payroll', 'terms'] as const,
   banks: ['payroll', 'banks'] as const,
   advances: ['payroll', 'advances'] as const,
@@ -102,6 +106,21 @@ export function useTemplates(includeArchived = false) {
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/payroll/templates', {
+          params: { query: { includeArchived } },
+          signal,
+        }),
+      ),
+  });
+}
+
+/** Each position's pay definition: base salary and KPI items (ADR-0378). */
+export function usePositionPays(includeArchived = false) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...PAYROLL_KEYS.positions, includeArchived],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/payroll/positions', {
           params: { query: { includeArchived } },
           signal,
         }),
@@ -248,6 +267,39 @@ export function usePayrollMutations() {
                 body,
               }),
             ),
+      onSuccess: refresh,
+    }),
+    savePositionPay: useMutation({
+      mutationFn: async ({
+        positionId,
+        ...body
+      }: {
+        positionId: number;
+        baseSalary: string;
+        items: PayrollPositionKpiItemRequest[];
+      }) =>
+        unwrap(
+          await api.PUT('/api/v1/payroll/positions/{positionId}', {
+            params: { path: { positionId } },
+            body,
+          }),
+        ),
+      onSuccess: refresh,
+    }),
+    applyPositionPay: useMutation({
+      mutationFn: async ({
+        positionId,
+        effective,
+      }: {
+        positionId: number;
+        effective: PayrollSalaryRequest['effective'];
+      }) =>
+        unwrap(
+          await api.PUT('/api/v1/payroll/positions/{positionId}/salaries', {
+            params: { path: { positionId } },
+            body: { effective },
+          }),
+        ),
       onSuccess: refresh,
     }),
     archiveTemplate: useMutation({

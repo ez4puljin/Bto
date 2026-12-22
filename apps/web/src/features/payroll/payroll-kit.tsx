@@ -136,7 +136,7 @@ export function KpiItemsEditor(props: {
           type="button"
           variant="outline"
           size="sm"
-          disabled={props.disabled || props.items.length >= PAYROLL_LIMITS.maxItems}
+          disabled={props.disabled}
           onClick={() => props.onChange([...props.items, newDraft(props.items)])}
         >
           <Plus />

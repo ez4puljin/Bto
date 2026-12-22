@@ -8,6 +8,7 @@ import {
   employedSpan,
   isPayrollMonth,
   isSalaryProrated,
+  kpiDueInMonth,
   kpiEarned,
   payrollMonthRange,
   payslipTotals,
@@ -15,6 +16,7 @@ import {
   plannedWorkdays,
   proratedSalary,
   salaryDays,
+  splitKpiAmount,
 } from './index';
 
 const day = (status: string, lateMinutes = 0, planned = true) => ({ status, planned, lateMinutes });
@@ -29,6 +31,40 @@ describe('a KPI item', () => {
   it('holds the score to 0–100 %', () => {
     expect(kpiEarned('300000', '140').toString()).toBe('300000');
     expect(kpiEarned('300000', '-5').toString()).toBe('0');
+  });
+
+  it('earns nothing below its threshold, and amount × score from the threshold up', () => {
+    expect(kpiEarned('200000', '79.99', '80').toString()).toBe('0');
+    expect(kpiEarned('200000', '80', '80').toString()).toBe('160000');
+    expect(kpiEarned('200000', '95', '80').toString()).toBe('190000');
+    expect(kpiEarned('200000', '130', '80').toString()).toBe('200000');
+    expect(kpiEarned('200000', '50', null).toString()).toBe('100000');
+    expect(kpiEarned('200000', '0', '0').toString()).toBe('0');
+  });
+
+  it('is on the run of the month that closes its period', () => {
+    expect(kpiDueInMonth('MONTHLY', '2026-11')).toBe(true);
+    expect(kpiDueInMonth('QUARTERLY', '2026-11')).toBe(false);
+    expect(kpiDueInMonth('QUARTERLY', '2026-12')).toBe(true);
+    expect(kpiDueInMonth('QUARTERLY', '2027-03')).toBe(true);
+    expect(kpiDueInMonth('HALF_YEARLY', '2026-06')).toBe(true);
+    expect(kpiDueInMonth('HALF_YEARLY', '2026-09')).toBe(false);
+    expect(kpiDueInMonth('YEARLY', '2026-12')).toBe(true);
+    expect(kpiDueInMonth('YEARLY', '2026-06')).toBe(false);
+  });
+
+  it("splits an employee's KPI amount over the position's items, to the last tugrik", () => {
+    const text = (values: { toString(): string }[]) => values.map((value) => value.toString());
+    expect(text(splitKpiAmount('300000', ['200000', '100000']))).toEqual(['200000', '100000']);
+    expect(text(splitKpiAmount('330000', ['200000', '100000']))).toEqual(['220000', '110000']);
+    expect(text(splitKpiAmount('100000', ['1', '1', '1']))).toEqual([
+      '33333.33',
+      '33333.33',
+      '33333.34',
+    ]);
+    expect(text(splitKpiAmount('0', ['200000', '100000']))).toEqual(['0', '0']);
+    expect(text(splitKpiAmount('50000', ['0', '0']))).toEqual(['0', '0']);
+    expect(splitKpiAmount('50000', [])).toEqual([]);
   });
 });
 

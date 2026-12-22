@@ -1,4 +1,4 @@
-import { PAYROLL_AMOUNT_PATTERN, PAYROLL_LIMITS, type KpiSource } from '@tugeel/shared/payroll';
+import { PAYROLL_AMOUNT_PATTERN, type KpiSource } from '@tugeel/shared/payroll';
 import { roundHalfUp } from '@tugeel/shared/money';
 import { formatMnt } from '@/lib/money';
 import { randomUuid } from '@/lib/uuid';
@@ -57,7 +57,6 @@ export function newDraft(drafts: readonly ItemDraft[], source: KpiSource = 'MANU
 
 /** The first thing wrong with the items as an i18n key, or null. */
 export function itemsProblem(drafts: readonly ItemDraft[]): string | null {
-  if (drafts.length > PAYROLL_LIMITS.maxItems) return 'validation.tooLong';
   for (const draft of drafts) {
     if (draft.name.trim() === '') return 'validation.required';
     if (!PAYROLL_AMOUNT_PATTERN.test(draft.amount)) return 'validation.money';

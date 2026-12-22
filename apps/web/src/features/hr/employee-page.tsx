@@ -20,6 +20,7 @@ import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { useRoleLabel } from './hr-helpers';
+import { ManagerCard } from './manager-card';
 import { LeaveDialog, PhotoPicker, ResetPasswordDialog, StaffForm } from './staff-dialog';
 import { StaffDetailsCard } from './community/staff-details-card';
 import { type HrStaff, useStaff, useWorkforceMutations } from './workforce-api';
@@ -159,6 +160,7 @@ export function EmployeePage() {
           ) : (
             <RolesCard roles={staff.roles} />
           )}
+          <ManagerCard staff={staff} canManage={canManage} />
           <StaffDetailsCard staff={staff} canManage={canManage} />
         </div>
         {canManageUsers ? (

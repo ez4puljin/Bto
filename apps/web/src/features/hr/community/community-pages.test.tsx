@@ -62,6 +62,8 @@ const person = (fields: Partial<Schemas['HrStaff']>): Schemas['HrStaff'] => ({
   district: null,
   jobLevel: null,
   leftReasonKind: null,
+  managerUserId: null,
+  managerName: null,
   children: [],
   ...fields,
 });

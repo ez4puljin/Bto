@@ -5,6 +5,7 @@ import { PayrollController } from './controllers/payroll.controller';
 import { PayrollAdvancesService } from './services/payroll-advances.service';
 import { PayrollExportsService } from './services/payroll-exports.service';
 import { PayrollPeopleService } from './services/payroll-people.service';
+import { PayrollPositionKpisService } from './services/payroll-position-kpis.service';
 import { PayrollRunsService } from './services/payroll-runs.service';
 import { PayrollSalariesService } from './services/payroll-salaries.service';
 import { PayrollSettingsService } from './services/payroll-settings.service';
@@ -22,6 +23,7 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollPeopleService,
     PayrollSettingsService,
     PayrollTermsService,
+    PayrollPositionKpisService,
     PayrollRunsService,
     PayrollSalariesService,
     PayrollAdvancesService,
@@ -31,6 +33,7 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollSettingsService,
     PayrollTermsService,
     PayrollSalariesService,
+    PayrollPositionKpisService,
     PayrollRunsService,
     PayrollAdvancesService,
     PayrollSourceDeductionsService,

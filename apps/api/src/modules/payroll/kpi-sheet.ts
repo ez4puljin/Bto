@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { Decimal, toMoney } from '@tugeel/shared/money';
 import {
   KPI_SOURCES,
+  type KpiEvaluatorKind,
+  type KpiFrequency,
+  type KpiRule,
   type KpiSource,
   PAYROLL_AMOUNT_PATTERN,
   PAYROLL_LIMITS,
@@ -17,6 +20,12 @@ export interface KpiSheetItem {
   /** Money as text with two decimals. */
   amount: string;
   sort: number;
+  // ADR-0378: what a position's item adds; absent on the single KPI item and the old sheets.
+  thresholdPercent?: string | null;
+  evaluatorKind?: KpiEvaluatorKind | null;
+  evaluatorUserId?: number | null;
+  frequency?: KpiFrequency;
+  rule?: KpiRule;
 }
 
 export interface KpiSheetItemInput {
@@ -40,9 +49,6 @@ export function amountOf(path: string, value: string): Decimal {
  * item (there is one attendance score a month), keys unique; ordered by `sort`, then as given.
  */
 export function checkedItems(raw: readonly KpiSheetItemInput[], path = 'items'): KpiSheetItem[] {
-  if (raw.length > PAYROLL_LIMITS.maxItems) {
-    throw invalid(path, 'arrayMaxSize', `at most ${PAYROLL_LIMITS.maxItems} KPI items`);
-  }
   const keys = new Set<string>();
   let attendance = 0;
   const items = raw.map((item, index): KpiSheetItem => {

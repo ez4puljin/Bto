@@ -24344,6 +24344,61 @@
         ]
       }
     },
+    "/api/v1/hr/staff/{userId}/manager": {
+      "put": {
+        "operationId": "Workforce_setManager",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrStaffManagerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrStaff"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/staff/{userId}/photo": {
       "put": {
         "operationId": "Workforce_setPhoto",
@@ -27974,6 +28029,207 @@
                   "items": {
                     "$ref": "#/components/schemas/PayrollTerms"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/positions": {
+      "get": {
+        "operationId": "Payroll_positionPays",
+        "parameters": [
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayrollPositionPay"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/positions/{positionId}": {
+      "get": {
+        "operationId": "Payroll_positionPay",
+        "parameters": [
+          {
+            "name": "positionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollPositionPay"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      },
+      "put": {
+        "operationId": "Payroll_savePositionPay",
+        "parameters": [
+          {
+            "name": "positionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollPositionPayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollPositionPay"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/positions/{positionId}/salaries": {
+      "put": {
+        "operationId": "Payroll_applyPositionPay",
+        "parameters": [
+          {
+            "name": "positionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollPositionApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollPositionApplyResult"
                 }
               }
             }
@@ -94702,6 +94958,15 @@
               }
             ]
           },
+          "managerUserId": {
+            "type": "number",
+            "nullable": true,
+            "description": "«Шууд дарга» (ADR-0378)"
+          },
+          "managerName": {
+            "type": "string",
+            "nullable": true
+          },
           "children": {
             "type": "array",
             "items": {
@@ -94743,6 +95008,8 @@
           "district",
           "jobLevel",
           "leftReasonKind",
+          "managerUserId",
+          "managerName",
           "children"
         ]
       },
@@ -94858,6 +95125,20 @@
         },
         "required": [
           "password"
+        ]
+      },
+      "HrStaffManagerRequest": {
+        "type": "object",
+        "properties": {
+          "managerUserId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "«Шууд дарга»; null = nobody"
+          }
+        },
+        "required": [
+          "managerUserId"
         ]
       },
       "HrStaffPhotoRequest": {
@@ -97763,6 +98044,29 @@
           "MANUAL"
         ]
       },
+      "KpiEvaluatorKind": {
+        "type": "string",
+        "enum": [
+          "MANAGER",
+          "USER",
+          "AUTO"
+        ]
+      },
+      "KpiFrequency": {
+        "type": "string",
+        "enum": [
+          "MONTHLY",
+          "QUARTERLY",
+          "HALF_YEARLY",
+          "YEARLY"
+        ]
+      },
+      "KpiRule": {
+        "type": "string",
+        "enum": [
+          "SCORE"
+        ]
+      },
       "PayrollPayslipItem": {
         "type": "object",
         "properties": {
@@ -97819,6 +98123,37 @@
             "type": "string",
             "nullable": true,
             "format": "date-time"
+          },
+          "thresholdPercent": {
+            "type": "string",
+            "nullable": true,
+            "description": "A score below this percent earns nothing (ADR-0378); null: no threshold"
+          },
+          "evaluatorKind": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiEvaluatorKind"
+              }
+            ]
+          },
+          "evaluatorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "frequency": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiFrequency"
+              }
+            ]
+          },
+          "rule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiRule"
+              }
+            ]
           }
         },
         "required": [
@@ -97833,7 +98168,12 @@
           "earned",
           "note",
           "scoredByName",
-          "scoredAt"
+          "scoredAt",
+          "thresholdPercent",
+          "evaluatorKind",
+          "evaluatorName",
+          "frequency",
+          "rule"
         ]
       },
       "PayrollAdjustmentKind": {
@@ -98695,6 +99035,269 @@
           "updatedAt"
         ]
       },
+      "PayrollPositionKpiItem": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiSource"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "description": "What a full score pays for one period",
+            "example": "300000.00"
+          },
+          "sort": {
+            "type": "number"
+          },
+          "thresholdPercent": {
+            "type": "string",
+            "description": "A percent 0–100 as text: a score below it earns nothing; «0» = no threshold",
+            "example": "80"
+          },
+          "evaluatorKind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiEvaluatorKind"
+              }
+            ]
+          },
+          "evaluatorUserId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The named employee (USER)"
+          },
+          "evaluatorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "frequency": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiFrequency"
+              }
+            ]
+          },
+          "rule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiRule"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "source",
+          "amount",
+          "sort",
+          "thresholdPercent",
+          "evaluatorKind",
+          "evaluatorUserId",
+          "evaluatorName",
+          "frequency",
+          "rule"
+        ]
+      },
+      "PayrollPositionPay": {
+        "type": "object",
+        "properties": {
+          "positionId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "archivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "employeeCount": {
+            "type": "number",
+            "description": "People holding the position now"
+          },
+          "baseSalary": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollPositionKpiItem"
+            }
+          },
+          "kpiMonthlyTotal": {
+            "type": "string",
+            "description": "The monthly items' sum",
+            "example": "300000.00"
+          },
+          "monthlyTotal": {
+            "type": "string",
+            "description": "Base salary + the monthly KPI amount",
+            "example": "300000.00"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "updatedByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "positionId",
+          "name",
+          "archivedAt",
+          "employeeCount",
+          "baseSalary",
+          "items",
+          "kpiMonthlyTotal",
+          "monthlyTotal",
+          "updatedAt",
+          "updatedByName"
+        ]
+      },
+      "PayrollPositionKpiItemRequest": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64,
+            "description": "Send the key of an existing item back so its score survives; omit for a new item"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiSource"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "sort": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "thresholdPercent": {
+            "type": "string",
+            "description": "A percent 0–100 as text: a score below it earns nothing; «0» = no threshold",
+            "example": "80"
+          },
+          "evaluatorKind": {
+            "description": "MANAGER: the direct manager; USER: evaluatorUserId; AUTO: an automatic source",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiEvaluatorKind"
+              }
+            ]
+          },
+          "evaluatorUserId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "frequency": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiFrequency"
+              }
+            ]
+          },
+          "rule": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiRule"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "amount",
+          "thresholdPercent",
+          "evaluatorKind",
+          "frequency"
+        ]
+      },
+      "PayrollPositionPayRequest": {
+        "type": "object",
+        "properties": {
+          "baseSalary": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "items": {
+            "description": "Any number of items",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollPositionKpiItemRequest"
+            }
+          }
+        },
+        "required": [
+          "baseSalary",
+          "items"
+        ]
+      },
+      "PayrollPositionApplyRequest": {
+        "type": "object",
+        "properties": {
+          "effective": {
+            "enum": [
+              "THIS_MONTH",
+              "NEXT_MONTH"
+            ],
+            "type": "string",
+            "description": "From when the holders' salaries take the position's amounts"
+          }
+        },
+        "required": [
+          "effective"
+        ]
+      },
+      "PayrollPositionApplyResult": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "number",
+            "description": "How many employees took the amounts"
+          },
+          "position": {
+            "$ref": "#/components/schemas/PayrollPositionPay"
+          }
+        },
+        "required": [
+          "applied",
+          "position"
+        ]
+      },
       "PayrollTermsRequest": {
         "type": "object",
         "properties": {
@@ -98947,6 +99550,30 @@
             "type": "string",
             "nullable": true,
             "format": "date-time"
+          },
+          "thresholdPercent": {
+            "type": "string",
+            "nullable": true,
+            "description": "Below it the item earns nothing"
+          },
+          "evaluatorKind": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiEvaluatorKind"
+              }
+            ]
+          },
+          "evaluatorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "frequency": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiFrequency"
+              }
+            ]
           }
         },
         "required": [
@@ -98955,7 +99582,11 @@
           "scorePercent",
           "note",
           "scoredByName",
-          "scoredAt"
+          "scoredAt",
+          "thresholdPercent",
+          "evaluatorKind",
+          "evaluatorName",
+          "frequency"
         ]
       },
       "PayrollScoringLine": {

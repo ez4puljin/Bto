@@ -35,6 +35,10 @@ import {
   PayrollMyPendingDeductionDto,
   PayrollMyTermsDto,
   PayrollPayslipDto,
+  PayrollPositionApplyRequestDto,
+  PayrollPositionApplyResultDto,
+  PayrollPositionPayDto,
+  PayrollPositionPayRequestDto,
   PayrollReasonRequestDto,
   PayrollRecomputeRequestDto,
   PayrollRunCreateRequestDto,
@@ -55,6 +59,10 @@ import {
 import { PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_VIEW } from '../payroll.rights';
 import { type PayrollAdvance, PayrollAdvancesService } from '../services/payroll-advances.service';
 import { PayrollExportsService } from '../services/payroll-exports.service';
+import {
+  PayrollPositionKpisService,
+  type PositionPay,
+} from '../services/payroll-position-kpis.service';
 import {
   type PayrollLineView,
   type PayrollRunDetail,
@@ -80,6 +88,11 @@ const toTemplate = (row: KpiTemplate): PayrollKpiTemplateDto => ({
   ...row,
   archivedAt: iso(row.archivedAt),
   updatedAt: row.updatedAt.toISOString(),
+});
+const toPositionPay = (row: PositionPay): PayrollPositionPayDto => ({
+  ...row,
+  archivedAt: iso(row.archivedAt),
+  updatedAt: iso(row.updatedAt),
 });
 const toTerms = (row: PayTerms): PayrollTermsDto => ({ ...row, updatedAt: iso(row.updatedAt) });
 const toAdvance = (row: PayrollAdvance): PayrollAdvanceDto => ({
@@ -133,6 +146,11 @@ const toPayslip = (line: PayrollLineView): PayrollPayslipDto => ({
     note: item.note,
     scoredByName: item.scoredByName,
     scoredAt: iso(item.scoredAt),
+    thresholdPercent: item.thresholdPercent,
+    evaluatorKind: item.evaluatorKind,
+    evaluatorName: item.evaluatorName,
+    frequency: item.frequency,
+    rule: item.rule,
   })),
   adjustments: line.adjustments.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
   advances: line.advances,
@@ -209,6 +227,7 @@ export class PayrollController {
     private readonly runs: PayrollRunsService,
     private readonly exports: PayrollExportsService,
     private readonly sources: PayrollSourceDeductionsService,
+    private readonly positionKpis: PayrollPositionKpisService,
   ) {}
 
   @Get('source-deductions')
@@ -338,6 +357,48 @@ export class PayrollController {
   }
 
   // pay terms
+  // A position's pay definition (ADR-0378)
+  @Get('positions')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiOkResponse({ type: [PayrollPositionPayDto] })
+  async positionPays(
+    @Query() query: PayrollIncludeArchivedQueryDto,
+  ): Promise<PayrollPositionPayDto[]> {
+    return (await this.positionKpis.list(query.includeArchived ?? false)).map(toPositionPay);
+  }
+
+  @Get('positions/:positionId')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiOkResponse({ type: PayrollPositionPayDto })
+  async positionPay(
+    @Param('positionId', ParseIntPipe) positionId: number,
+  ): Promise<PayrollPositionPayDto> {
+    return toPositionPay(await this.positionKpis.one(positionId));
+  }
+
+  @Put('positions/:positionId')
+  @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollPositionPayDto })
+  async savePositionPay(
+    @CurrentUser() ctx: AuthContext,
+    @Param('positionId', ParseIntPipe) positionId: number,
+    @Body() body: PayrollPositionPayRequestDto,
+  ): Promise<PayrollPositionPayDto> {
+    return toPositionPay(await this.positionKpis.save(ctx, positionId, body));
+  }
+
+  @Put('positions/:positionId/salaries')
+  @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollPositionApplyResultDto })
+  async applyPositionPay(
+    @CurrentUser() ctx: AuthContext,
+    @Param('positionId', ParseIntPipe) positionId: number,
+    @Body() body: PayrollPositionApplyRequestDto,
+  ): Promise<PayrollPositionApplyResultDto> {
+    const result = await this.salaries.applyPosition(ctx, positionId, body.effective);
+    return { applied: result.applied, position: toPositionPay(result.position) };
+  }
+
   @Get('terms')
   @RequirePermission(PAYROLL_VIEW)
   @ApiOkResponse({ type: [PayrollTermsDto] })
