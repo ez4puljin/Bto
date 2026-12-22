@@ -53,7 +53,10 @@ export interface ReceivedReceipt {
   supplierName: string | null;
   /** The chosen locations it brought goods to. */
   warehouses: ReceivedName[];
-  /** Who confirmed the goods at those locations; who posted the receipt when nobody did. */
+  /**
+   * Who confirmed the goods at those locations, or the sellers who scanned them in at the
+   * supermarket; who posted the receipt when neither is known.
+   */
   receivers: ReceivedName[];
   /** Different products it brought there. */
   products: number;
@@ -192,7 +195,14 @@ export class ReceivedProductsService {
               FROM places pl
               JOIN public.goods_receipt_confirmations c
                 ON c.receipt_id = pl.receipt_id AND c.warehouse_id = pl.warehouse_id
-             WHERE c.confirmed_by IS NOT NULL),
+             WHERE c.confirmed_by IS NOT NULL
+            UNION
+            -- The supermarket's: the sellers who scanned the goods in, not the one who matched them.
+            SELECT sr.receipt_id, srl.entered_by
+              FROM counts
+              JOIN public.store_receivings sr ON sr.receipt_id = counts.receipt_id
+              JOIN public.store_receiving_lines srl ON srl.receiving_id = sr.id
+             WHERE srl.entered_by IS NOT NULL),
           receivers AS (
             SELECT cf.receipt_id,
                    jsonb_agg(jsonb_build_object('id', u.id, 'name', u.full_name)
