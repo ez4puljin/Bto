@@ -1,5 +1,5 @@
 import { businessDate } from '@tugeel/shared/time';
-import { Download, Kanban, List, PanelLeftOpen, Plus, Settings2 } from 'lucide-react';
+import { Download, Gauge, Kanban, List, PanelLeftOpen, Plus, Settings2 } from 'lucide-react';
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -21,6 +21,7 @@ import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { BoardOverview } from './board-overview';
 import { BoardView } from './board-view';
 import {
   DEFAULT_LIST_FILTERS,
@@ -64,7 +65,9 @@ import { WorkPanel } from './work-panel';
  * are remembered per user in this browser. An open order (`?order=&tab=`) and the create dialog
  * (`?new=1&stage=`) live in the URL too (ADR-0059); the open order by its number
  * (`?order=20261031_0003`, an old link's id still opens it) with its pipeline beside it. «Excel
- * татах» downloads the lines of the orders the board or the list shows.
+ * татах» downloads the lines of the orders the board or the list shows. Whoever holds
+ * `sales.boards.overview` lands on «Бэлтгэлийн хяналт» (ADR-0388) when the address names nothing
+ * to show; `?view=overview` opens it from a board.
  */
 export function SalesWorkPage() {
   const { t } = useTranslation();
@@ -73,6 +76,7 @@ export function SalesWorkPage() {
   const [params, setParams] = useSearchParams();
   const canCreate = useHasPermission('sales.orders.manage');
   const isManager = useHasPermission('sales.boards.manage');
+  const canOverview = useHasPermission('sales.boards.overview');
   const columns = useListColumns();
   const boards = useMemo(
     () =>
@@ -92,12 +96,16 @@ export function SalesWorkPage() {
   const viewParam = params.get('view');
   const view: WorkView =
     viewParam === 'list' ? 'LIST' : viewParam === 'board' ? 'BOARD' : prefs.view;
+  const showsOverview = canOverview && (viewParam === 'overview' || params.size === 0);
   const filters = readOrderFilters(params);
   const listFilters = readListFilters(params);
   const [search, setSearch] = useState(params.get('q') ?? '');
   const q = useDeferredValue(search.trim());
   const query = orderFilterQuery(filters, q);
-  const cards = useStageCards(view === 'BOARD' ? (current?.id ?? null) : null, query);
+  const cards = useStageCards(
+    view === 'BOARD' && !showsOverview ? (current?.id ?? null) : null,
+    query,
+  );
   const [listCount, setListCount] = useState<number | null>(null);
   const orderParam = params.get('order') ?? '';
   // Digits: an id (an old link); anything else: the order's number.
@@ -142,8 +150,21 @@ export function SalesWorkPage() {
     edit((next) => {
       const narrowed = writeListFilters(next, { ...readListFilters(next), stageId: undefined });
       narrowed.set('pipeline', String(id));
+      if (narrowed.get('view') === 'overview') narrowed.delete('view');
       return narrowed;
     });
+    update({ pipelineId: id });
+  };
+  /** The overview, and from it a board: steps the browser's «back» walks back. */
+  const openOverview = () => setParams({ view: 'overview' });
+  const openBoard = (id: number, warehouse?: number) => {
+    setSearch('');
+    setParams(
+      writeOrderFilters(
+        new URLSearchParams({ view: 'board', pipeline: String(id) }),
+        warehouse ? { warehouse } : {},
+      ),
+    );
     update({ pipelineId: id });
   };
   const showView = (next: WorkView) => {
@@ -220,21 +241,31 @@ export function SalesWorkPage() {
     <div className="space-y-2">
       <PageHeader
         dense
-        title={current?.name ?? t('sales.work.title')}
+        title={showsOverview ? t('sales.overview.title') : (current?.name ?? t('sales.work.title'))}
         meta={
           pipelines.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               {/* The group, unless it reads as the pipeline already. */}
-              {board && board.name !== current?.name ? <span>{board.name}</span> : null}
+              {board && !showsOverview && board.name !== current?.name ? (
+                <span>{board.name}</span>
+              ) : null}
               {/* Phones, and a desktop whose panel is folded away, switch pipelines here. */}
               <NativeSelect
                 variant="filter"
                 active={false}
-                className={prefs.panelOpen ? 'lg:hidden' : undefined}
+                className={prefs.panelOpen && !showsOverview ? 'lg:hidden' : undefined}
                 aria-label={t('sales.work.choosePipeline')}
-                value={current?.id ?? ''}
-                onChange={(event) => choose(Number.parseInt(event.target.value, 10))}
+                value={showsOverview ? 'overview' : (current?.id ?? '')}
+                onChange={(event) => {
+                  if (event.target.value === 'overview') openOverview();
+                  else choose(Number.parseInt(event.target.value, 10));
+                }}
               >
+                {canOverview ? (
+                  <option value="overview">
+                    {t(showsOverview ? 'sales.overview.choose' : 'sales.overview.title')}
+                  </option>
+                ) : null}
                 {boards.flatMap((entry) =>
                   pipelinesByKind(entry.pipelines).map((group) => (
                     <optgroup
@@ -258,6 +289,12 @@ export function SalesWorkPage() {
         }
         actions={
           <>
+            {canOverview && !showsOverview ? (
+              <Button variant="outline" size="sm" onClick={openOverview}>
+                <Gauge />
+                {t('sales.overview.title')}
+              </Button>
+            ) : null}
             {isManager ? (
               <Button asChild variant="outline" size="sm">
                 <Link
@@ -301,118 +338,134 @@ export function SalesWorkPage() {
       ) : null}
       {current ? (
         <div className="flex items-start gap-4">
-          {prefs.panelOpen ? (
+          {prefs.panelOpen && !showsOverview ? (
             <WorkPanel
               className="hidden lg:block"
               boards={boards}
               pipelineId={current.id}
+              onOverview={canOverview ? openOverview : undefined}
               onChoose={choose}
               onHide={() => update({ panelOpen: false })}
             />
           ) : null}
-          <div className="min-w-0 flex-1">
-            <FilterBar
-              end={
-                <>
-                  {count !== null ? (
-                    <span className="text-[0.8125rem] whitespace-nowrap text-muted-foreground">
-                      {t('sales.work.count', { count })}
-                    </span>
-                  ) : null}
+          {showsOverview ? (
+            <div className="min-w-0 flex-1">
+              <BoardOverview
+                onOpenBoard={openBoard}
+                onOpenOrder={(order) =>
+                  setParams({
+                    view: 'board',
+                    pipeline: String(order.pipelineId),
+                    order: order.number ?? String(order.id),
+                  })
+                }
+              />
+            </div>
+          ) : (
+            <div className="min-w-0 flex-1">
+              <FilterBar
+                end={
+                  <>
+                    {count !== null ? (
+                      <span className="text-[0.8125rem] whitespace-nowrap text-muted-foreground">
+                        {t('sales.work.count', { count })}
+                      </span>
+                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={exportOrders.isPending}
+                      onClick={downloadExcel}
+                    >
+                      <Download />
+                      {t('sales.work.export')}
+                    </Button>
+                    {view === 'LIST' ? <ListColumnChooser columns={columns} /> : null}
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm">
+                          {view === 'BOARD' ? <Kanban /> : <List />}
+                          {t('sales.work.display')}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuLabel>{t('sales.work.display')}</DropdownMenuLabel>
+                        <DropdownMenuRadioGroup
+                          value={view}
+                          onValueChange={(value) => {
+                            const next = WORK_VIEWS.find((entry) => entry === value);
+                            if (next) showView(next);
+                          }}
+                        >
+                          {WORK_VIEWS.map((entry) => (
+                            <DropdownMenuRadioItem key={entry} value={entry}>
+                              {t(`sales.work.views.${entry}`)}
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
+                }
+              >
+                {!prefs.panelOpen ? (
                   <Button
                     variant="outline"
-                    size="sm"
-                    disabled={exportOrders.isPending}
-                    onClick={downloadExcel}
+                    size="icon-sm"
+                    className="hidden lg:inline-flex"
+                    aria-label={t('sales.work.showPanel')}
+                    title={t('sales.work.showPanel')}
+                    onClick={() => update({ panelOpen: true })}
                   >
-                    <Download />
-                    {t('sales.work.export')}
+                    <PanelLeftOpen />
                   </Button>
-                  {view === 'LIST' ? <ListColumnChooser columns={columns} /> : null}
-                  <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm">
-                        {view === 'BOARD' ? <Kanban /> : <List />}
-                        {t('sales.work.display')}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuLabel>{t('sales.work.display')}</DropdownMenuLabel>
-                      <DropdownMenuRadioGroup
-                        value={view}
-                        onValueChange={(value) => {
-                          const next = WORK_VIEWS.find((entry) => entry === value);
-                          if (next) showView(next);
-                        }}
-                      >
-                        {WORK_VIEWS.map((entry) => (
-                          <DropdownMenuRadioItem key={entry} value={entry}>
-                            {t(`sales.work.views.${entry}`)}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </>
-              }
-            >
-              {!prefs.panelOpen ? (
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  className="hidden lg:inline-flex"
-                  aria-label={t('sales.work.showPanel')}
-                  title={t('sales.work.showPanel')}
-                  onClick={() => update({ panelOpen: true })}
-                >
-                  <PanelLeftOpen />
-                </Button>
-              ) : null}
-              <SearchField
-                aria-label={t('sales.work.search')}
-                placeholder={t('sales.work.search')}
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setMany({ q: event.target.value.trim() || null });
-                }}
-              />
-              <OrderFinder onOpen={(id) => openOrder(id)} />
-              <OrderFilterMenu
-                filters={filters}
-                onChange={(next) => edit((previous) => writeOrderFilters(previous, next))}
-              />
-              {view === 'LIST' ? (
-                <ListFilterPills
-                  pipeline={pipeline.data ?? null}
-                  own={listFilters}
-                  onChange={setListFilters}
+                ) : null}
+                <SearchField
+                  aria-label={t('sales.work.search')}
+                  placeholder={t('sales.work.search')}
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setMany({ q: event.target.value.trim() || null });
+                  }}
+                />
+                <OrderFinder onOpen={(id) => openOrder(id)} />
+                <OrderFilterMenu
+                  filters={filters}
+                  onChange={(next) => edit((previous) => writeOrderFilters(previous, next))}
+                />
+                {view === 'LIST' ? (
+                  <ListFilterPills
+                    pipeline={pipeline.data ?? null}
+                    own={listFilters}
+                    onChange={setListFilters}
+                  />
+                ) : null}
+              </FilterBar>
+              {view === 'BOARD' && pipeline.data ? (
+                <BoardView
+                  pipeline={pipeline.data}
+                  filters={query}
+                  canCreate={canCreate}
+                  onOpen={(id) => openOrder(id)}
+                  onNew={(stageId) => setMany({ new: '1', stage: String(stageId) })}
+                  onShowStage={showStage}
                 />
               ) : null}
-            </FilterBar>
-            {view === 'BOARD' && pipeline.data ? (
-              <BoardView
-                pipeline={pipeline.data}
-                filters={query}
-                canCreate={canCreate}
-                onOpen={(id) => openOrder(id)}
-                onNew={(stageId) => setMany({ new: '1', stage: String(stageId) })}
-                onShowStage={showStage}
-              />
-            ) : null}
-            {view === 'LIST' ? (
-              <ListView
-                pipeline={pipeline.data ?? null}
-                filters={query}
-                own={listFilters}
-                columns={columns}
-                openId={openId}
-                onOpen={(id) => openOrder(id)}
-                onCount={setListCount}
-                onClearFilters={narrowed ? clearFilters : undefined}
-              />
-            ) : null}
-          </div>
+              {view === 'LIST' ? (
+                <ListView
+                  pipeline={pipeline.data ?? null}
+                  filters={query}
+                  own={listFilters}
+                  columns={columns}
+                  openId={openId}
+                  onOpen={(id) => openOrder(id)}
+                  onCount={setListCount}
+                  onClearFilters={narrowed ? clearFilters : undefined}
+                />
+              ) : null}
+            </div>
+          )}
         </div>
       ) : null}
       <OrderPanel
