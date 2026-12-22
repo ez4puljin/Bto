@@ -5,6 +5,7 @@ import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
 import {
+  costReceiptAsTyped,
   expectReconciled,
   inventoryApi,
   postReceipt,
@@ -110,6 +111,15 @@ describe('store receiving batches', () => {
         [productId],
       )
     ).rows[0]?.price ?? null;
+  /** The accountant's price check of the supplier's receipts that wait for it. */
+  const checkPrices = async (supplierId: number) => {
+    const { rows } = await sql.query<{ id: number }>(
+      `SELECT id::int FROM goods_receipts
+        WHERE supplier_id = $1 AND costing_status = 'PENDING' ORDER BY id`,
+      [supplierId],
+    );
+    for (const row of rows) await costReceiptAsTyped(app, admin, row.id);
+  };
   const reviews = async () =>
     (
       (await http().get('/api/v1/pricing/reviews').set(bearer(admin)).expect(200)).body as {
@@ -284,7 +294,10 @@ describe('store receiving batches', () => {
     expect(matched.receiptNumber).toMatch(/^R-/);
     expect(await onHand(cola.id)).toBe('24.000');
     expect(await onHand(water.id)).toBe('12.000');
-    // The ruled supplier priced them (1,000 a piece + 10 %).
+    // Nothing is priced before the accountant's check (ADR-0384); then the supplier's rule does
+    // (1,000 a piece + 10 %).
+    expect(await price(cola.id)).toBeNull();
+    await checkPrices(ruled);
     expect(await price(cola.id)).toBe('1100.00');
 
     // After a match the next seller of that supplier starts a new receiving.
@@ -294,6 +307,7 @@ describe('store receiving batches', () => {
       .post(`/api/v1/store-receivings/${plainId}/approve`)
       .set(bearer(organizer))
       .expect(200);
+    await checkPrices(plain);
     await http()
       .post(`/api/v1/store-receiving-batches/${made.id}/close`)
       .set(bearer(organizer))
@@ -382,6 +396,7 @@ describe('store receiving batches', () => {
       })
       .expect(201);
     await postReceipt(app, admin, (draft.body as { id: number }).id);
+    await costReceiptAsTyped(app, admin, (draft.body as { id: number }).id);
     expect(await price(cola.id)).toBe('1100.00');
     waiting = await reviews();
     const colaReview = waiting.find((row) => row.productId === cola.id);

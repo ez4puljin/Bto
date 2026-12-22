@@ -7,13 +7,14 @@ import {
   type ReceiptPriceStatus,
 } from '@tugeel/shared/pricing';
 import { businessDate } from '@tugeel/shared/time';
-import { and, desc, eq, inArray, isNull, lt, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, not, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid } from '../../../common/errors/app-error';
 import { CatalogService, UnitConversionService } from '../../catalog';
 import { actorUserId, type AuthContext, AuditService, UserNamesService } from '../../identity';
+import { awaitsPriceCheck, ReceiptPriceQueryService } from '../../inventory';
 import { SuppliersService } from '../../partners';
 import { basePriceEvents, basePriceStates, priceReviews } from '../schema';
 import { ProductPricesService } from './product-prices.service';
@@ -67,7 +68,8 @@ export interface PriceReviewAnswer {
  * «Үнэ хянах» (ADR-0307): receipt prices that wait for a person instead of changing by themselves
  * — a price the supplier's rule would lower, and a product its supplier has no rule for. An event
  * waits while it is its product's latest price event and has no answer; a later receipt or a
- * manual price replaces it. The answer takes the proposal, keeps today's price or sets another.
+ * manual price replaces it. Nothing waits before the accountant has checked the receipt's prices
+ * (ADR-0384). The answer takes the proposal, keeps today's price or sets another.
  */
 @Injectable()
 export class PriceReviewsService {
@@ -80,6 +82,7 @@ export class PriceReviewsService {
     private readonly pricing: SupplierPricingService,
     private readonly audit: AuditService,
     private readonly userNames: UserNamesService,
+    private readonly receipts: ReceiptPriceQueryService,
   ) {}
 
   private pendingWhere(reason?: PriceReviewReason): SQL | undefined {
@@ -87,6 +90,8 @@ export class PriceReviewsService {
       eq(basePriceEvents.kind, 'SKIPPED'),
       inArray(basePriceEvents.reason, reason ? [reason] : [...PRICE_REVIEW_REASONS]),
       isNull(priceReviews.eventId),
+      // Receipts posted before ADR-0384 wrote their events before the accountant's price check.
+      not(awaitsPriceCheck(basePriceEvents.receiptId)),
     );
   }
 
@@ -111,9 +116,11 @@ export class PriceReviewsService {
    * Where each product's price of one receipt stands (ADR-0368), for the receipt's own page: the
    * receipt's latest event of the product and its answer. A price changed after an answer waits
    * again, with the earlier answer beside it. Products whose price asks nothing of a person (none
-   * printed, taken off the receipt) are absent. Holds no price.
+   * printed, taken off the receipt) are absent, and all are until the accountant has checked the
+   * receipt's prices (ADR-0384). Holds no price.
    */
   async ofReceipt(receiptId: number): Promise<ReceiptPriceReview[]> {
+    if (await this.receipts.awaitsPriceCheck(receiptId)) return [];
     const rows = await this.db
       .select({
         id: basePriceEvents.id,

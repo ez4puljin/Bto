@@ -78,6 +78,7 @@ describe('a posted receipt’s edit prices its products again', () => {
       .expect(201);
     const id = (draft.body as { id: number }).id;
     await postReceipt(app, admin, id);
+    await costReceiptAsTyped(app, admin, id);
     return receipt(id);
   };
   const receipt = async (id: number): Promise<ReceiptJson> =>
@@ -201,7 +202,7 @@ describe('a posted receipt’s edit prices its products again', () => {
     expect(lineOf(counted, eggs).printedUnitPrice).toBe('16500.00');
     expect((await waiting(eggs))?.eventId).toBe(right?.eventId);
     expect(await phases(posted.id, eggs)).toEqual([
-      { phase: 'POST', reason: 'RULE_NOT_CONFIGURED' },
+      { phase: 'FIRST_PRICED', reason: 'RULE_NOT_CONFIGURED' },
       { phase: 'REVISED', reason: 'RULE_NOT_CONFIGURED' },
     ]);
 
@@ -276,7 +277,6 @@ describe('a posted receipt’s edit prices its products again', () => {
   it('follows an edit of a costed receipt', async () => {
     const rice = await product('RRP будаа 10кг');
     const posted = await receive(plain, [{ item: rice, qty: '100', price: '3000' }]);
-    await costReceiptAsTyped(app, admin, posted.id);
     expect(await waiting(rice)).toMatchObject({ purchasePrice: '3000' });
     const fixed = await revise(posted.id, [
       {
@@ -340,7 +340,7 @@ describe('a posted receipt’s edit prices its products again', () => {
     expect((await waiting(sugar))?.eventId).toBe(review?.eventId);
     // The change is only written down: the later receipt's price stands.
     expect(await phases(older.id, sugar)).toEqual([
-      { phase: 'POST', reason: 'RULE_NOT_CONFIGURED' },
+      { phase: 'FIRST_PRICED', reason: 'RULE_NOT_CONFIGURED' },
       { phase: 'REVISED', reason: 'LATER_RECEIPT' },
     ]);
   });

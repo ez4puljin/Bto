@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
-import { sql } from 'drizzle-orm';
+import { type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 
@@ -15,6 +15,12 @@ export interface LastReceivedPrice {
   postedAt: Date;
 }
 
+/** SQL: the receipt still waits for the accountant's price check, so its prices do not count yet. */
+export function awaitsPriceCheck(receiptId: SQLWrapper): SQL {
+  return sql`EXISTS (SELECT 1 FROM goods_receipts awaiting
+                     WHERE awaiting.id = ${receiptId} AND awaiting.costing_status = 'PENDING')`;
+}
+
 /**
  * Reads of posted receipts' printed prices for the supplier price settings (ADR-0286). The basis
  * is the one a posting gives pricing: the printed pair, else the typed unit price for the line's
@@ -24,7 +30,7 @@ export interface LastReceivedPrice {
 export class ReceiptPriceQueryService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  /** Each product's newest priced line among the supplier's posted receipts. */
+  /** Each product's newest priced line among the supplier's price-checked receipts (ADR-0384). */
   async lastOfSupplier(
     supplierId: number,
     executor: Db | Tx = this.db,
@@ -51,7 +57,8 @@ export class ReceiptPriceQueryService {
                     WHEN l.doc_amount IS NOT NULL THEN l.qty_base END AS qty_base
         FROM goods_receipt_lines l
         JOIN goods_receipts r ON r.id = l.receipt_id
-        WHERE r.supplier_id = ${supplierId} AND r.status = 'POSTED' AND l.qty_base > 0
+        WHERE r.supplier_id = ${supplierId} AND r.status = 'POSTED'
+          AND r.costing_status = 'COSTED' AND l.qty_base > 0
           AND l.superseded_at IS NULL
       ) b
       WHERE b.amount IS NOT NULL AND b.qty_base > 0
@@ -73,6 +80,14 @@ export class ReceiptPriceQueryService {
         ];
       }),
     );
+  }
+
+  /** Whether the posted receipt still waits for the accountant's price check. */
+  async awaitsPriceCheck(receiptId: number, executor: Db | Tx = this.db): Promise<boolean> {
+    const { rows } = await executor.execute<{ waits: boolean }>(
+      sql`SELECT ${awaitsPriceCheck(sql`${receiptId}::bigint`)} AS waits`,
+    );
+    return rows[0]?.waits === true;
   }
 
   /** Every (supplier, product) a posted receipt holds, each once. */
