@@ -2,9 +2,13 @@
   "who": "brain",
   "slug": "kpi-frequency",
   "paths": [
+    "apps/api/src/db/migrations/0235_payroll_kpi_frequencies.sql",
+    "apps/api/src/db/migrations/meta/0235_snapshot.json",
     "apps/api/src/db/migrations/meta/_journal.json",
     "apps/api/src/modules/payroll",
     "apps/api/test/integration/payroll-position-kpis.int-spec.ts",
+    "apps/web/src/features/guide/content/hr/15-position-kpi.md",
+    "apps/web/src/features/news/content/2026-12-22-kpi-frequency.md",
     "apps/web/src/features/payroll",
     "docs/modules/payroll.md",
     "packages/shared/src/payroll"
