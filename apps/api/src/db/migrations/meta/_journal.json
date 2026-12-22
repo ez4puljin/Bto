@@ -1548,6 +1548,13 @@
       "when": 1797906005120,
       "tag": "0235_payroll_kpi_frequencies",
       "breakpoints": true
+    },
+    {
+      "idx": 231,
+      "version": "7",
+      "when": 1797916457833,
+      "tag": "0236_credit_sale_delete",
+      "breakpoints": true
     }
   ]
 }
