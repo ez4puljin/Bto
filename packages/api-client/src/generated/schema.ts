@@ -8263,7 +8263,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The preparation overview of every board the caller sees (ADR-0386). */
+        /** The preparation overview of every board the caller sees (ADR-0388). */
         get: operations["SalesBoards_overview"];
         put?: never;
         post?: never;

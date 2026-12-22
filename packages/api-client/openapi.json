@@ -32265,7 +32265,7 @@
             "bearer": []
           }
         ],
-        "summary": "The preparation overview of every board the caller sees (ADR-0386).",
+        "summary": "The preparation overview of every board the caller sees (ADR-0388).",
         "tags": [
           "sales"
         ]
