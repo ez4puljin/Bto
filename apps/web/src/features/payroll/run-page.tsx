@@ -67,6 +67,7 @@ import { hrefWithParam, useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
+import { AttendanceCutSection } from './attendance-cut';
 import {
   PAYROLL_REPORTS,
   type PayrollKpiBasis,
@@ -78,7 +79,7 @@ import {
   useRunDownload,
   useRunReportDownload,
 } from './payroll-api';
-import { cleanPercent, money, percent } from './payroll-helpers';
+import { cleanPercent, money, percent, unplannedOf } from './payroll-helpers';
 import { RunStatusBadge } from './payroll-kit';
 import { PayslipSourceDeductions } from './source-deductions';
 
@@ -625,6 +626,8 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
           ) : null}
         </section>
 
+        <AttendanceCutSection line={line} />
+
         <section aria-label={t('payroll.web.line.sheet')} className="flex flex-col gap-2">
           <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             {t('payroll.web.line.sheet')}
@@ -640,6 +643,9 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                     : null
                 }
               />
+              {Number(line.attendanceCut) !== 0 ? (
+                <Figure label={t('payroll.cut.title')} value={`−${money(line.attendanceCut)}`} />
+              ) : null}
               <Figure label={t('payroll.web.line.kpi')} value={money(line.kpiTotal)} />
               <Figure
                 label={t('payroll.web.line.taxableAdditions')}
@@ -723,6 +729,7 @@ export function PayrollRunPage() {
   const data = run.data;
   const lines = useMemo(() => data?.lines ?? [], [data]);
   const unscored = useMemo(() => unscoredOf(lines), [lines]);
+  const unplanned = useMemo(() => unplannedOf(lines), [lines]);
   const lineId = Number(search.get('line') ?? '');
   const opened =
     data && Number.isInteger(lineId) ? data.lines.find((line) => line.id === lineId) : undefined;
@@ -926,6 +933,28 @@ export function PayrollRunPage() {
           </AlertDescription>
         </Alert>
       ) : null}
+      {data && open && unplanned.length > 0 ? (
+        <Alert className="mb-3">
+          <TriangleAlert aria-hidden />
+          <AlertDescription>
+            <p>{t('payroll.cut.unplannedAll', { count: unplanned.length })}</p>
+            <p>
+              {unplanned
+                .map(
+                  ({ line, days }) =>
+                    `${line.fullName} (${t('payroll.cut.unplannedDays', { days })})`,
+                )
+                .join(', ')}
+            </p>
+            <Link
+              to={`/hr/roster?view=MONTH&date=${data.month}-01`}
+              className="font-medium underline-offset-2 hover:underline"
+            >
+              {t('payroll.cut.openRoster')}
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <ListCard scroll>
         {data && lines.length === 0 ? (
           <EmptyState title={t('payroll.web.run.empty')} icon={Calculator} />
@@ -993,7 +1022,14 @@ export function PayrollRunPage() {
                     <TableCell className="text-right font-mono">
                       {money(line.taxableAdditions)}
                     </TableCell>
-                    <TableCell className="text-right font-mono">{money(line.gross)}</TableCell>
+                    <TableCell className="text-right font-mono">
+                      <span className="block">{money(line.gross)}</span>
+                      {Number(line.attendanceCut) !== 0 ? (
+                        <span className="block font-sans text-xs text-muted-foreground">
+                          {t('payroll.cut.inList', { amount: money(line.attendanceCut) })}
+                        </span>
+                      ) : null}
+                    </TableCell>
                     <TableCell className="text-right font-mono">{money(line.employeeSi)}</TableCell>
                     <TableCell className="text-right font-mono">{money(line.pit)}</TableCell>
                     <TableCell className="text-right font-mono">{money(line.advance)}</TableCell>

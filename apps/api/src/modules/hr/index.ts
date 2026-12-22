@@ -15,6 +15,8 @@ export {
   type Employee,
   type EmployeeTerms,
   HrSettingsService,
+  planFor,
+  planSourceOf,
 } from './services/hr-settings.service';
 export {
   ATTENDANCE_MANAGE,

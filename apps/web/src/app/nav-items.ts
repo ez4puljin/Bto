@@ -21,6 +21,7 @@ import {
   Calculator,
   CalendarCheck,
   CalendarClock,
+  CalendarCog,
   CalendarDays,
   CalendarRange,
   CalendarX2,
@@ -551,10 +552,17 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: 'hr.attendance.view',
       },
       {
+        // A leader types the shifts of their own people (ADR-0391).
+        to: '/hr/roster',
+        label: 'nav.hrRoster',
+        icon: CalendarCog,
+        permission: ['hr.attendance.view', 'hr.team.manage'],
+      },
+      {
         to: '/hr/requests',
         label: 'nav.hrRequests',
         icon: ClipboardPen,
-        permission: 'hr.attendance.view',
+        permission: ['hr.attendance.view', 'hr.team.manage'],
       },
       { to: '/hr/sites', label: 'nav.hrSites', icon: Map, permission: 'hr.attendance.view' },
     ],

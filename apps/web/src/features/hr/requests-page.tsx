@@ -253,7 +253,7 @@ function RequestCreateDialog(props: {
   const { t } = useTranslation();
   const mutations = useWorkforceMutations();
   const types = useRequestTypes();
-  const staff = useStaff();
+  const staff = useStaff(props.chooseEmployee);
   const action = useAction();
   const [key] = useState(randomUuid);
   const today = businessDate();
@@ -458,6 +458,7 @@ interface TypeDraft {
   group: RequestGroup;
   color: string;
   wholeDays: boolean;
+  paid: boolean;
   active: boolean;
   sort: number;
 }
@@ -479,6 +480,7 @@ function TypesDialog(props: { onClose: () => void }) {
             group: 'NOT_WORKED',
             color: '#64748b',
             wholeDays: true,
+            paid: true,
             active: true,
             sort: rows.reduce((max, row) => Math.max(max, row.sort), 0) + 1,
           },
@@ -514,6 +516,7 @@ function TypesDialog(props: { onClose: () => void }) {
                 <TableHead>{t('hr.requests.typesDialog.name')}</TableHead>
                 <TableHead>{t('hr.requests.typesDialog.group')}</TableHead>
                 <TableHead>{t('hr.requests.typesDialog.wholeDays')}</TableHead>
+                <TableHead>{t('hr.requests.typesDialog.paid')}</TableHead>
                 <TableHead>{t('hr.requests.typesDialog.active')}</TableHead>
                 <TableHead>
                   <span className="sr-only">{t('common.actions')}</span>
@@ -540,6 +543,7 @@ function TypesDialog(props: { onClose: () => void }) {
                     {t(`hr.requestGroups.${type.group}`)}
                   </TableCell>
                   <TableCell>{type.wholeDays ? t('common.yes') : t('common.no')}</TableCell>
+                  <TableCell>{type.paid ? t('common.yes') : t('common.no')}</TableCell>
                   <TableCell>{type.active ? t('common.yes') : t('common.no')}</TableCell>
                   <RowActions>
                     <RowAction
@@ -603,6 +607,14 @@ function TypesDialog(props: { onClose: () => void }) {
                 />
                 {t('hr.requests.typesDialog.wholeDays')}
               </Label>
+              <Label htmlFor="type-paid" className="flex items-center gap-2 font-normal">
+                <Checkbox
+                  id="type-paid"
+                  checked={editing.paid}
+                  onCheckedChange={(next) => setEditing({ ...editing, paid: next === true })}
+                />
+                {t('hr.requests.typesDialog.paid')}
+              </Label>
               <Label htmlFor="type-active" className="flex items-center gap-2 font-normal">
                 <Checkbox
                   id="type-active"
@@ -613,7 +625,7 @@ function TypesDialog(props: { onClose: () => void }) {
               </Label>
             </div>
             <p className="text-xs text-muted-foreground">
-              {t('hr.requests.typesDialog.wholeDaysHint')}
+              {t('hr.requests.typesDialog.wholeDaysHint')} {t('hr.requests.typesDialog.paidHint')}
             </p>
             <DialogFormFooter
               pending={mutations.saveRequestType.isPending}
@@ -649,8 +661,10 @@ export function RequestsPage() {
   const auth = useAuthState();
   const myId = auth.status === 'authenticated' ? auth.me.id : null;
   const canManage = useHasPermission('hr.attendance.manage');
+  // A leader without HR's rights reads the requests alone, not the staff cards (ADR-0391).
+  const readsStaff = useHasPermission('hr.attendance.view') || canManage;
   const types = useRequestTypes();
-  const staff = useStaff();
+  const staff = useStaff(readsStaff);
   const when = useRequestWhen();
   const length = useRequestLength();
   const mutations = useWorkforceMutations();
@@ -736,17 +750,19 @@ export function RequestsPage() {
             </option>
           ))}
         </NativeSelect>
-        <Combobox
-          aria-label={t('hr.requests.employee')}
-          value={userParam}
-          emptyLabel={t('hr.requests.allEmployees')}
-          options={(staff.data ?? []).map((row) => ({
-            value: String(row.userId),
-            label: row.fullName,
-            hint: row.divisionName ?? undefined,
-          }))}
-          onChange={(value) => setParam('userId', value || null)}
-        />
+        {readsStaff ? (
+          <Combobox
+            aria-label={t('hr.requests.employee')}
+            value={userParam}
+            emptyLabel={t('hr.requests.allEmployees')}
+            options={(staff.data ?? []).map((row) => ({
+              value: String(row.userId),
+              label: row.fullName,
+              hint: row.divisionName ?? undefined,
+            }))}
+            onChange={(value) => setParam('userId', value || null)}
+          />
+        ) : null}
         <DateFilter
           label={t('hr.requests.from')}
           value={from || undefined}
@@ -859,7 +875,7 @@ export function RequestsPage() {
                       {formatUbMinute(request.createdAt)}
                     </TableCell>
                     <RowActions>
-                      {canManage && pendingRow ? (
+                      {request.mayDecide ? (
                         <>
                           <RowAction
                             label={t('hr.requests.approveFor', { name: request.fullName })}
@@ -899,7 +915,7 @@ export function RequestsPage() {
       {open ? (
         <RequestDialog
           request={open}
-          canDecide={canManage && open.status === 'PENDING'}
+          canDecide={open.mayDecide}
           onDecide={(approve) => {
             // The decision has its own dialog with a note: one dialog at a time.
             setOpenId(null);

@@ -58,6 +58,7 @@ export function PositionKpiImportDialog(props: {
         await mutations.savePositionPay.mutateAsync({
           positionId: to.positionId,
           baseSalary: from.baseSalary,
+          deductAttendance: from.deductAttendance ?? to.deductAttendance,
           items,
         });
       }

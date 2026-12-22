@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   CalendarClock,
   CalendarDays,
+  CalendarRange,
   ClipboardCheck,
   ClipboardList,
   ClipboardPen,
@@ -33,6 +34,7 @@ import {
   Undo2,
   ShoppingBag,
   Store,
+  UserCheck,
   UserRound,
   WalletCards,
   UsersRound,
@@ -47,6 +49,7 @@ import { feedCount, useFeed, useToday } from '../api/community';
 import { useFacilityStatus } from '../api/facility';
 import { useNotificationSummary } from '../api/notifications';
 import { readJson, userKey, writeJson } from '../device/storage';
+import { useTeamStatus } from '../api/roster';
 import { useStoreReceivingCounts } from '../api/store-receivings';
 import { useRatingsStatus } from '../payroll/ratings-api';
 import {
@@ -96,6 +99,8 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   productNew: { Icon: PackagePlus, color: colors.tint.blue },
   attendance: { Icon: CalendarCheck, color: colors.tint.green },
   attendanceRequests: { Icon: ClipboardPen, color: colors.tint.orange },
+  roster: { Icon: CalendarRange, color: colors.tint.indigo },
+  teamRequests: { Icon: UserCheck, color: colors.tint.orange },
   attendanceHistory: { Icon: History, color: colors.tint.blue },
   payroll: { Icon: WalletCards, color: colors.tint.teal },
   community: { Icon: UsersRound, color: colors.tint.indigo },
@@ -151,6 +156,8 @@ export function useStaffMenu(): {
   const facility = useFacilityStatus(
     mayRecordFacility(me) || mayTakeCleaningPhotos(me) || mayTakeShelfPhotos(me),
   ).data;
+  // The swaps a colleague asked of this person, and what the people they lead wait for (ADR-0391).
+  const team = useTeamStatus().data;
   const countOf = useCallback(
     (key: MenuKey): number => {
       switch (key) {
@@ -177,18 +184,25 @@ export function useStaffMenu(): {
           return facility?.handoverDue ? facility.sellersNotReviewed : 0;
         case 'kpiRatings':
           return ratings?.pending ?? 0;
+        case 'roster':
+          return team?.swapsToAnswer ?? 0;
+        case 'teamRequests':
+          return (team?.pendingRequests ?? 0) + (team?.swapsToDecide ?? 0);
         case 'shelfPhotos':
           return facility?.shelfDue ? 1 : 0;
         default:
           return 0;
       }
     },
-    [feed, unread, receivings, facility, ratings, me],
+    [feed, unread, receivings, facility, ratings, team, me],
   );
   const open = useCallback(
     (item: MenuItem) => {
       // The attendance's pages count their days from the server's today.
-      const dated = item.key === 'attendanceRequests' || item.key === 'attendanceHistory';
+      const dated =
+        item.key === 'attendanceRequests' ||
+        item.key === 'attendanceHistory' ||
+        item.key === 'roster';
       router.push(dated ? `${item.href}?today=${today}` : item.href);
     },
     [router, today],

@@ -46,6 +46,13 @@ export function mayShowApprovalCode(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(APPROVAL_CODES_RIGHT);
 }
 
+/** ADR-0391: who decides the time requests and shift swaps of the people they lead; HR, everybody's. */
+export function mayDecideForTeam(me: Pick<Me, 'permissions'>): boolean {
+  return (
+    me.permissions.includes('hr.team.manage') || me.permissions.includes('hr.attendance.manage')
+  );
+}
+
 /** ADR-0270: who checks the tills' corrections against the cameras. */
 export function mayReviewVoids(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(VOID_REVIEW_RIGHT);

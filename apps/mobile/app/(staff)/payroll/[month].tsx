@@ -1,3 +1,6 @@
+import { hoursAndMinutes } from '@tugeel/shared/hr';
+import { roundHalfUp } from '@tugeel/shared/money';
+import { hourlyPay, missedPay } from '@tugeel/shared/payroll';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { WalletCards } from 'lucide-react-native';
@@ -5,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { problemFrom } from '../../../src/api/problem';
+import { useDayName } from '../../../src/attendance/roster-parts';
 import { formatMnt } from '../../../src/format/format';
 import { type Payslip, type PayslipItem, useMyPayslips } from '../../../src/payroll/api';
 import {
@@ -92,6 +96,48 @@ function Line({
   );
 }
 
+/** The salary of the planned hours the person missed, day by day (ADR-0391). */
+function AttendanceCut({ slip, money }: { slip: Payslip; money: (value: string) => string }) {
+  const { t } = useTranslation();
+  const dayName = useDayName();
+  const basis = slip.attendanceBasis;
+  if (!basis || isZero(slip.attendanceCut)) return null;
+  const worded = (minutes: number): string => {
+    const parts = hoursAndMinutes(minutes);
+    return parts.hours === 0
+      ? t('hr.minutes', { minutes: parts.minutes })
+      : t('hr.hoursMinutes', parts);
+  };
+  const hour = hourlyPay(slip.monthlySalary, basis.monthMinutes);
+  return (
+    <Group>
+      <View>
+        <Line label={t('payroll.cut.title')} value={`−${money(slip.attendanceCut)}`} negative />
+        <View style={styles.missed}>
+          {basis.days.map((day) => (
+            <View key={`${day.date} ${day.kind}`} style={styles.missedDay}>
+              <Text style={[type.secondary, tabular, styles.grow]}>
+                {`${dayName(day.date)} · ${t(`payroll.cut.kinds.${day.kind}`)} · ${worded(day.minutes)}`}
+              </Text>
+              <Text style={[type.secondary, tabular]}>
+                {money(missedPay(slip.monthlySalary, basis.monthMinutes, day.minutes).toFixed(2))}
+              </Text>
+            </View>
+          ))}
+          {hour ? (
+            <Text style={type.secondary}>
+              {t('payroll.cut.hour', {
+                amount: formatMnt(roundHalfUp(hour, 0).toFixed(2)),
+                duration: worded(basis.monthMinutes),
+              })}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    </Group>
+  );
+}
+
 function Slip({ slip, money }: { slip: Payslip; money: (value: string) => string }) {
   const { t } = useTranslation();
   const prorated = salaryFraction(slip);
@@ -108,6 +154,8 @@ function Slip({ slip, money }: { slip: Payslip; money: (value: string) => string
           ) : null}
         </View>
       </Group>
+
+      <AttendanceCut slip={slip} money={money} />
 
       {slip.items.length > 0 ? (
         <>
@@ -307,6 +355,8 @@ const styles = StyleSheet.create({
   },
   negative: { color: colors.destructive },
   fraction: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, marginTop: -spacing.xs },
+  missed: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: 2 },
+  missedDay: { flexDirection: 'row', gap: spacing.sm },
   itemName: { paddingHorizontal: spacing.lg },
   basis: { paddingHorizontal: spacing.lg },
   item: { paddingHorizontal: 0, gap: 0, paddingVertical: spacing.md },

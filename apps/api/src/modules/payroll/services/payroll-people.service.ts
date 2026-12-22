@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { isEmployeeLeft, type WeekPlan } from '@tugeel/shared/hr';
-import { HrSettingsService, WorkforceService } from '../../hr';
+import { type DayPlan, isEmployeeLeft, type PlanSource } from '@tugeel/shared/hr';
+import { payrollMonthRange } from '@tugeel/shared/payroll';
+import { HrSettingsService, planFor, planSourceOf, WorkforceService } from '../../hr';
 
 /** An employee as payroll sees them: the card's names and dates, and whether attendance is tracked. */
 export interface PayrollPerson {
@@ -18,6 +19,12 @@ export interface PayrollPerson {
   tracked: boolean;
   /** «Шууд дарга» (ADR-0378 #5): scores this person's manager-scored KPI items. */
   managerUserId: number | null;
+}
+
+/** What a person's month asks of them, day by day: the shift roster over their week (ADR-0391). */
+export interface PersonPlan {
+  onDate: (date: string) => DayPlan | null;
+  sourceOn: (date: string) => PlanSource;
 }
 
 /**
@@ -55,12 +62,20 @@ export class PayrollPeopleService {
   }
 
   /**
-   * Each person's week as the time report plans it (their schedule's days, else their own or the
-   * company's hours): the fixed salary is split by its workdays (ADR-0235, 2026-11-21).
+   * Each person's month as the time report plans it (the roster's days, else their schedule's, their
+   * own or the company's hours): the fixed salary is split by its workdays (ADR-0235, 2026-11-21).
    */
-  async plans(): Promise<Map<number, WeekPlan>> {
-    const employees = await this.hrSettings.employees();
-    return new Map(employees.map((employee) => [employee.userId, employee.plan]));
+  async plans(month: string): Promise<Map<number, PersonPlan>> {
+    const employees = await this.hrSettings.employees(undefined, payrollMonthRange(month));
+    return new Map(
+      employees.map((employee) => [
+        employee.userId,
+        {
+          onDate: (date) => planFor(employee, date),
+          sourceOn: (date) => planSourceOf(employee, date),
+        },
+      ]),
+    );
   }
 }
 

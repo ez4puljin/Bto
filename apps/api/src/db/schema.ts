@@ -265,6 +265,7 @@ export {
   hrDivisions,
   hrRequests,
   hrRequestTypes,
+  hrRosterDays,
   hrSchedules,
   hrEmployees,
   hrPositions,
@@ -289,6 +290,7 @@ export {
   hrPollRecipients,
   hrPolls,
   hrThanks,
+  hrShiftSwaps,
 } from '../modules/hr/schema';
 export {
   payrollAdvances,

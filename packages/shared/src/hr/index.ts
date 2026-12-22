@@ -212,6 +212,8 @@ export function hoursAndMinutes(minutes: number): { hours: number; minutes: numb
 
 // Employees, schedules, time requests and the reports (ADR-0144).
 export * from './workforce';
+// The shift roster and swapping shifts (ADR-0391).
+export * from './roster';
 
 /**
  * Who has left (ADR-0145): a staff user and an employee are one record, so a closed account is an

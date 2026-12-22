@@ -28,6 +28,8 @@ export type StaffAppMenuKey =
   | 'attendance'
   | 'attendanceRequests'
   | 'attendanceHistory'
+  | 'roster'
+  | 'teamRequests'
   | 'payroll'
   | 'community'
   | 'notices'
@@ -66,6 +68,8 @@ export const STAFF_APP_MENU_RIGHTS: readonly StaffAppMenuRight[] = [
   { permission: 'catalog.products.register', menus: ['productNew'] },
   // Price labels at every till's prices (owner 2026-12-12).
   { permission: 'pricing.labels.print', menus: ['labels'] },
+  // The requests and shift swaps of the people one leads (ADR-0391).
+  { permission: 'hr.team.manage', menus: ['teamRequests'] },
 ];
 
 /** The menus every staff member sees whatever their position. */
@@ -75,6 +79,7 @@ export const STAFF_APP_COMMON_MENUS: readonly StaffAppMenuKey[] = [
   'attendance',
   'attendanceRequests',
   'attendanceHistory',
+  'roster',
   'payroll',
   'community',
   'notices',

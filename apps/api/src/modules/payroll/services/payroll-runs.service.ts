@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { WeekPlan } from '@tugeel/shared/hr';
+import type { PlanSource } from '@tugeel/shared/hr';
 import { Decimal, toMoney } from '@tugeel/shared/money';
 import {
   BUILT_KPI_SOURCES,
   attendanceCounts,
+  attendanceCut,
+  type AttendanceCutBasis,
   attendanceScore,
   capDeductions,
   isBuiltKpiSource,
@@ -17,6 +19,7 @@ import {
   KPI_RACE_LIMITS,
   KPI_RACE_PERCENT_PATTERN,
   kpiEarned,
+  monthPlanMinutes,
   type PayrollAdjustmentKind,
   type PayrollAttendanceCounts,
   type PayrollAttendanceDay,
@@ -29,13 +32,13 @@ import {
   proratedSalary,
   salaryDays,
 } from '@tugeel/shared/payroll';
-import { businessDate } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
-import { HrReportsService } from '../../hr';
+import { HrReportsService, type ReportRow } from '../../hr';
 import { type AuthContext, AuditService, UserNamesService } from '../../identity';
 import { amountOf, type KpiSheetItem } from '../kpi-sheet';
 import { assertMonth, lockMonth } from '../payroll-month';
@@ -48,7 +51,12 @@ import {
   payrollLines,
   payrollRuns,
 } from '../schema';
-import { employedIn, PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
+import {
+  employedIn,
+  PayrollPeopleService,
+  type PayrollPerson,
+  type PersonPlan,
+} from './payroll-people.service';
 import { PayrollPositionKpisService } from './payroll-position-kpis.service';
 import { PayrollSettingsService, settingsOf } from './payroll-settings.service';
 import type { MeasuredKpiScore } from '../kpi-measures';
@@ -140,6 +148,9 @@ export interface PayrollLineView {
   workdays: number | null;
   attendedDays: number | null;
   lateDays: number | null;
+  /** ADR-0391: taken off `baseSalary` for the planned hours missed, and what it was counted from. */
+  attendanceCut: string;
+  attendanceBasis: AttendanceCutBasis | null;
   items: PayrollItemView[];
   adjustments: PayrollAdjustmentView[];
   advances: PayrollAdvanceBrief[];
@@ -274,6 +285,8 @@ interface LineFacts {
   salary: PayrollSalaryDays | null;
   /** By item key: what Bto measured (ADR-0385). */
   scores: ReadonlyMap<string, MeasuredKpiScore>;
+  /** The planned hours missed (ADR-0391); null when the position takes nothing off for them. */
+  missed: AttendanceCutBasis | null;
 }
 
 /** Everything read outside the transaction before a run is built or recomputed. */
@@ -283,8 +296,10 @@ interface MonthFacts {
   /** By user, for the tracked people the time report covers. */
   attendance: Map<number, PayrollAttendanceCounts>;
   attendanceTo: string | null;
-  /** Each person's week plan: the fixed salary's workdays (ADR-0235, 2026-11-21). */
-  plans: Map<number, WeekPlan>;
+  /** Each person's month plan: the fixed salary's workdays (ADR-0235, 2026-11-21). */
+  plans: Map<number, PersonPlan>;
+  /** By user: the hours missed since the day KPIs count from, of the positions that cut them. */
+  missed: Map<number, AttendanceCutBasis>;
   /** By user and item key: the ratings' and the tills' month scores (ADR-0385, ADR-0386). */
   scores: Map<number, Map<string, MeasuredKpiScore>>;
 }
@@ -931,14 +946,16 @@ export class PayrollRunsService {
   private async facts(month: string): Promise<MonthFacts> {
     const range = payrollMonthRange(month);
     const today = businessDate();
-    const [settings, people, plans, report, scores] = await Promise.all([
+    const [settings, people, plans, report, scores, kpiFrom, cutting] = await Promise.all([
       this.settings.get(),
       this.people.byId(),
-      this.people.plans(),
+      this.people.plans(month),
       range.from > today
         ? Promise.resolve({ rows: [] })
         : this.reports.days({ from: range.from, to: range.to }),
       this.kpiScores.scoresOf(month),
+      this.settings.kpiFrom(),
+      this.positionKpis.deductingPositions(),
     ]);
     const days = new Map<number, PayrollAttendanceDay[]>();
     for (const row of report.rows) {
@@ -958,6 +975,7 @@ export class PayrollRunsService {
       attendanceTo: range.from > today ? null : range.to > today ? today : range.to,
       plans,
       scores,
+      missed: missedHours({ month, today, kpiFrom, cutting, people, plans, rows: report.rows }),
     };
   }
 
@@ -971,8 +989,10 @@ export class PayrollRunsService {
     const plan = facts.plans.get(userId);
     return {
       attendance: this.attendanceOf(facts, userId),
-      salary: person && plan ? salaryDays(month, plan, person.employedOn, person.leftOn) : null,
+      salary:
+        person && plan ? salaryDays(month, plan.onDate, person.employedOn, person.leftOn) : null,
       scores: facts.scores.get(userId) ?? NO_SCORES,
+      missed: facts.missed.get(userId) ?? null,
     };
   }
 
@@ -1299,11 +1319,15 @@ export class PayrollRunsService {
     const salaryPaid = days
       ? proratedSalary(line.baseSalary, days.days, days.monthDays)
       : toMoney(line.baseSalary);
+    // ADR-0391: the salary of the planned hours missed is not earned, so it leaves before the
+    // insurance and the tax; between recomputes the line keeps what was counted.
+    const missed = fresh ? fresh.missed : line.attendanceBasis;
+    const cut = missed ? attendanceCut(line.baseSalary, salaryPaid, missed) : ZERO;
     // The pay before any deduction is the room the deductions are capped to (ADR-0359 #8): the
     // net never goes below zero because of them, the advance alone may still take it below.
     const totals = payslipTotals(
       {
-        baseSalary: salaryPaid,
+        baseSalary: salaryPaid.minus(cut),
         kpiEarned: earned,
         taxableAdditions: of('ADDITION', true),
         otherAdditions: of('ADDITION', false).plus(sourceTotals.refunds),
@@ -1335,6 +1359,8 @@ export class PayrollRunsService {
           ? { salaryDays: days?.days ?? null, salaryMonthDays: days?.monthDays ?? null }
           : {}),
         salaryPaid,
+        attendanceCut: cut,
+        attendanceBasis: missed,
         kpiTotal: totals.kpiTotal,
         taxableAdditions: of('ADDITION', true),
         gross: totals.gross,
@@ -1539,6 +1565,8 @@ export class PayrollRunsService {
           workdays: line.workdays,
           attendedDays: line.attendedDays,
           lateDays: line.lateDays,
+          attendanceCut: money(line.attendanceCut),
+          attendanceBasis: line.attendanceBasis,
           items: own.map((item) => ({
             id: item.id,
             key: item.key,
@@ -1651,4 +1679,74 @@ function assertApprovable(run: RunRow, lines: readonly PayrollLineView[]): void 
       unscored,
     });
   }
+}
+
+/**
+ * The planned hours each person missed (ADR-0391), for the positions that take them off: the days
+ * from the one KPIs count from up to yesterday (today is still running). A day that follows only the
+ * company's general hours was promised by nobody: it is counted as «without a shift» and takes
+ * nothing off.
+ */
+function missedHours(input: {
+  month: string;
+  today: string;
+  kpiFrom: string | null;
+  cutting: ReadonlySet<number>;
+  people: ReadonlyMap<number, PayrollPerson>;
+  plans: ReadonlyMap<number, PersonPlan>;
+  rows: readonly ReportRow[];
+}): Map<number, AttendanceCutBasis> {
+  const range = payrollMonthRange(input.month);
+  const result = new Map<number, AttendanceCutBasis>();
+  if (input.kpiFrom === null || input.kpiFrom > range.to) return result;
+  const from = input.kpiFrom > range.from ? input.kpiFrom : range.from;
+  const yesterday = addDays(input.today, -1);
+  const to = yesterday < range.to ? yesterday : range.to;
+  const rowsOf = new Map<number, ReportRow[]>();
+  for (const row of input.rows) {
+    if (row.date < from || row.date > to) continue;
+    rowsOf.set(row.userId, [...(rowsOf.get(row.userId) ?? []), row]);
+  }
+  for (const person of input.people.values()) {
+    if (person.positionId === null || !input.cutting.has(person.positionId)) continue;
+    const plan = input.plans.get(person.userId);
+    if (!plan || !person.tracked) continue;
+    const month: { source: PlanSource; minutes: number }[] = [];
+    for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
+      month.push({ source: plan.sourceOn(date), minutes: plan.onDate(date)?.minutes ?? 0 });
+    }
+    const basis: AttendanceCutBasis = {
+      from: from <= to ? from : null,
+      to: from <= to ? to : null,
+      monthMinutes: monthPlanMinutes(month),
+      missedMinutes: 0,
+      days: [],
+      unplannedDays: 0,
+    };
+    const rows = [...(rowsOf.get(person.userId) ?? [])].sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+    for (const row of rows) {
+      if (row.planSource === 'COMPANY') {
+        if (row.scheduledMinutes > 0) basis.unplannedDays += 1;
+        continue;
+      }
+      if (row.missedMinutes === 0) continue;
+      basis.missedMinutes += row.missedMinutes;
+      basis.days.push({
+        date: row.date,
+        minutes: row.missedMinutes,
+        kind:
+          row.firstIn === null
+            ? row.status === 'LEAVE'
+              ? 'UNPAID'
+              : 'ABSENT'
+            : row.lateMinutes > 0
+              ? 'LATE'
+              : 'UNPAID',
+      });
+    }
+    result.set(person.userId, basis);
+  }
+  return result;
 }

@@ -29,6 +29,14 @@
 - A `SALES_PLAN` item passes or fails by itself, so `kpiEarned` gets no threshold for it (its threshold lowers the plan's bar). A `SALES_RACE` item keeps `prizes` (by place, the first not smaller than the next, up to 20) and may score up to 999.99; the CHECK `payroll_line_items_score` allows that for this source only.
 - `basis.kind` is RATINGS, SALES_PLAN or SALES_RACE, with `plan` / `race` / `share`. A score typed over a measure needs a note, like one over the ratings. `PayrollRunsService.scoresChanged(ctx, month, userIds?)` recomputes the open run (REVIEW → DRAFT); `isApproved(month)` is what the plans ask before a change.
 
+### The salary of missed hours (ADR-0391, migration `0242_shift_roster`)
+
+- `payroll_position_kpis.deduct_attendance` (default false; `deductAttendance` on `PositionPay`, optional on its `PUT` and in the position file): only those positions' people lose the pay of planned hours they missed.
+- `payroll_lines.attendance_cut` ≥ 0 and ≤ the salary paid; `attendance_basis` jsonb = `{ from, to, monthMinutes, missedMinutes, days: { date, kind: ABSENT | LATE | UNPAID, minutes }[], unplannedDays }`. The line's `baseSalary` in the API is what is paid of the salary **after** the cut; `monthlySalary` is the month's own.
+- `attendanceCut` = the missed days' `missedPay` (salary × minutes ÷ planned minutes of the month, whole MNT per day) added up, never more than the salary paid; it leaves before НДШ and ХХОАТ. Counted from `kpi_from` to yesterday, from hr's report rows (`missedMinutes`). Days that follow only the company's hours are never cut: `unplannedDays` counts them and the run names those people. `monthPlanMinutes` gives such days the average of the typed ones. Shared rules: `packages/shared/src/payroll/attendance-cut.ts`.
+- The month's workdays (`salaryDays`) read the plan by date too, so a typed roster decides the share of someone who joined or left inside the month.
+- Screens: the run's line window shows «Ирцийн суутгал» day by day with the hour's pay, the list the amount under the salary; the payslip in the staff app the same; the Excel a column.
+
 ### Phase 1 on the branch: salaries on the employee (ADR-0359 #1–#3)
 
 - `payroll_salaries` (migration `0209_payroll_salaries_bank`): user + `effective_month`, `base_salary`, `kpi_amount` ≥ 0. The salary in force for a month is the latest row at or before it; total = base + KPI. Only added to: the `app` role may not DELETE or TRUNCATE, and the trigger `payroll_salary_history_guard` refuses a key change and any write into a month whose run left DRAFT (23514). `PayrollSalariesService.save` decides which month a change names: «Энэ сараас» = the salary month (`PayrollTermsService.salaryMonth`: the calendar UB month, or the month before while its run is still DRAFT), and recomputes that draft's line at once; «Дараа сараас» = the month after it. A second save for the same month replaces the scheduled row. The audit (`payroll_salary`) never holds amounts.

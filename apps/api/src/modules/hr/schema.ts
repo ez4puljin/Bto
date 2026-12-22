@@ -16,8 +16,10 @@ import {
   POLL_QUESTION_KINDS,
   REQUEST_GROUPS,
   REQUEST_STATUSES,
+  type RosterShift,
   SCHEDULE_KINDS,
   type ScheduleDay,
+  SWAP_STATUSES,
 } from '@tugeel/shared/hr';
 import { sql } from 'drizzle-orm';
 import {
@@ -173,10 +175,13 @@ export const hrSettings = pgTable(
     graceMinutes: smallint('grace_minutes').notNull().default(10),
     /** Seven flags, Monday first. */
     workdays: text('workdays').notNull().default('1111110'),
+    /** ADR-0391: the named shifts the roster is typed with; null = `DEFAULT_ROSTER_SHIFTS`. */
+    shifts: jsonValue('shifts').$type<RosterShift[]>(),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
   (t) => [
+    check('hr_settings_shifts', sql`${t.shifts} IS NULL OR jsonb_typeof(${t.shifts}) = 'array'`),
     check('hr_settings_single', sql`${t.id} = 1`),
     check('hr_settings_work_start', sql`${t.workStart} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
     check('hr_settings_work_end', sql`${t.workEnd} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
@@ -405,6 +410,8 @@ export const hrRequestTypes = pgTable(
     color: text('color').notNull(),
     /** Whole days (from–to) rather than hours on one day. */
     wholeDays: boolean('whole_days').notNull().default(false),
+    /** ADR-0391: false = the hours are taken off the salary where the position cuts absences. */
+    paid: boolean('paid').notNull().default(true),
     active: boolean('active').notNull().default(true),
     sort: smallint('sort').notNull().default(0),
     createdAt: createdAt(),
@@ -763,5 +770,85 @@ export const hrEvents = pgTable(
     check('hr_events_done', sql`(${t.doneAt} IS NULL) = (${t.doneBy} IS NULL)`),
     index('hr_events_type_idx').on(t.typeId),
     check('hr_events_dates', sql`${t.toDate} >= ${t.fromDate}`),
+  ],
+);
+
+/**
+ * «Ээлжийн хуваарь» (ADR-0391): one person's shift on one date, over their weekly schedule: the
+ * hours, or a day off (both hours NULL). Typed by the person's leader or HR, or written by an
+ * approved swap. A cleared day follows the weekly schedule again.
+ */
+export const hrRosterDays = pgTable(
+  'hr_roster_days',
+  {
+    userId: ref('user_id')
+      .notNull()
+      .references(() => users.id),
+    date: date('date').notNull(),
+    startsAt: text('starts_at'),
+    endsAt: text('ends_at'),
+    breakMinutes: smallint('break_minutes').notNull().default(0),
+    updatedBy: userRef('updated_by').notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.date] }),
+    index('hr_roster_days_date_idx').on(t.date),
+    check(
+      'hr_roster_days_hours',
+      sql`(${t.startsAt} IS NULL AND ${t.endsAt} IS NULL AND ${t.breakMinutes} = 0)
+        OR (${t.startsAt} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endsAt} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          AND ${t.endsAt} > ${t.startsAt} AND ${t.breakMinutes} BETWEEN 0 AND 180)`,
+    ),
+  ],
+);
+
+/**
+ * A shift swap (ADR-0391): the one who asks and a colleague exchange their days on `on_date`, and on
+ * `peer_date` when the colleague is repaid on another date. The colleague agrees, then the leader
+ * approves and both roster days are written. Never deleted.
+ */
+export const hrShiftSwaps = pgTable(
+  'hr_shift_swaps',
+  {
+    id: id(),
+    userId: ref('user_id')
+      .notNull()
+      .references(() => users.id),
+    peerUserId: ref('peer_user_id')
+      .notNull()
+      .references(() => users.id),
+    onDate: date('on_date').notNull(),
+    peerDate: date('peer_date'),
+    note: text('note'),
+    status: text('status', { enum: SWAP_STATUSES }).notNull().default('PENDING_PEER'),
+    peerAnsweredAt: timestamp('peer_answered_at', { withTimezone: true }),
+    decidedBy: userRef('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decisionNote: text('decision_note'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('hr_shift_swaps_user_idx').on(t.userId, t.createdAt),
+    index('hr_shift_swaps_peer_idx').on(t.peerUserId, t.createdAt),
+    index('hr_shift_swaps_open_idx')
+      .on(t.status)
+      .where(sql`${t.status} IN ('PENDING_PEER', 'PENDING_MANAGER')`),
+    check('hr_shift_swaps_two_people', sql`${t.userId} <> ${t.peerUserId}`),
+    check('hr_shift_swaps_two_dates', sql`${t.peerDate} IS NULL OR ${t.peerDate} <> ${t.onDate}`),
+    check(
+      'hr_shift_swaps_status',
+      sql`${t.status} IN ('PENDING_PEER', 'PENDING_MANAGER', 'APPROVED', 'REJECTED', 'CANCELLED')`,
+    ),
+    check('hr_shift_swaps_note', sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 300`),
+    check(
+      'hr_shift_swaps_decision_note',
+      sql`${t.decisionNote} IS NULL OR length(${t.decisionNote}) BETWEEN 1 AND 200`,
+    ),
+    check(
+      'hr_shift_swaps_decided',
+      sql`(${t.decidedBy} IS NULL) = (${t.decidedAt} IS NULL) AND (${t.status} <> 'APPROVED' OR ${t.decidedBy} IS NOT NULL)`,
+    ),
   ],
 );

@@ -22,7 +22,12 @@ import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { type AuthContext, AuditService } from '../../identity';
 import { hrAttendanceEvents, hrEmployeeSites, hrWorkSites } from '../schema';
-import { type Employee, HrSettingsService, scheduleFor } from './hr-settings.service';
+import {
+  type Employee,
+  type EmployeePlan,
+  HrSettingsService,
+  scheduleFor,
+} from './hr-settings.service';
 import { ATTENDANCE_MANAGE, WorkSitesService } from './work-sites.service';
 
 export interface PunchInput {
@@ -293,8 +298,8 @@ export class AttendanceService {
   async me(ctx: AuthContext): Promise<MyAttendance> {
     const now = new Date();
     const today = businessDate(now);
-    const employee = await this.settings.employee(ctx.userId);
     const from = businessMonthStart(now);
+    const employee = await this.settings.employee(ctx.userId, undefined, { from, to: today });
     const [sites, events] = await Promise.all([
       this.sitesFor(ctx.userId),
       this.liveEvents({ from, to: today, userIds: [ctx.userId] }),
@@ -316,8 +321,8 @@ export class AttendanceService {
 
   /** The signed-in person's days of a month (`YYYY-MM`), newest first, up to today. */
   async myDays(ctx: AuthContext, month: string): Promise<DayRow[]> {
-    const employee = await this.settings.employee(ctx.userId);
     const { from, to } = monthRange(month);
+    const employee = await this.settings.employee(ctx.userId, undefined, { from, to });
     const events = await this.liveEvents({ from, to, userIds: [ctx.userId] });
     return dayRows(from, to, [employee], events, new Date()).reverse();
   }
@@ -327,12 +332,12 @@ export class AttendanceService {
     if (!isIsoDate(date)) throw invalid('date', 'isDate', 'date is YYYY-MM-DD');
     const now = new Date();
     const today = businessDate(now);
-    const employees = (await this.settings.employees()).filter(
-      (employee) => employee.status === 'ACTIVE' && employee.tracked,
-    );
     const trendFrom = addDays(date, -(TREND_DAYS - 1));
     const monthFrom = `${date.slice(0, 7)}-01`;
     const from = trendFrom < monthFrom ? trendFrom : monthFrom;
+    const employees = (await this.settings.employees(undefined, { from, to: date })).filter(
+      (employee) => employee.status === 'ACTIVE' && employee.tracked,
+    );
     const events = await this.liveEvents({
       from,
       to: date,
@@ -398,7 +403,7 @@ export class AttendanceService {
   /** The day rows of a range (≤ 62 days), everyone tracked or one person; newest first. */
   async days(query: { from: string; to: string; userId?: number }): Promise<DayRow[]> {
     const { from, to } = checkedRange(query.from, query.to);
-    const employees = (await this.settings.employees()).filter((employee) =>
+    const employees = (await this.settings.employees(undefined, { from, to })).filter((employee) =>
       query.userId === undefined
         ? employee.status === 'ACTIVE' && employee.tracked
         : employee.userId === query.userId,
@@ -763,7 +768,7 @@ function monthStats(
   from: string,
   to: string,
   events: readonly AttendanceEvent[],
-  employee: Pick<Employee, 'plan' | 'grace'>,
+  employee: EmployeePlan,
   now: Date,
 ): MonthStats {
   const stats: MonthStats = {

@@ -39,8 +39,10 @@ import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { ubTodayDate } from '@/lib/dayjs';
@@ -428,6 +430,7 @@ function PositionDialog(props: { position: PayrollPositionPay; onClose: () => vo
   const action = useAction();
   const [base, setBase] = useState(() => plain(props.position.baseSalary));
   const [items, setItems] = useState<KpiDraft[]>(() => props.position.items.map(draftOf));
+  const [deducts, setDeducts] = useState(props.position.deductAttendance);
   const [baseError, setBaseError] = useState<string | undefined>();
   const [itemsError, setItemsError] = useState<string | undefined>();
   const kpiTotal = monthlyTotalOf(items);
@@ -454,6 +457,7 @@ function PositionDialog(props: { position: PayrollPositionPay; onClose: () => vo
       mutations.savePositionPay.mutateAsync({
         positionId: props.position.positionId,
         baseSalary: base,
+        deductAttendance: deducts,
         items: requestOf(items),
       }),
     );
@@ -495,6 +499,22 @@ function PositionDialog(props: { position: PayrollPositionPay; onClose: () => vo
             <div className="rounded-lg bg-muted/50 p-3">
               <p className="text-xs text-muted-foreground">{t('payroll.web.positions.total')}</p>
               <p className="font-mono font-semibold">{total === null ? '' : money(total)}</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="position-deducts"
+              checked={deducts}
+              onCheckedChange={(checked) => setDeducts(checked === true)}
+              aria-describedby="position-deducts-hint"
+            />
+            <div className="flex flex-col gap-0.5">
+              <Label htmlFor="position-deducts">
+                {t('payroll.web.positions.deductAttendance')}
+              </Label>
+              <p id="position-deducts-hint" className="text-[0.8125rem] text-muted-foreground">
+                {t('payroll.web.positions.deductAttendanceHint')}
+              </p>
             </div>
           </div>
           <FormField
@@ -699,6 +719,11 @@ export function PayrollPositionKpisPage() {
                         <Badge variant="outline" className="ml-2">
                           {t('payroll.web.positions.archived')}
                         </Badge>
+                      ) : null}
+                      {row.deductAttendance ? (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {t('payroll.web.positions.deductsAttendance')}
+                        </span>
                       ) : null}
                     </TableCell>
                     <TableCell className="truncate text-muted-foreground">

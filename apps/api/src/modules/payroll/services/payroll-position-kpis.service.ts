@@ -30,6 +30,8 @@ export interface PositionPay {
   /** People holding the position now (not left). */
   employeeCount: number;
   baseSalary: string;
+  /** ADR-0391: the planned hours a holder misses are taken off their base salary. */
+  deductAttendance: boolean;
   items: PositionKpiItemView[];
   /** The monthly items' sum: the KPI amount a holder's salary takes from the position. */
   kpiMonthlyTotal: string;
@@ -41,6 +43,8 @@ export interface PositionPay {
 
 export interface PositionPayInput {
   baseSalary: string;
+  /** Left out by a page of before ADR-0391: stays as it is. */
+  deductAttendance?: boolean;
   items: PositionKpiItemInput[];
 }
 
@@ -85,6 +89,7 @@ export class PayrollPositionKpisService {
           archivedAt: position.archivedAt,
           employeeCount: position.employeeCount,
           baseSalary: baseSalary.toFixed(2),
+          deductAttendance: row?.deductAttendance ?? false,
           items: items.map((item) => ({
             ...item,
             evaluatorName:
@@ -126,12 +131,14 @@ export class PayrollPositionKpisService {
         .from(payrollPositionKpis)
         .where(eq(payrollPositionKpis.positionId, positionId))
         .for('update');
+      const deductAttendance = input.deductAttendance ?? before?.deductAttendance ?? false;
+      const values = { baseSalary, items, deductAttendance, updatedBy: ctx.userId };
       await tx
         .insert(payrollPositionKpis)
-        .values({ positionId, baseSalary, items, updatedBy: ctx.userId })
+        .values({ positionId, ...values })
         .onConflictDoUpdate({
           target: payrollPositionKpis.positionId,
-          set: { baseSalary, items, updatedBy: ctx.userId, updatedAt: sql`now()` },
+          set: { ...values, updatedAt: sql`now()` },
         });
       const beforeItems = before ? storedPositionItems(before.items) : [];
       await this.audit.record(tx, ctx, {
@@ -139,14 +146,26 @@ export class PayrollPositionKpisService {
         entity: 'payroll_position_kpi',
         entityId: positionId,
         // Audit readers need not have payroll access: the amounts stay in payroll.
-        before: before ? { items: beforeItems.map(auditItem) } : undefined,
+        before: before
+          ? { deductAttendance: before.deductAttendance, items: beforeItems.map(auditItem) }
+          : undefined,
         after: {
           salaryChanged: !before || !before.baseSalary.eq(baseSalary),
+          deductAttendance,
           items: items.map(auditItem),
         },
       });
     });
     return this.one(positionId);
+  }
+
+  /** The positions whose holders lose the salary of the planned hours they miss (ADR-0391). */
+  async deductingPositions(executor: Db | Tx = this.db): Promise<Set<number>> {
+    const rows = await executor
+      .select({ positionId: payrollPositionKpis.positionId })
+      .from(payrollPositionKpis)
+      .where(eq(payrollPositionKpis.deductAttendance, true));
+    return new Set(rows.map((row) => row.positionId));
   }
 
   /** Every position's items, for building a run. */

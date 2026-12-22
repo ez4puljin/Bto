@@ -11,15 +11,20 @@ import {
   minutesOf,
   planOfDays,
   planOfSchedule,
+  planOfShift,
+  planOnDate,
+  type PlanSource,
+  type RosterDays,
   type Schedule,
   scheduleOnDate,
   TIME_PATTERN,
   type WeekPlan,
   weekdayIndex,
   WORKDAYS_PATTERN,
+  type DayPlan,
 } from '@tugeel/shared/hr';
 import { businessDate } from '@tugeel/shared/time';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -35,6 +40,7 @@ import {
   hrEmployees,
   hrEmployeeSites,
   hrPositions,
+  hrRosterDays,
   hrSchedules,
   hrSettings,
   hrWorkSites,
@@ -93,15 +99,41 @@ export interface Employee extends EmployeeTerms, EmployeeCard {
   schedule: Schedule;
   /** ADR-0144: the week the employee follows — their schedule's days, else the hours above. */
   plan: WeekPlan;
+  /** The week is the person's own (a schedule or own hours), not the company's general hours. */
+  ownPlan: boolean;
+  /** ADR-0391: the roster's days inside the range asked for; each stands over the week's day. */
+  roster: RosterDays;
   graceMinutes: number | null;
   /** The grace that applies (the own, else the company's). */
   grace: number;
 }
 
-/** The single-day schedule `summarizeDay` reads for this employee on a date (ADR-0144). */
-export function scheduleFor(employee: Pick<Employee, 'plan' | 'grace'>, date: string): Schedule {
-  return scheduleOnDate(employee.plan, weekdayIndex(date), employee.grace);
+/** What a day's plan is read from: the week, the roster's days of the range and the grace. */
+export type EmployeePlan = Pick<Employee, 'plan' | 'roster' | 'grace'>;
+
+/** What a date asks of this employee: the roster's day, else the week's (ADR-0391). */
+export function planFor(employee: Pick<Employee, 'plan' | 'roster'>, date: string): DayPlan | null {
+  return planOnDate(employee.plan, employee.roster, date);
 }
+
+/** Where a date's plan comes from: the company's general hours are nobody's promised shift. */
+export function planSourceOf(
+  employee: Pick<Employee, 'roster' | 'ownPlan'>,
+  date: string,
+): PlanSource {
+  if (employee.roster.has(date)) return 'ROSTER';
+  return employee.ownPlan ? 'OWN' : 'COMPANY';
+}
+
+/** The single-day schedule `summarizeDay` reads for this employee on a date (ADR-0144, ADR-0391). */
+export function scheduleFor(employee: EmployeePlan, date: string): Schedule {
+  const weekday = weekdayIndex(date);
+  const day = planFor(employee, date);
+  const week = employee.plan.map((entry, index) => (index === weekday ? day : entry));
+  return scheduleOnDate(week, weekday, employee.grace);
+}
+
+const NO_ROSTER: RosterDays = new Map();
 
 /**
  * The company schedule and each employee's terms (ADR-0131 #2): who is tracked, whose hours differ,
@@ -173,9 +205,15 @@ export class HrSettingsService {
     });
   }
 
-  /** Every staff record with its terms; the dashboard and the app keep only ACTIVE tracked ones. */
-  async employees(executor: Db | Tx = this.db): Promise<Employee[]> {
-    const [staff, company, terms, sites, schedules, positions] = await Promise.all([
+  /**
+   * Every staff record with its terms; the dashboard and the app keep only ACTIVE tracked ones.
+   * A reader of other days than today names them in `range`, so the roster's days come along.
+   */
+  async employees(
+    executor: Db | Tx = this.db,
+    range: { from: string; to: string } = { from: businessDate(), to: businessDate() },
+  ): Promise<Employee[]> {
+    const [staff, company, terms, sites, schedules, positions, rosters] = await Promise.all([
       this.names.allStaff(),
       this.schedule(executor),
       executor.select().from(hrEmployees),
@@ -188,6 +226,7 @@ export class HrSettingsService {
         .select({ id: hrSchedules.id, kind: hrSchedules.kind, days: hrSchedules.days })
         .from(hrSchedules),
       executor.select({ id: hrPositions.id, name: hrPositions.name }).from(hrPositions),
+      this.rosterDays(executor, range),
     ]);
     const own = new Map(terms.map((row) => [row.userId, row]));
     const scheduleById = new Map(schedules.map((row) => [row.id, row]));
@@ -214,6 +253,7 @@ export class HrSettingsService {
       };
       const assigned = mine?.scheduleId ? scheduleById.get(mine.scheduleId) : undefined;
       const plan = assigned ? planOfDays(assigned.kind, assigned.days) : planOfSchedule(merged);
+      const roster = rosters.get(user.id) ?? NO_ROSTER;
       return {
         userId: user.id,
         fullName: user.fullName,
@@ -248,14 +288,43 @@ export class HrSettingsService {
         leftReasonKind: mine?.leftReasonKind ?? null,
         managerUserId: mine?.managerUserId ?? null,
         plan,
+        ownPlan: assigned !== undefined || employee.workStart !== null || employee.workEnd !== null,
+        roster,
         grace: merged.graceMinutes,
-        schedule: scheduleOnDate(plan, weekdayIndex(today), merged.graceMinutes),
+        schedule: scheduleFor({ plan, roster, grace: merged.graceMinutes }, today),
       };
     });
   }
 
-  async employee(userId: number, executor: Db | Tx = this.db): Promise<Employee> {
-    const found = (await this.employees(executor)).find((row) => row.userId === userId);
+  /** The roster's typed days of a range, by person (ADR-0391). */
+  private async rosterDays(
+    executor: Db | Tx,
+    range: { from: string; to: string },
+  ): Promise<Map<number, Map<string, DayPlan | null>>> {
+    const rows = await executor
+      .select()
+      .from(hrRosterDays)
+      .where(and(gte(hrRosterDays.date, range.from), lte(hrRosterDays.date, range.to)));
+    const byUser = new Map<number, Map<string, DayPlan | null>>();
+    for (const row of rows) {
+      const days = byUser.get(row.userId) ?? new Map<string, DayPlan | null>();
+      days.set(
+        row.date,
+        row.startsAt === null || row.endsAt === null
+          ? null
+          : planOfShift({ start: row.startsAt, end: row.endsAt, breakMinutes: row.breakMinutes }),
+      );
+      byUser.set(row.userId, days);
+    }
+    return byUser;
+  }
+
+  async employee(
+    userId: number,
+    executor: Db | Tx = this.db,
+    range?: { from: string; to: string },
+  ): Promise<Employee> {
+    const found = (await this.employees(executor, range)).find((row) => row.userId === userId);
     if (!found) throw notFound('user', userId);
     return found;
   }

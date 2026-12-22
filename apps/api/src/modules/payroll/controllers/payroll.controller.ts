@@ -133,6 +133,8 @@ const toPayslip = (line: PayrollLineView): PayrollPayslipDto => ({
   workdays: line.workdays,
   attendedDays: line.attendedDays,
   lateDays: line.lateDays,
+  attendanceCut: line.attendanceCut,
+  attendanceBasis: line.attendanceBasis,
   items: line.items.map((item) => ({
     id: item.id,
     key: item.key,

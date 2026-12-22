@@ -27,7 +27,8 @@ import {
   useSendRequest,
 } from '../../../src/api/attendance';
 import { problemFrom } from '../../../src/api/problem';
-import { monthOf, shortDate, ubDate, ubTime } from '../../../src/dates/dates';
+import { monthOf, shortDate, ubDate } from '../../../src/dates/dates';
+import { useRequestWhen } from '../../../src/attendance/request-when';
 import { colors, spacing, tabular, type } from '../../../src/theme/tokens';
 import { MonthCalendar } from '../../../src/ui/calendar';
 import { ChoiceChip, PillButton, Segmented } from '../../../src/ui/controls';
@@ -54,22 +55,6 @@ const STATUS_LOOK: Record<TimeRequest['status'], { tone: Tone; Icon: LucideIcon 
 /** An Ulaanbaatar date and wall-clock time as an instant (UTC+8, no daylight saving). */
 function ubInstant(date: string, time: string): string {
   return new Date(Date.parse(`${date}T${time}:00+08:00`)).toISOString();
-}
-
-/** «11-04 – 11-06», «11-04 09:00–12:00» or «11-04 Ирсэн 08:55». */
-function useWhen() {
-  const { t } = useTranslation();
-  return (request: TimeRequest): string => {
-    if (request.punchKind && request.startsAt) {
-      return `${shortDate(request.fromDate)} ${t(`mobile.requests.punch.${request.punchKind}`)} ${ubTime(request.startsAt)}`;
-    }
-    if (request.startsAt && request.endsAt) {
-      return `${shortDate(request.fromDate)} ${ubTime(request.startsAt)}–${ubTime(request.endsAt)}`;
-    }
-    return request.fromDate === request.toDate
-      ? shortDate(request.fromDate)
-      : `${shortDate(request.fromDate)} – ${shortDate(request.toDate)}`;
-  };
 }
 
 /** The form in a sheet: the type, then the dates, the hours or the punch, and a note. */
@@ -281,7 +266,7 @@ export default function RequestsScreen() {
   const me = useMyAttendance();
   const requests = useMyRequests();
   const cancel = useCancelRequest();
-  const when = useWhen();
+  const when = useRequestWhen();
   const [open, setOpen] = useState(false);
   const today = params.today ?? me.data?.today ?? (me.data ? ubDate(me.data.now) : null);
   const rows = useMemo(

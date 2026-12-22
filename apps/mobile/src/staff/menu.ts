@@ -17,6 +17,7 @@ import {
   maySupplierReturn,
   mayReviewVoids,
   mayShowApprovalCode,
+  mayDecideForTeam,
 } from '../state/phase';
 import type { Me } from '../api/session';
 
@@ -52,6 +53,8 @@ export type MenuKey =
   | 'attendance'
   | 'attendanceRequests'
   | 'attendanceHistory'
+  | 'roster'
+  | 'teamRequests'
   | 'payroll'
   | 'community'
   | 'notices'
@@ -150,6 +153,12 @@ export function menuOf(me: Rights, { kpiEvaluator = false } = {}): MenuGroup[] {
       key: 'attendance',
       items: [
         { key: 'attendance', href: '/attendance' },
+        // «Миний ээлж» (ADR-0391): the shifts typed for the person, and swapping them.
+        { key: 'roster', href: '/attendance/roster' },
+        // «Хүсэлт шийдэх»: the requests and swaps of the people one leads.
+        ...(mayDecideForTeam(me)
+          ? [{ key: 'teamRequests' as const, href: '/attendance/team' }]
+          : []),
         { key: 'attendanceRequests', href: '/attendance/requests' },
         { key: 'attendanceHistory', href: '/attendance/history' },
         // «Миний цалин» (ADR-0235): every staff member's own approved payslips.
@@ -188,6 +197,7 @@ export function menuOf(me: Rights, { kpiEvaluator = false } = {}): MenuGroup[] {
 
 /** Before the person has chosen any: their work first, then the company's side. */
 const FIRST_FAVOURITES: readonly MenuKey[] = [
+  'teamRequests',
   'facilityChecks',
   'cleaningPhotos',
   'handover',

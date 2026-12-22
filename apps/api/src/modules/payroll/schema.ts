@@ -1,4 +1,5 @@
 import {
+  type AttendanceCutBasis,
   KPI_EVALUATOR_KINDS,
   KPI_FREQUENCIES,
   KPI_RATED_FREQUENCIES,
@@ -182,6 +183,8 @@ export const payrollPositionKpis = pgTable(
       .notNull()
       .default(sql`0`),
     items: jsonValue('items').notNull(),
+    /** ADR-0391: the planned hours a holder misses are taken off the base salary. */
+    deductAttendance: boolean('deduct_attendance').notNull().default(false),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
@@ -316,6 +319,11 @@ export const payrollLines = pgTable(
     workdays: integer('workdays'),
     attendedDays: integer('attended_days'),
     lateDays: integer('late_days'),
+    /** ADR-0391: the salary of the missed planned hours, taken off `salary_paid`, and its basis. */
+    attendanceCut: money('attendance_cut')
+      .notNull()
+      .default(sql`0`),
+    attendanceBasis: jsonValue('attendance_basis').$type<AttendanceCutBasis>(),
     kpiTotal: money('kpi_total').notNull(),
     taxableAdditions: money('taxable_additions').notNull(),
     gross: money('gross').notNull(),
@@ -349,6 +357,10 @@ export const payrollLines = pgTable(
     check(
       'payroll_lines_salary_days',
       sql`(${t.salaryDays} IS NULL) = (${t.salaryMonthDays} IS NULL) AND (${t.salaryDays} IS NULL OR ${t.salaryDays} BETWEEN 0 AND ${t.salaryMonthDays})`,
+    ),
+    check(
+      'payroll_lines_attendance_cut',
+      sql`${t.attendanceCut} >= 0 AND ${t.attendanceCut} <= COALESCE(${t.salaryPaid}, ${t.baseSalary})`,
     ),
     check('payroll_lines_salary_paid', sql`${t.salaryPaid} IS NULL OR ${t.salaryPaid} >= 0`),
   ],

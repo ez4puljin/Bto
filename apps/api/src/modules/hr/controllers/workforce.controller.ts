@@ -317,8 +317,9 @@ export class WorkforceController {
   }
 
   // requests
+  /** `hr.attendance.view`, or `hr.team.manage` for the led people's, checked in the service. */
   @Get('requests')
-  @RequirePermission(ATTENDANCE_VIEW)
+  @Authenticated()
   @ApiOkResponse({ type: [HrTimeRequestDto] })
   async requestList(
     @CurrentUser() ctx: AuthContext,
@@ -335,10 +336,10 @@ export class WorkforceController {
   }
 
   @Get('requests/pending-count')
-  @RequirePermission(ATTENDANCE_VIEW)
+  @Authenticated()
   @ApiOkResponse({ type: HrPendingCountDto })
-  async pendingCount(): Promise<HrPendingCountDto> {
-    return { pending: await this.requests.pendingCount() };
+  async pendingCount(@CurrentUser() ctx: AuthContext): Promise<HrPendingCountDto> {
+    return { pending: await this.requests.pendingCount(ctx) };
   }
 
   @Post('requests')
@@ -366,9 +367,10 @@ export class WorkforceController {
     );
   }
 
+  /** HR (`hr.attendance.manage`) or the employee's leader (ADR-0391), checked in the service. */
   @Post('requests/:id/decision')
   @HttpCode(200)
-  @RequirePermission(ATTENDANCE_MANAGE)
+  @Authenticated()
   @ApiOkResponse({ type: HrTimeRequestDto })
   async decide(
     @CurrentUser() ctx: AuthContext,
