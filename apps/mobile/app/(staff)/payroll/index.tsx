@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ClipboardCheck, Target, WalletCards } from 'lucide-react-native';
+import { ClipboardCheck, Star, Target, WalletCards } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -57,6 +57,15 @@ export default function PayrollScreen() {
             }
             title={t('payroll.app.myKpi')}
             onPress={() => router.push('/payroll/terms')}
+          />
+          <Row
+            icon={
+              <IconTile color={colors.tint.green}>
+                <Star size={20} strokeWidth={2} color={colors.primaryForeground} />
+              </IconTile>
+            }
+            title={t('payroll.app.ratings.mine')}
+            onPress={() => router.push('/payroll/ratings')}
           />
           {mayScoreKpi(me) ? (
             <Row

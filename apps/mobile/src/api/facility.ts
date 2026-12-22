@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@tugeel/api-client';
 import { FACILITY_PHOTO_SIDE, type FacilityPhotoKind, type FacilityRating } from '@tugeel/shared';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { localUpload } from '../device/upload-file';
 import { useSignedIn } from '../state/session';
-import { ApiProblem, NETWORK, problemOf, unwrap } from './problem';
+import { unwrap } from './problem';
+import { sendJpeg } from './send-jpeg';
 
 // «Орчны хяналт» (ADR-0271): the floor organiser's day sheet and ratings, the cleaner's photos, and
 // what the app keeps reminding of.
@@ -190,43 +189,12 @@ export function useSendPhoto() {
       height: number;
       shotAt: string;
     }) => {
-      const context = ImageManipulator.manipulate(input.uri);
-      if (Math.max(input.width, input.height) > FACILITY_PHOTO_SIDE) {
-        context.resize(
-          input.width >= input.height
-            ? { width: FACILITY_PHOTO_SIDE }
-            : { height: FACILITY_PHOTO_SIDE },
-        );
-      }
-      const image = await context.renderAsync();
-      const small = await image.saveAsync({ compress: 0.6, format: SaveFormat.JPEG });
-      const upload = await localUpload(small.uri);
-      const issued = unwrap(
-        await session.client.POST('/api/v1/files/presign', {
-          body: {
-            kind: 'facility.photo_upload',
-            contentType: 'image/jpeg',
-            sizeBytes: upload.size,
-          },
-        }),
-      );
-      const url = issued.uploadUrl.startsWith('/')
-        ? `${session.server}${issued.uploadUrl}`
-        : issued.uploadUrl;
-      let sent: { status: number; body: string };
-      try {
-        sent = await upload.put(url, { ...issued.headers });
-      } catch {
-        throw new ApiProblem(NETWORK);
-      }
-      if (sent.status < 200 || sent.status >= 300) {
-        throw new ApiProblem(problemOf(null, sent.status));
-      }
+      const fileId = await sendJpeg(session, 'facility.photo_upload', input, FACILITY_PHOTO_SIDE);
       return unwrap(
         await session.client.POST('/api/v1/facility/photos', {
           params: { header: { 'Idempotency-Key': input.key } },
           body: {
-            fileId: issued.fileId,
+            fileId,
             kind: input.kind ?? 'CLEANING',
             taskId: input.taskId,
             deviceTakenAt: input.shotAt,

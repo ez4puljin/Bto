@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type components, idempotencyKey } from '@tugeel/api-client';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
+import { uploadFile } from '@/lib/upload';
 
 /*
  * Payroll with KPI (ADR-0235): the rates, the KPI templates, each employee's pay terms, advances,
@@ -26,6 +27,11 @@ export type PayrollLine = Schemas['PayrollLine'];
 export type PayrollScoring = Schemas['PayrollScoring'];
 export type PayrollScoringRun = Schemas['PayrollScoringRun'];
 export type PayrollAdjustmentRequest = Schemas['PayrollAdjustmentRequest'];
+export type PayrollKpiBasis = Schemas['PayrollKpiBasis'];
+export type PayrollRatingsMonth = Schemas['PayrollRatingsMonth'];
+export type PayrollRatingEntry = Schemas['PayrollRatingEntry'];
+export type PayrollRating = Schemas['PayrollRating'];
+export type PayrollRatingEntryRequest = Schemas['PayrollRatingEntryRequest'];
 
 export const PAYROLL_KEYS = {
   all: ['payroll'] as const,
@@ -37,6 +43,8 @@ export const PAYROLL_KEYS = {
   advances: ['payroll', 'advances'] as const,
   runs: ['payroll', 'runs'] as const,
   scoring: ['payroll', 'scoring'] as const,
+  ratings: ['payroll', 'ratings'] as const,
+  kpiSettings: ['payroll', 'kpi-settings'] as const,
 };
 
 export interface PayrollSourceDeduction {
@@ -135,6 +143,44 @@ export function useBanks(enabled = true) {
     queryKey: PAYROLL_KEYS.banks,
     enabled,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/payroll/banks', { signal })).banks,
+  });
+}
+
+/** Whether this person rates someone's KPI, and how many ratings wait for them (ADR-0385). */
+export function useRatingsStatus(enabled = true) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...PAYROLL_KEYS.ratings, 'status'],
+    enabled,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/payroll/ratings/status', { signal })),
+  });
+}
+
+/** A month's ratings: the caller's to give, or everyone's (payroll rights). */
+export function useRatings(month: string, scope: 'MINE' | 'ALL') {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...PAYROLL_KEYS.ratings, scope, month],
+    enabled: month !== '',
+    queryFn: async ({ signal }) => {
+      const request = { params: { query: { month } }, signal };
+      return unwrap(
+        scope === 'ALL'
+          ? await api.GET('/api/v1/payroll/ratings', request)
+          : await api.GET('/api/v1/payroll/ratings/mine', request),
+      );
+    },
+  });
+}
+
+/** The day KPI results are counted from. */
+export function useKpiSettings() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: PAYROLL_KEYS.kpiSettings,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/payroll/kpi-settings', { signal })),
   });
 }
 
@@ -342,6 +388,11 @@ export function usePayrollMutations() {
         ),
       onSuccess: refresh,
     }),
+    saveKpiSettings: useMutation({
+      mutationFn: async (kpiFrom: string | null) =>
+        unwrap(await api.PUT('/api/v1/payroll/kpi-settings', { body: { kpiFrom } })),
+      onSuccess: refresh,
+    }),
     saveBanks: useMutation({
       mutationFn: async (banks: string[]) =>
         unwrap(await api.PUT('/api/v1/payroll/banks', { body: { banks } })),
@@ -445,6 +496,30 @@ export function usePayrollMutations() {
           }),
         ),
       onSuccess: refresh,
+    }),
+  };
+}
+
+/** Saving ratings, and a photo for one about to be saved; every payroll view follows. */
+export function useRatingMutations() {
+  const api = useApiClient();
+  const cache = useQueryClient();
+  return {
+    save: useMutation({
+      mutationFn: async (ratings: PayrollRatingEntryRequest[]) =>
+        unwrap(await api.PUT('/api/v1/payroll/ratings', { body: { ratings } })),
+      onSuccess: () => cache.invalidateQueries({ queryKey: PAYROLL_KEYS.all }),
+    }),
+    addPhoto: useMutation({
+      mutationFn: async ({ photo, key }: { photo: Blob; key: string }) => {
+        const fileId = await uploadFile(api, 'payroll.rating_upload', photo);
+        return unwrap(
+          await api.POST('/api/v1/payroll/ratings/photos', {
+            params: { header: idempotencyKey(key) },
+            body: { fileId },
+          }),
+        );
+      },
     }),
   };
 }

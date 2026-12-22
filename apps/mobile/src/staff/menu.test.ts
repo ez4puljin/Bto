@@ -48,6 +48,12 @@ describe('the staff menu', () => {
     expect(keysOf(['sales.orders.pick'])).not.toContain('moves');
   });
 
+  it('shows «KPI-ийн үнэлгээ» to whoever a KPI item names, whatever their rights (ADR-0385)', () => {
+    expect(keysOf([])).not.toContain('kpiRatings');
+    const items = menuOf(person([]), { kpiEvaluator: true }).flatMap((group) => group.items);
+    expect(items).toContainEqual({ key: 'kpiRatings', href: '/ratings' });
+  });
+
   it('shows «Үлдэгдэл» only to a store seller (owner 2026-12-10)', () => {
     expect(keysOf([])).not.toContain('stock');
     expect(keysOf(['sales.orders.pick'])).not.toContain('stock');

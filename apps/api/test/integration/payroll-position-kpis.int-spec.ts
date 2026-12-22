@@ -144,11 +144,11 @@ describe('payroll: a position’s KPI definitions', () => {
     if (!line) throw new Error(`no line for ${userId}`);
     return line;
   };
-  const score = (runId: number, itemId: number, scorePercent: string) =>
+  const score = (runId: number, itemId: number, scorePercent: string, note?: string) =>
     http()
       .put(api(`/scoring/runs/${runId}/scores`))
       .set(bearer(admin))
-      .send({ scores: [{ itemId, scorePercent }] })
+      .send({ scores: [{ itemId, scorePercent, note }] })
       .expect(200);
 
   beforeAll(async () => {
@@ -362,7 +362,13 @@ describe('payroll: a position’s KPI definitions', () => {
     const [sales, tidy] = annaLine.items;
     if (!sales || !tidy) throw new Error('two items expected');
     await score(created.id, sales.id, '79.99');
-    await score(created.id, tidy.id, '50');
+    // A weekly item is scored by its ratings (ADR-0385); a hand score over them says why.
+    await http()
+      .put(api(`/scoring/runs/${created.id}/scores`))
+      .set(bearer(admin))
+      .send({ scores: [{ itemId: tidy.id, scorePercent: '50' }] })
+      .expect(422);
+    await score(created.id, tidy.id, '50', 'Үнэлгээгүй сар');
     let line = lineOf(await run(created.id), anna);
     expect(line.items.map((entry) => entry.earned)).toEqual(['0.00', '50000.00']);
     expect(line.kpiTotal).toBe('50000.00');

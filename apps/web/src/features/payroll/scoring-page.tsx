@@ -226,7 +226,7 @@ function ScoringSheet({ scoring }: { scoring: PayrollScoring }) {
 }
 
 /**
- * «KPI үнэлгээ» (ADR-0235, hr.payroll.score or manage): a manager picks a draft month, sees the
+ * «KPI оноо оруулах» (ADR-0235, hr.payroll.score or manage): a manager picks a draft month, sees the
  * employees' work-evaluation items without any amount and enters each score (0–100 %) with a note.
  */
 export function PayrollScoringPage() {

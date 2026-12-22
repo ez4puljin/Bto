@@ -1,17 +1,22 @@
 import { Decimal } from '@tugeel/shared/money';
 import {
+  isAutomaticKpiSource,
+  isBuiltKpiSource,
   KPI_FREQUENCIES,
+  KPI_SOURCES,
   kpiPaidMonthly,
   type KpiEvaluatorKind,
   type KpiFrequency,
+  type KpiSource,
   PAYROLL_AMOUNT_PATTERN,
   PAYROLL_LIMITS,
   PAYROLL_PERCENT_PATTERN,
   PAYROLL_SALARY_EFFECTIVE,
   type PayrollSalaryEffective,
 } from '@tugeel/shared/payroll';
-import { BriefcaseBusiness, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
-import { type FormEvent, useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
+import { BriefcaseBusiness, Download, Pencil, Plus, Trash2, Upload, UserPlus } from 'lucide-react';
+import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
@@ -37,6 +42,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
+import { ubTodayDate } from '@/lib/dayjs';
+import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
@@ -52,6 +59,8 @@ import {
   usePositionPays,
 } from './payroll-api';
 import { cleanPercent, money, percent } from './payroll-helpers';
+import { type PositionKpiFile, positionKpiFile, readPositionKpiFile } from './position-kpi-file';
+import { PositionKpiImportDialog } from './position-kpi-import';
 
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'name', kind: 'text', weight: 3, min: 14 },
@@ -63,14 +72,20 @@ const COLUMNS: readonly ColumnSpec[] = [
   { key: 'actions', kind: 'actions', actions: 2 },
 ];
 
-const EVALUATORS: readonly KpiEvaluatorKind[] = ['MANAGER', 'USER', 'AUTO'];
+/** What may score an item: a person, or one of Bto's own measures (`KPI_SOURCES`). */
+const PEOPLE = ['MANAGER', 'USER'] as const;
+const MEASURES = KPI_SOURCES.filter(isAutomaticKpiSource);
 const plain = (amount: string): string => amount.replace(/\.00$/, '');
+
+const measureName = (t: TFunction, source: KpiSource): string =>
+  source === 'MANUAL' ? '' : t(`payroll.web.positions.measures.${source}`);
 
 /** One KPI item while it is edited; amounts and the threshold are text as typed. */
 interface KpiDraft {
   rid: string;
   key: string | null;
   name: string;
+  source: KpiSource;
   amount: string;
   threshold: string;
   evaluatorKind: KpiEvaluatorKind;
@@ -82,6 +97,7 @@ const draftOf = (item: PayrollPositionKpiItem): KpiDraft => ({
   rid: randomUuid(),
   key: item.key,
   name: item.name,
+  source: item.source,
   amount: plain(item.amount),
   threshold: item.thresholdPercent,
   evaluatorKind: item.evaluatorKind,
@@ -93,6 +109,7 @@ const emptyDraft = (): KpiDraft => ({
   rid: randomUuid(),
   key: null,
   name: '',
+  source: 'MANUAL',
   amount: '',
   threshold: '0',
   evaluatorKind: 'MANAGER',
@@ -112,7 +129,7 @@ function draftsProblem(drafts: readonly KpiDraft[]): string | null {
       return 'validation.kpiEvaluator';
     }
   }
-  if (drafts.filter((draft) => draft.evaluatorKind === 'AUTO').length > 1) {
+  if (drafts.filter((draft) => draft.source === 'ATTENDANCE').length > 1) {
     return 'validation.kpiOneAttendance';
   }
   return null;
@@ -122,8 +139,7 @@ const requestOf = (drafts: readonly KpiDraft[]): PayrollPositionKpiItemRequest[]
   drafts.map((draft, index) => ({
     ...(draft.key ? { key: draft.key } : {}),
     name: draft.name.trim(),
-    // Bto scores only from its own data: today that is the attendance.
-    source: draft.evaluatorKind === 'AUTO' ? 'ATTENDANCE' : 'MANUAL',
+    source: draft.source,
     amount: draft.amount,
     sort: index + 1,
     thresholdPercent: draft.threshold,
@@ -219,19 +235,40 @@ function PositionKpiEditor(props: {
                   <div className="flex min-w-0 flex-col gap-2">
                     <NativeSelect
                       aria-label={t('payroll.web.positions.evaluatorFor', at)}
-                      value={item.evaluatorKind}
-                      onChange={(event) =>
-                        update(item.rid, {
-                          evaluatorKind:
-                            EVALUATORS.find((kind) => kind === event.target.value) ?? 'MANAGER',
-                        })
-                      }
+                      value={item.evaluatorKind === 'AUTO' ? item.source : item.evaluatorKind}
+                      onChange={(event) => {
+                        const { value } = event.target;
+                        const measure = MEASURES.find((source) => source === value);
+                        update(
+                          item.rid,
+                          measure
+                            ? { evaluatorKind: 'AUTO', source: measure }
+                            : {
+                                evaluatorKind: PEOPLE.find((kind) => kind === value) ?? 'MANAGER',
+                                source: 'MANUAL',
+                              },
+                        );
+                      }}
                     >
-                      {EVALUATORS.map((kind) => (
-                        <option key={kind} value={kind}>
-                          {t(`payroll.web.positions.evaluators.${kind}`)}
-                        </option>
-                      ))}
+                      <optgroup label={t('payroll.web.positions.evaluatorPeople')}>
+                        {PEOPLE.map((kind) => (
+                          <option key={kind} value={kind}>
+                            {t(`payroll.web.positions.evaluators.${kind}`)}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label={t('payroll.web.positions.evaluatorSystem')}>
+                        {MEASURES.map((source) => {
+                          const name = measureName(t, source);
+                          return (
+                            <option key={source} value={source}>
+                              {isBuiltKpiSource(source)
+                                ? name
+                                : t('payroll.web.positions.measureSoon', { name })}
+                            </option>
+                          );
+                        })}
+                      </optgroup>
                     </NativeSelect>
                     {item.evaluatorKind === 'USER' ? (
                       <NativeSelect
@@ -482,6 +519,25 @@ export function PayrollPositionKpisPage() {
   const positions = usePositionPays(showArchived);
   const [editing, setEditing] = useState<PayrollPositionPay | null>(null);
   const [applying, setApplying] = useState<PayrollPositionPay | null>(null);
+  const [importing, setImporting] = useState<PositionKpiFile | null>(null);
+  const chooser = useRef<HTMLInputElement>(null);
+  const terms = useAllTerms(canManage);
+  const exportFile = () => {
+    const names = new Map((terms.data ?? []).map((row) => [row.userId, row.fullName]));
+    saveBlob(
+      new Blob([JSON.stringify(positionKpiFile(rows, names), null, 2)], {
+        type: 'application/json',
+      }),
+      `kpi-${ubTodayDate()}.json`,
+    );
+  };
+  const read = async (file: File | undefined) => {
+    if (chooser.current) chooser.current.value = '';
+    if (!file) return;
+    const parsed = readPositionKpiFile(await file.text());
+    if (parsed) setImporting(parsed);
+    else toast.warning(t('payroll.web.positions.importBad'));
+  };
   const rows = positions.data ?? [];
 
   return (
@@ -489,6 +545,33 @@ export function PayrollPositionKpisPage() {
       <PageHeader
         title={t('payroll.web.positions.title')}
         description={t('payroll.web.positions.description')}
+        actions={
+          canManage ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={rows.every((row) => row.items.length === 0)}
+                onClick={exportFile}
+              >
+                <Download />
+                {t('payroll.web.positions.exportFile')}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => chooser.current?.click()}>
+                <Upload />
+                {t('payroll.web.positions.importFile')}
+              </Button>
+              <input
+                ref={chooser}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                aria-label={t('payroll.web.positions.importFile')}
+                onChange={(event) => void read(event.target.files?.[0])}
+              />
+            </>
+          ) : null
+        }
       />
       <FilterBar>
         <FilterToggle
@@ -578,6 +661,14 @@ export function PayrollPositionKpisPage() {
       </ListCard>
       {editing ? <PositionDialog position={editing} onClose={() => setEditing(null)} /> : null}
       {applying ? <ApplyDialog position={applying} onClose={() => setApplying(null)} /> : null}
+      {importing ? (
+        <PositionKpiImportDialog
+          file={importing}
+          positions={rows.filter((row) => row.archivedAt === null)}
+          people={terms.data ?? []}
+          onClose={() => setImporting(null)}
+        />
+      ) : null}
     </div>
   );
 }

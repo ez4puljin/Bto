@@ -174,6 +174,25 @@ export const FILE_KINDS = {
     permissions: ['facility.settings.manage'],
   },
   /**
+   * A photo an evaluator adds to a KPI rating (ADR-0385), as it leaves the phone: private and never
+   * attached; the server stamps its date on it and keeps the copy below. Anyone may be named an
+   * evaluator, so no permission is asked here; the rating's own check decides.
+   */
+  'payroll.rating_upload': {
+    contentTypes: ['image/jpeg'],
+    maxBytes: 2 * 1024 * 1024,
+    visibility: 'private',
+    permissions: ['hr.payroll.score', 'hr.payroll.manage'],
+    anyStaff: true,
+  },
+  /** The stamped copy, public under its random name like the cleaning photos. */
+  'payroll.rating_photo': {
+    contentTypes: ['image/jpeg'],
+    maxBytes: 1024 * 1024,
+    visibility: 'public',
+    permissions: ['hr.payroll.manage'],
+  },
+  /**
    * A seller's video of their counter for the shift review (ADR-0312): recorded by the staff app's
    * own camera at 480p and a low bitrate, any length up to ten minutes; public under its random
    * name like the stamped photos, so the app plays it without a token. 95 MiB: one request through

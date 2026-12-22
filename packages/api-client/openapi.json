@@ -27450,6 +27450,368 @@
         ]
       }
     },
+    "/api/v1/payroll/ratings/status": {
+      "get": {
+        "operationId": "KpiRatings_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRatingsStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/ratings/mine": {
+      "get": {
+        "operationId": "KpiRatings_mine",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRatingsMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/ratings": {
+      "get": {
+        "operationId": "KpiRatings_all",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRatingsMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Everyone's ratings: `hr.payroll.view`, `score` or `manage`, checked in the service.",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "put": {
+        "operationId": "KpiRatings_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollRatingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayrollRating"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/ratings/photos": {
+      "post": {
+        "operationId": "KpiRatings_addPhoto",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollRatingPhotoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRatingPhoto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/me/ratings": {
+      "get": {
+        "operationId": "KpiRatings_received",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayrollRatingEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The caller's own ratings, with the comments and photos their evaluators left.",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/kpi-settings": {
+      "get": {
+        "operationId": "KpiRatings_kpiSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollKpiSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      },
+      "put": {
+        "operationId": "KpiRatings_saveKpiSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollKpiSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollKpiSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/source-deductions": {
       "get": {
         "operationId": "Payroll_sourceDeductions",
@@ -73975,6 +74337,8 @@
               "hr.message_image",
               "facility.photo_upload",
               "facility.cleaning_photo",
+              "payroll.rating_upload",
+              "payroll.rating_photo",
               "facility.shelf_video",
               "inventory.count_video",
               "finance.bank_statement",
@@ -98148,6 +98512,367 @@
           "photoUrl"
         ]
       },
+      "PayrollRatingsStatus": {
+        "type": "object",
+        "properties": {
+          "evaluator": {
+            "type": "boolean",
+            "description": "The caller rates someone’s KPI item"
+          },
+          "pending": {
+            "type": "number",
+            "description": "Ratings waiting for the caller, this month and the last"
+          }
+        },
+        "required": [
+          "evaluator",
+          "pending"
+        ]
+      },
+      "KpiRatedFrequency": {
+        "type": "string",
+        "enum": [
+          "DAILY",
+          "WEEKLY",
+          "BIWEEKLY"
+        ]
+      },
+      "KpiRatingOutcome": {
+        "type": "string",
+        "enum": [
+          "GOOD",
+          "FAIR",
+          "POOR",
+          "NOT_WORKED"
+        ]
+      },
+      "PayrollRatingPhoto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "takenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "takenAt"
+        ]
+      },
+      "PayrollRatingChange": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiRatingOutcome"
+              }
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true
+          },
+          "byName": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "outcome",
+          "comment",
+          "byName",
+          "at"
+        ]
+      },
+      "PayrollRating": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "itemKey": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "outcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiRatingOutcome"
+              }
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true
+          },
+          "ratedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "ratedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollRatingPhoto"
+            }
+          },
+          "history": {
+            "description": "Earlier states, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollRatingChange"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "itemKey",
+          "date",
+          "outcome",
+          "comment",
+          "ratedByName",
+          "ratedAt",
+          "photos",
+          "history"
+        ]
+      },
+      "PayrollRatingEntry": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "positionId": {
+            "type": "number"
+          },
+          "position": {
+            "type": "string"
+          },
+          "itemKey": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "frequency": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiRatedFrequency"
+              }
+            ]
+          },
+          "evaluatorUserId": {
+            "type": "number",
+            "nullable": true
+          },
+          "evaluatorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26",
+            "description": "The day rated on: the day, or the week’s Saturday"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26",
+            "description": "The first day the period covers"
+          },
+          "worked": {
+            "type": "boolean",
+            "description": "Punched in during the period, or not tracked"
+          },
+          "due": {
+            "type": "boolean",
+            "description": "Worked and not rated yet"
+          },
+          "rating": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollRating"
+              }
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "positionId",
+          "position",
+          "itemKey",
+          "itemName",
+          "frequency",
+          "evaluatorUserId",
+          "evaluatorName",
+          "date",
+          "from",
+          "worked",
+          "due",
+          "rating"
+        ]
+      },
+      "PayrollRatingsMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "kpiFrom": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "example": "2026-12-26",
+            "description": "KPI results are counted from this day; the days before are earned whole"
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "The month’s payroll is approved"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollRatingEntry"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "today",
+          "kpiFrom",
+          "closed",
+          "pending",
+          "entries"
+        ]
+      },
+      "PayrollRatingEntryRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "itemKey": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "outcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KpiRatingOutcome"
+              }
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Required for FAIR and POOR"
+          },
+          "photoIds": {
+            "description": "Photos of the caller not on a rating yet",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "itemKey",
+          "date",
+          "outcome"
+        ]
+      },
+      "PayrollRatingsRequest": {
+        "type": "object",
+        "properties": {
+          "ratings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollRatingEntryRequest"
+            }
+          }
+        },
+        "required": [
+          "ratings"
+        ]
+      },
+      "PayrollRatingPhotoRequest": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The upload: payroll.rating_upload"
+          }
+        },
+        "required": [
+          "fileId"
+        ]
+      },
+      "PayrollKpiSettings": {
+        "type": "object",
+        "properties": {
+          "kpiFrom": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "example": "2026-12-26",
+            "description": "KPI results are counted from this day; null = every day"
+          }
+        },
+        "required": [
+          "kpiFrom"
+        ]
+      },
       "PayrollSourceSettlement": {
         "type": "object",
         "properties": {
@@ -98298,7 +99023,17 @@
         "type": "string",
         "enum": [
           "ATTENDANCE",
-          "MANUAL"
+          "MANUAL",
+          "SALES_PLAN",
+          "SALES_RACE",
+          "SHELF_REVIEW",
+          "STOCK_ORDERING",
+          "STOCK_COUNTS",
+          "RECEIVING_ACCURACY",
+          "TILL_VOIDS",
+          "RECEIPT_EDITS",
+          "CAMERA_CHECKS",
+          "EQUIPMENT_CHECKS"
         ]
       },
       "KpiEvaluatorKind": {
@@ -98325,6 +99060,66 @@
         "type": "string",
         "enum": [
           "SCORE"
+        ]
+      },
+      "PayrollKpiBasis": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "RATINGS"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first counted day; null: none"
+          },
+          "to": {
+            "type": "string"
+          },
+          "fullDays": {
+            "type": "number",
+            "description": "Days of the month before KPI results are counted, earned whole"
+          },
+          "monthDays": {
+            "type": "number"
+          },
+          "good": {
+            "type": "number"
+          },
+          "fair": {
+            "type": "number"
+          },
+          "poor": {
+            "type": "number"
+          },
+          "notWorked": {
+            "type": "number"
+          },
+          "missing": {
+            "type": "number",
+            "description": "Periods worked and not rated yet; approval needs 0"
+          },
+          "measuredPercent": {
+            "type": "string",
+            "nullable": true,
+            "description": "The counted days’ average percent"
+          }
+        },
+        "required": [
+          "kind",
+          "from",
+          "to",
+          "fullDays",
+          "monthDays",
+          "good",
+          "fair",
+          "poor",
+          "notWorked",
+          "missing",
+          "measuredPercent"
         ]
       },
       "PayrollPayslipItem": {
@@ -98414,6 +99209,16 @@
                 "$ref": "#/components/schemas/KpiRule"
               }
             ]
+          },
+          "basis": {
+            "nullable": true,
+            "description": "What the score was computed from; null when a person typed it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollKpiBasis"
+              }
+            ]
           }
         },
         "required": [
@@ -98433,7 +99238,8 @@
           "evaluatorKind",
           "evaluatorName",
           "frequency",
-          "rule"
+          "rule",
+          "basis"
         ]
       },
       "PayrollAdjustmentKind": {
