@@ -53,7 +53,8 @@ import {
 import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
 import { WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
-import { pipelinesByKind, WorkPanel } from './work-panel';
+import { pipelinesByKind } from './pipeline-kinds';
+import { WorkPanel } from './work-panel';
 
 /**
  * «Борлуулалт» → «Агуулахын борлуулалт» (ADR-0057 #7, after erxes Deals): the boards and their
