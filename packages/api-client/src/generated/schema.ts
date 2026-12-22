@@ -8263,7 +8263,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The preparation overview of every board the caller sees (ADR-0386). */
+        /** The preparation overview of every board the caller sees (ADR-0388). */
         get: operations["SalesBoards_overview"];
         put?: never;
         post?: never;
@@ -14453,6 +14453,40 @@ export interface paths {
         get: operations["ReceivedProducts_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/received-products/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The period's receipts: where, who received them, where their prices stand. */
+        get: operations["ReceivedProducts_receipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/received-products/pdfs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who downloaded the PDFs, when and with which conditions. */
+        get: operations["ReceivedProducts_pdfs"];
+        put?: never;
+        post: operations["ReceivedProducts_recordPdf"];
         delete?: never;
         options?: never;
         head?: never;
@@ -36359,6 +36393,65 @@ export interface components {
             categories: components["schemas"]["ReceivedProductsCategory"][];
             products: components["schemas"]["ReceivedProduct"][];
             truncated: boolean;
+        };
+        ReceivedName: {
+            id: number;
+            name: string;
+        };
+        ReceivedReceipt: {
+            id: number;
+            number: string | null;
+            date: string;
+            supplierName: string | null;
+            warehouses: components["schemas"]["ReceivedName"][];
+            /** @description Who confirmed the goods there */
+            receivers: components["schemas"]["ReceivedName"][];
+            /** @description Different products it brought to the chosen locations */
+            products: number;
+            /** @enum {string} */
+            priceStatus: "UNCHECKED" | "REVIEWING" | "REVIEWED";
+            /** @description Prices that still wait for a review */
+            waitingPrices: number;
+        };
+        ReceivedReceiptsReport: {
+            from: string;
+            to: string;
+            receipts: components["schemas"]["ReceivedReceipt"][];
+            truncated: boolean;
+        };
+        ReceivedPdfReceipt: {
+            id: number;
+            number: string | null;
+        };
+        ReceivedPdf: {
+            id: number;
+            /** Format: date-time */
+            downloadedAt: string;
+            userId: number | null;
+            userName: string;
+            from: string;
+            to: string;
+            /** @description Empty: every location */
+            warehouses: components["schemas"]["ReceivedName"][];
+            receiver: components["schemas"]["ReceivedName"] | null;
+            /** @enum {string|null} */
+            price: "reviewed" | "open" | null;
+            receipts: components["schemas"]["ReceivedPdfReceipt"][];
+            products: number;
+        };
+        ReceivedPdfList: {
+            data: components["schemas"]["ReceivedPdf"][];
+            nextCursor: string | null;
+        };
+        ReceivedPdfRequest: {
+            from: string;
+            to: string;
+            warehouseIds?: number[];
+            /** @description The ticked receipts */
+            receiptIds: number[];
+            receiverId?: number;
+            /** @enum {string} */
+            price?: "reviewed" | "open";
         };
         PurchaseOrderInvoiceCheckLine: {
             productId: number | null;
@@ -75001,6 +75094,8 @@ export interface operations {
                 to: string;
                 /** @description Warehouses or halls (repeated); every location when absent */
                 warehouseIds?: number[];
+                /** @description Only these receipts, comma separated; every receipt of the period when absent */
+                receiptIds?: string;
             };
             header?: never;
             path?: never;
@@ -75015,6 +75110,104 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ReceivedProductsReport"];
                 };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReceivedProducts_receipts: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description Warehouses or halls (repeated); every location when absent */
+                warehouseIds?: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivedReceiptsReport"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReceivedProducts_pdfs: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivedPdfList"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReceivedProducts_recordPdf: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceivedPdfRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description RFC 9457 problem details */
             default: {

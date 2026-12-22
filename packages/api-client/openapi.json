@@ -32265,7 +32265,7 @@
             "bearer": []
           }
         ],
-        "summary": "The preparation overview of every board the caller sees (ADR-0386).",
+        "summary": "The preparation overview of every board the caller sees (ADR-0388).",
         "tags": [
           "sales"
         ]
@@ -57440,6 +57440,16 @@
                 "type": "number"
               }
             }
+          },
+          {
+            "name": "receiptIds",
+            "required": false,
+            "in": "query",
+            "description": "Only these receipts, comma separated; every receipt of the period when absent",
+            "schema": {
+              "example": "101,102",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -57452,6 +57462,180 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/received-products/receipts": {
+      "get": {
+        "operationId": "ReceivedProducts_receipts",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-22",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseIds",
+            "required": false,
+            "in": "query",
+            "description": "Warehouses or halls (repeated); every location when absent",
+            "schema": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedReceiptsReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The period's receipts: where, who received them, where their prices stand.",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/received-products/pdfs": {
+      "get": {
+        "operationId": "ReceivedProducts_pdfs",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedPdfList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who downloaded the PDFs, when and with which conditions.",
+        "tags": [
+          "reports"
+        ]
+      },
+      "post": {
+        "operationId": "ReceivedProducts_recordPdf",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivedPdfRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
           },
           "default": {
             "description": "RFC 9457 problem details",
@@ -133978,6 +134162,254 @@
           "categories",
           "products",
           "truncated"
+        ]
+      },
+      "ReceivedName": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ReceivedReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedName"
+            }
+          },
+          "receivers": {
+            "description": "Who confirmed the goods there",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedName"
+            }
+          },
+          "products": {
+            "type": "number",
+            "description": "Different products it brought to the chosen locations"
+          },
+          "priceStatus": {
+            "enum": [
+              "UNCHECKED",
+              "REVIEWING",
+              "REVIEWED"
+            ],
+            "type": "string"
+          },
+          "waitingPrices": {
+            "type": "number",
+            "description": "Prices that still wait for a review"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "date",
+          "supplierName",
+          "warehouses",
+          "receivers",
+          "products",
+          "priceStatus",
+          "waitingPrices"
+        ]
+      },
+      "ReceivedReceiptsReport": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedReceipt"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "receipts",
+          "truncated"
+        ]
+      },
+      "ReceivedPdfReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "ReceivedPdf": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "downloadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "number",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "warehouses": {
+            "description": "Empty: every location",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedName"
+            }
+          },
+          "receiver": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivedName"
+              }
+            ]
+          },
+          "price": {
+            "nullable": true,
+            "enum": [
+              "reviewed",
+              "open"
+            ],
+            "type": "string"
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedPdfReceipt"
+            }
+          },
+          "products": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "downloadedAt",
+          "userId",
+          "userName",
+          "from",
+          "to",
+          "warehouses",
+          "receiver",
+          "price",
+          "receipts",
+          "products"
+        ]
+      },
+      "ReceivedPdfList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedPdf"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "ReceivedPdfRequest": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "warehouseIds": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "receiptIds": {
+            "minItems": 1,
+            "description": "The ticked receipts",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "receiverId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "price": {
+            "enum": [
+              "reviewed",
+              "open"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "receiptIds"
         ]
       },
       "PurchaseOrderInvoiceCheckLine": {
