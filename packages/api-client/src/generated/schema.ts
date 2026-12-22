@@ -12707,6 +12707,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/stock-outs/hall-skips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Заалд гаргахгүй» on «Заалд гараагүй» (ADR-0390), and back. */
+        post: operations["PosStockOuts_hallSkips"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pos/stock-outs/rules": {
         parameters: {
             query?: never;
@@ -14352,6 +14369,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["StockOuts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/stock-outs/unsent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Заалд гараагүй» (ADR-0390): in stock at home, never held by a hall. */
+        get: operations["StockOuts_unsent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -33662,6 +33696,14 @@ export interface components {
             nothingFree: number;
             notSellable: number;
         };
+        HallSkipsRequest: {
+            productIds: number[];
+            /** @description True: no hall sells them; false: back on the list */
+            skip: boolean;
+        };
+        HallSkipsResult: {
+            changed: number;
+        };
         StockOutPeakWindow: {
             /** @description ISO weekdays, 1 = Monday */
             days: number[];
@@ -36194,6 +36236,48 @@ export interface components {
             locations: components["schemas"]["StockOutLocationTotal"][];
             /** @description Halls without peak or restock hours */
             unsetHalls: components["schemas"]["StockOutUnsetHall"][];
+        };
+        HallUnsentOrder: {
+            id: number;
+            number: string | null;
+        };
+        HallUnsentRow: {
+            productId: number;
+            sku: string;
+            name: string;
+            unit: string | null;
+            /** @description The home warehouse */
+            warehouseId: number;
+            warehouseName: string;
+            /** @description Null: opening stock only */
+            firstReceivedAt: string | null;
+            lastReceivedAt: string | null;
+            /** @description Whole days since the first receipt */
+            daysWaiting: number | null;
+            /** @description Free at the home warehouse, base units */
+            homeFree: string;
+            /** @description False while it waits for its price (not orderable) */
+            saleReady: boolean;
+            /** @description On the halls’ open orders */
+            orderedQty: string | null;
+            orders: components["schemas"]["HallUnsentOrder"][];
+            /** @description What an order starts from */
+            suggestQty: string | null;
+        };
+        HallUnsentLocation: {
+            warehouseId: number;
+            warehouseName: string;
+            count: number;
+        };
+        HallUnsentReport: {
+            at: string;
+            rows: components["schemas"]["HallUnsentRow"][];
+            nextOffset: number | null;
+            locations: components["schemas"]["HallUnsentLocation"][];
+            /** @description The halls an order can go to */
+            halls: components["schemas"]["StockOutUnsetHall"][];
+            /** @description Home warehouses left out as a whole */
+            skippedWarehouses: string[];
         };
         StockOutChargeRow: {
             id: number;
@@ -71002,6 +71086,41 @@ export interface operations {
             };
         };
     };
+    PosStockOuts_hallSkips: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HallSkipsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HallSkipsResult"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     PosStockOuts_rules: {
         parameters: {
             query?: never;
@@ -74662,6 +74781,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockOutReport"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockOuts_unsent: {
+        parameters: {
+            query?: {
+                /** @description Products whose home is this warehouse */
+                warehouseId?: number;
+                q?: string;
+                /** @description Also the opening stock no goods receipt brought */
+                opening?: boolean;
+                /** @description The products taken off the list instead */
+                hidden?: boolean;
+                /** @description nextOffset of the previous page */
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HallUnsentReport"];
                 };
             };
             /** @description RFC 9457 problem details */

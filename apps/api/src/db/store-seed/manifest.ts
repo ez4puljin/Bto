@@ -221,6 +221,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
     { seeded: true },
   ),
   'public.pos_stock_out_rules': copy(),
+  'public.pos_hall_skips': copy(),
   'public.pos_edge_nodes': copy('without its token, link code and last-seen facts: linked anew', {
     set: {
       token_hash: null,

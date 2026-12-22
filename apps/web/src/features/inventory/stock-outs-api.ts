@@ -1,5 +1,11 @@
 import { type components, idempotencyKey } from '@tugeel/api-client';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
 
@@ -49,6 +55,31 @@ export function useStockOutCharges(
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/reports/stock-outs/charges', { params: { query }, signal })),
+  });
+}
+
+export type HallUnsentRow = components['schemas']['HallUnsentRow'];
+
+/** «Заалд гараагүй» (ADR-0390): in stock at home, never held by a hall. */
+export function useHallUnsent(query: {
+  warehouseId?: number;
+  q?: string;
+  opening?: boolean;
+  hidden?: boolean;
+}) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    queryKey: ['reports', 'stock-outs', 'unsent', query],
+    initialPageParam: 0,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/api/v1/reports/stock-outs/unsent', {
+          params: { query: { ...query, offset: pageParam, limit: 200 } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (page) => page.nextOffset ?? undefined,
   });
 }
 
@@ -104,6 +135,22 @@ export function useStockOutMutations() {
       }) =>
         unwrap(
           await api.POST('/api/v1/pos/stock-outs/orders', {
+            params: { header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: done,
+    }),
+    hallSkips: useMutation({
+      mutationFn: async ({
+        key,
+        body,
+      }: {
+        key: string;
+        body: components['schemas']['HallSkipsRequest'];
+      }) =>
+        unwrap(
+          await api.POST('/api/v1/pos/stock-outs/hall-skips', {
             params: { header: idempotencyKey(key) },
             body,
           }),

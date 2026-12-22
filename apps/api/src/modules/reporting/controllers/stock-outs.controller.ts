@@ -3,11 +3,14 @@ import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { ReportGateInterceptor } from '../../../common/reports/report-gate.interceptor';
 import { Authenticated } from '../../identity';
 import {
+  HallUnsentQueryDto,
+  HallUnsentReportDto,
   StockOutChargesDto,
   StockOutChargesQueryDto,
   StockOutReportDto,
   StockOutsQueryDto,
 } from '../dto/stock-outs.dto';
+import { HallUnsentService } from '../services/hall-unsent.service';
 import { StockOutsService } from '../services/stock-outs.service';
 
 /**
@@ -19,13 +22,24 @@ import { StockOutsService } from '../services/stock-outs.service';
 @Controller('reports/stock-outs')
 @UseInterceptors(ReportGateInterceptor)
 export class StockOutsController {
-  constructor(private readonly stockOuts: StockOutsService) {}
+  constructor(
+    private readonly stockOuts: StockOutsService,
+    private readonly hallUnsent: HallUnsentService,
+  ) {}
 
   @Get()
   @Authenticated()
   @ApiOkResponse({ type: StockOutReportDto })
   list(@Query() query: StockOutsQueryDto): Promise<StockOutReportDto> {
     return this.stockOuts.report(query);
+  }
+
+  /** «Заалд гараагүй» (ADR-0390): in stock at home, never held by a hall. */
+  @Get('unsent')
+  @Authenticated()
+  @ApiOkResponse({ type: HallUnsentReportDto })
+  unsent(@Query() query: HallUnsentQueryDto): Promise<HallUnsentReportDto> {
+    return this.hallUnsent.report(query);
   }
 
   /** «Хариуцлага» (ADR-0337): the halls' outages charged to staff over the last days. */

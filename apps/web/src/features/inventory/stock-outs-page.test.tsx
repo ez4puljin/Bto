@@ -128,4 +128,70 @@ describe('«Агуулах → Тасарсан бараа» (ADR-0334)', () => 
       expect(sent).toEqual({ warehouseId: 3, lines: [{ productId: 11, qty: '6' }] }),
     );
   });
+
+  it('orders goods no hall ever held to the chosen hall, or leaves them out (ADR-0390)', async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    const unsent = {
+      productId: 12,
+      sku: 'C3',
+      name: 'Шинэ цай',
+      unit: 'ш',
+      warehouseId: 1,
+      warehouseName: 'Төв агуулах',
+      firstReceivedAt: '2026-12-10T02:00:00.000Z',
+      lastReceivedAt: '2026-12-15T02:00:00.000Z',
+      daysWaiting: 12,
+      homeFree: '40',
+      saleReady: true,
+      orderedQty: null,
+      orders: [],
+      suggestQty: '12',
+    };
+    renderApp(
+      '/inventory/stock-outs?view=unsent',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/reports/stock-outs/unsent': () =>
+          json({
+            at: REPORT.at,
+            nextOffset: null,
+            rows: [
+              unsent,
+              { ...unsent, productId: 13, sku: 'D4', name: 'Үнэгүй', saleReady: false },
+            ],
+            locations: [{ warehouseId: 1, warehouseName: 'Төв агуулах', count: 2 }],
+            halls: [{ warehouseId: 3, warehouseName: 'Үндсэн заал' }],
+            skippedWarehouses: ['Зааланд ирдэг'],
+          }),
+        'POST /api/v1/pos/stock-outs/orders': async (request) => {
+          sent.push(await request.json());
+          return json({
+            orders: [{ id: 42, number: 'ХШ-0042', lines: 1 }],
+            alreadyOrdered: 0,
+            nothingFree: 0,
+            notSellable: 0,
+          });
+        },
+        'POST /api/v1/pos/stock-outs/hall-skips': async (request) => {
+          sent.push(await request.json());
+          return json({ changed: 1 });
+        },
+      }),
+    );
+    expect(await screen.findByText('Шинэ цай')).toBeInTheDocument();
+    expect(screen.getAllByText('12 өдөр')).toHaveLength(2);
+    expect(screen.getByRole('row', { name: new RegExp(s.unsent.noPrice) })).toHaveTextContent('D4');
+    expect(screen.getByText(/Зааланд ирдэг/)).toBeInTheDocument();
+    // Typing a quantity ticks the row.
+    const qty = screen.getByRole('textbox', { name: 'Шинэ цай: захиалах тоо' });
+    await user.clear(qty);
+    await user.type(qty, '24');
+    await user.click(screen.getByRole('button', { name: '«Үндсэн заал» руу захиалах (1)' }));
+    await waitFor(() =>
+      expect(sent).toEqual([{ warehouseId: 3, lines: [{ productId: 12, qty: '24' }] }]),
+    );
+    await user.click(await screen.findByRole('checkbox', { name: 'D4-г сонгох' }));
+    await user.click(screen.getByRole('button', { name: 'Заалд гаргахгүй (1)' }));
+    await waitFor(() => expect(sent[1]).toEqual({ productIds: [13], skip: true }));
+  });
 });

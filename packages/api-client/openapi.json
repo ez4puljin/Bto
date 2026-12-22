@@ -49794,6 +49794,63 @@
         ]
       }
     },
+    "/api/v1/pos/stock-outs/hall-skips": {
+      "post": {
+        "operationId": "PosStockOuts_hallSkips",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HallSkipsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HallSkipsResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Заалд гаргахгүй» on «Заалд гараагүй» (ADR-0390), and back.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/stock-outs/rules": {
       "get": {
         "operationId": "PosStockOuts_rules",
@@ -57002,6 +57059,102 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/stock-outs/unsent": {
+      "get": {
+        "operationId": "StockOuts_unsent",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "Products whose home is this warehouse",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "opening",
+            "required": false,
+            "in": "query",
+            "description": "Also the opening stock no goods receipt brought",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hidden",
+            "required": false,
+            "in": "query",
+            "description": "The products taken off the list instead",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "nextOffset of the previous page",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HallUnsentReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Заалд гараагүй» (ADR-0390): in stock at home, never held by a hall.",
         "tags": [
           "reports"
         ]
@@ -124002,6 +124155,39 @@
           "notSellable"
         ]
       },
+      "HallSkipsRequest": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "skip": {
+            "type": "boolean",
+            "description": "True: no hall sells them; false: back on the list"
+          }
+        },
+        "required": [
+          "productIds",
+          "skip"
+        ]
+      },
+      "HallSkipsResult": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
       "StockOutPeakWindow": {
         "type": "object",
         "properties": {
@@ -133279,6 +133465,166 @@
           "nextOffset",
           "locations",
           "unsetHalls"
+        ]
+      },
+      "HallUnsentOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "HallUnsentRow": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseId": {
+            "type": "number",
+            "description": "The home warehouse"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "firstReceivedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null: opening stock only"
+          },
+          "lastReceivedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysWaiting": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole days since the first receipt"
+          },
+          "homeFree": {
+            "type": "string",
+            "description": "Free at the home warehouse, base units"
+          },
+          "saleReady": {
+            "type": "boolean",
+            "description": "False while it waits for its price (not orderable)"
+          },
+          "orderedQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "On the halls’ open orders"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HallUnsentOrder"
+            }
+          },
+          "suggestQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "What an order starts from"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unit",
+          "warehouseId",
+          "warehouseName",
+          "firstReceivedAt",
+          "lastReceivedAt",
+          "daysWaiting",
+          "homeFree",
+          "saleReady",
+          "orderedQty",
+          "orders",
+          "suggestQty"
+        ]
+      },
+      "HallUnsentLocation": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "count"
+        ]
+      },
+      "HallUnsentReport": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HallUnsentRow"
+            }
+          },
+          "nextOffset": {
+            "type": "number",
+            "nullable": true
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HallUnsentLocation"
+            }
+          },
+          "halls": {
+            "description": "The halls an order can go to",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutUnsetHall"
+            }
+          },
+          "skippedWarehouses": {
+            "description": "Home warehouses left out as a whole",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "at",
+          "rows",
+          "nextOffset",
+          "locations",
+          "halls",
+          "skippedWarehouses"
         ]
       },
       "StockOutChargeRow": {

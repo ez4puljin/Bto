@@ -216,6 +216,7 @@ Tables: `pos_conversion_locations` (per STORE warehouse: the transfer pipeline, 
 - `pos_stock_out_charges`: an outage (hall, product, `out_at` to the microsecond) charged to one person, reasons `peak`/`late` frozen; `POST /pos/stock-outs/charges` [pos.stockouts.charge, idempotent] checks the ledger and the rules (`STOCK_OUT_NOT_FOUND`, `STOCK_OUT_NOT_LIABLE`), skips a person already charged; `POST /pos/stock-outs/charges/:id/cancel`; `GET /pos/stock-outs/staff` (active staff). No DELETE for `app`.
 - The report (`/reports/stock-outs`, reporting) reads both tables.
 - `POST /pos/stock-outs/orders` [pos.stockouts.order, idempotent] (ADR-0337 #6): the ticked outages of one hall onto one order of its transfer pipeline (`PosHallOrdersService.orderStockOuts`, the person as author, ADR-0330's never-twice rules), at most the home's free stock each.
+- `pos_hall_skips` (ADR-0390, migration `0241_hall_skips`): a product no hall sells, or a home warehouse, left out of «Заалд гараагүй» (`/reports/stock-outs/unsent`); `POST /pos/stock-outs/hall-skips` [pos.stockouts.order, idempotent] `{productIds, skip}` sets and clears the products, audited.
 
 ## 12. Office returns (ADR-0350, migration `0198_pos_office_returns`)
 

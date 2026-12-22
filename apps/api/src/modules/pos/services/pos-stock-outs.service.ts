@@ -4,8 +4,14 @@ import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
+import { CatalogService } from '../../catalog';
 import { type AuthContext, AuditService, OrgService, UserNamesService } from '../../identity';
-import { posStockOutCharges, posStockOutRules, type StockOutPeakWindow } from '../schema';
+import {
+  posHallSkips,
+  posStockOutCharges,
+  posStockOutRules,
+  type StockOutPeakWindow,
+} from '../schema';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_WINDOWS = 12;
@@ -66,6 +72,7 @@ export class PosStockOutsService {
     private readonly org: OrgService,
     private readonly audit: AuditService,
     private readonly names: UserNamesService,
+    private readonly catalog: CatalogService,
   ) {}
 
   /** Every active hall with its rules (empty where none are set). */
@@ -243,6 +250,49 @@ export class PosStockOutsService {
         entityId: id,
         after: { cancelled: true },
       });
+    });
+  }
+
+  /**
+   * «Заалд гаргахгүй» (ADR-0390): takes products no hall sells off «Заалд гараагүй», or puts them
+   * back. Answers how many changed.
+   */
+  async setHallSkips(
+    ctx: AuthContext,
+    productIds: readonly number[],
+    skip: boolean,
+  ): Promise<number> {
+    const ids = [...new Set(productIds)].sort((a, b) => a - b);
+    const known = new Set((await this.catalog.getMany(ids)).map((product) => product.id));
+    for (const id of ids) if (!known.has(id)) throw notFound('product', id);
+    return inTransaction(this.db, async (tx) => {
+      const changed = skip
+        ? await tx
+            .insert(posHallSkips)
+            .values(ids.map((productId) => ({ productId, createdBy: ctx.userId })))
+            .onConflictDoNothing({ target: posHallSkips.productId })
+            .returning({ productId: posHallSkips.productId })
+        : await tx
+            .delete(posHallSkips)
+            .where(inArray(posHallSkips.productId, ids))
+            .returning({ productId: posHallSkips.productId });
+      await this.audit.recordMany(
+        tx,
+        ctx,
+        changed.flatMap(({ productId }) =>
+          productId === null
+            ? []
+            : [
+                {
+                  action: 'UPDATE' as const,
+                  entity: 'pos_hall_skips',
+                  entityId: productId,
+                  after: { skip },
+                },
+              ],
+        ),
+      );
+      return changed.length;
     });
   }
 }

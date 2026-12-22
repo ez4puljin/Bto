@@ -38,6 +38,7 @@ import { useDebounced } from '@/lib/use-debounced';
 import type { StockMovement } from './api';
 import { randomUuid } from '@/lib/uuid';
 import { useStockOutCharges, useStockOutMutations } from './stock-outs-api';
+import { HallUnsentList } from './hall-unsent-list';
 import { StockOutChargeDialog, StockOutRulesDialog } from './stock-outs-dialogs';
 
 type Report =
@@ -45,7 +46,7 @@ type Report =
 type Row = Report['rows'][number];
 type Query = NonNullable<paths['/api/v1/reports/stock-outs']['get']['parameters']['query']>;
 
-const VIEWS = ['current', 'history', 'charges'] as const;
+const VIEWS = ['current', 'unsent', 'history', 'charges'] as const;
 const TIMES = ['all', 'peak', 'normal'] as const;
 type Time = (typeof TIMES)[number];
 type View = (typeof VIEWS)[number];
@@ -53,10 +54,11 @@ const DAYS = ['7', '30', '90'] as const;
 const DAY_NUMBERS = { '7': 7, '30': 30, '90': 90 } as const;
 const ALL = 'all';
 
-function useStockOuts(query: Query) {
+function useStockOuts(query: Query, enabled: boolean) {
   const api = useApiClient();
   return useInfiniteQuery({
     queryKey: ['reports', 'stock-outs', query],
+    enabled,
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }) =>
       unwrap(
@@ -82,7 +84,7 @@ export function StockOutsPage() {
   const [params] = useSearchParams();
   const setParam = useSetParam();
   const rawView = params.get('view');
-  const view: View = rawView === 'history' || rawView === 'charges' ? rawView : 'current';
+  const view: View = VIEWS.find((value) => value === rawView) ?? 'current';
   const rawTime = params.get('time');
   const time: Time = rawTime === 'peak' || rawTime === 'normal' ? rawTime : 'all';
   const liable = params.get('liable') === '1';
@@ -101,14 +103,19 @@ export function StockOutsPage() {
   const debounced = useDebounced(q.trim(), 300);
   const warehouseId = location === ALL ? undefined : Number.parseInt(location, 10);
   const charges = view === 'charges';
-  const report = useStockOuts({
-    view: charges ? 'current' : view,
-    ...(time === 'all' ? {} : { time }),
-    ...(liable ? { liable: true } : {}),
-    ...(view === 'history' ? { days: DAY_NUMBERS[days] } : {}),
-    ...(warehouseId !== undefined && Number.isSafeInteger(warehouseId) ? { warehouseId } : {}),
-    ...(debounced ? { q: debounced } : {}),
-  });
+  // «Заалд гараагүй» (ADR-0390) reads its own report and draws its own list.
+  const unsent = view === 'unsent';
+  const report = useStockOuts(
+    {
+      view: view === 'history' ? 'history' : 'current',
+      ...(time === 'all' ? {} : { time }),
+      ...(liable ? { liable: true } : {}),
+      ...(view === 'history' ? { days: DAY_NUMBERS[days] } : {}),
+      ...(warehouseId !== undefined && Number.isSafeInteger(warehouseId) ? { warehouseId } : {}),
+      ...(debounced ? { q: debounced } : {}),
+    },
+    !unsent,
+  );
   const first = report.data?.pages[0];
   const rows = report.data?.pages.flatMap((page) => page.rows) ?? [];
   const locations = first?.locations ?? [];
@@ -186,7 +193,7 @@ export function StockOutsPage() {
     <div>
       <PageHeader
         title={t('inventory.stockOuts.title')}
-        description={t('inventory.stockOuts.intro')}
+        description={t(unsent ? 'inventory.stockOuts.unsent.intro' : 'inventory.stockOuts.intro')}
         actions={
           canSetRules ? (
             <Button variant="outline" onClick={() => setRulesOpen(true)}>
@@ -217,7 +224,11 @@ export function StockOutsPage() {
           options={VIEWS}
           value={view}
           label={(value) => t(`inventory.stockOuts.views.${value}`)}
-          onChange={(value) => setParam('view', value === 'current' ? null : value)}
+          onChange={(value) => {
+            // The two sides name different places: the chosen one does not carry over.
+            if (value === 'unsent' || unsent) setParam('location', null);
+            setParam('view', value === 'current' ? null : value);
+          }}
         />
         {history || charges ? (
           <NativeSelect
@@ -236,7 +247,7 @@ export function StockOutsPage() {
             ))}
           </NativeSelect>
         ) : null}
-        {charges ? null : (
+        {charges || unsent ? null : (
           <>
             <SegmentedControl
               name={t('inventory.stockOuts.timeLabel')}
@@ -262,7 +273,7 @@ export function StockOutsPage() {
           }}
         />
       </FilterBar>
-      {locations.length > 0 ? (
+      {!unsent && locations.length > 0 ? (
         <div className="mb-3">
           <SegmentedControl
             name={t('inventory.stockOuts.locationLabel')}
@@ -273,7 +284,7 @@ export function StockOutsPage() {
           />
         </div>
       ) : null}
-      {!charges && !history && (first?.unsetHalls.length ?? 0) > 0 ? (
+      {!charges && !history && !unsent && (first?.unsetHalls.length ?? 0) > 0 ? (
         <Alert className="mb-3">
           <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {t('inventory.stockOuts.unset.text', {
@@ -290,7 +301,7 @@ export function StockOutsPage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      {selectable && !charges && tickedRows.length > 0 ? (
+      {selectable && !charges && !unsent && tickedRows.length > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Button onClick={placeOrders} disabled={mutations.order.isPending}>
             <ShoppingCart />
@@ -301,8 +312,10 @@ export function StockOutsPage() {
           </Button>
         </div>
       ) : null}
-      {charges ? null : <ProblemAlert problem={ordering.problem} />}
-      {charges ? (
+      {charges || unsent ? null : <ProblemAlert problem={ordering.problem} />}
+      {unsent ? (
+        <HallUnsentList q={debounced} />
+      ) : charges ? (
         <ChargesList
           days={DAY_NUMBERS[days]}
           warehouseId={
