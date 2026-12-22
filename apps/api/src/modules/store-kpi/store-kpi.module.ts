@@ -7,7 +7,9 @@ import { KPI_MEASURES, PayrollModule } from '../payroll';
 import { PosModule } from '../pos';
 import { SalesPlansController } from './controllers/sales-plans.controller';
 import { RecordMeasuresService } from './services/record-measures.service';
+import { SalesProgressController } from './controllers/sales-progress.controller';
 import { SalesPlansService } from './services/sales-plans.service';
+import { SalesProgressService } from './services/sales-progress.service';
 import { StoreKpiMeasuresService } from './services/store-kpi-measures.service';
 
 /**
@@ -20,16 +22,17 @@ import { StoreKpiMeasuresService } from './services/store-kpi-measures.service';
   providers: [
     SalesPlansService,
     RecordMeasuresService,
+    SalesProgressService,
     StoreKpiMeasuresService,
     { provide: KPI_MEASURES, useExisting: StoreKpiMeasuresService },
   ],
-  exports: [SalesPlansService, StoreKpiMeasuresService, KPI_MEASURES],
+  exports: [SalesPlansService, SalesProgressService, StoreKpiMeasuresService, KPI_MEASURES],
 })
 export class StoreKpiModule {}
 
 /** The HTTP side (api only). */
 @Module({
   imports: [StoreKpiModule],
-  controllers: [SalesPlansController],
+  controllers: [SalesPlansController, SalesProgressController],
 })
 export class StoreKpiHttpModule {}

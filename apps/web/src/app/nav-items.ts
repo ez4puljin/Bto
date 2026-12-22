@@ -869,6 +869,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: 'nav.groups.pos',
     items: [
+      // ADR-0394: the plans' progress, the tills' sales and the best sellers, for everyone.
+      { to: '/pos/progress', label: 'nav.posProgress', icon: ChartColumnBig },
       { to: '/pos/shifts', label: 'nav.posShifts', icon: Timer, permission: 'pos.read' },
       { to: '/pos/sales', label: 'nav.posSales', icon: ShoppingBasket, permission: 'pos.read' },
       // ADR-0310: the tills' hand-ins and differences by month, with the charts.

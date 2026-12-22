@@ -53,7 +53,11 @@ export {
   type CashierDayVoids,
   PosCheckFiguresService,
 } from './services/pos-check-figures.service';
-export { PosSalesFiguresService, type TillDaySales } from './services/pos-sales-figures.service';
+export {
+  PosSalesFiguresService,
+  type TillDaySales,
+  type TillProductSales,
+} from './services/pos-sales-figures.service';
 export { type PosSettings, PosSettingsService } from './services/pos-settings.service';
 export { PosShiftsService, type ShiftTotals } from './services/pos-shifts.service';
 export { PosTillsService, type Till, type TillInput } from './services/pos-tills.service';

@@ -18134,6 +18134,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/sales-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesProgress_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/sales-progress/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesProgress_products"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/sales-progress/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The staff app's menu: whether the screen is this person's. */
+        get: operations["SalesProgress_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-problems/warehouses": {
         parameters: {
             query?: never;
@@ -41261,6 +41310,140 @@ export interface components {
         SalesPlanPlacesRequest: {
             /** @description A till left out stays as it is */
             places: components["schemas"]["SalesPlanPlaceRequest"][];
+        };
+        /** @enum {string} */
+        SalesProgressPeriod: "TODAY" | "WEEK" | "MONTH" | "LAST_MONTH";
+        SalesProgressTotal: {
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            plan: string;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            actual: string;
+            percent: string;
+        };
+        /** @enum {string} */
+        SalesProgressState: "MET" | "MISSED" | "WAITING" | "ON_TRACK" | "BEHIND";
+        SalesProgressEntry: {
+            /** @description Null: the whole till */
+            userId: number | null;
+            name: string | null;
+            /** @description The caller’s own plan */
+            mine: boolean;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            to: string;
+            /** @description The approved plan */
+            plan: string | null;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            actual: string;
+            /** @description Percent sold, rounded down */
+            percent: string | null;
+            state: components["schemas"]["SalesProgressState"] | null;
+            /** @description What the days already over should have brought */
+            expected: string | null;
+            /** @description Today’s sales while the plan runs */
+            today: string | null;
+            /** @description What today must bring to stay on the plan */
+            todayNeeded: string | null;
+            /** @description The plan’s days still to come, today with them */
+            daysLeft: number;
+            /** @description Where the plan ends at the past pace */
+            forecast: string | null;
+        };
+        SalesProgressPlace: {
+            tillId: number;
+            name: string;
+            mode: components["schemas"]["SalesPlanMode"];
+            /** @description The caller’s KPI reads this till’s plan */
+            mine: boolean;
+            /** @description A till planned by cashier: their plans together */
+            total: components["schemas"]["SalesProgressTotal"] | null;
+            entries: components["schemas"]["SalesProgressEntry"][];
+        };
+        SalesProgressTill: {
+            tillId: number;
+            name: string;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            net: string;
+            /** @description Net sales by point */
+            nets: string[];
+        };
+        SalesProgress: {
+            /** Format: date-time */
+            at: string;
+            period: components["schemas"]["SalesProgressPeriod"];
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            to: string;
+            /**
+             * @description The month whose plans are shown
+             * @example 2026-12
+             */
+            month: string;
+            places: components["schemas"]["SalesProgressPlace"][];
+            /** @description Hours `00`–`23` for TODAY, else days */
+            points: string[];
+            tills: components["schemas"]["SalesProgressTill"][];
+        };
+        SalesProgressProduct: {
+            productId: number;
+            sku: string;
+            name: string;
+            /** @description The base unit `qty` counts in */
+            uomName: string;
+            thumbUrl: string | null;
+            /** @example 12.000 */
+            qty: string;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            net: string;
+        };
+        SalesProgressProducts: {
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            to: string;
+            /** @description What brought the most money */
+            byAmount: components["schemas"]["SalesProgressProduct"][];
+            /** @description What went in the largest count */
+            byQty: components["schemas"]["SalesProgressProduct"][];
+        };
+        SalesProgressStatus: {
+            /** @description A till’s plan concerns the caller: the staff app shows the screen */
+            concerned: boolean;
         };
         StockProblemWarehouseDto: {
             warehouseId: number;
@@ -83668,6 +83851,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalesPlanMonth"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesProgress_read: {
+        parameters: {
+            query: {
+                /** @description WEEK: the last seven days with today */
+                period: components["schemas"]["SalesProgressPeriod"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesProgress"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesProgress_products: {
+        parameters: {
+            query: {
+                /** @description WEEK: the last seven days with today */
+                period: components["schemas"]["SalesProgressPeriod"];
+                /** @description One till; every till without it */
+                tillId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesProgressProducts"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesProgress_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesProgressStatus"];
                 };
             };
             /** @description RFC 9457 problem details */

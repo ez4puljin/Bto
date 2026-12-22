@@ -70506,6 +70506,145 @@
         ]
       }
     },
+    "/api/v1/reports/sales-progress": {
+      "get": {
+        "operationId": "SalesProgress_read",
+        "parameters": [
+          {
+            "name": "period",
+            "required": true,
+            "in": "query",
+            "description": "WEEK: the last seven days with today",
+            "schema": {
+              "$ref": "#/components/schemas/SalesProgressPeriod"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesProgress"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
+    "/api/v1/reports/sales-progress/products": {
+      "get": {
+        "operationId": "SalesProgress_products",
+        "parameters": [
+          {
+            "name": "period",
+            "required": true,
+            "in": "query",
+            "description": "WEEK: the last seven days with today",
+            "schema": {
+              "$ref": "#/components/schemas/SalesProgressPeriod"
+            }
+          },
+          {
+            "name": "tillId",
+            "required": false,
+            "in": "query",
+            "description": "One till; every till without it",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesProgressProducts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
+    "/api/v1/reports/sales-progress/status": {
+      "get": {
+        "operationId": "SalesProgress_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesProgressStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The staff app's menu: whether the screen is this person's.",
+        "tags": [
+          "store-kpi"
+        ]
+      }
+    },
     "/api/v1/stock-problems/warehouses": {
       "get": {
         "operationId": "StockProblems_warehouses",
@@ -151607,6 +151746,361 @@
         },
         "required": [
           "places"
+        ]
+      },
+      "SalesProgressPeriod": {
+        "type": "string",
+        "enum": [
+          "TODAY",
+          "WEEK",
+          "MONTH",
+          "LAST_MONTH"
+        ]
+      },
+      "SalesProgressTotal": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          },
+          "actual": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          },
+          "percent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "actual",
+          "percent"
+        ]
+      },
+      "SalesProgressState": {
+        "type": "string",
+        "enum": [
+          "MET",
+          "MISSED",
+          "WAITING",
+          "ON_TRACK",
+          "BEHIND"
+        ]
+      },
+      "SalesProgressEntry": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: the whole till"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller’s own plan"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "plan": {
+            "type": "string",
+            "nullable": true,
+            "description": "The approved plan"
+          },
+          "actual": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          },
+          "percent": {
+            "type": "string",
+            "nullable": true,
+            "description": "Percent sold, rounded down"
+          },
+          "state": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesProgressState"
+              }
+            ]
+          },
+          "expected": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the days already over should have brought"
+          },
+          "today": {
+            "type": "string",
+            "nullable": true,
+            "description": "Today’s sales while the plan runs"
+          },
+          "todayNeeded": {
+            "type": "string",
+            "nullable": true,
+            "description": "What today must bring to stay on the plan"
+          },
+          "daysLeft": {
+            "type": "number",
+            "description": "The plan’s days still to come, today with them"
+          },
+          "forecast": {
+            "type": "string",
+            "nullable": true,
+            "description": "Where the plan ends at the past pace"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "mine",
+          "from",
+          "to",
+          "plan",
+          "actual",
+          "percent",
+          "state",
+          "expected",
+          "today",
+          "todayNeeded",
+          "daysLeft",
+          "forecast"
+        ]
+      },
+      "SalesProgressPlace": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesPlanMode"
+              }
+            ]
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller’s KPI reads this till’s plan"
+          },
+          "total": {
+            "nullable": true,
+            "description": "A till planned by cashier: their plans together",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesProgressTotal"
+              }
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesProgressEntry"
+            }
+          }
+        },
+        "required": [
+          "tillId",
+          "name",
+          "mode",
+          "mine",
+          "total",
+          "entries"
+        ]
+      },
+      "SalesProgressTill": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "net": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          },
+          "nets": {
+            "description": "Net sales by point",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "tillId",
+          "name",
+          "net",
+          "nets"
+        ]
+      },
+      "SalesProgress": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "period": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesProgressPeriod"
+              }
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-12",
+            "description": "The month whose plans are shown"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesProgressPlace"
+            }
+          },
+          "points": {
+            "description": "Hours `00`–`23` for TODAY, else days",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesProgressTill"
+            }
+          }
+        },
+        "required": [
+          "at",
+          "period",
+          "from",
+          "to",
+          "month",
+          "places",
+          "points",
+          "tills"
+        ]
+      },
+      "SalesProgressProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uomName": {
+            "type": "string",
+            "description": "The base unit `qty` counts in"
+          },
+          "thumbUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "qty": {
+            "type": "string",
+            "example": "12.000"
+          },
+          "net": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "uomName",
+          "thumbUrl",
+          "qty",
+          "net"
+        ]
+      },
+      "SalesProgressProducts": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "byAmount": {
+            "description": "What brought the most money",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesProgressProduct"
+            }
+          },
+          "byQty": {
+            "description": "What went in the largest count",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesProgressProduct"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "byAmount",
+          "byQty"
+        ]
+      },
+      "SalesProgressStatus": {
+        "type": "object",
+        "properties": {
+          "concerned": {
+            "type": "boolean",
+            "description": "A till’s plan concerns the caller: the staff app shows the screen"
+          }
+        },
+        "required": [
+          "concerned"
         ]
       },
       "StockProblemWarehouseDto": {
