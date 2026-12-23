@@ -627,7 +627,12 @@ function Lines({
         {groups.map((group) => (
           <section key={group.key} className="mt-2">
             {group.title ? (
-              <h3 className="border-y-2 border-foreground py-0.5 font-bold">{group.title}</h3>
+              // The strip is torn apart and each warehouse takes its own part, so every part says
+              // whose order it is (owner 2026-12-23): the store's name alone.
+              <header className="break-inside-avoid border-y-2 border-foreground py-0.5 font-bold">
+                <p className="text-[1.15em] break-words">{order.customerName}</p>
+                <h3>{group.title}</h3>
+              </header>
             ) : null}
             <ol>
               {group.lines.map((line, index) => (
