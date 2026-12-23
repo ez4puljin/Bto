@@ -12,6 +12,7 @@ import {
   mayPrintLabels,
   mayRegisterProducts,
   mayRequestTransfers,
+  maySeeAllStock,
   mayCheckTransfers,
   mayStoreReceive,
   mayCustomerReturn,
@@ -157,8 +158,11 @@ export function menuOf(me: Rights, { kpiEvaluator = false, salesPlan = false } =
         ...(mayRequestTransfers(me) || mayPrintLabels(me)
           ? [{ key: 'labels' as const, href: '/labels' }]
           : []),
-        // «Үлдэгдэл» (owner 2026-12-10): the store seller's own location, its stock and movements.
-        ...(mayRequestTransfers(me) ? [{ key: 'stock' as const, href: '/stock' }] : []),
+        // «Үлдэгдэл» (owner 2026-12-10): the store seller's own location, its stock and movements;
+        // every warehouse and hall for the warehouse lead (owner 2026-12-23).
+        ...(mayRequestTransfers(me) || maySeeAllStock(me)
+          ? [{ key: 'stock' as const, href: '/stock' }]
+          : []),
         ...(mayRegisterProducts(me) ? [{ key: 'productNew' as const, href: '/products/new' }] : []),
       ],
     },

@@ -214,6 +214,8 @@ The staff menu's «Агуулахын буцаалт» for who holds `inventory.
 
 ## 1u. «Төхөөрөмжийн шалгалт», «Миний оролцоо» (ADR-0393, 2026-12-23)
 
+`/stock` («Үлдэгдэл») shows a store seller (`inventory.transfers.manage`) the halls of their write scope, and the holder of `inventory.stock.all` (owner 2026-12-23, the warehouse lead) every active warehouse and hall as chips, «Бүгд» first: a product's total with where it stands (`src/stock/locations.ts`), movements with their warehouse. The api's stock routes stay open to every signed-in user, without costs.
+
 `/equipment/mine` is the camera operator's sheet of the week (`facility.equipment.check`): every piece «Хэвийн» or «Гэмтэлтэй» with a few words and a photo, sent again until it is confirmed; `/equipment` and `/equipment/:id` are the organiser's month and the decision (`facility.checks.record`). `mayCheckEquipment` (`src/state/phase.ts`) lets the operator into the app; the reminder on «Нүүр» follows `GET /facility/status`. «Тооллого» shows «Миний оролцоо», the counts the person was called to and their mark, under the open counts.
 
 ## 1v. «Миний KPI» (2026-12-23)

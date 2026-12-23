@@ -18,10 +18,11 @@ import {
   type StockRow,
   useLocationMovements,
   useLocationStock,
+  useStockLocations,
 } from '../../../src/api/stock';
-import { useTransferContext } from '../../../src/api/transfers';
 import { formatCount, formatQty } from '../../../src/format/format';
 import { useDebounced } from '../../../src/state/use-debounced';
+import { ALL_LOCATIONS, holdersOf } from '../../../src/stock/locations';
 import { MovementRow } from '../../../src/stock/movement-row';
 import { boxesOf, DOC_CHIPS, type Period, PERIODS, periodRange } from '../../../src/stock/rules';
 import { colors, radii, spacing, tabular, type } from '../../../src/theme/tokens';
@@ -39,15 +40,21 @@ type Tab = 'STOCK' | 'MOVES';
  * «Үлдэгдэл» (owner 2026-12-10): a store seller's own location. «Үлдэгдэл» lists every product the
  * location holds with its quantity (a search finds any product, the empty ones too) and opens a
  * product's history; «Хөдөлгөөн» is the location's report of what came in and went out today,
- * over a week or a month, by document. Only the stores of the seller's own scope are offered; no
- * cost is shown.
+ * over a week or a month, by document. Only the stores of the seller's own scope are offered;
+ * the warehouse lead (`inventory.stock.all`, owner 2026-12-23) gets every warehouse and hall, and
+ * «Бүгд» with where each product stands. No cost is shown.
  */
 export default function StockScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const context = useTransferContext();
-  const stores = useMemo(() => context.data?.storeWarehouses ?? [], [context.data]);
-  const today = context.data?.today ?? null;
+  const { all, locations, names, today, error, refetch } = useStockLocations();
+  const stores = useMemo(
+    () =>
+      all && locations
+        ? [{ id: ALL_LOCATIONS, name: t('mobile.stock.allLocations') }, ...locations]
+        : (locations ?? []),
+    [all, locations, t],
+  );
   const [storeId, setStoreId] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('STOCK');
   const [text, setText] = useState('');
@@ -70,7 +77,7 @@ export default function StockScreen() {
   const moves = useLocationMovements(
     tab === 'MOVES' && storeId !== null && today !== null
       ? {
-          warehouseId: storeId,
+          ...(storeId === ALL_LOCATIONS ? {} : { warehouseId: storeId }),
           ...periodRange(period, today),
           ...(docType ? { docType } : {}),
         }
@@ -81,12 +88,14 @@ export default function StockScreen() {
     [moves.data],
   );
 
-  const noStore = context.data !== undefined && stores.length === 0;
+  const noStore = locations !== undefined && stores.length === 0;
   const storeName = stores.find((store) => store.id === storeId)?.name ?? null;
 
   const renderStock = ({ item, index }: { item: StockRow; index: number }) => {
     const boxes = boxesOf(item.onHand, item.boxFactor);
-    const reserved = item.warehouses[0]?.reserved ?? '0';
+    const everywhere = storeId === ALL_LOCATIONS;
+    const reserved = everywhere ? '0' : (item.warehouses[0]?.reserved ?? '0');
+    const holders = everywhere ? holdersOf(item.warehouses, names) : [];
     return (
       <View
         style={[
@@ -120,6 +129,11 @@ export default function StockScreen() {
                 .filter(Boolean)
                 .join(' · ')}
             </Text>
+            {holders.length > 0 ? (
+              <Text style={[type.secondary, tabular]}>
+                {holders.map((one) => `${one.name} ${formatQty(one.onHand)}`).join(' · ')}
+              </Text>
+            ) : null}
           </View>
           <View style={styles.right}>
             <Text
@@ -144,7 +158,11 @@ export default function StockScreen() {
       ]}
     >
       {index > 0 ? <Separator /> : null}
-      <MovementRow movement={item} showProduct />
+      <MovementRow
+        movement={item}
+        showProduct
+        location={storeId === ALL_LOCATIONS ? names.get(item.warehouseId) : undefined}
+      />
     </View>
   );
 
@@ -153,7 +171,7 @@ export default function StockScreen() {
       <StoreHeader
         title={t('mobile.staffMenu.items.stock')}
         subtitle={
-          stores.length === 1
+          all || stores.length === 1
             ? [
                 storeName,
                 total !== null && tab === 'STOCK' && !q
@@ -166,7 +184,7 @@ export default function StockScreen() {
         }
         onBack={() => router.back()}
       >
-        {stores.length > 1 ? (
+        {!all && stores.length > 1 ? (
           <View style={styles.stores}>
             <Segmented
               options={stores.map((store) => ({ value: String(store.id), label: store.name }))}
@@ -194,18 +212,32 @@ export default function StockScreen() {
             hint={t('mobile.stock.noStoreHint')}
           />
         </View>
-      ) : context.error && !context.data ? (
+      ) : error && (locations === undefined || today === null) ? (
         <View style={styles.centered}>
-          <ProblemText problem={problemFrom(context.error)} />
-          <PillButton
-            title={t('common.retry')}
-            variant="soft"
-            height={44}
-            onPress={() => void context.refetch()}
-          />
+          <ProblemText problem={problemFrom(error)} />
+          <PillButton title={t('common.retry')} variant="soft" height={44} onPress={refetch} />
         </View>
       ) : (
         <>
+          {all ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}
+              style={styles.chipRow}
+            >
+              {stores.map((store) => (
+                <ChoiceChip
+                  key={store.id}
+                  compact
+                  onWhite={false}
+                  label={store.name}
+                  selected={storeId === store.id}
+                  onPress={() => setStoreId(store.id)}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
           <View style={styles.tabs}>
             <Segmented
               options={[
@@ -233,7 +265,7 @@ export default function StockScreen() {
                 <RefreshControl
                   refreshing={stock.isRefetching && !stock.isFetchingNextPage}
                   onRefresh={() => {
-                    void context.refetch();
+                    refetch();
                     void stock.refetch();
                   }}
                 />
@@ -314,7 +346,7 @@ export default function StockScreen() {
                   <RefreshControl
                     refreshing={moves.isRefetching && !moves.isFetchingNextPage}
                     onRefresh={() => {
-                      void context.refetch();
+                      refetch();
                       void moves.refetch();
                     }}
                   />

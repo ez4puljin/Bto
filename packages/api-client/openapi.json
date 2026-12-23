@@ -74453,6 +74453,7 @@
           "inventory.stocktakes.approve",
           "inventory.costs.manage",
           "inventory.transfers.manage",
+          "inventory.stock.all",
           "inventory.issues.manage",
           "inventory.issues.confirm",
           "inventory.store_receivings.manage",
