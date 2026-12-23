@@ -3,7 +3,6 @@ import type { OrderCard } from './pipelines-api';
 // «Ачилтаар бэлдэх» (ADR-0280): the board's batches, apart from the components.
 
 export const BATCH_DRAG_TYPE = 'application/x-tugeel-batch';
-const PICKING: readonly OrderCard['status'][] = ['CONFIRMED', 'PICKING', 'PACKED'];
 
 /** The board's column split: single cards and batches, each batch where its first card stands. */
 export type ColumnItem =
@@ -29,14 +28,17 @@ export function columnItems(cards: readonly OrderCard[]): ColumnItem[] {
   return items;
 }
 
-/** A warehouse's progress over the batch's orders: done when every order's part there is. */
+/**
+ * A warehouse's progress over the batch's orders: done when every order's part there is. The rows
+ * stay once the goods were moved or sold: the warehouses' sheets are printed there too (owner
+ * 2026-12-23).
+ */
 export function warehouseProgress(cards: readonly OrderCard[]) {
   const byWarehouse = new Map<
     number,
     { name: string; statuses: OrderCard['picks'][number]['status'][]; pickers: Set<string> }
   >();
   for (const card of cards) {
-    if (!PICKING.includes(card.status)) continue;
     for (const part of card.picks) {
       const entry = byWarehouse.get(part.warehouseId) ?? {
         name: part.warehouseName,

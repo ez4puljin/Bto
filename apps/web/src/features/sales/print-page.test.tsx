@@ -161,6 +161,18 @@ describe('printing orders', () => {
     expect(
       screen.getByRole('heading', { name: `${WH2.name} · ${lineCount(1)}` }),
     ).toBeInTheDocument();
+    // Each torn-off part names the store it is for, and nothing else of the customer (2026-12-23).
+    for (const [warehouse, count] of [
+      [WH1, 2],
+      [WH2, 1],
+    ] as const) {
+      const heading = screen.getByRole('heading', {
+        name: `${warehouse.name} · ${lineCount(count)}`,
+      });
+      expect(heading.parentElement).toHaveTextContent(
+        `Номин дэлгүүр${warehouse.name} · ${lineCount(count)}`,
+      );
+    }
     expect(screen.getByText(mn.sales.paymentMethods.CREDIT)).toBeInTheDocument();
     expect(screen.getByText('Систем Админ')).toBeInTheDocument();
     expect(screen.getByText(`${mn.sales.pick.bin}: A-01-01`)).toBeInTheDocument();
@@ -177,6 +189,8 @@ describe('printing orders', () => {
     await user.click(screen.getByRole('tab', { name: mn.sales.print.formats.A4 }));
     expect(document.querySelector('[data-format]')).toHaveAttribute('data-format', 'A4');
     expect(localStorage.getItem(PAPER_KEY)).toBe('a4');
+    // The A4 sheet is not torn: the store stands once, in the order's facts.
+    expect(screen.queryByText('Номин дэлгүүр')).toBeNull();
     expect(
       screen.getByRole('heading', { name: `${WH2.name} · ${lineCount(1)}` }),
     ).toBeInTheDocument();
