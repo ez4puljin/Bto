@@ -14,9 +14,12 @@ import { signedQty } from './rules';
 export function MovementRow({
   movement,
   showProduct,
+  location,
 }: {
   movement: StockMovement;
   showProduct: boolean;
+  /** The warehouse's name, where the list holds several. */
+  location?: string | undefined;
 }) {
   const { t } = useTranslation();
   const qty = signedQty(movement.qtyBase);
@@ -41,6 +44,11 @@ export function MovementRow({
             .filter(Boolean)
             .join(' · ')}
         </Text>
+        {location ? (
+          <Text style={type.secondary} numberOfLines={1}>
+            {location}
+          </Text>
+        ) : null}
       </View>
       <View style={styles.right}>
         <Text

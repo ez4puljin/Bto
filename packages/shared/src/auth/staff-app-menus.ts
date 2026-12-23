@@ -25,6 +25,7 @@ export type StaffAppMenuKey =
   | 'shelfPhotos'
   | 'equipmentCheck'
   | 'labels'
+  | 'stock'
   | 'productNew'
   | 'attendance'
   | 'attendanceRequests'
@@ -55,7 +56,9 @@ export const STAFF_APP_MENU_RIGHTS: readonly StaffAppMenuRight[] = [
   { permission: 'sales.orders.rep', menus: ['rep', 'visits', 'repNotifications', 'repSettings'] },
   { permission: 'sales.orders.pick', menus: ['picking'] },
   { permission: 'sales.orders.load', menus: ['loading'] },
-  { permission: 'inventory.transfers.manage', menus: ['transfers', 'labels'] },
+  { permission: 'inventory.transfers.manage', menus: ['transfers', 'labels', 'stock'] },
+  // «Үлдэгдэл» over every warehouse and hall (owner 2026-12-23).
+  { permission: 'inventory.stock.all', menus: ['stock'] },
   // «Хөдөлгөөн тулгах» (ADR-0375).
   { permission: 'sales.transfers.check', menus: ['transferChecks'] },
   { permission: 'inventory.store_receivings.manage', menus: ['receivings'] },

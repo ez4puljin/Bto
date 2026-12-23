@@ -25,6 +25,7 @@ import {
   mayMoveStages,
   mayPick,
   mayRequestTransfers,
+  maySeeAllStock,
   mayStoreReceive,
   mayCustomerReturn,
   maySupplierReturn,
@@ -131,7 +132,7 @@ export default function StaffLayout() {
                         <Stack.Screen name="transfers/[id]/receive" />
                       </Stack.Protected>
                       {/* «Үлдэгдэл» (owner 2026-12-10): the seller's own location. */}
-                      <Stack.Protected guard={seller}>
+                      <Stack.Protected guard={seller || maySeeAllStock(me)}>
                         <Stack.Screen name="stock/index" />
                         <Stack.Screen name="stock/[productId]" />
                       </Stack.Protected>

@@ -86,6 +86,11 @@ export function mayRequestTransfers(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(TRANSFER_RIGHT);
 }
 
+/** «Үлдэгдэл» over every warehouse and hall (owner 2026-12-23: the warehouse lead). */
+export function maySeeAllStock(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes('inventory.stock.all');
+}
+
 /** «Хөдөлгөөн тулгах» (ADR-0375): the hall's check of a transfer order, or the keeper's confirm. */
 export function mayCheckTransfers(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes('sales.transfers.check');

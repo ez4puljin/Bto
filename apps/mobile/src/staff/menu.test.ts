@@ -82,13 +82,15 @@ describe('the staff menu', () => {
     expect(keysOf(['hr.attendance.manage'])).toContain('teamRequests');
   });
 
-  it('shows «Үлдэгдэл» only to a store seller (owner 2026-12-10)', () => {
+  it('shows «Үлдэгдэл» to a store seller and to who sees every warehouse', () => {
     expect(keysOf([])).not.toContain('stock');
     expect(keysOf(['sales.orders.pick'])).not.toContain('stock');
     const item = menuOf(person(['inventory.transfers.manage']))
       .flatMap((group) => group.items)
       .find((one) => one.key === 'stock');
     expect(item).toEqual({ key: 'stock', href: '/stock' });
+    expect(keysOf(['inventory.stock.all'])).toContain('stock');
+    expect(keysOf(['inventory.stock.all'])).not.toContain('transfers');
   });
 
   it('shows «Бараа нэмэх» only to who may register products (ADR-0199)', () => {

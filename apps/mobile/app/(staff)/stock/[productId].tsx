@@ -4,8 +4,12 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { problemFrom } from '../../../src/api/problem';
-import { type StockMovement, useLocationMovements } from '../../../src/api/stock';
-import { useTransferContext } from '../../../src/api/transfers';
+import {
+  type StockMovement,
+  useLocationMovements,
+  useStockLocations,
+} from '../../../src/api/stock';
+import { ALL_LOCATIONS } from '../../../src/stock/locations';
 import { MovementRow } from '../../../src/stock/movement-row';
 import { colors, radii, spacing } from '../../../src/theme/tokens';
 import { Separator } from '../../../src/ui/grouped';
@@ -15,7 +19,8 @@ import { StoreHeader } from '../../../src/ui/store-header';
 
 /**
  * One product at the seller's location (owner 2026-12-10): everything that moved it there, newest
- * first, each row with the balance it left. The store must be one of the seller's own.
+ * first, each row with the balance it left. The store must be one of the seller's own; the
+ * warehouse lead sees every location's, or all of them together with their names.
  */
 export default function StockProductScreen() {
   const { t } = useTranslation();
@@ -23,17 +28,22 @@ export default function StockProductScreen() {
   const params = useLocalSearchParams<{ productId: string; store: string; name?: string }>();
   const productId = Number.parseInt(params.productId, 10);
   const wanted = Number.parseInt(params.store, 10);
-  const context = useTransferContext();
-  const store = context.data?.storeWarehouses.find((one) => one.id === wanted) ?? null;
+  const { all, locations, names } = useStockLocations();
+  const everywhere = all && wanted === ALL_LOCATIONS;
+  const store = everywhere
+    ? { id: ALL_LOCATIONS, name: t('mobile.stock.allLocations') }
+    : (locations?.find((one) => one.id === wanted) ?? null);
 
   const moves = useLocationMovements(
-    store && Number.isInteger(productId) ? { warehouseId: store.id, productId } : null,
+    store && Number.isInteger(productId)
+      ? { ...(everywhere ? {} : { warehouseId: store.id }), productId }
+      : null,
   );
   const movements = useMemo(
     () => (moves.data?.pages ?? []).flatMap((page) => page.data),
     [moves.data],
   );
-  const outside = context.data !== undefined && store === null;
+  const outside = locations !== undefined && store === null;
 
   const renderMove = ({ item, index }: { item: StockMovement; index: number }) => (
     <View
@@ -44,7 +54,11 @@ export default function StockProductScreen() {
       ]}
     >
       {index > 0 ? <Separator /> : null}
-      <MovementRow movement={item} showProduct={false} />
+      <MovementRow
+        movement={item}
+        showProduct={false}
+        location={everywhere ? names.get(item.warehouseId) : undefined}
+      />
     </View>
   );
 

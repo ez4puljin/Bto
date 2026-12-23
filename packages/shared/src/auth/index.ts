@@ -38,6 +38,10 @@ export const PERMISSIONS = [
   'inventory.stocktakes.approve',
   'inventory.costs.manage',
   'inventory.transfers.manage',
+  // «Үлдэгдэл» of the staff app over every warehouse and hall (owner 2026-12-23, the warehouse
+  // lead); a store seller sees their own halls with `inventory.transfers.manage`. No role holds it
+  // by default: an admin ticks it on a position or a person.
+  'inventory.stock.all',
   'inventory.issues.manage',
   // The keeper's side of a goods issue (ADR-0117): ticking, confirming and returning the lines of
   // the warehouses in the write scope.
