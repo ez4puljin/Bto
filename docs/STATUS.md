@@ -6,6 +6,7 @@ Updated: 2026-12-23 (sales boards: a stage without orders folds into a strip and
 
 | | |
 |---|---|
+| 80 мм бэлдэх падаанд дэлгүүрийн нэр | **Built 2026-12-23** (web only, no migration; owner «агуулах тус бүрээр гарч байгаа … header хэсэгт зөвхөн дэлгүүрийн нэр»): on the 80 mm roll each warehouse's section of the pick list is headed by the store's name over the warehouse's, since the strip is torn apart; A4 unchanged. Click (admin): «Борлуулалт → Агуулахын борлуулалт» → a card with two warehouses → «Бэлтгэх хуудас» at «80 мм». |
 | «Заалд гараагүй» бараа | **Built 2026-12-23** (ADR-0390, migration `0241_hall_skips`, additive; owner «орлого авсан ч заал руу хөдөлгөөн хийгдээгүй байгаа барааны мэдээлэл»): «Агуулах → Тасарсан бараа» → «Заалд гараагүй»: goods received into their home warehouse that no hall ever held, with the days waiting; tick → order to a hall, or «Заалд гаргахгүй». Click (admin): that choice, tick a row, order it. |
 | Нүүр хуудас | **Built 2026-12-23** (web only, no migration; owner «энэ харагдах байдлыг сайжруул. Модулиуд Хэрэгсэл байх шаардлагагүй»): «Анхаарах» is tiles with large counts, the late ones first and red; «Мэдэгдэл» beside them with its time; the module and tool tiles are gone (docs/ui.md «Home page»). Click (admin): open «Нүүр», press a tile. |
 | «Цуглуулсан төлбөр» устгасан | **Built 2026-12-23** (ADR-0389, no migration; owner «устга.»): the finance page and the staff app's «Төлбөр авсан» / «Төлбөр» tab are gone (the app part with the next staff APK); never used on live. Click: «Санхүү» has no «Цуглуулсан төлбөр». |
