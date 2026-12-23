@@ -221,6 +221,12 @@ export function BatchCard({
         <ul className="mt-2 divide-y divide-border/60 overflow-hidden rounded-md border border-border/70">
           {parts.map((part) => {
             const tone = PICK_TONES[part.status];
+            const printLabel = t(
+              part.status === 'DONE'
+                ? 'sales.batch.printWarehouse'
+                : 'sales.batch.printWarehouseSheet',
+              { warehouse: part.name },
+            );
             return (
               <li
                 key={part.warehouseId}
@@ -236,23 +242,21 @@ export function BatchCard({
                 <span className={cn('shrink-0 font-medium', tone.text)}>
                   {t(`sales.pick.card.${part.status}`)}
                 </span>
-                {/* A done warehouse prints its own sheet, at the prepared counts, to hand the
-                    goods over (owner 2026-12-21). */}
-                {part.status === 'DONE' ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="-my-0.5 size-6 shrink-0 text-muted-foreground touch:size-11"
-                    aria-label={t('sales.batch.printWarehouse', { warehouse: part.name })}
-                    title={t('sales.batch.printWarehouse', { warehouse: part.name })}
-                    onClick={(event: MouseEvent) => {
-                      event.stopPropagation();
-                      openPrint(batchSheetPath(id, format, part.warehouseId));
-                    }}
-                  >
-                    <Printer className="size-3.5" />
-                  </Button>
-                ) : null}
+                {/* Each warehouse's own sheet at every stage (owner 2026-12-23): the ordered counts
+                    to prepare by, the prepared ones once it is done. */}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="-my-0.5 size-6 shrink-0 text-muted-foreground touch:size-11"
+                  aria-label={printLabel}
+                  title={printLabel}
+                  onClick={(event: MouseEvent) => {
+                    event.stopPropagation();
+                    openPrint(batchSheetPath(id, format, part.warehouseId));
+                  }}
+                >
+                  <Printer className="size-3.5" />
+                </Button>
               </li>
             );
           })}
