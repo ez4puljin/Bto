@@ -61,6 +61,9 @@ export interface PipelineView {
   deliveryNoteTemplateId: number | null;
   /** ADR-0179 #3: the stage a loaded, sold order moves into; null: none. */
   loadedStageId: number | null;
+  printedStageId: number | null;
+  pickingStageId: number | null;
+  preparedStageId: number | null;
   /** ADR-0387: its keepers see the stages hidden from their role; null: nobody does. */
   keeperWarehouseId: number | null;
   archivedAt: Date | null;
@@ -311,6 +314,9 @@ export class SalesAccessService {
         pickListTemplateId: row.pickListTemplateId,
         deliveryNoteTemplateId: row.deliveryNoteTemplateId,
         loadedStageId: row.loadedStageId,
+        printedStageId: row.printedStageId,
+        pickingStageId: row.pickingStageId,
+        preparedStageId: row.preparedStageId,
         keeperWarehouseId: row.keeperWarehouseId,
         archivedAt: row.archivedAt,
         createdBy: row.createdBy,

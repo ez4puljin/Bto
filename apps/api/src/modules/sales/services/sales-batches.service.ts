@@ -18,6 +18,7 @@ import { AuditService, type AuthContext, OrgService, UserNamesService } from '..
 import { salesOrderLines, salesOrderPicks, salesOrders, salesPickBatches } from '../schema';
 import { SalesAccessService } from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
+import { SalesCardAdvanceService } from './sales-card-advance.service';
 import { type PartPickInput, SalesPicksService } from './sales-picks.service';
 import { SalesOrdersService } from './sales-orders.service';
 import { SalesPipelinesService } from './sales-pipelines.service';
@@ -131,6 +132,7 @@ export class SalesBatchesService {
     private readonly pipelines: SalesPipelinesService,
     private readonly orders: SalesOrdersService,
     private readonly picks: SalesPicksService,
+    private readonly advance: SalesCardAdvanceService,
     private readonly queries: SalesOrderQueryService,
     private readonly names: UserNamesService,
     private readonly org: OrgService,
@@ -238,7 +240,7 @@ export class SalesBatchesService {
   async move(
     ctx: AuthContext,
     id: number,
-    input: { stageId: number; reason?: string | null },
+    input: { stageId: number; fromStageId?: number | null; reason?: string | null },
   ): Promise<{ batch: BatchDetail; print: PrintKind[]; orderIds: number[] }> {
     const result = await inTransaction(this.db, async (tx) => {
       await this.lockBatch(tx, id);
@@ -296,6 +298,7 @@ export class SalesBatchesService {
           status: 'DONE',
         });
       }
+      await this.advance.batchInTx(tx, ctx, id);
     });
     return this.detail(ctx, id);
   }
@@ -348,6 +351,7 @@ export class SalesBatchesService {
           input.filter((entry) => owner.get(entry.lineId) === order.id),
         );
       }
+      await this.advance.batchInTx(tx, ctx, id);
     });
     return this.detail(ctx, id);
   }

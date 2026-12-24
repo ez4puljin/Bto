@@ -16,12 +16,20 @@ export function useBatchMover() {
   const mutations = useBatchMutations();
   const action = useAction();
   const [format] = usePrintFormat();
-  const [pending, setPending] = useState<{ id: number; stage: SalesStage } | null>(null);
+  const [pending, setPending] = useState<{ id: number; stage: SalesStage; from?: number } | null>(
+    null,
+  );
   const [reason, setReason] = useState('');
   const [key, setKey] = useState(randomUuid);
-  const run = (id: number, stage: SalesStage, why?: string) =>
+  const run = (id: number, stage: SalesStage, from?: number, why?: string) =>
     void action.run(async () => {
-      const result = await mutations.move.mutateAsync({ id, key, stageId: stage.id, reason: why });
+      const result = await mutations.move.mutateAsync({
+        id,
+        key,
+        stageId: stage.id,
+        fromStageId: from,
+        reason: why,
+      });
       setKey(randomUuid());
       setPending(null);
       setReason('');
@@ -38,13 +46,13 @@ export function useBatchMover() {
     setReason,
     problem: action.problem,
     busy: mutations.move.isPending,
-    start(id: number, stage: SalesStage) {
+    start(id: number, stage: SalesStage, from?: number) {
       action.clear();
-      if (stage.action === 'CANCEL') setPending({ id, stage });
-      else run(id, stage);
+      if (stage.action === 'CANCEL') setPending({ id, stage, from });
+      else run(id, stage, from);
     },
     confirm() {
-      if (pending) run(pending.id, pending.stage, reason.trim());
+      if (pending) run(pending.id, pending.stage, pending.from, reason.trim());
     },
     cancel() {
       setPending(null);

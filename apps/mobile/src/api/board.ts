@@ -76,17 +76,24 @@ export function useMoveCard() {
       key,
       orderId,
       stageId,
+      fromStageId,
       ebarimtBuyerNo,
     }: {
       key: string;
       orderId: number;
       stageId: number;
+      /** ADR-0399: where the phone shows the card. */
+      fromStageId?: number;
       ebarimtBuyerNo?: string;
     }) =>
       unwrap(
         await session.client.POST('/api/v1/sales-orders/{id}/move', {
           params: { path: { id: orderId }, header: { 'Idempotency-Key': key } },
-          body: { stageId, ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}) },
+          body: {
+            stageId,
+            ...(fromStageId ? { fromStageId } : {}),
+            ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}),
+          },
         }),
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['board', 'cards'] }),

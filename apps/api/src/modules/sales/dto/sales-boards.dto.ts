@@ -233,6 +233,36 @@ export class SalesPipelineRequestDto {
     type: Number,
     nullable: true,
     description:
+      'ADR-0399: the saved stage (no action or PICK) a card whose pick list was printed moves into by itself; null: none; absent: kept',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  printedStageId?: number | null;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
+      'ADR-0399: the saved stage (no action or PICK) a card whose first warehouse began picking moves into by itself; null: none; absent: kept',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  pickingStageId?: number | null;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
+      'ADR-0399: the saved stage (no action or PICK) a card whose every warehouse is done moves into by itself; null: none; absent: kept',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  preparedStageId?: number | null;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
       'ADR-0387: the keepers of this warehouse see the stages hidden from their role; null: none; absent: kept',
   })
   @IsOptional()
@@ -306,6 +336,25 @@ export class SalesPipelineDto {
     description: 'ADR-0179 #3: the stage a loaded, sold order moves into',
   })
   loadedStageId: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'ADR-0399: the stage a card whose pick list was printed moves into by itself',
+  })
+  printedStageId: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'ADR-0399: the stage a card whose first warehouse began picking moves into by itself',
+  })
+  pickingStageId: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'ADR-0399: the stage a card whose every warehouse is done moves into by itself',
+  })
+  preparedStageId: number | null;
   @ApiProperty({
     type: Number,
     nullable: true,

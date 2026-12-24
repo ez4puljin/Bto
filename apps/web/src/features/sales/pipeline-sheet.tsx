@@ -49,6 +49,14 @@ import { useDocumentTemplates } from './document-templates-api';
 
 const VISIBILITIES = ['PUBLIC', 'PRIVATE'] as const satisfies readonly PipelineVisibility[];
 
+/** ADR-0399: what the warehouse does, and the stage the card moves into then. */
+const ADVANCE_FIELDS = [
+  { field: 'printedStageId', label: 'sales.pipelines.printedStage' },
+  { field: 'pickingStageId', label: 'sales.pipelines.pickingStage' },
+  { field: 'preparedStageId', label: 'sales.pipelines.preparedStage' },
+] as const;
+type AdvanceField = (typeof ADVANCE_FIELDS)[number]['field'];
+
 interface StageRow extends StageInput {
   key: string;
 }
@@ -99,6 +107,12 @@ export function PipelineSheet({
   const [loadedStageId, setLoadedStageId] = useState<number | null>(
     pipeline?.loadedStageId ?? null,
   );
+  // ADR-0399: the stages a card moves into by itself while its order is prepared.
+  const [advance, setAdvance] = useState<Record<AdvanceField, number | null>>({
+    printedStageId: pipeline?.printedStageId ?? null,
+    pickingStageId: pipeline?.pickingStageId ?? null,
+    preparedStageId: pipeline?.preparedStageId ?? null,
+  });
   // ADR-0387: whose keepers see the stages hidden from their position.
   const [keeperWarehouseId, setKeeperWarehouseId] = useState<number | null>(
     pipeline?.keeperWarehouseId ?? null,
@@ -142,6 +156,7 @@ export function PipelineSheet({
     pickListTemplateId,
     deliveryNoteTemplateId,
     loadedStageId,
+    advance,
     keeperWarehouseId,
     roles,
     stages: stages.map(({ key: _key, ...stage }) => stage),
@@ -150,6 +165,11 @@ export function PipelineSheet({
   const loadedValue = loadedOptions.some((stage) => stage.id === loadedStageId)
     ? loadedStageId
     : null;
+  const advanceOptions = stages.filter(
+    (stage) => stage.id != null && (stage.action === 'NONE' || stage.action === 'PICK'),
+  );
+  const advanceValue = (field: AdvanceField) =>
+    advanceOptions.some((stage) => stage.id === advance[field]) ? advance[field] : null;
   const [initial] = useState(snapshot);
   const [leaving, setLeaving] = useState(false);
   const requestClose = () => {
@@ -177,7 +197,14 @@ export function PipelineSheet({
         kind,
         transferWarehouseId: kind === 'TRANSFER' ? transferWarehouseId : null,
         ...(canTemplates ? { pickListTemplateId, deliveryNoteTemplateId } : {}),
-        ...(pipeline ? { loadedStageId: kind === 'SALES' ? loadedValue : null } : {}),
+        ...(pipeline
+          ? {
+              loadedStageId: kind === 'SALES' ? loadedValue : null,
+              printedStageId: advanceValue('printedStageId'),
+              pickingStageId: advanceValue('pickingStageId'),
+              preparedStageId: advanceValue('preparedStageId'),
+            }
+          : {}),
         keeperWarehouseId,
         roles: {
           VIEW: visibility === 'PRIVATE' ? roles.VIEW : [],
@@ -313,6 +340,39 @@ export function PipelineSheet({
                     ))}
                   </NativeSelect>
                 </FormField>
+              ) : null}
+              {pipeline ? (
+                <fieldset className="grid gap-3 sm:col-span-full">
+                  <legend className="text-sm font-medium">
+                    {t('sales.pipelines.advanceTitle')}
+                  </legend>
+                  <p className="text-xs text-muted-foreground">
+                    {t('sales.pipelines.advanceHint')}
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {ADVANCE_FIELDS.map(({ field, label }) => (
+                      <FormField key={field} label={t(label)} htmlFor={`pipeline-${field}`}>
+                        <NativeSelect
+                          id={`pipeline-${field}`}
+                          value={advanceValue(field) ?? ''}
+                          onChange={(event) =>
+                            setAdvance((current) => ({
+                              ...current,
+                              [field]: Number.parseInt(event.target.value, 10) || null,
+                            }))
+                          }
+                        >
+                          <option value="">{t('sales.pipelines.loadedStageNone')}</option>
+                          {advanceOptions.map((stage) => (
+                            <option key={stage.key} value={stage.id ?? ''}>
+                              {stage.name}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </FormField>
+                    ))}
+                  </div>
+                </fieldset>
               ) : null}
               {kind === 'SALES' ? (
                 <FormField

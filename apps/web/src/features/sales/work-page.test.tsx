@@ -77,6 +77,9 @@ const PIPELINE: Schemas['SalesPipeline'] = {
   pickListTemplateId: null,
   deliveryNoteTemplateId: null,
   loadedStageId: null,
+  printedStageId: null,
+  pickingStageId: null,
+  preparedStageId: null,
   keeperWarehouseId: null,
   kind: 'SALES',
   archivedAt: null,
@@ -352,7 +355,7 @@ describe('warehouse sales page', () => {
     );
     const [moved] = calls(fetchMock, 'POST', '/api/v1/sales-orders/5/move');
     expect(moved?.headers.get('Idempotency-Key')).toMatch(UUID);
-    expect(await bodyOf(moved)).toEqual({ stageId: 2 });
+    expect(await bodyOf(moved)).toEqual({ stageId: 2, fromStageId: 1 });
     const dialog = await screen.findByRole('dialog', { name: mn.sales.boards.printTitle });
     const paper = within(dialog).getByRole('tablist', { name: mn.sales.print.paper });
     expect(within(paper).getByRole('tab', { name: mn.sales.print.formats.A4 })).toHaveAttribute(

@@ -44,7 +44,11 @@ export function useMover() {
   const { t } = useTranslation();
   const mutations = useSalesMutations();
   const action = useAction();
-  const [pending, setPending] = useState<{ orderId: number; stage: MoveTarget } | null>(null);
+  const [pending, setPending] = useState<{
+    orderId: number;
+    stage: MoveTarget;
+    from?: number;
+  } | null>(null);
   const [reason, setReason] = useState('');
   const [print, setPrint] = useState<{
     orderId: number;
@@ -65,12 +69,19 @@ export function useMover() {
     setBuyerProblem(null);
   };
 
-  const run = (orderId: number, stage: MoveTarget, why?: string, ebarimtBuyerNo?: string) =>
+  const run = (
+    orderId: number,
+    stage: MoveTarget,
+    from?: number,
+    why?: string,
+    ebarimtBuyerNo?: string,
+  ) =>
     void action.run(async () => {
       const result = await mutations.move.mutateAsync({
         orderId,
         key,
         stageId: stage.id,
+        fromStageId: from,
         reason: why,
         ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}),
       });
@@ -140,17 +151,19 @@ export function useMover() {
         setChecking(false);
       }
     },
-    start(orderId: number, stage: MoveTarget) {
+    /** `from`: the stage this screen shows the card on (ADR-0399). */
+    start(orderId: number, stage: MoveTarget, from?: number) {
       action.clear();
       resetBuyer();
-      if (stage.action === 'CANCEL' || asksOrganization(stage)) setPending({ orderId, stage });
-      else run(orderId, stage);
+      if (stage.action === 'CANCEL' || asksOrganization(stage))
+        setPending({ orderId, stage, from });
+      else run(orderId, stage, from);
     },
     confirm() {
       if (!pending) return;
       if (asksOrganization(pending.stage)) {
-        if (buyer) run(pending.orderId, pending.stage, undefined, buyerNo.trim());
-      } else run(pending.orderId, pending.stage, reason.trim());
+        if (buyer) run(pending.orderId, pending.stage, pending.from, undefined, buyerNo.trim());
+      } else run(pending.orderId, pending.stage, pending.from, reason.trim());
     },
     cancel() {
       setPending(null);

@@ -177,7 +177,9 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
 
   // --- sales
   'public.sales_boards': copy(),
-  'public.sales_pipelines': copy(undefined, { late: ['loaded_stage_id'] }),
+  'public.sales_pipelines': copy(undefined, {
+    late: ['loaded_stage_id', 'printed_stage_id', 'picking_stage_id', 'prepared_stage_id'],
+  }),
   'public.sales_pipeline_roles': copy(),
   'public.sales_stages': copy(),
   'public.sales_stage_roles': copy(),

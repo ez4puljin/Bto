@@ -197,13 +197,13 @@ export function BoardView({
     setOver(null);
     const batchId = Number.parseInt(event.dataTransfer.getData(BATCH_DRAG_TYPE), 10);
     if (batchId && dragging?.batchId === batchId && allows(dragging.stageId, stage)) {
-      batchMover.start(batchId, stage);
+      batchMover.start(batchId, stage, dragging.stageId);
       setDragging(null);
       return;
     }
     const orderId = Number.parseInt(event.dataTransfer.getData(DRAG_TYPE), 10);
     if (orderId && dragging?.orderId === orderId && allows(dragging.stageId, stage)) {
-      mover.start(orderId, stage);
+      mover.start(orderId, stage, dragging.stageId);
     }
     setDragging(null);
   };
@@ -448,7 +448,7 @@ export function BoardView({
                               ? () => setEditing(card.id)
                               : null
                           }
-                          onMove={(target) => mover.start(card.id, target)}
+                          onMove={(target) => mover.start(card.id, target, stage.id)}
                           onMoveElsewhere={(pipelineId) =>
                             setElsewhereTarget({ orderId: card.id, pipelineId })
                           }

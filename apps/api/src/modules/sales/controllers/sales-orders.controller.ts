@@ -24,6 +24,8 @@ import {
   SalesEbarimtBuyerDto,
   SalesEbarimtBuyerQueryDto,
   SalesOrderBatchQueryDto,
+  SalesPickListsPrintedDto,
+  SalesPickListsPrintedRequestDto,
   SalesOrderCancelDto,
   SalesOrderDetailDto,
   SalesOrderLineEditRequestDto,
@@ -43,6 +45,7 @@ import { overdueDto } from '../overdue';
 import { loadingDto } from '../dto/sales-loading.dto';
 import { SalesOrderExportService } from '../services/sales-order-export.service';
 import { type OrderDetail, SalesOrderQueryService } from '../services/sales-order-query.service';
+import { SalesCardAdvanceService } from '../services/sales-card-advance.service';
 import { type OrderInput, SalesOrdersService } from '../services/sales-orders.service';
 import { type PickPart, SalesPicksService } from '../services/sales-picks.service';
 import { SalesEbarimtBuyerFlowService } from '../services/sales-ebarimt-buyer-flow.service';
@@ -201,6 +204,7 @@ function toDetail(order: OrderDetail): SalesOrderDetailDto {
       toStageName: move.toStageName,
       actorId: move.actorId,
       actorName: move.actorName,
+      auto: move.auto,
       createdAt: move.createdAt.toISOString(),
     })),
     changes: order.changes.map((change) => ({
@@ -235,6 +239,7 @@ export class SalesOrdersController {
     private readonly orders: SalesOrdersService,
     private readonly queries: SalesOrderQueryService,
     private readonly picks: SalesPicksService,
+    private readonly advance: SalesCardAdvanceService,
     private readonly exports: SalesOrderExportService,
     private readonly ebarimtBuyers: SalesEbarimtBuyerFlowService,
     private readonly reprints: SalesReprintService,
@@ -443,6 +448,18 @@ export class SalesOrdersController {
     );
   }
 
+  /** The pick lists of these orders were printed: their cards move on by themselves (ADR-0399). */
+  @Post('pick-lists-printed')
+  @HttpCode(200)
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: SalesPickListsPrintedDto })
+  async pickListsPrinted(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: SalesPickListsPrintedRequestDto,
+  ): Promise<SalesPickListsPrintedDto> {
+    return { movedIds: await this.advance.printed(ctx, body.orderIds) };
+  }
+
   /** Moves the card to a stage of its board and runs the stage's action (ADR-0056 #3). */
   @Post(':id/move')
   @HttpCode(200)
@@ -458,6 +475,7 @@ export class SalesOrdersController {
     const ebarimtBuyer = buyerNo ? await this.ebarimtBuyers.find(buyerNo) : null;
     const result = await this.orders.move(ctx, id, {
       stageId: body.stageId,
+      fromStageId: body.fromStageId ?? null,
       reason: body.reason ?? null,
       ebarimtBuyer,
     });

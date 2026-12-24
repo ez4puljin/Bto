@@ -120,17 +120,24 @@ export function useBatchMutations() {
         id,
         key,
         stageId,
+        fromStageId,
         reason,
       }: {
         id: number;
         key: string;
         stageId: number;
+        /** ADR-0399: where this screen shows the batch. */
+        fromStageId?: number;
         reason?: string;
       }) =>
         unwrap(
           await api.POST('/api/v1/sales-batches/{id}/move', {
             params: { path: { id }, header: idempotencyKey(key) },
-            body: { stageId, ...(reason ? { reason } : {}) },
+            body: {
+              stageId,
+              ...(fromStageId ? { fromStageId } : {}),
+              ...(reason ? { reason } : {}),
+            },
           }),
         ),
       ...done,

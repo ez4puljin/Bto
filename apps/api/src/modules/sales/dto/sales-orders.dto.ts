@@ -17,6 +17,7 @@ import {
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsIn,
   IsInt,
@@ -414,12 +415,24 @@ export class SalesOrderMoveDto {
   @ApiProperty({ type: String, nullable: true }) toStageName: string | null;
   @ApiProperty({ type: Number, nullable: true }) actorId: number | null;
   @ApiProperty({ type: String, nullable: true }) actorName: string | null;
+  @ApiProperty({ description: 'ADR-0399: the card moved by itself, by what the actor did' })
+  auto: boolean;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
 }
 
 @ApiSchema({ name: 'SalesOrderMoveRequest' })
 export class SalesOrderMoveRequestDto {
   @ApiProperty({ description: "A stage of the order's pipeline" }) @IsInt() @Min(1) stageId: number;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
+      'ADR-0399: the stage the caller saw the card on; a move back from a stage it reached meanwhile answers 409 STAGE_CHANGED',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  fromStageId?: number | null;
   @ApiPropertyOptional({ type: String, nullable: true, description: 'For a CANCEL stage' })
   @IsOptional()
   @Transform(trimmed)
@@ -437,6 +450,23 @@ export class SalesOrderMoveRequestDto {
   @IsString()
   @MaxLength(20)
   ebarimtBuyerNo?: string | null;
+}
+
+@ApiSchema({ name: 'SalesPickListsPrintedRequest' })
+export class SalesPickListsPrintedRequestDto {
+  @ApiProperty({ type: [Number], description: 'The orders whose pick lists were printed' })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  orderIds: number[];
+}
+
+@ApiSchema({ name: 'SalesPickListsPrinted' })
+export class SalesPickListsPrintedDto {
+  @ApiProperty({ type: [Number], description: 'The orders whose cards moved' })
+  movedIds: number[];
 }
 
 @ApiSchema({ name: 'SalesEbarimtBuyerQuery' })

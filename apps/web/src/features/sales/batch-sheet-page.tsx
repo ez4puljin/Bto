@@ -11,6 +11,7 @@ import {
   useBatchShelves,
   useSalesBatch,
 } from './batches-api';
+import { useReportPickListsPrinted } from './pipelines-api';
 
 /**
  * «Ачилтаар бэлдэх» on paper (ADR-0280): one A4 sheet per warehouse (`?warehouseId=` for one). The
@@ -33,11 +34,13 @@ export function BatchSheetPrintPage() {
   );
   const ready = batch.data !== undefined && !shelves.isPending;
   const printedAt = new Date().toISOString();
+  const reportPrinted = useReportPickListsPrinted();
   return (
     <PrintFrame
       ready={ready}
       error={batch.error ?? shelves.error}
       title={t('sales.batch.sheet.printTitle', { id })}
+      onPrint={() => reportPrinted((batch.data?.orders ?? []).map((order) => order.id))}
     >
       {(narrow) =>
         batch.data

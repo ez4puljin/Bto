@@ -30,6 +30,7 @@ import { SalesReprintService } from './services/sales-reprint.service';
 import { SalesOrderQueryService } from './services/sales-order-query.service';
 import { SalesEbarimtBuyerFlowService } from './services/sales-ebarimt-buyer-flow.service';
 import { SalesOrdersService } from './services/sales-orders.service';
+import { SalesCardAdvanceService } from './services/sales-card-advance.service';
 import { SalesPicksService } from './services/sales-picks.service';
 import { SalesDocumentTemplatesService } from './services/sales-document-templates.service';
 import { SalesPipelinesService } from './services/sales-pipelines.service';
@@ -69,6 +70,7 @@ import { SalesTransferChecksService } from './services/sales-transfer-checks.ser
     SalesOrderExportService,
     SalesReprintService,
     SalesOrdersService,
+    SalesCardAdvanceService,
     SalesPicksService,
     SalesBatchesService,
     SalesLoadingService,
@@ -93,6 +95,7 @@ import { SalesTransferChecksService } from './services/sales-transfer-checks.ser
     SalesOrderExportService,
     SalesReprintService,
     SalesOrdersService,
+    SalesCardAdvanceService,
     SalesPicksService,
     SalesBatchesService,
     SalesLoadingService,

@@ -39,7 +39,7 @@ export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: num
         key: `move:${index}`,
         at: Date.parse(move.createdAt),
         actor: move.actorName,
-        text: t('sales.panel.activity.moved', {
+        text: t(move.auto ? 'sales.panel.activity.movedAuto' : 'sales.panel.activity.moved', {
           from: move.fromStageName ?? '',
           to: move.toStageName ?? '',
         }),
