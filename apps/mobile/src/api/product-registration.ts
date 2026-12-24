@@ -44,7 +44,7 @@ export function useRegistrationCategories() {
   });
 }
 
-/** Active warehouses and halls: a product's home is one of them (ADR-0044 #5, ADR-0400). */
+/** Active warehouses and halls: a product's home is one of them (ADR-0044 #5, ADR-0401). */
 export function useHomeWarehouses() {
   const { session } = useSignedIn();
   return useQuery({

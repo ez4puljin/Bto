@@ -58,7 +58,7 @@ import {
 } from './helpers';
 import { EMPTY_ENTRY, entryOfLine } from './receipt-prices';
 
-/** A home is a warehouse, or a hall whose goods come straight to it (ADR-0400). */
+/** A home is a warehouse, or a hall whose goods come straight to it (ADR-0401). */
 const HOME_KINDS = ['WHOLESALE', 'STORE'] as const;
 /** A new line's price starts in «Нэгж үнэ» (the delivery note's price per unit). */
 const START: CostEntry = { ...EMPTY_ENTRY, source: 'unitPrice' };

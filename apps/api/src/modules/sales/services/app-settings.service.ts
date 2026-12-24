@@ -135,7 +135,7 @@ export class AppSettingsService {
 
   /**
    * The warehouses each app counts (ADR-0173 #1): the ticked ones; with nothing ticked every
-   * warehouse but the halls. Goods that live in a hall (ADR-0400) are sold at its till, so an app
+   * warehouse but the halls. Goods that live in a hall (ADR-0401) are sold at its till, so an app
    * offers them only once the office ticks that hall.
    */
   async countedWarehouses(executor: Db | Tx = this.db): Promise<Record<StockApp, number[]>> {

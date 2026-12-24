@@ -14,7 +14,7 @@ import { partnersApi } from '../harness/partners';
 import { pricingApi } from '../harness/pricing';
 
 /**
- * A product that lives in a store hall (ADR-0400, owner 2026-12-25 «Зааланд ирдэг барааны үндсэн
+ * A product that lives in a store hall (ADR-0401, owner 2026-12-25 «Зааланд ирдэг барааны үндсэн
  * байршлыг Үндсэн заал болго»): an office receipt goes straight into the hall, nothing asks a
  * warehouse to send it there, and the apps do not start selling the hall's stock.
  */

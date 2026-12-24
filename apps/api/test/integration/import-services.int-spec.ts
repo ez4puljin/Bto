@@ -216,7 +216,7 @@ describe('services for imports', () => {
     });
     const homes = (await locations.ofProducts([first])).filter((row) => row.isHome);
     expect(homes.map((row) => row.warehouseId)).toEqual([wh2.id]);
-    // A hall may be a home (ADR-0400), the goods on the way may not.
+    // A hall may be a home (ADR-0401), the goods on the way may not.
     const transit = Number(
       (await sql.query<{ id: string }>(`SELECT id FROM warehouses WHERE kind = 'TRANSIT'`)).rows[0]
         ?.id,

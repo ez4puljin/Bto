@@ -17,7 +17,7 @@ import { HOME_KINDS, ProductLocationsService } from './product-locations.service
 export interface RegistrationInput extends CatalogRegistration {
   /** The product's (main) supplier; an active one. */
   supplierId: number;
-  /** The product's home: an active warehouse or hall (ADR-0400) in the registrar's write scope. */
+  /** The product's home: an active warehouse or hall (ADR-0401) in the registrar's write scope. */
   homeWarehouseId: number;
   /** The label code of a storage or picking shelf of the home warehouse; null: none. */
   fixedBinCode: string | null;

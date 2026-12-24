@@ -25,7 +25,7 @@ import { advisoryLock, LOCKS } from './support';
 type LocationRow = typeof productLocations.$inferSelect;
 
 /**
- * Where a product may live (ADR-0400): a wholesale warehouse, or a store hall for goods that are
+ * Where a product may live (ADR-0401): a wholesale warehouse, or a store hall for goods that are
  * received straight into it and sold only there.
  */
 export const HOME_KINDS: readonly Warehouse['kind'][] = ['WHOLESALE', 'STORE'];
@@ -105,7 +105,7 @@ export interface LocationInput {
 
 /**
  * Where products live (owner, 2026-10-11): one home per product, a wholesale warehouse or a hall
- * (ADR-0400) — the only wholesale warehouse it may be received into (ADR-0033) — and its fixed shelf and low-stock levels per
+ * (ADR-0401) — the only wholesale warehouse it may be received into (ADR-0033) — and its fixed shelf and low-stock levels per
  * warehouse. Warehouse staff set fixed shelves (`inventory.locations.manage`); the home warehouse is
  * set up by an admin or the import (`inventory.setup.manage`).
  */
@@ -609,7 +609,7 @@ export class ProductLocationsService {
   }
 
   /**
-   * Makes a warehouse or a hall (ADR-0400) the home of ticked products (ADR-0051 #1). `dryRun` answers which
+   * Makes a warehouse or a hall (ADR-0401) the home of ticked products (ADR-0051 #1). `dryRun` answers which
    * would move and which hold stock in another wholesale warehouse, without writing; the screen
    * asks only when that list is not empty. Applied, the old home's fixed shelf and minimum and
    * maximum go where it holds none of the product (its row, then empty, is removed); where stock

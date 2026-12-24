@@ -414,7 +414,7 @@ export class SalesOrdersService implements OnModuleInit {
       })
       .from(salesOrderLines)
       .where(eq(salesOrderLines.orderId, orderId));
-    // Goods that live in this very hall (ADR-0400) have no warehouse to send them.
+    // Goods that live in this very hall (ADR-0401) have no warehouse to send them.
     const own = mine.find((line) => line.warehouseId === pipeline.hallId);
     if (own) {
       throw new AppError('HALL_OWN_PRODUCT', `product ${own.productId} lives in this hall`, {

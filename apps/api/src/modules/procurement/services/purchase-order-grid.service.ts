@@ -345,7 +345,7 @@ export class PurchaseOrderGridService {
       let available = new Decimal(0);
       let hall = new Decimal(0);
       for (const balance of balances.get(productId) ?? []) {
-        // Goods that live in a hall (ADR-0400) are the hall's stock, not a warehouse's.
+        // Goods that live in a hall (ADR-0401) are the hall's stock, not a warehouse's.
         if (halls.has(balance.warehouseId)) hall = hall.plus(balance.available);
         else if (balance.warehouseId === home) available = available.plus(balance.available);
       }

@@ -230,7 +230,7 @@ export class PosHallOrdersService {
   }
 
   /**
-   * The home each product can be ordered from: one that lives in this very hall (ADR-0400) has no
+   * The home each product can be ordered from: one that lives in this very hall (ADR-0401) has no
    * warehouse to send it, so it is left out as if it had none.
    */
   private async homesElsewhere(

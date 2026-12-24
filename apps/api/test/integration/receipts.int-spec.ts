@@ -216,7 +216,7 @@ describe('goods receipts', () => {
       supplierId,
       lines: [{ productUnitId: unitOf(rice, 'PCS').id, enteredQty: '1', binId: shelf('A-01-02') }],
     }).expect(422);
-    // A home-less product is received into a warehouse or a hall (ADR-0400), never TRANSIT.
+    // A home-less product is received into a warehouse or a hall (ADR-0401), never TRANSIT.
     const transit = Number(
       (await sql.query<{ id: string }>(`SELECT id FROM warehouses WHERE kind = 'TRANSIT'`)).rows[0]
         ?.id,

@@ -320,7 +320,7 @@ export class TransferRequestsService {
       for (const change of changes) {
         const line = current.get(change.productId);
         const homeId = homes.get(change.productId);
-        // Goods that live in this very hall (ADR-0400) have no warehouse to ask.
+        // Goods that live in this very hall (ADR-0401) have no warehouse to ask.
         if (homeId === undefined || homeId === header.destWarehouseId) {
           result.refused.push({ productId: change.productId, reason: 'NO_HOME' });
           continue;

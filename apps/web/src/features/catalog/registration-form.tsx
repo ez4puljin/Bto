@@ -44,7 +44,7 @@ import {
 } from './registration-schema';
 import { useProductAi, useProductAiStatus } from './use-product-ai';
 
-/** A home is a warehouse, or a hall whose goods come straight to it (ADR-0400). */
+/** A home is a warehouse, or a hall whose goods come straight to it (ADR-0401). */
 const HOME_KINDS = ['WHOLESALE', 'STORE'] as const;
 
 /** A code another product took meanwhile is shown on the code field, with a fresh suggestion. */

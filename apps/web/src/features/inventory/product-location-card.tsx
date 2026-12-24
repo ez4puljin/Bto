@@ -44,7 +44,7 @@ export function ProductLocationCard({
   const canLocate = useHasPermission('inventory.locations.manage');
   const locations = useProductLocations(productId);
   const stock = useProductStock(productId);
-  // A home is a warehouse, or a hall whose goods come straight to it (ADR-0400).
+  // A home is a warehouse, or a hall whose goods come straight to it (ADR-0401).
   const homes = useWarehouseOptions(SHELF_KINDS);
   const stores = useWarehouseOptions(STORES);
   const warehouseName = useWarehouseName();

@@ -467,7 +467,7 @@ function HomeDialog(props: {
   const [dryKey] = useState(randomUuid);
   const [applyKey] = useState(randomUuid);
   const warehouses = useWarehouses();
-  // A home is a warehouse, or a hall whose goods come straight to it (ADR-0400).
+  // A home is a warehouse, or a hall whose goods come straight to it (ADR-0401).
   const places = (warehouses.data ?? []).filter(
     (row) => row.kind === 'WHOLESALE' || row.kind === 'STORE',
   );

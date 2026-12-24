@@ -1,4 +1,4 @@
-# ADR-0400: A store hall can be a product's home
+# ADR-0401: A store hall can be a product's home
 
 | | |
 |---|---|

@@ -286,7 +286,7 @@ describe('bins and product locations', () => {
       .set(bearer(admin))
       .send({ productId: product.id, warehouseId: store.id })
       .expect(200);
-    // A hall may be a home (ADR-0400); the goods on the way may not.
+    // A hall may be a home (ADR-0401); the goods on the way may not.
     const { rows: transit } = await sql.query<{ id: string }>(
       `SELECT id FROM warehouses WHERE kind = 'TRANSIT'`,
     );
