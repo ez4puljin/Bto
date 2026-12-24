@@ -1,0 +1,15 @@
+{
+  "who": "codex",
+  "slug": "pos-receipt-checks",
+  "paths": [
+    "apps/api/src/edge/ebarimt/posapi.client.spec.ts",
+    "apps/api/src/edge/ebarimt/posapi.client.ts",
+    "apps/api/src/edge/ebarimt/taxpayer.client.spec.ts",
+    "apps/api/src/edge/ebarimt/taxpayer.client.ts",
+    "apps/web/src/features/news/content/2026-12-24-pos-receipt-checks.md",
+    "apps/web/src/pos/components/ebarimt-dialog.tsx",
+    "apps/web/src/pos/kiosk-ebarimt.test.tsx"
+  ],
+  "what": "POS receipt checks: verified taxpayer fallback on lookup server errors and explicit send/lottery alerts",
+  "since": "2026-12-24T05:33:57.363Z"
+}
