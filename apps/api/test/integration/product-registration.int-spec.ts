@@ -39,7 +39,6 @@ describe('product registration', () => {
   let water: number;
   let supplier: number;
   let home: WarehouseJson;
-  let store: WarehouseJson;
   const http = () => request(app.getHttpServer());
 
   /** Presigns and uploads a photo and its thumbnail the way the web does. */
@@ -117,7 +116,7 @@ describe('product registration', () => {
     supplier = (await partnersApi(app, admin).supplier({ name: 'Ус ХХК' })).id;
     const inventory = inventoryApi(app, admin);
     home = await inventory.warehouse('W1');
-    store = await inventory.warehouse('S1', 'STORE');
+    await inventory.warehouse('S1', 'STORE');
     await inventory.bin(home.id, 'A-01');
   });
   afterAll(async () => {
