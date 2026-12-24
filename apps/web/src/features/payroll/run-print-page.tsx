@@ -55,21 +55,23 @@ export function PayrollRunPrintPage() {
           : ''
       }
       toolbar={
-        <NativeSelect
-          aria-label={t('payroll.web.print.position')}
-          className="w-64"
-          value={chosen ?? '*'}
-          onChange={(event) =>
-            setParam('position', event.target.value === '*' ? null : event.target.value)
-          }
-        >
-          <option value="*">{t('payroll.web.print.allPositions')}</option>
-          {groups.map(([name]) => (
-            <option key={name} value={name}>
-              {name || t('payroll.web.print.noPosition')}
-            </option>
-          ))}
-        </NativeSelect>
+        data?.turn ? null : (
+          <NativeSelect
+            aria-label={t('payroll.web.print.position')}
+            className="w-64"
+            value={chosen ?? '*'}
+            onChange={(event) =>
+              setParam('position', event.target.value === '*' ? null : event.target.value)
+            }
+          >
+            <option value="*">{t('payroll.web.print.allPositions')}</option>
+            {groups.map(([name]) => (
+              <option key={name} value={name}>
+                {name || t('payroll.web.print.noPosition')}
+              </option>
+            ))}
+          </NativeSelect>
+        )
       }
     >
       {() =>
@@ -185,7 +187,7 @@ function RunSheet(props: { run: PayrollRunDetail; name: string; lines: readonly 
           : t('payroll.web.print.runTitle', { name: props.name, month: run.month })
       }
       subtitle={[
-        t('payroll.web.print.runSubtitle'),
+        t(run.turn ? 'payroll.web.turns.printSubtitle' : 'payroll.web.print.runSubtitle'),
         t(`payroll.web.print.statuses.${run.status}`),
       ].join(' · ')}
       signatures={[
@@ -272,7 +274,7 @@ function RunSheet(props: { run: PayrollRunDetail; name: string; lines: readonly 
                 <td className={CELL} />
               </tr>
             ))}
-            <tr className="break-inside-avoid">
+            <tr className={cn('break-inside-avoid', run.turn && 'hidden')}>
               <td className={cn(CELL, foot)} />
               <td className={cn(CELL, foot)}>{t('payroll.web.print.sum')}</td>
               {left.map((column) => (
@@ -314,7 +316,10 @@ function RunSheet(props: { run: PayrollRunDetail; name: string; lines: readonly 
             </ol>
           </section>
         ) : null}
-        <Explanations lines={lines} />
+        <Explanations
+          lines={lines}
+          none={t(run.turn ? 'payroll.web.turns.noNotes' : 'payroll.web.print.noNotes')}
+        />
       </div>
     </PaySheet>
   );
@@ -340,7 +345,7 @@ function KpiCell(props: { item: PayrollLine['items'][number] | undefined; classN
 }
 
 /** Each deduction and bonus with the reason somebody gave it. */
-function Explanations({ lines }: { lines: readonly PayrollLine[] }) {
+function Explanations({ lines, none }: { lines: readonly PayrollLine[]; none: string }) {
   const { t } = useTranslation();
   const rows = lines.flatMap((line) => [
     ...line.adjustments.map((row) => ({
@@ -372,7 +377,7 @@ function Explanations({ lines }: { lines: readonly PayrollLine[] }) {
     <section>
       <h2 className="mb-1 font-semibold">{t('payroll.web.print.notes')}</h2>
       {rows.length === 0 ? (
-        <p>{t('payroll.web.print.noNotes')}</p>
+        <p>{none}</p>
       ) : (
         <table className="w-full">
           <tbody>

@@ -1086,7 +1086,7 @@ export function PayrollRunPage() {
                 );
               })}
             </TableBody>
-            {totals && lines.length > 0 ? (
+            {totals && lines.length > 0 && !turn ? (
               <TableFooter>
                 <TableRow>
                   <TableCell className="font-semibold">{t('payroll.web.run.totals')}</TableCell>

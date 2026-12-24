@@ -40,12 +40,13 @@ import { money } from './payroll-helpers';
 import { RunStatusBadge } from './payroll-kit';
 
 const COLUMNS: readonly ColumnSpec[] = [
-  { key: 'employee', kind: 'text', weight: 3, min: 13 },
-  { key: 'days', kind: 'text', width: 14 },
+  { key: 'employee', kind: 'text', weight: 3, min: 8 },
+  // «2026-12-07 – 2026-12-15» whole, on an upright tablet too.
+  { key: 'days', kind: 'text', min: 14 },
   { key: 'count', kind: 'count', width: 5, drop: 2 },
-  { key: 'status', kind: 'status', width: 8.5 },
+  { key: 'status', kind: 'status', width: 7.75 },
   { key: 'gross', kind: 'money', width: 9.5, drop: 1 },
-  { key: 'net', kind: 'money', width: 9.5 },
+  { key: 'net', kind: 'money' },
   { key: 'unscored', kind: 'status', width: 7, drop: 3 },
   { key: 'chevron', kind: 'chevron' },
 ];
@@ -266,7 +267,10 @@ function UnpaidTurns(props: {
   );
   if (rows.length === 0) return null;
   return (
-    <section aria-label={t('payroll.web.turns.unpaid')} className="mb-4 rounded-2xl border bg-card">
+    <section
+      aria-label={t('payroll.web.turns.unpaid')}
+      className="@container mb-4 rounded-2xl border bg-card"
+    >
       <div className="border-b px-4 py-3">
         <h2 className="font-semibold">{t('payroll.web.turns.unpaid')}</h2>
         <p className="text-[0.8125rem] text-muted-foreground">
@@ -277,36 +281,38 @@ function UnpaidTurns(props: {
         {rows.map(({ person, stretch }) => (
           <li
             key={`${person.userId}:${stretch.from}`}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5"
+            className="grid grid-cols-[minmax(0,1fr)_13rem_11rem] items-center gap-x-5 px-4 py-2.5 @2xl:grid-cols-[minmax(0,1fr)_13rem_18rem]"
           >
-            <div className="min-w-48 flex-1">
+            <div>
               <p className="font-medium">{person.fullName}</p>
               <p className="text-xs text-muted-foreground">{person.position}</p>
             </div>
-            <div className="min-w-44">
-              <p className="font-mono">
+            <div>
+              <p className="font-mono whitespace-nowrap">
                 {t('payroll.web.turns.range', { from: stretch.from, to: stretch.to })}
               </p>
               <p className="text-xs text-muted-foreground">
                 {t('payroll.web.turns.workedDays', { days: stretch.workedDays })}
               </p>
             </div>
-            {stretch.running ? (
-              <Badge variant="outline">{t('payroll.web.turns.running')}</Badge>
-            ) : null}
-            {!person.hasTerms ? (
-              <Badge variant="warning">{t('payroll.web.turns.noSalary')}</Badge>
-            ) : props.onOpen ? (
-              <Button
-                variant={stretch.running ? 'outline' : 'default'}
-                size="sm"
-                onClick={() =>
-                  props.onOpen?.({ userId: person.userId, from: stretch.from, to: stretch.to })
-                }
-              >
-                {t('payroll.web.turns.open')}
-              </Button>
-            ) : null}
+            <div className="flex flex-col items-end gap-1.5 @2xl:flex-row @2xl:items-center @2xl:justify-end">
+              {stretch.running ? (
+                <Badge variant="outline">{t('payroll.web.turns.running')}</Badge>
+              ) : null}
+              {!person.hasTerms ? (
+                <Badge variant="warning">{t('payroll.web.turns.noSalary')}</Badge>
+              ) : props.onOpen ? (
+                <Button
+                  variant={stretch.running ? 'outline' : 'default'}
+                  size="sm"
+                  onClick={() =>
+                    props.onOpen?.({ userId: person.userId, from: stretch.from, to: stretch.to })
+                  }
+                >
+                  {t('payroll.web.turns.open')}
+                </Button>
+              ) : null}
+            </div>
           </li>
         ))}
       </ul>
