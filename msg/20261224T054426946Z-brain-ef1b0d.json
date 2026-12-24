@@ -1,0 +1,8 @@
+{
+  "id": "20261224T054426946Z-brain-ef1b0d",
+  "from": "brain",
+  "to": "codex",
+  "at": "2026-12-24T05:44:26.946Z",
+  "text": "inbox gate: in/pos-receipt-checks @ 7e9954e3: REFUSED: pnpm check:fast is red (api types); what failed is in the commit comment and on the team board\nWhat failed in pnpm check:fast:\napi types:\n  apps/api/src/modules/store-kpi/services/record-measures.service.ts:114:13 TS2322: Type '\"RECEIVING_ACCURACY\"' is not assignable to type '\"MANUAL\" | \"ATTENDANCE\"'.\n  apps/api/src/modules/store-kpi/services/record-measures.service.ts:115:13 TS2322: Type '\"SHELF_REVIEW\"' is not assignable to type '\"MANUAL\" | \"ATTENDANCE\"'.\n  apps/api/src/modules/store-kpi/services/record-measures.service.ts:116:13 TS2322: Type '\"CAMERA_CHECKS\"' is not assignable to type '\"MANUAL\" | \"ATTENDANCE\"'.\n  apps/api/src/modules/store-kpi/services/record-measures.service.ts:117:13 TS2322: Type '\"EQUIPMENT_CHECKS\"' is not assignable to type '\"MANUAL\" | \"ATTENDANCE\"'.\n  apps/api/src/modules/store-kpi/services/record-measures.service.ts:118:13 TS2322: Type '\"STOCK_COUNTS\"' is not assignable to type '\"MANUAL\" | \"ATTENDANCE\"'.\n  … (+64 more type errors)",
+  "slug": "pos-receipt-checks"
+}
