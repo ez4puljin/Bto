@@ -342,7 +342,7 @@ export interface ReceiptRevisionLineInput {
   /** Free goods (бонус); undefined keeps the line's. */
   freeGoods?: boolean;
   /**
-   * The wholesale warehouse the line's goods lie in; undefined keeps the line's (owner 2026-12-16:
+   * The warehouse or store the line's goods lie in; undefined keeps the line's (owner 2026-12-16:
    * a product found to belong to another warehouse after its receipt moves there with the receipt).
    */
   warehouseId?: number;
@@ -1871,13 +1871,16 @@ export class ReceiptsService implements OnModuleInit {
         entry.input.warehouseId ?? entry.source?.warehouseId;
       const moved = (entry: (typeof wanted)[number]) =>
         entry.source !== null && warehouseOf(entry) !== entry.source.warehouseId;
-      const same = (entry: (typeof wanted)[number]) =>
+      /** Unit, count, bonus and price as they stand, wherever the goods lie. */
+      const sameContent = (entry: (typeof wanted)[number]) =>
         entry.source !== null &&
-        !moved(entry) &&
         entry.source.productUnitId === entry.input.productUnitId &&
         entry.source.enteredQty.equals(entry.input.enteredQty) &&
         freeGoodsOf(entry) === freeOf(entry.source) &&
         (priceOf(entry)?.toFixed(2) ?? null) === (unitPriceOf(entry.source)?.toFixed(2) ?? null);
+      const same = (entry: (typeof wanted)[number]) => sameContent(entry) && !moved(entry);
+      /** Only the place changes (owner 2026-12-25): every amount and mark stays to the mongo. */
+      const moveOnly = (entry: (typeof wanted)[number]) => sameContent(entry) && moved(entry);
       const removed = live.filter((line) => !kept.has(line.id));
       const changed = wanted.filter((entry) => !same(entry));
       // «Гүйлгээний утга» (owner 2026-12-14 «Батлагдсан барааны орлогоны гүйлгээний утгыг засдаг
@@ -1988,16 +1991,16 @@ export class ReceiptsService implements OnModuleInit {
           throw invalid('productUnitId', 'product', 'a line keeps its product');
         }
         if (moved(entry)) {
-          // A store receiving's lines stay in its store (ADR-0272); a wholesale line moves only
-          // to another active wholesale warehouse.
+          // A store receiving's lines stay in its store (ADR-0272); an office receipt's line moves
+          // to another active warehouse or to a store's hall (owner 2026-12-25).
           if (header.origin === 'STORE') {
             throw invalid('warehouseId', 'store', "a store receiving's lines stay in its store");
           }
           const target = await this.org.getWarehouse(warehouseOf(entry) ?? 0, tx);
-          if (target.kind !== 'WHOLESALE' || target.status !== 'ACTIVE') {
+          if (!['WHOLESALE', 'STORE'].includes(target.kind) || target.status !== 'ACTIVE') {
             throw new AppError(
               'WAREHOUSE_KIND_NOT_ALLOWED',
-              'goods are received into a warehouse',
+              'goods are received into a warehouse or a store',
               {
                 kind: target.kind,
               },
@@ -2095,14 +2098,22 @@ export class ReceiptsService implements OnModuleInit {
               lotId: source.lotId,
               warehouseId,
               binId,
-              docUnitPrice: free || price === null ? null : price,
-              docAmount: free || price === null ? null : lineAmountOf(price, qty),
+              docUnitPrice: moveOnly(entry)
+                ? source.docUnitPrice
+                : free || price === null
+                  ? null
+                  : price,
+              docAmount: moveOnly(entry)
+                ? source.docAmount
+                : free || price === null
+                  ? null
+                  : lineAmountOf(price, qty),
               freeGoods: free,
               printedUnitPrice: printed.amount,
               printedPriceFactor: printed.qtyBase,
               salePrice: source.salePrice,
               expectedQty: source.expectedQty,
-              checkedAt: now,
+              checkedAt: moveOnly(entry) ? source.checkedAt : now,
               note: source.note,
             })
             .returning({ id: goodsReceiptLines.id });
@@ -2130,9 +2141,16 @@ export class ReceiptsService implements OnModuleInit {
           .where(eq(goodsReceiptLines.id, lineId));
         if (!row) throw new Error(`receipt line ${lineId} vanished`);
         fresh.set(row.id, row);
+        const valuation = entry.source ? latest.get(entry.source.id) : undefined;
         amounts.set(
           row.id,
-          free ? new Decimal(0) : price === null ? null : lineAmountOf(price, qty),
+          moveOnly(entry) && valuation && !free
+            ? (valuation.docAmount ?? valuation.amount)
+            : free
+              ? new Decimal(0)
+              : price === null
+                ? null
+                : lineAmountOf(price, qty),
         );
         const was = entry.source ? beforeById.get(entry.source.id) : undefined;
         const [view] = await this.describeLines(tx, [row]);
@@ -2152,6 +2170,12 @@ export class ReceiptsService implements OnModuleInit {
         });
       }
       const added = [...fresh.values()];
+      const movedOnly = new Set(
+        changed.flatMap((entry) =>
+          entry.source && moveOnly(entry) ? [successor.get(entry.source.id)] : [],
+        ),
+      );
+      const onlyMoves = removed.length === 0 && changed.every(moveOnly);
       const arrived = added.filter((line) => line.qtyBase.gt(0));
       if (arrived.length > 0) {
         for (const product of new Set(arrived.map((line) => line.productId))) {
@@ -2239,7 +2263,7 @@ export class ReceiptsService implements OnModuleInit {
       await tx
         .update(goodsReceipts)
         .set({
-          noteTotalQty,
+          noteTotalQty: onlyMoves ? header.noteTotalQty : noteTotalQty,
           noteTotalAmount,
           note: noteAfter,
           supplierDocDate: docDateAfter,
@@ -2261,7 +2285,8 @@ export class ReceiptsService implements OnModuleInit {
         gap: gap.toDecimalPlaces(2),
         warehouseIds: [...new Set([...replaced, ...added].map((line) => line.warehouseId))],
       });
-      if (arrived.length > 0) await this.linkSupplierInTx(tx, ctx, header.supplierId, arrived);
+      const brought = arrived.filter((line) => !movedOnly.has(line.id));
+      if (brought.length > 0) await this.linkSupplierInTx(tx, ctx, header.supplierId, brought);
       await this.audit.record(tx, ctx, {
         action: 'REVISE',
         entity: 'goods_receipts',
@@ -2318,33 +2343,52 @@ export class ReceiptsService implements OnModuleInit {
           },
           { noteFollows: true, previous },
         );
+        if (onlyMoves) {
+          // Moving the goods is no price check: who confirmed the prices, and when, stays.
+          await tx
+            .update(goodsReceipts)
+            .set({
+              costedAt: header.costedAt,
+              costedBy: header.costedBy,
+              noteTotalAmount: header.noteTotalAmount,
+            })
+            .where(eq(goodsReceipts.id, id));
+        }
       }
       // The products the edit touched are priced again from the receipt as it stands (ADR-0363):
       // «Үнэ хянах» and the base price must not keep a price the edit corrected.
       if (this.supplierPrices && header.postedAt) {
-        const touched = new Set([...replaced, ...added].map((line) => line.productId));
+        // A line that only moved keeps its price: its product is not priced again.
+        const touched = new Set(
+          [
+            ...removed,
+            ...changed.flatMap((entry) => (entry.source && !moveOnly(entry) ? [entry.source] : [])),
+            ...added.filter((line) => !movedOnly.has(line.id)),
+          ].map((line) => line.productId),
+        );
         const standing = current.filter(
           (line) => touched.has(line.productId) && line.qtyBase.gt(0),
         );
         const bases = costed
           ? await this.recostedBases(tx, id, standing)
           : new Map<number, PrintedBasis>();
-        await this.supplierPrices.applyInTx(tx, ctx, {
-          receiptId: id,
-          receiptNumber: header.number ?? '',
-          supplierId: header.supplierId,
-          postedAt: header.postedAt,
-          phase: 'REVISED',
-          removedProductIds: [...touched].filter(
-            (productId) => !standing.some((line) => line.productId === productId),
-          ),
-          lines: standing.map((line) => ({
-            receiptLineId: line.id,
-            productId: line.productId,
-            qtyBase: line.qtyBase,
-            ...ratioFacts(bases.get(line.id) ?? printedBasisOf(line)),
-          })),
-        });
+        if (touched.size > 0)
+          await this.supplierPrices.applyInTx(tx, ctx, {
+            receiptId: id,
+            receiptNumber: header.number ?? '',
+            supplierId: header.supplierId,
+            postedAt: header.postedAt,
+            phase: 'REVISED',
+            removedProductIds: [...touched].filter(
+              (productId) => !standing.some((line) => line.productId === productId),
+            ),
+            lines: standing.map((line) => ({
+              receiptLineId: line.id,
+              productId: line.productId,
+              qtyBase: line.qtyBase,
+              ...ratioFacts(bases.get(line.id) ?? printedBasisOf(line)),
+            })),
+          });
       }
       return this.get(id, tx);
     });

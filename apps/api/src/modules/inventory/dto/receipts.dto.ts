@@ -759,7 +759,7 @@ export class ReviseReceiptLineDto {
   @IsBoolean()
   freeGoods?: boolean;
   @ApiPropertyOptional({
-    description: 'The wholesale warehouse the line’s goods move to; absent keeps the line’s',
+    description: 'The warehouse or store the line’s goods move to; absent keeps the line’s',
   })
   @IsOptional()
   @IsInt()

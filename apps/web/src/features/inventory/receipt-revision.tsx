@@ -27,7 +27,7 @@ import { isQty, useWarehouseOptions } from './helpers';
 import { BoxCount } from './receipt-boxes';
 import { ProductSearch, WarehouseSelect } from './shared';
 
-const RECEIPT_WAREHOUSES = ['WHOLESALE'] as const;
+const RECEIPT_WAREHOUSES = ['WHOLESALE', 'STORE'] as const;
 
 const PRICE = /^\d{1,12}(\.\d{1,2})?$/;
 
@@ -105,7 +105,7 @@ export function ReceiptRevisionEditor({
   const navigate = useNavigate();
   const action = useAction();
   const [key] = useState(randomUuid);
-  // A wholesale receipt's line can move to another warehouse (owner 2026-12-16); a store
+  // An office receipt's line can move to another warehouse or hall (owner 2026-12-16, 12-25); a store
   // receiving's lines stay in its store.
   const movable = detail.origin !== 'STORE';
   const warehouses = useWarehouseOptions(RECEIPT_WAREHOUSES).options;
