@@ -26,6 +26,10 @@ export function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** May a pending send still go with its own key: the server remembers it. */
+export const keyLives = (pending: PendingSend, now: Date): boolean =>
+  now.getTime() - Date.parse(pending.startedAt) < KEY_DAYS * 24 * 3600 * 1000;
+
 /** The pending send for this body: the same key for the same body, a new one otherwise. */
 export function pendingFor(
   previous: PendingSend | null,
@@ -34,11 +38,7 @@ export function pendingFor(
   now: Date,
 ): PendingSend {
   const text = canonical(body);
-  if (
-    previous &&
-    previous.body === text &&
-    now.getTime() - Date.parse(previous.startedAt) < KEY_DAYS * 24 * 3600 * 1000
-  ) {
+  if (previous && previous.body === text && keyLives(previous, now)) {
     return previous;
   }
   return { key: newKey(), body: text, startedAt: now.toISOString() };

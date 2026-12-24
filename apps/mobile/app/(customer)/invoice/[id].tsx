@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useBankAccounts, useStoreInvoice } from '../../../src/api/customer';
-import { problemFrom } from '../../../src/api/problem';
 import {
   type InvoiceStanding,
   invoiceStandingOf,
@@ -20,9 +19,9 @@ import { PillButton } from '../../../src/ui/controls';
 import { Group, Row, Separator } from '../../../src/ui/grouped';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { FootNote, Page, SectionHeader } from '../../../src/ui/layout';
-import { ProblemText } from '../../../src/ui/kit';
 import { Text } from '../../../src/ui/text';
 import { useToast } from '../../../src/ui/toast';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 /** The hero's pill: overdue red, due today orange, settled green, void red, days left grey. */
 const STANDING_TONES: Record<InvoiceStanding['kind'], { background: string; text: string }> = {
@@ -95,7 +94,7 @@ export default function StoreInvoiceScreen() {
       />
       {invoice.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       <View style={styles.pad}>
-        {invoice.error ? <ProblemText problem={problemFrom(invoice.error)} /> : null}
+        <ReadProblem error={invoice.error} />
       </View>
       {data && standing ? (
         <ScrollView contentContainerStyle={styles.body}>

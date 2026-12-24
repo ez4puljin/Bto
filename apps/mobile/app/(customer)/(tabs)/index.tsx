@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { type StoreHomeCategory, useStoreHome, useStoreMe } from '../../../src/api/customer';
 import { useStoreNotificationSummary } from '../../../src/api/customer-notifications';
-import { problemFrom } from '../../../src/api/problem';
 import { useChatUnread } from '../../../src/chat/customer-chat';
 import {
   BannerCarousel,
@@ -32,9 +31,10 @@ import { initialsOf } from '../../../src/format/format';
 import { useCustomer } from '../../../src/state/session';
 import { colors, fonts, spacing, storeType, TOUCH } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
-import { EmptyState, ProblemText } from '../../../src/ui/kit';
+import { EmptyState } from '../../../src/ui/kit';
 import { Page } from '../../../src/ui/layout';
 import { Text } from '../../../src/ui/text';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 /**
  * «Нүүр» of «Bto300» as a shop window (ADR-0092 #1) in the E-mart structure (ADR-0095): the blue
@@ -223,7 +223,7 @@ export default function CustomerHomeScreen() {
         {home.isLoading ? (
           <ActivityIndicator style={styles.loading} color={colors.primary} />
         ) : home.error ? (
-          <ProblemText problem={problemFrom(home.error)} style={styles.problem} />
+          <ReadProblem error={home.error} style={styles.problem} />
         ) : empty ? (
           <View style={styles.empty}>
             <EmptyState

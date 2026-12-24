@@ -18,7 +18,6 @@ import {
   useStoreProductCount,
   useStoreProducts,
 } from '../../../src/api/customer';
-import { problemFrom } from '../../../src/api/problem';
 import { StoreCard, useCardActions } from '../../../src/customer/home-parts';
 import {
   activeFilters,
@@ -35,9 +34,10 @@ import { formatCount } from '../../../src/format/format';
 import { useDebounced } from '../../../src/state/use-debounced';
 import { colors, spacing, storeType, TOUCH, type } from '../../../src/theme/tokens';
 import { ActiveChip, ChoiceChip, PillButton, Segmented } from '../../../src/ui/controls';
-import { EmptyState, ProblemText } from '../../../src/ui/kit';
+import { EmptyState } from '../../../src/ui/kit';
 import { Page } from '../../../src/ui/layout';
 import { Text, TextInput } from '../../../src/ui/text';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 const GAP = 10;
 
@@ -176,7 +176,7 @@ export default function StoreShopScreen() {
         ) : null}
       </ScrollView>
       <Text style={[type.chip, styles.sortLine]}>{sortLine}</Text>
-      {products.error ? <ProblemText problem={problemFrom(products.error)} /> : null}
+      <ReadProblem error={products.error} />
     </View>
   );
 

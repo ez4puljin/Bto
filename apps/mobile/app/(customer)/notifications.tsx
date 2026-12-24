@@ -19,7 +19,6 @@ import {
   useStoreNotifications,
   useStoreNotificationSummary,
 } from '../../src/api/customer-notifications';
-import { problemFrom } from '../../src/api/problem';
 import { feedDayOf, type LinePart, storeLineOf } from '../../src/customer/feed-lines';
 import {
   accountRoute,
@@ -38,13 +37,14 @@ import { useCustomer } from '../../src/state/session';
 import { colors, fonts, spacing, type } from '../../src/theme/tokens';
 import { CompanyLogo, CompanyMark } from '../../src/ui/brand';
 import { Separator } from '../../src/ui/grouped';
-import { EmptyState, ProblemText } from '../../src/ui/kit';
+import { EmptyState } from '../../src/ui/kit';
 import { HeaderTextButton, StoreHeader } from '../../src/ui/store-header';
 import { StoreTabs } from '../../src/ui/store-tabs';
 import { Page } from '../../src/ui/layout';
 import { Text } from '../../src/ui/text';
 import { UpdateCard } from '../../src/updates/update-card';
 import { useAppUpdate } from '../../src/updates/use-app-update';
+import { ReadProblem } from '../../src/customer/read-problem';
 
 /**
  * «Мэдэгдэл» of «Bto300» (the Notifications board, ADR-0079 #8, ADR-0092 #8) in two tabs:
@@ -128,8 +128,8 @@ export default function CustomerNotificationsScreen() {
         onSelect={setChosen}
         style={styles.tabs}
       />
-      {summary.error ? <ProblemText problem={problemFrom(summary.error)} /> : null}
-      {mine.error && tab === 'orders' ? <ProblemText problem={problemFrom(mine.error)} /> : null}
+      <ReadProblem error={summary.error} />
+      {mine.error && tab === 'orders' ? <ReadProblem error={mine.error} /> : null}
     </View>
   );
   const loading = <ActivityIndicator style={styles.loading} color={colors.primary} />;

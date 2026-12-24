@@ -6,6 +6,7 @@ import { useStoreMe } from '../../src/api/customer';
 import { unwrap } from '../../src/api/problem';
 import { useCustomerChatLive } from '../../src/chat/customer-chat';
 import { OrdersHeldScreen } from '../../src/customer/orders-held';
+import { ServerAwayBar } from '../../src/customer/server-away';
 import {
   STORE_SUMMARY_KEY,
   useStoreNotificationSummary,
@@ -124,6 +125,7 @@ export default function CustomerLayout() {
             }}
           />
         </Stack>
+        <ServerAwayBar />
       </ToastProvider>
     </ShopProvider>
   );

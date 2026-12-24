@@ -29,6 +29,8 @@ import { PillButton } from '../../src/ui/controls';
 import { EmptyState, ProblemText } from '../../src/ui/kit';
 import { Page } from '../../src/ui/layout';
 import { Text } from '../../src/ui/text';
+import { serverAway } from '../../src/api/session';
+import { keptBarcodeOf, knownProducts } from '../../src/customer/kept-shop';
 
 type StoreBarcode = components['schemas']['CustomerAppBarcode'];
 
@@ -71,6 +73,13 @@ export default function StoreScanScreen() {
     }, []),
   );
 
+  /** The server is away: the products this phone has seen (ADR-0397); else why it failed. */
+  const showKept = (code: string, why: AppProblem) => {
+    const kept = serverAway(why.status) ? keptBarcodeOf(knownProducts(queryClient), code) : null;
+    setFound(kept ? { code, scan: kept } : null);
+    setProblem(kept ? null : { code, problem: why });
+  };
+
   const onRead = async (raw: string) => {
     if (looking) return;
     const code = gate.current.accept(raw, Date.now());
@@ -90,12 +99,10 @@ export default function StoreScanScreen() {
         setProblem(null);
         setFound({ code, scan: result.data });
       } else {
-        setFound(null);
-        setProblem({ code, problem: problemOf(result.error, result.response.status) });
+        showKept(code, problemOf(result.error, result.response.status));
       }
     } catch {
-      setFound(null);
-      setProblem({ code, problem: NETWORK });
+      showKept(code, NETWORK);
     } finally {
       setLooking(false);
     }

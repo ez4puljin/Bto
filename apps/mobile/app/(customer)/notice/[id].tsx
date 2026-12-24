@@ -9,18 +9,18 @@ import {
   useStoreMarkRead,
   useStoreNotificationSummary,
 } from '../../../src/api/customer-notifications';
-import { problemFrom } from '../../../src/api/problem';
 import { inOrderOf } from '../../../src/customer/home';
 import { cardPictures } from '../../../src/images/pictures';
 import { KIND_STYLES, useNoticeEyebrow } from '../../../src/notifications/kinds';
 import { useCustomer } from '../../../src/state/session';
 import { colors, fonts, radii, spacing, tabular, type } from '../../../src/theme/tokens';
 import { Group } from '../../../src/ui/grouped';
-import { EmptyState, ProblemText } from '../../../src/ui/kit';
+import { EmptyState } from '../../../src/ui/kit';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Page, SectionHeader } from '../../../src/ui/layout';
 import { usePriceParts } from '../../../src/ui/product-card';
 import { Text } from '../../../src/ui/text';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 /**
  * A notice opened from the popup or «Мэдэгдэл» (ADR-0079 #8): its picture and words, then its
@@ -51,7 +51,7 @@ export default function CustomerNoticeScreen() {
       <StoreHeader title={t('mobile.notifications.title')} onBack={() => router.back()} />
       <View style={styles.pad}>
         {summary.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
-        {summary.error ? <ProblemText problem={problemFrom(summary.error)} /> : null}
+        <ReadProblem error={summary.error} />
         {summary.isSuccess && !notice ? (
           <EmptyState
             icon={<BellOff size={40} strokeWidth={1.5} color={colors.input} />}
@@ -80,7 +80,7 @@ export default function CustomerNoticeScreen() {
             <>
               <SectionHeader>{t('mobile.notifications.products')}</SectionHeader>
               {query.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
-              {query.error ? <ProblemText problem={problemFrom(query.error)} /> : null}
+              <ReadProblem error={query.error} />
               {query.isSuccess && products.length === 0 ? (
                 <EmptyState
                   icon={<Package size={40} strokeWidth={1.5} color={colors.input} />}

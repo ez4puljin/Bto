@@ -37,6 +37,7 @@ import { FootNote, Page, SectionHeader } from '../../../src/ui/layout';
 import { PaymentDot } from '../../../src/ui/status';
 import { Text } from '../../../src/ui/text';
 import { useToast } from '../../../src/ui/toast';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 /** A line's picture; the separators between lines start past it. */
 const THUMB = 48;
@@ -152,7 +153,7 @@ export default function StoreOrderScreen() {
       <StoreHeader title={t('mobile.tabs.orders')} onBack={() => router.back()} />
       {order.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       <View style={styles.pad}>
-        {order.error ? <ProblemText problem={problemFrom(order.error)} /> : null}
+        <ReadProblem error={order.error} />
       </View>
       {data ? (
         <>

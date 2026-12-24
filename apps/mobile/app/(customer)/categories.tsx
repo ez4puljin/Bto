@@ -3,12 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useStoreHome } from '../../src/api/customer';
 import { useCustomer } from '../../src/state/session';
-import { problemFrom } from '../../src/api/problem';
 import { CategoryTile } from '../../src/customer/home-parts';
 import { StoreHeader } from '../../src/ui/store-header';
 import { colors, spacing } from '../../src/theme/tokens';
-import { ProblemText } from '../../src/ui/kit';
 import { Page } from '../../src/ui/layout';
+import { ReadProblem } from '../../src/customer/read-problem';
 
 /**
  * «Бүх ангилал» (the owner, 2026-10-20): every top category «Нүүр» knows, four a row with their
@@ -33,7 +32,7 @@ export default function AllCategoriesScreen() {
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.head}>
-            {home.error ? <ProblemText problem={problemFrom(home.error)} /> : null}
+            <ReadProblem error={home.error} />
           </View>
         }
         ItemSeparatorComponent={() => <View style={styles.rowGap} />}

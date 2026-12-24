@@ -5,6 +5,7 @@
 //
 // Env: BTO_WEB_BASE (`/m` or `/orgil`), OUT (`dist-web` or `dist-web-bto300`).
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -76,3 +77,30 @@ copyFileSync(
   fromApp.resolve('maplibre-gl/dist/maplibre-gl-worker.mjs'),
   path.join(outDir, 'maplibre-gl-worker.mjs'),
 );
+
+// «Оргил» opens without the server (ADR-0397): its service worker gets the list of this build's
+// files. The maps' worker and the pictures of the web's own tooling are not part of the shop.
+if (customer) {
+  const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      path.relative(outDir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'),
+    )
+    .filter(
+      (name) => !['index.html', 'metadata.json', 'sw.js', 'maplibre-gl-worker.mjs'].includes(name),
+    )
+    .sort();
+  const hash = createHash('sha256');
+  for (const name of ['index.html', ...files]) {
+    hash.update(name).update(readFileSync(path.join(outDir, name)));
+  }
+  const worker = path.join(outDir, 'sw.js');
+  const text = readFileSync(worker, 'utf8')
+    .replace("'__BUILD__'", JSON.stringify(hash.digest('hex').slice(0, 16)))
+    // The names as the page writes them: the browser then spells both addresses the same.
+    .replace("['__FILES__']", JSON.stringify(files));
+  if (text.includes('__BUILD__') || text.includes('__FILES__')) {
+    throw new Error('sw.js has no place for its files');
+  }
+  writeFileSync(worker, text);
+}

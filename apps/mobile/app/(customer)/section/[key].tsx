@@ -27,9 +27,10 @@ import { StoreHeader } from '../../../src/ui/store-header';
 import { formatCount } from '../../../src/format/format';
 import { colors, spacing, storeType, type } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
-import { EmptyState, ProblemText } from '../../../src/ui/kit';
+import { EmptyState } from '../../../src/ui/kit';
 import { Page } from '../../../src/ui/layout';
 import { Text } from '../../../src/ui/text';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 const GAP = 10;
 
@@ -101,7 +102,7 @@ export default function SectionListScreen() {
     <View style={styles.header}>
       {text.subtitle ? <Text style={storeType.sectionSub}>{text.subtitle}</Text> : null}
       <Text style={[type.chip, styles.sortLine]}>{sortLine}</Text>
-      {problem && problem.status !== 404 ? <ProblemText problem={problem} /> : null}
+      {problem && problem.status !== 404 ? <ReadProblem error={list.error} /> : null}
     </View>
   );
 

@@ -15,6 +15,7 @@ import {
 import { sectionRouteOf } from '../../../src/customer/home-sections';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { formatCount } from '../../../src/format/format';
+import { useCustomer } from '../../../src/state/session';
 import { colors, spacing, storeType } from '../../../src/theme/tokens';
 import { EmptyState, ProblemText } from '../../../src/ui/kit';
 import { Page } from '../../../src/ui/layout';
@@ -33,6 +34,7 @@ export default function CategoryScreen() {
   const parsed = parseInt(String(params.id ?? ''), 10);
   const id = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   const page = useStoreCategoryPage(id);
+  const { offline } = useCustomer();
   const actions = useCardActions();
   const [refreshing, setRefreshing] = useState(false);
   const data = page.data;
@@ -118,6 +120,11 @@ export default function CategoryScreen() {
           <EmptyState
             icon={<PackageSearch size={44} strokeWidth={1.5} color={colors.input} />}
             title={t('mobile.customer.category.gone')}
+          />
+        ) : offline ? (
+          <EmptyState
+            icon={<PackageSearch size={44} strokeWidth={1.5} color={colors.input} />}
+            title={t('mobile.customer.away.notKept')}
           />
         ) : problem ? (
           <ProblemText problem={problem} style={styles.problem} />

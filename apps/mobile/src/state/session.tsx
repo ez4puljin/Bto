@@ -29,6 +29,7 @@ import {
   secureTokenStore,
   writeJson,
 } from '../device/storage';
+import { forgetKeptQueries } from '../customer/kept-queries';
 import { forgetKept } from '../offline/files';
 import { secureOrigin } from '../server/server-url';
 
@@ -60,10 +61,9 @@ function sessionOn(server: string): AnySession {
     },
     randomUUID: Crypto.randomUUID,
   };
-  // The staff app opens without the server from the stored identity (owner 2026-11-19); «Bto300»
-  // keeps its offline page.
+  // Either app opens without the server from the stored identity (owner 2026-11-19, ADR-0397).
   return APP.variant === 'customer'
-    ? new CustomerSession(options)
+    ? new CustomerSession({ ...options, identity: identityStore })
     : new StaffSession({ ...options, identity: identityStore });
 }
 
@@ -107,12 +107,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     session?.getSnapshot ?? (() => (server === undefined ? LOADING : ANONYMOUS)),
   );
 
-  // The staff app's kept copy (ADR-0225 #2) goes with the session: at «Гарах» and when the server
-  // ended it, the store list and the prices are removed from the phone. The outbox stays.
+  // The kept copy (ADR-0225 #2, ADR-0397) goes with the session: at «Гарах» and when the server
+  // ended it, the prices (and the staff app's store list) are removed. The cart and the outbox stay.
   const signedInAs = useRef<number | null>(null);
   // A stored session refused at start: its user is the one in the token store.
   useEffect(() => {
-    if (APP.variant !== 'staff' || !server) return;
+    if (!server) return;
     void secureTokenStore.load().then((stored) => {
       if (stored && stored.server === server && signedInAs.current === null) {
         signedInAs.current = stored.userId;
@@ -120,7 +120,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [server]);
   useEffect(() => {
-    if (APP.variant !== 'staff' || !server) return;
+    if (!server) return;
     if (state.status === 'signedIn') {
       signedInAs.current = state.userId;
       return;
@@ -128,7 +128,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (state.status === 'anonymous' && state.reason && signedInAs.current !== null) {
       const userId = signedInAs.current;
       signedInAs.current = null;
-      void forgetKept(server, userId);
+      void (APP.variant === 'staff' ? forgetKept : forgetKeptQueries)(server, userId);
     }
   }, [state, server]);
 
@@ -167,12 +167,21 @@ export function useSignedIn() {
   return { session, me: state.me, server, offline: state.offline === true };
 }
 
-/** The store's signed-in session in «Bto300»; screens under (customer) only render once there is one. */
+/**
+ * The store's signed-in session in «Bto300»; screens under (customer) only render once there is one.
+ * `offline`: opened or kept without the server (ADR-0397).
+ */
 export function useCustomer() {
   const { session, server } = useSession();
   const state = session?.kind === 'customer' ? session.getSnapshot() : null;
   if (session?.kind !== 'customer' || state?.status !== 'signedIn' || !server) {
     throw new Error('a store screen rendered without a store session');
   }
-  return { session, me: state.me, accountId: state.userId, server };
+  return {
+    session,
+    me: state.me,
+    accountId: state.userId,
+    server,
+    offline: state.offline === true,
+  };
 }

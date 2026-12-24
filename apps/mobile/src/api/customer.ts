@@ -10,10 +10,12 @@ import {
 import type { HomeSectionSort, RepProductSort } from '@tugeel/shared/sales';
 import { canonical } from '../cart/send';
 import type { StoreOrderParams } from '../customer/order-filters';
+import { keptQuote, keptShop, knownProducts } from '../customer/kept-shop';
 import { productsIn, withFavourite } from '../customer/product-cache';
 import { type ShopChip, shopChipQuery } from '../customer/shop';
 import { useCustomer } from '../state/session';
-import { unwrap } from './problem';
+import { problemFrom, unwrap } from './problem';
+import { type CustomerSession, serverAway } from './session';
 
 // «Bto300»'s reads (ADR-0079, ADR-0082; docs/modules/mobile.md §6a): every call goes to
 // /customer-app/* with the store's own token; no route takes the store from the phone.
@@ -53,6 +55,29 @@ export const STORE_KEY = ['customer'] as const;
 
 const PAGE = 30;
 
+/**
+ * A read that the phone can answer itself while the server is away (ADR-0397): from what it has
+ * already seen. A list the cache holds is left as the server gave it (`kept` answers null).
+ */
+async function orKept<T>(
+  session: CustomerSession,
+  live: () => Promise<T>,
+  kept: () => T | null,
+): Promise<T> {
+  const state = session.getSnapshot();
+  if (state.status === 'signedIn' && state.offline) {
+    const answer = kept();
+    if (answer !== null) return answer;
+  }
+  try {
+    return await live();
+  } catch (error) {
+    const answer = serverAway(problemFrom(error).status) ? kept() : null;
+    if (answer !== null) return answer;
+    throw error;
+  }
+}
+
 /** The store, its centre, its default address, its term, whether orders are open and «today». */
 export function useStoreMe(options: { refetchInterval?: number } = {}) {
   const { session } = useCustomer();
@@ -78,7 +103,7 @@ export function useCheckoutOptions() {
  * may still send. `amount` is the quote's total; null asks nothing.
  */
 export function useCreditCheck(amount: string | null) {
-  const { session } = useCustomer();
+  const { session, offline } = useCustomer();
   return useQuery({
     queryKey: [...STORE_KEY, 'credit-check', amount],
     queryFn: async () =>
@@ -87,7 +112,7 @@ export function useCreditCheck(amount: string | null) {
           params: { query: { amount: amount ?? '0' } },
         }),
       ),
-    enabled: amount !== null,
+    enabled: amount !== null && !offline,
     placeholderData: keepPreviousData,
   });
 }
@@ -139,20 +164,34 @@ function shopParams(query: StoreShopQuery) {
 /** The shop page by page; the first page holds the total and the favourites' count. */
 export function useStoreProducts(query: StoreShopQuery, enabled = true) {
   const { session } = useCustomer();
+  const queryClient = useQueryClient();
+  const queryKey = [...STORE_KEY, 'products', shopParams(query)];
   return useInfiniteQuery({
-    queryKey: [...STORE_KEY, 'products', shopParams(query)],
+    queryKey,
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }) =>
-      unwrap(
-        await session.client.GET('/api/v1/customer-app/products', {
-          params: {
-            query: {
-              ...shopParams(query),
-              ...(pageParam ? { cursor: pageParam } : {}),
-              limit: PAGE,
-            },
-          },
-        }),
+    queryFn: ({ pageParam }) =>
+      orKept(
+        session,
+        async () =>
+          unwrap(
+            await session.client.GET('/api/v1/customer-app/products', {
+              params: {
+                query: {
+                  ...shopParams(query),
+                  ...(pageParam ? { cursor: pageParam } : {}),
+                  limit: PAGE,
+                },
+              },
+            }),
+          ),
+        () =>
+          pageParam || queryClient.getQueryData(queryKey) !== undefined
+            ? null
+            : keptShop(
+                knownProducts(queryClient),
+                queryClient.getQueryData<StoreCategory[]>([...STORE_KEY, 'categories']) ?? [],
+                query,
+              ),
       ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
@@ -264,10 +303,20 @@ export function useStoreCategoryPage(id: number | null) {
  */
 export function useStoreProductsOf(ids: readonly number[], seed?: readonly StoreProduct[]) {
   const { session } = useCustomer();
+  const queryClient = useQueryClient();
   const sorted = [...new Set(ids)].sort((a, b) => a - b);
   return useQuery({
     queryKey: [...STORE_KEY, 'products', 'of', sorted.join(',')],
-    queryFn: () => storeProductsOf(session.client, sorted),
+    queryFn: () =>
+      orKept(
+        session,
+        () => storeProductsOf(session.client, sorted),
+        () => {
+          const known = knownProducts(queryClient);
+          const found = known.filter((product) => sorted.includes(product.id));
+          return found.length > 0 ? found : null;
+        },
+      ),
     enabled: sorted.length > 0,
     ...(seed && seed.length > 0 ? { placeholderData: [...seed] } : {}),
   });
@@ -344,18 +393,26 @@ export function useToggleFavourite() {
 }
 
 /**
- * Lines priced by the server for the store (the app never computes a price, ADR-0006 #6), with
- * each line's stock word and whether it may be backordered («Зарим нь хойшилж магадгүй»).
+ * Lines priced by the server for the store (ADR-0006 #6), with each line's stock word and whether
+ * it may be backordered («Зарим нь хойшилж магадгүй»). While the server is away: an estimate from
+ * the kept prices, marked `estimated` (ADR-0397); the server prices the order when it arrives.
  */
 export function useStoreQuote(lines: readonly { productUnitId: number; qty: string }[]) {
   const { session } = useCustomer();
+  const queryClient = useQueryClient();
+  const queryKey = [...STORE_KEY, 'quote', canonical(lines)];
   return useQuery({
-    queryKey: [...STORE_KEY, 'quote', canonical(lines)],
-    queryFn: async () =>
-      unwrap(
-        await session.client.POST('/api/v1/customer-app/quote', {
-          body: { lines: [...lines] },
-        }),
+    queryKey,
+    queryFn: () =>
+      orKept(
+        session,
+        async () =>
+          unwrap(
+            await session.client.POST('/api/v1/customer-app/quote', {
+              body: { lines: [...lines] },
+            }),
+          ),
+        () => queryClient.getQueryData<StoreQuote>(queryKey) ?? keptQuote(queryClient, lines),
       ),
     enabled: lines.length > 0,
     placeholderData: keepPreviousData,
