@@ -402,7 +402,12 @@ describe('store-kpi: sales plans and the KPIs they score', () => {
       (await http().get(path).query({ period }).set(bearer(token)).expect(200)).body as {
         month: string;
         points: string[];
-        tills: { tillId: number; net: string; nets: string[] }[];
+        tills: {
+          tillId: number;
+          net: string;
+          nets: string[];
+          cashiers: { userId: number; senior: boolean; net: string }[];
+        }[];
         places: { tillId: number; mine: boolean; entries: Record<string, unknown>[] }[];
       };
     await http().get(path).query({ period: 'TODAY' }).expect(401);
@@ -452,6 +457,16 @@ describe('store-kpi: sales plans and the KPIs they score', () => {
     const now = await read('TODAY');
     expect(till(now, hall.till.id)).toMatchObject({ net: '40000.00' });
     expect(till(now, hall.till.id)?.nets[now.points.indexOf('21')]).toBe('40000.00');
+    // The cashiers of a till, the most first; a senior holds the one-minute code (ADR-0294).
+    await db.execute(
+      sql`INSERT INTO user_extra_permissions (user_id, permission_code)
+          VALUES (${bat}, 'pos.approval.codes')`,
+    );
+    await sold(hall.till, bat, hall.today, '60000');
+    expect(till(await read('TODAY'), hall.till.id)?.cashiers).toMatchObject([
+      { userId: bat, senior: true, net: '60000.00' },
+      { userId: anu, senior: false, net: '40000.00' },
+    ]);
 
     const products = (
       await http()

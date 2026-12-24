@@ -30,6 +30,13 @@ const entry = (
   forecast: '8100.00',
   ...values,
 });
+const cashier = (userId: number, name: string, senior: boolean, net: string) => ({
+  userId,
+  name,
+  senior,
+  mine: false,
+  net,
+});
 const VIEW: Schemas['SalesProgress'] = {
   at: '2026-12-28T06:30:00.000Z',
   period: 'TODAY',
@@ -68,8 +75,24 @@ const VIEW: Schemas['SalesProgress'] = {
   ],
   points: ['09', '10'],
   tills: [
-    { tillId: 1, name: 'Танхим', net: '700.00', nets: ['300.00', '400.00'] },
-    { tillId: 2, name: 'Тасаг', net: '150.00', nets: ['0.00', '150.00'] },
+    {
+      tillId: 1,
+      name: 'Танхим',
+      net: '700.00',
+      nets: ['300.00', '400.00'],
+      cashiers: [
+        cashier(51, 'Ану Дорж', false, '350.00'),
+        cashier(52, 'Сарнай Бат', true, '250.00'),
+        cashier(53, 'Тэмүүлэн Ган', false, '100.00'),
+      ],
+    },
+    {
+      tillId: 2,
+      name: 'Тасаг',
+      net: '150.00',
+      nets: ['0.00', '150.00'],
+      cashiers: [cashier(40, 'Нандин Болд', false, '150.00')],
+    },
   ],
 };
 const product = (productId: number, name: string, qty: string, net: string) => ({
@@ -106,6 +129,23 @@ describe('«Борлуулалтын биелэлт» (ADR-0394)', () => {
     expect(byAmount.getAllByRole('listitem')[0]).toHaveTextContent(/Цай.*600₮.*2 ш/);
     const byQty = within(screen.getByRole('list', { name: text.byQty }));
     expect(byQty.getAllByRole('listitem')[0]).toHaveTextContent(/Бохь.*9 ш.*250₮/);
+  });
+
+  it('ranks each till’s senior and other cashiers apart, the most sold first', async () => {
+    renderApp('/pos/progress', signedIn(WORKER_ME, routes));
+    const names = async (till: string, group: string) =>
+      within(await screen.findByRole('list', { name: `${till}: ${group}` }))
+        .getAllByRole('listitem')
+        .map((row) => row.textContent);
+    expect(await names('Танхим', text.seniors)).toEqual([
+      expect.stringMatching(/Сарнай Бат.*250₮.*35.7%/),
+    ]);
+    expect(await names('Танхим', text.juniors)).toEqual([
+      expect.stringMatching(/Ану Дорж.*350₮.*50%/),
+      expect.stringMatching(/Тэмүүлэн Ган.*100₮.*14.3%/),
+    ]);
+    expect(await names('Тасаг', text.juniors)).toEqual([expect.stringContaining('Нандин Болд')]);
+    expect(screen.queryByRole('list', { name: `Тасаг: ${text.seniors}` })).toBeNull();
   });
 
   it('asks for the chosen period and till', async () => {

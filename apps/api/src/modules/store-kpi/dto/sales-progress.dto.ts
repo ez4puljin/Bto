@@ -90,12 +90,26 @@ export class SalesProgressPlaceDto {
   @ApiProperty({ type: [SalesProgressEntryDto] }) entries: SalesProgressEntryDto[];
 }
 
+@ApiSchema({ name: 'SalesProgressCashier' })
+export class SalesProgressCashierDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() name: string;
+  @ApiProperty({ description: '«Ахлах касс»: holds `pos.approval.codes`' }) senior: boolean;
+  @ApiProperty({ description: 'The caller' }) mine: boolean;
+  @ApiProperty(AMOUNT) net: string;
+}
+
 @ApiSchema({ name: 'SalesProgressTill' })
 export class SalesProgressTillDto {
   @ApiProperty() tillId: number;
   @ApiProperty() name: string;
   @ApiProperty(AMOUNT) net: string;
   @ApiProperty({ type: [String], description: 'Net sales by point' }) nets: string[];
+  @ApiProperty({
+    type: [SalesProgressCashierDto],
+    description: 'Whoever sold there in the period, the most first',
+  })
+  cashiers: SalesProgressCashierDto[];
 }
 
 @ApiSchema({ name: 'SalesProgress' })

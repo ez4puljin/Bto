@@ -33,7 +33,9 @@ import {
   useSalesProgress,
   useSalesProgressProducts,
 } from './progress-api';
+import { CashierRanking } from './progress-cashiers';
 import { TillSalesChart } from './progress-chart';
+import { shareOf } from './progress-format';
 
 const dotted = (date: string) => date.replaceAll('-', '.');
 const percentText = (value: string) => `${new Decimal(value).toFixed()}%`;
@@ -51,6 +53,13 @@ const STATE_BAR = {
   WAITING: 'bg-primary',
   ON_TRACK: 'bg-primary',
   BEHIND: 'bg-warning',
+} as const satisfies Record<SalesProgressState, string>;
+const STATE_TEXT = {
+  MET: 'text-success',
+  MISSED: 'text-destructive',
+  WAITING: '',
+  ON_TRACK: '',
+  BEHIND: 'text-warning',
 } as const satisfies Record<SalesProgressState, string>;
 
 /**
@@ -93,6 +102,7 @@ export function SalesProgressPage() {
           <>
             <Plans view={view} />
             <ChartCard view={view} />
+            <CashierRanking view={view} />
           </>
         ) : null}
         <Products period={period} tills={view?.tills ?? []} />
@@ -173,9 +183,14 @@ function Entry({ entry, placeName }: { entry: SalesProgressEntry; placeName: str
   );
   if (plan === null || percent === null || state === null) {
     return (
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {head}
-        <Fact label={t('pos.plans.actual')} value={formatTugrik(entry.actual)} />
+        <p className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+          {t('pos.plans.actual')}
+          <span className="font-mono text-sm font-medium text-foreground">
+            {formatTugrik(entry.actual)}
+          </span>
+        </p>
       </div>
     );
   }
@@ -187,15 +202,31 @@ function Entry({ entry, placeName }: { entry: SalesProgressEntry; placeName: str
   return (
     <div className="@container flex flex-col gap-3">
       {head}
-      <div className="flex items-center gap-3">
-        <span className="relative min-w-0 flex-1">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">{t('pos.plans.actual')}</p>
+          <p className="font-mono text-2xl leading-tight font-semibold tracking-tight">
+            {formatTugrik(entry.actual)}
+          </p>
+        </div>
+        <p
+          className={cn(
+            'font-mono text-2xl leading-tight font-semibold tracking-tight',
+            STATE_TEXT[state],
+          )}
+        >
+          {percentText(percent)}
+        </p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="relative">
           <span
             role="progressbar"
             aria-label={t('pos.plans.progressOf', { name })}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={new Decimal(filled).floor().toNumber()}
-            className="block h-3 overflow-hidden rounded-full bg-fill"
+            className="block h-2.5 overflow-hidden rounded-full bg-fill"
           >
             <span
               className={cn('block h-full rounded-full', STATE_BAR[state])}
@@ -205,29 +236,40 @@ function Entry({ entry, placeName }: { entry: SalesProgressEntry; placeName: str
           {mark !== null ? (
             <span
               aria-hidden
-              className="absolute -inset-y-1 w-0.5 rounded-full bg-foreground"
+              className="absolute -inset-y-1 w-0.5 rounded-full bg-foreground ring-2 ring-card"
               style={{ left: `${mark}%` }}
             />
           ) : null}
         </span>
-        <span className="font-mono text-2xl font-semibold">{percentText(percent)}</span>
+        <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {entry.expected !== null ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden className="h-3 w-0.5 rounded-full bg-foreground" />
+              {t('pos.progress.expected')}
+              <span className="font-mono font-medium text-foreground">
+                {formatTugrik(entry.expected)}
+              </span>
+            </span>
+          ) : null}
+          <span className="ml-auto inline-flex items-center gap-1.5">
+            {t('pos.plans.amount')}
+            <span className="font-mono font-medium text-foreground">{formatTugrik(plan)}</span>
+          </span>
+        </div>
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 @xl:grid-cols-3">
-        <Fact label={t('pos.plans.actual')} value={formatTugrik(entry.actual)} />
-        <Fact label={t('pos.plans.amount')} value={formatTugrik(plan)} />
-        {entry.expected !== null ? (
-          <Fact label={t('pos.progress.expected')} value={formatTugrik(entry.expected)} />
-        ) : null}
-        {entry.today !== null ? (
-          <Fact label={t('pos.progress.today')} value={formatTugrik(entry.today)} />
-        ) : null}
-        {entry.todayNeeded !== null ? (
-          <Fact label={t('pos.progress.todayNeeded')} value={formatTugrik(entry.todayNeeded)} />
-        ) : null}
-        {entry.forecast !== null ? (
-          <Fact label={t('pos.plans.forecast')} value={formatTugrik(entry.forecast)} />
-        ) : null}
-      </dl>
+      {entry.today !== null || entry.todayNeeded !== null || entry.forecast !== null ? (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-muted/60 px-3 py-2.5 @md:grid-cols-3">
+          {entry.today !== null ? (
+            <Fact label={t('pos.progress.today')} value={formatTugrik(entry.today)} />
+          ) : null}
+          {entry.todayNeeded !== null ? (
+            <Fact label={t('pos.progress.todayNeeded')} value={formatTugrik(entry.todayNeeded)} />
+          ) : null}
+          {entry.forecast !== null ? (
+            <Fact label={t('pos.plans.forecast')} value={formatTugrik(entry.forecast)} />
+          ) : null}
+        </dl>
+      ) : null}
     </div>
   );
 }
@@ -298,12 +340,14 @@ function Products(props: { period: SalesProgressPeriod; tills: SalesProgress['ti
           <ProductCard
             title={t('pos.progress.byAmount')}
             rows={products.data.byAmount}
+            measure={(row) => row.net}
             main={(row) => formatTugrik(row.net)}
             second={(row) => `${formatQty(row.qty)} ${row.uomName}`}
           />
           <ProductCard
             title={t('pos.progress.byQty')}
             rows={products.data.byQty}
+            measure={(row) => row.qty}
             main={(row) => `${formatQty(row.qty)} ${row.uomName}`}
             second={(row) => formatTugrik(row.net)}
           />
@@ -316,10 +360,13 @@ function Products(props: { period: SalesProgressPeriod; tills: SalesProgress['ti
 function ProductCard(props: {
   title: string;
   rows: readonly SalesProgressProduct[];
+  /** What the list is ranked by: the bar's length against the first row. */
+  measure: (row: SalesProgressProduct) => string;
   main: (row: SalesProgressProduct) => string;
   second: (row: SalesProgressProduct) => string;
 }) {
   const { t } = useTranslation();
+  const top = props.rows[0] ? props.measure(props.rows[0]) : '0';
   return (
     <Card>
       <CardHeader>
@@ -349,7 +396,20 @@ function ProductCard(props: {
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 text-sm font-medium">{row.name}</span>
-                  <span className="font-mono text-xs text-muted-foreground">{row.sku}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                      {row.sku}
+                    </span>
+                    <span
+                      aria-hidden
+                      className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-fill"
+                    >
+                      <span
+                        className="block h-full rounded-full bg-primary/70"
+                        style={{ width: shareOf(props.measure(row), top) ?? 0 }}
+                      />
+                    </span>
+                  </span>
                 </span>
                 <span className="shrink-0 text-right font-mono">
                   <span className="block text-sm font-semibold">{props.main(row)}</span>

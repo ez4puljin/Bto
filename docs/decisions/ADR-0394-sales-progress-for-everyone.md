@@ -20,6 +20,8 @@ ADR-0386 shows how far a plan got only to holders of `pos.plans.view`. The peopl
 5. **Where it runs**: under `/api/v1/reports/…`, which the centre sends to the reports' replica and its gate (ADR-0193), so many open screens never slow the tills' api. The screens ask again every two minutes.
 6. Figures come from the tills as they are now (`PosSalesFiguresService`, returns taken off), never from a stored copy, as in ADR-0386 #3.
 
+7. **Cashiers ranked** (web, owner 2026-12-25: «тоон графикуудыг илүү мэргэжлийн харагдацтай болго. Пос бүрийн Ахлах касс болон энгийн кассын борлуулалтаар нь эрэмбэсэн байна»): under the chart each till lists who sold there in the chosen period, the senior cashiers and the others apart, the most first, with the amount and the share of the till. A senior is whoever holds `pos.approval.codes`, as «Кассчид» marks them (ADR-0294). A return counts against the cashier of the sale it takes back, as in the race (ADR-0386). The chart (ECharts, the validated `--series-*` colours) says the period's total, each till's share, the average of the finished days and the best day or hour.
+
 ## Alternatives considered
 
 | Alternative | Why not |
