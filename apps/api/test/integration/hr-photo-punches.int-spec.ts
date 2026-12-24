@@ -55,8 +55,10 @@ describe('photo punches', () => {
   const register = async (
     kind: 'IN' | 'OUT',
     fields: { userId?: number; fileId?: number; where?: typeof SITE } = {},
-  ) =>
-    http()
+  ) => {
+    // Uploaded before the request below is begun: supertest shares the server between them.
+    const fileId = fields.fileId ?? (await upload(phoneToken));
+    return http()
       .post(BASE)
       .set(bearer(phoneToken))
       .set(idempotency())
@@ -65,8 +67,9 @@ describe('photo punches', () => {
         kind,
         ...(fields.where ?? SITE),
         accuracyM: 10,
-        fileId: fields.fileId ?? (await upload(phoneToken)),
+        fileId,
       });
+  };
   const stateOf = async () =>
     (
       (await http().get('/api/v1/hr/attendance/me').set(bearer(personToken)).expect(200)).body as {
