@@ -467,7 +467,10 @@ function HomeDialog(props: {
   const [dryKey] = useState(randomUuid);
   const [applyKey] = useState(randomUuid);
   const warehouses = useWarehouses();
-  const wholesale = (warehouses.data ?? []).filter((row) => row.kind === 'WHOLESALE');
+  // A home is a warehouse, or a hall whose goods come straight to it (ADR-0401).
+  const places = (warehouses.data ?? []).filter(
+    (row) => row.kind === 'WHOLESALE' || row.kind === 'STORE',
+  );
   const [warehouseId, setWarehouseId] = useState<number | undefined>();
   const [stocked, setStocked] = useState<readonly number[] | null>(null);
   const { ids } = props;
@@ -544,7 +547,7 @@ function HomeDialog(props: {
           }
         >
           <option value="">{t('catalog.products.bulk.chooseWarehouse')}</option>
-          {wholesale.map((row) => (
+          {places.map((row) => (
             <option key={row.id} value={String(row.id)}>
               {row.name}
             </option>

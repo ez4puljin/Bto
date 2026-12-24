@@ -331,10 +331,14 @@ describe('bulk product edits', () => {
     const again = (await bulk('product-locations/bulk/home', body)).body as BulkJson;
     expect(again).toMatchObject({ changed: [], unchanged: [cola.id, still.id, rice.id] });
 
-    const store = await inventory.warehouse('BKS', 'STORE');
+    // A hall may be a home (ADR-0401); the goods on the way may not.
+    const transit = Number(
+      (await sql.query<{ id: string }>(`SELECT id FROM warehouses WHERE kind = 'TRANSIT'`)).rows[0]
+        ?.id,
+    );
     const refused = await bulk(
       'product-locations/bulk/home',
-      { productIds: [cola.id], warehouseId: store.id },
+      { productIds: [cola.id], warehouseId: transit },
       admin,
       422,
     );

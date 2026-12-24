@@ -39,7 +39,6 @@ describe('product registration', () => {
   let water: number;
   let supplier: number;
   let home: WarehouseJson;
-  let store: WarehouseJson;
   const http = () => request(app.getHttpServer());
 
   /** Presigns and uploads a photo and its thumbnail the way the web does. */
@@ -117,7 +116,7 @@ describe('product registration', () => {
     supplier = (await partnersApi(app, admin).supplier({ name: 'Ус ХХК' })).id;
     const inventory = inventoryApi(app, admin);
     home = await inventory.warehouse('W1');
-    store = await inventory.warehouse('S1', 'STORE');
+    await inventory.warehouse('S1', 'STORE');
     await inventory.bin(home.id, 'A-01');
   });
   afterAll(async () => {
@@ -201,6 +200,10 @@ describe('product registration', () => {
   it('writes nothing when any part is refused, and the photos stay usable', async () => {
     const photos = [await photo()];
     const before = await productCount();
+    const transit = Number(
+      (await sql.query<{ id: string }>(`SELECT id FROM warehouses WHERE kind = 'TRANSIT'`)).rows[0]
+        ?.id,
+    );
     const refused: [Record<string, unknown>, number, Record<string, unknown>][] = [
       [{ sku: '20000' }, 422, { code: 'SKU_OUT_OF_RANGE' }],
       // 010000 is the number of 10000, registered above.
@@ -218,7 +221,7 @@ describe('product registration', () => {
         422,
         { errors: [expect.objectContaining({ path: 'fixedBinCode' })] },
       ],
-      [{ homeWarehouseId: store.id }, 422, { code: 'WAREHOUSE_KIND_NOT_ALLOWED' }],
+      [{ homeWarehouseId: transit }, 422, { code: 'WAREHOUSE_KIND_NOT_ALLOWED' }],
       [{ images: [] }, 422, { code: 'VALIDATION_FAILED' }],
     ];
     for (const [overrides, status, problem] of refused) {

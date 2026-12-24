@@ -285,6 +285,15 @@ describe('bins and product locations', () => {
       .put('/api/v1/product-locations/home')
       .set(bearer(admin))
       .send({ productId: product.id, warehouseId: store.id })
+      .expect(200);
+    // A hall may be a home (ADR-0401); the goods on the way may not.
+    const { rows: transit } = await sql.query<{ id: string }>(
+      `SELECT id FROM warehouses WHERE kind = 'TRANSIT'`,
+    );
+    await http()
+      .put('/api/v1/product-locations/home')
+      .set(bearer(admin))
+      .send({ productId: product.id, warehouseId: Number.parseInt(transit[0]?.id ?? '0', 10) })
       .expect(422);
 
     // A worker scoped to one warehouse cannot change another.

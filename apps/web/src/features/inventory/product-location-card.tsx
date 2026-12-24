@@ -24,13 +24,12 @@ import {
 import { isQty, useWarehouseName, useWarehouseOptions } from './helpers';
 import { WarehouseSelect } from './shared';
 
-const WHOLESALE = ['WHOLESALE'] as const;
 const STORES = ['STORE'] as const;
 const SHELF_KINDS = ['WHOLESALE', 'STORE'] as const;
 
 /**
- * Where a product lives (owner, 2026-10-11): its home wholesale warehouse (the only one it is
- * received into), its fixed shelf and low/high levels per warehouse, and its stock there.
+ * Where a product lives (owner, 2026-10-11): its home, a warehouse or a hall (the only
+ * warehouse it is received into), its fixed shelf and low/high levels per warehouse, and its stock there.
  */
 export function ProductLocationCard({
   productId,
@@ -45,7 +44,8 @@ export function ProductLocationCard({
   const canLocate = useHasPermission('inventory.locations.manage');
   const locations = useProductLocations(productId);
   const stock = useProductStock(productId);
-  const wholesale = useWarehouseOptions(WHOLESALE);
+  // A home is a warehouse, or a hall whose goods come straight to it (ADR-0401).
+  const homes = useWarehouseOptions(SHELF_KINDS);
   const stores = useWarehouseOptions(STORES);
   const warehouseName = useWarehouseName();
   const mutations = useInventoryMutations();
@@ -59,7 +59,9 @@ export function ProductLocationCard({
   // hall's from the warehouse; none set, nothing is ordered.
   const levelRows = [
     ...(home ? [{ warehouseId: home.warehouseId, kind: 'HOME' as const }] : []),
-    ...stores.options.map((store) => ({ warehouseId: store.id, kind: 'STORE' as const })),
+    ...stores.options
+      .filter((store) => store.id !== home?.warehouseId)
+      .map((store) => ({ warehouseId: store.id, kind: 'STORE' as const })),
   ];
   const levelOf = (warehouseId: number) => rows.find((row) => row.warehouseId === warehouseId);
   const unit = stock.data?.product.baseUnitName ?? '';
@@ -104,7 +106,7 @@ export function ProductLocationCard({
               }
             >
               <option value="">{t('inventory.location.noHome')}</option>
-              {wholesale.options.map((warehouse) => (
+              {homes.options.map((warehouse) => (
                 <option key={warehouse.id} value={warehouse.id}>
                   {warehouse.name}
                 </option>

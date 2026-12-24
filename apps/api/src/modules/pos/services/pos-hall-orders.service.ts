@@ -192,7 +192,7 @@ export class PosHallOrdersService {
     const ids = [...new Set(wanted.map((line) => line.productId))];
     if (ids.length === 0) return result;
     const asked = await this.orders.openHallDemand(warehouseId, ids);
-    const homes = await this.locations.homeOf(ids);
+    const homes = await this.homesElsewhere(warehouseId, ids);
     const balances = await this.stock.balancesOf(ids);
     const products = new Map((await this.catalog.getMany(ids)).map((p) => [p.id, p]));
     const seen = new Set<number>();
@@ -229,6 +229,19 @@ export class PosHallOrdersService {
     return result;
   }
 
+  /**
+   * The home each product can be ordered from: one that lives in this very hall (ADR-0401) has no
+   * warehouse to send it, so it is left out as if it had none.
+   */
+  private async homesElsewhere(
+    hallId: number,
+    productIds: readonly number[],
+    executor?: Db | Tx,
+  ): Promise<Map<number, number>> {
+    const homes = await this.locations.homeOf(productIds, executor);
+    return new Map([...homes].filter(([, home]) => home !== hallId));
+  }
+
   /** ADR-0330: the products at or below their minimum here. */
   private async runMinimums(hall: Hall, result: HallMinResult): Promise<void> {
     const levels = await this.locations.minLevelsIn(hall.warehouseId);
@@ -249,7 +262,10 @@ export class PosHallOrdersService {
       hall.warehouseId,
       low.map((level) => level.productId),
     );
-    const homes = await this.locations.homeOf(low.map((level) => level.productId));
+    const homes = await this.homesElsewhere(
+      hall.warehouseId,
+      low.map((level) => level.productId),
+    );
     const products = new Map(
       (await this.catalog.getMany(low.map((level) => level.productId))).map((p) => [p.id, p]),
     );
@@ -304,7 +320,7 @@ export class PosHallOrdersService {
     if (out.length === 0) return;
 
     const asked = await this.orders.openHallDemand(hall.warehouseId, out);
-    const homes = await this.locations.homeOf(out);
+    const homes = await this.homesElsewhere(hall.warehouseId, out);
     const products = new Map((await this.catalog.getMany(out)).map((p) => [p.id, p]));
     const lastIn = await this.stock.lastInQtyIn(hall.warehouseId, out);
     const lines: Line[] = [];
@@ -386,7 +402,7 @@ export class PosHallOrdersService {
     if (!product || product.status !== 'ACTIVE' || product.saleReadyAt === null) {
       throw new AppError('EXPIRY_MOVE_NOT_SELLABLE', 'the product is not on sale', { productId });
     }
-    const home = (await this.locations.homeOf([productId], tx)).get(productId);
+    const home = (await this.homesElsewhere(warehouseId, [productId], tx)).get(productId);
     const free =
       home === undefined
         ? ZERO

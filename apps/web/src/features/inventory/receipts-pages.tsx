@@ -46,7 +46,7 @@ import { receiptNextStep, unnumberedTitle } from './next-step';
 import { DocStatusBadge, NextStep, ProductSearch, WarehouseSelect } from './shared';
 
 const RECEIPT_STATUSES: readonly ReceiptStatus[] = ['DRAFT', 'POSTED', 'CANCELLED'];
-const WHOLESALE = ['WHOLESALE'] as const;
+const RECEIVING_KINDS = ['WHOLESALE', 'STORE'] as const;
 
 const isStatus = (value: string | null): value is ReceiptStatus =>
   RECEIPT_STATUSES.some((status) => status === value);
@@ -94,7 +94,7 @@ export function ReceiptsPage() {
   const from = params.get('from') ?? undefined;
   const to = params.get('to') ?? undefined;
   const costingPending = params.get('costing') === 'pending';
-  const warehouses = useWarehouseOptions(WHOLESALE);
+  const warehouses = useWarehouseOptions(RECEIVING_KINDS);
   const supplier = useSupplier(supplierId ?? 0, supplierId !== undefined);
   const product = useProductStock(productId ?? 0, productId !== undefined);
   const receipts = useReceipts({

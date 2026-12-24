@@ -216,12 +216,15 @@ describe('goods receipts', () => {
       supplierId,
       lines: [{ productUnitId: unitOf(rice, 'PCS').id, enteredQty: '1', binId: shelf('A-01-02') }],
     }).expect(422);
-    // A home-less product is received into a wholesale warehouse only.
-    const store = await inventoryApi(app, admin).warehouse('STORE1', 'STORE');
+    // A home-less product is received into a warehouse or a hall (ADR-0401), never TRANSIT.
+    const transit = Number(
+      (await sql.query<{ id: string }>(`SELECT id FROM warehouses WHERE kind = 'TRANSIT'`)).rows[0]
+        ?.id,
+    );
     const loose = await product('13', 'Давс');
     const kind = await create(worker, {
       supplierId,
-      lines: [{ productUnitId: unitOf(loose, 'PCS').id, enteredQty: '1', warehouseId: store.id }],
+      lines: [{ productUnitId: unitOf(loose, 'PCS').id, enteredQty: '1', warehouseId: transit }],
     }).expect(422);
     expect(kind.body.code).toBe('WAREHOUSE_KIND_NOT_ALLOWED');
     expect(await homeOf(loose.id)).toEqual([]);

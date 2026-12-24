@@ -44,7 +44,8 @@ import {
 } from './registration-schema';
 import { useProductAi, useProductAiStatus } from './use-product-ai';
 
-const WHOLESALE = ['WHOLESALE'] as const;
+/** A home is a warehouse, or a hall whose goods come straight to it (ADR-0401). */
+const HOME_KINDS = ['WHOLESALE', 'STORE'] as const;
 
 /** A code another product took meanwhile is shown on the code field, with a fresh suggestion. */
 function isSkuTaken(problem: ProblemDetails): boolean {
@@ -74,7 +75,7 @@ export function RegistrationForm(props: { uoms: readonly Uom[]; categories: read
   const { uoms, categories } = props;
   const mutations = useCatalogMutations();
   const uploads = usePhotoUploads();
-  const warehouses = useWarehouseOptions(WHOLESALE, true);
+  const warehouses = useWarehouseOptions(HOME_KINDS, true);
   const schema = useMemo(() => registrationSchema(uoms), [uoms]);
   const pieces = uoms.find((uom) => uom.code === 'PCS');
   const form = useForm<RegistrationValues>({

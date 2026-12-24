@@ -12,12 +12,12 @@ import {
 import { type AuthContext, OrgService, ScopeService } from '../../identity';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
 import { type Bin, BinsService } from './bins.service';
-import { ProductLocationsService } from './product-locations.service';
+import { HOME_KINDS, ProductLocationsService } from './product-locations.service';
 
 export interface RegistrationInput extends CatalogRegistration {
   /** The product's (main) supplier; an active one. */
   supplierId: number;
-  /** The product's home: an active WHOLESALE warehouse in the registrar's write scope. */
+  /** The product's home: an active warehouse or hall (ADR-0401) in the registrar's write scope. */
   homeWarehouseId: number;
   /** The label code of a storage or picking shelf of the home warehouse; null: none. */
   fixedBinCode: string | null;
@@ -54,8 +54,8 @@ export class ProductRegistrationService {
       if (warehouse.status !== 'ACTIVE') {
         throw invalid('homeWarehouseId', 'active', 'an active warehouse');
       }
-      if (warehouse.kind !== 'WHOLESALE') {
-        throw new AppError('WAREHOUSE_KIND_NOT_ALLOWED', 'a home warehouse is a wholesale one', {
+      if (!HOME_KINDS.includes(warehouse.kind)) {
+        throw new AppError('WAREHOUSE_KIND_NOT_ALLOWED', 'a home is a warehouse or a hall', {
           kind: warehouse.kind,
         });
       }

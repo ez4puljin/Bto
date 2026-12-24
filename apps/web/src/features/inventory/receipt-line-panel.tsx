@@ -58,7 +58,8 @@ import {
 } from './helpers';
 import { EMPTY_ENTRY, entryOfLine } from './receipt-prices';
 
-const WHOLESALE = ['WHOLESALE'] as const;
+/** A home is a warehouse, or a hall whose goods come straight to it (ADR-0401). */
+const HOME_KINDS = ['WHOLESALE', 'STORE'] as const;
 /** A new line's price starts in «Нэгж үнэ» (the delivery note's price per unit). */
 const START: CostEntry = { ...EMPTY_ENTRY, source: 'unitPrice' };
 /** Matches shown under the search box (the owner found 8 too few, 2026-10-23). */
@@ -183,7 +184,7 @@ export function ReceiptLinePanel(props: {
   };
   const api = useApiClient();
   const lookupBarcode = useBarcodeLookup();
-  const warehouses = useWarehouseOptions(WHOLESALE);
+  const warehouses = useWarehouseOptions(HOME_KINDS);
   const warehouseName = useWarehouseName();
   const ids = useId();
   const cardRoot = useRef<HTMLDivElement>(null);
