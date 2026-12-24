@@ -178,7 +178,7 @@ describe('supermarket pages (ADR-0063 #8)', () => {
       'PUT /api/v1/pos/cashiers/7/tills': () => json({ ...CASHIER, tillIds: [TILL.id] }),
     });
     renderApp('/pos/cashiers', fetchMock);
-    const row = await screen.findByRole('row', { name: /Кассчин Болор/ });
+    const row = await screen.findByRole('listitem', { name: 'Кассчин Болор' });
     expect(within(row).getByText('9911 0007')).toBeInTheDocument();
     const edit = within(row).getByRole('button', {
       name: `${mn.pos.actions.edit}: Кассчин Болор`,
@@ -216,6 +216,45 @@ describe('supermarket pages (ADR-0063 #8)', () => {
       tillIds: [TILL.id],
     });
     expect(calls(fetchMock, 'PUT', '/api/v1/pos/cashiers/7/pin')).toHaveLength(1);
+  });
+
+  it('groups the cashiers by till, each opening their employee page', async () => {
+    const person = (userId: number, fullName: string, more: Partial<typeof CASHIER>) => ({
+      ...CASHIER,
+      userId,
+      fullName,
+      ...more,
+    });
+    const people = [
+      person(7, 'Кассчин Болор', { tillIds: [TILL.id] }),
+      person(8, 'Дорж Сүх', { tillIds: [TILL.id, 12] }),
+      person(9, 'Оюун Цэцэг', { tillIds: [] }),
+      person(10, 'Гарсан Бат', { tillIds: [TILL.id], status: 'INACTIVE' }),
+    ];
+    renderApp(
+      '/pos/cashiers',
+      signedIn(undefined, {
+        ...routes(),
+        'GET /api/v1/pos/tills': () =>
+          json([TILL, { ...TILL, id: 12, code: 'К2', name: 'Касс 2' }]),
+        'GET /api/v1/pos/cashiers': () => json(people),
+        'GET /api/v1/hr/staff': () => json(people.slice(0, 2)),
+      }),
+    );
+    const names = async (region: string) =>
+      within(await screen.findByRole('region', { name: region }))
+        .getAllByRole('listitem')
+        .map((item) => item.getAttribute('aria-label'));
+    expect(await names('Касс 1')).toEqual(['Кассчин Болор', 'Дорж Сүх']);
+    expect(await names('Касс 2')).toEqual(['Дорж Сүх']);
+    expect(await names(mn.pos.cashiers.everyTill)).toEqual(['Оюун Цэцэг']);
+    expect(await names(mn.pos.cashiers.off)).toEqual(['Гарсан Бат']);
+    expect(screen.getByRole('link', { name: 'Кассчин Болор' })).toHaveAttribute(
+      'href',
+      '/hr/staff/7',
+    );
+    // Not in the staff list: no page to open.
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Оюун Цэцэг' })).toBeNull());
   });
 
   it('finds the new cashier by name and ticks the tills they work', async () => {
