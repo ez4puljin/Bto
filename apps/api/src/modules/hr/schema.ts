@@ -294,7 +294,8 @@ export const hrEmployeeSites = pgTable(
 
 /**
  * A punch (ADR-0131 #3): IN or OUT at a server instant, on the Ulaanbaatar date it fell on, with
- * the phone's fix and the site it was inside (APP), or typed by HR with a note (OFFICE). Never
+ * the phone's fix and the site it was inside (APP), or typed by HR with a note (OFFICE), or
+ * pressed on a colleague's phone with a photo HR then confirms (COLLEAGUE, ADR-0398). Never
  * updated or deleted; struck out with `deleted_*` and a reason.
  */
 export const hrAttendanceEvents = pgTable(
@@ -328,17 +329,33 @@ export const hrAttendanceEvents = pgTable(
      */
     offlineArrivedAt: timestamp('offline_arrived_at', { withTimezone: true }),
     offlineClock: text('offline_clock', { enum: OFFLINE_CLOCKS }),
+    /** COLLEAGUE (ADR-0398): the stamped photo of the person, and HR's confirmation of it. */
+    photoFileId: ref('photo_file_id').references(() => files.id),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewedBy: userRef('reviewed_by'),
   },
   (t) => [
     index('hr_attendance_events_user_date_idx').on(t.userId, t.businessDate, t.at),
     index('hr_attendance_events_date_idx').on(t.businessDate, t.at),
     check('hr_attendance_events_kind', sql`${t.kind} IN ('IN', 'OUT')`),
-    check('hr_attendance_events_source', sql`${t.source} IN ('APP', 'OFFICE', 'REQUEST')`),
+    check(
+      'hr_attendance_events_source',
+      sql`${t.source} IN ('APP', 'OFFICE', 'REQUEST', 'COLLEAGUE')`,
+    ),
     check('hr_attendance_events_gps_pair', sql`(${t.lat} IS NULL) = (${t.lng} IS NULL)`),
     check(
       'hr_attendance_events_app_fix',
-      sql`${t.source} <> 'APP' OR (${t.lat} IS NOT NULL AND ${t.siteId} IS NOT NULL AND ${t.distanceM} IS NOT NULL)`,
+      sql`${t.source} NOT IN ('APP', 'COLLEAGUE') OR (${t.lat} IS NOT NULL AND ${t.siteId} IS NOT NULL AND ${t.distanceM} IS NOT NULL)`,
     ),
+    check(
+      'hr_attendance_events_photo',
+      sql`(${t.source} = 'COLLEAGUE') = (${t.photoFileId} IS NOT NULL)
+        AND (${t.reviewedAt} IS NULL) = (${t.reviewedBy} IS NULL)
+        AND (${t.reviewedAt} IS NULL OR ${t.source} = 'COLLEAGUE')`,
+    ),
+    index('hr_attendance_events_photo_waiting_idx')
+      .on(t.at)
+      .where(sql`${t.source} = 'COLLEAGUE' AND ${t.reviewedAt} IS NULL AND ${t.deletedAt} IS NULL`),
     check(
       'hr_attendance_events_offline',
       sql`(${t.offlineArrivedAt} IS NULL) = (${t.offlineClock} IS NULL)

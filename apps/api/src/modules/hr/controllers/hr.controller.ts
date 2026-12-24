@@ -74,7 +74,7 @@ const toSchedule = (schedule: CompanySchedule): HrScheduleDto => ({
 
 const toEmployee = (employee: Employee): HrEmployeeDto => ({ ...employee });
 
-const toEvent = (event: AttendanceEvent): AttendanceEventDto => ({
+export const toEvent = (event: AttendanceEvent): AttendanceEventDto => ({
   id: event.id,
   userId: event.userId,
   kind: event.kind,
@@ -92,6 +92,8 @@ const toEvent = (event: AttendanceEvent): AttendanceEventDto => ({
   deleteReason: event.deleteReason,
   offlineArrivedAt: event.offlineArrivedAt?.toISOString() ?? null,
   offlineClock: event.offlineClock,
+  photoUrl: event.photoUrl,
+  reviewedAt: event.reviewedAt?.toISOString() ?? null,
 });
 
 const toDay = (row: DayRow): AttendanceDayDto => ({ ...row });

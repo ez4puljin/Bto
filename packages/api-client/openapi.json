@@ -24106,6 +24106,306 @@
         ]
       }
     },
+    "/api/v1/hr/attendance/colleagues": {
+      "get": {
+        "operationId": "PhotoPunches_colleagues",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttendanceColleague"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/attendance/photo-punches": {
+      "post": {
+        "operationId": "PhotoPunches_register",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoPunchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPunch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      },
+      "get": {
+        "operationId": "PhotoPunches_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CONFIRMED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PhotoPunch"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/attendance/photo-punches/waiting": {
+      "get": {
+        "operationId": "PhotoPunches_waiting",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPunchesWaiting"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/attendance/photo-punches/{id}/confirm": {
+      "post": {
+        "operationId": "PhotoPunches_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPunch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/attendance/photo-punches/{id}/reject": {
+      "post": {
+        "operationId": "PhotoPunches_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceStrikeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPunch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/divisions": {
       "get": {
         "operationId": "Workforce_divisions",
@@ -76170,6 +76470,8 @@
               "procurement.invoice_image",
               "hr.employee_photo",
               "hr.message_image",
+              "hr.punch_upload",
+              "hr.punch_photo",
               "facility.photo_upload",
               "facility.cleaning_photo",
               "payroll.rating_upload",
@@ -96714,9 +97016,11 @@
             "enum": [
               "APP",
               "OFFICE",
-              "REQUEST"
+              "REQUEST",
+              "COLLEAGUE"
             ],
-            "type": "string"
+            "type": "string",
+            "description": "COLLEAGUE: pressed on a colleague’s phone with a photo (ADR-0398)"
           },
           "siteId": {
             "type": "number",
@@ -96768,6 +97072,17 @@
               "PHONE"
             ],
             "type": "string"
+          },
+          "photoUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A photo punch’s stamped photo"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When HR confirmed a photo punch; null while it waits"
           }
         },
         "required": [
@@ -96787,7 +97102,9 @@
           "deletedAt",
           "deleteReason",
           "offlineArrivedAt",
-          "offlineClock"
+          "offlineClock",
+          "photoUrl",
+          "reviewedAt"
         ]
       },
       "AttendanceDay": {
@@ -97314,6 +97631,145 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "AttendanceColleague": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "«Г. Энхтуяа»"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "divisionName": {
+            "type": "string",
+            "nullable": true
+          },
+          "photoUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "nullable": true,
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string",
+            "description": "IN = there now"
+          }
+        },
+        "required": [
+          "userId",
+          "displayName",
+          "fullName",
+          "position",
+          "divisionName",
+          "photoUrl",
+          "state"
+        ]
+      },
+      "PhotoPunchRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "lat": {
+            "type": "string"
+          },
+          "lng": {
+            "type": "string"
+          },
+          "accuracyM": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "description": "The fix’s radius in metres"
+          },
+          "userId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Who came or left; never the caller"
+          },
+          "fileId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The uploaded hr.punch_upload"
+          }
+        },
+        "required": [
+          "kind",
+          "lat",
+          "lng",
+          "userId",
+          "fileId"
+        ]
+      },
+      "PhotoPunch": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/AttendanceEvent"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "REJECTED"
+            ],
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "cardPhotoUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The photo on the employee’s card"
+          },
+          "registeredByName": {
+            "type": "string",
+            "description": "Whose phone it was pressed on"
+          },
+          "reviewedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who confirmed or rejected it"
+          }
+        },
+        "required": [
+          "event",
+          "status",
+          "fullName",
+          "cardPhotoUrl",
+          "registeredByName",
+          "reviewedByName"
+        ]
+      },
+      "PhotoPunchesWaiting": {
+        "type": "object",
+        "properties": {
+          "waiting": {
+            "type": "number",
+            "description": "Waiting for HR, at most 100"
+          }
+        },
+        "required": [
+          "waiting"
         ]
       },
       "HrDivision": {

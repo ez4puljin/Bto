@@ -151,6 +151,25 @@ export const FILE_KINDS = {
     permissions: ['hr.attendance.manage'],
   },
   /**
+   * The photo of a colleague whose attendance is registered on another person's phone (ADR-0398),
+   * as it leaves the phone: private and never attached; the server stamps its date and the names on
+   * it and keeps the copy below. Every staff member may register a colleague.
+   */
+  'hr.punch_upload': {
+    contentTypes: ['image/jpeg'],
+    maxBytes: 2 * 1024 * 1024,
+    visibility: 'private',
+    permissions: ['hr.attendance.manage'],
+    anyStaff: true,
+  },
+  /** The stamped copy, public under its random name like the cleaning photos. */
+  'hr.punch_photo': {
+    contentTypes: ['image/jpeg'],
+    maxBytes: 1024 * 1024,
+    visibility: 'public',
+    permissions: ['hr.attendance.manage'],
+  },
+  /**
    * A cleaner's photo as it leaves the phone (ADR-0271): private and never attached; the server
    * stamps its own date and time on it and keeps the stamped copy below instead.
    */

@@ -30,6 +30,10 @@ export function ShotCamera({
   title,
   hint,
   busy,
+  facing = 'back',
+  permissionHint,
+  action,
+  problem,
   onShot,
   onClose,
 }: {
@@ -39,6 +43,14 @@ export function ShotCamera({
   /** What to photograph; the cleaning hint when left out. */
   hint?: string;
   busy: boolean;
+  /** The front lens looks at the person beside the phone (ADR-0398). */
+  facing?: 'back' | 'front';
+  /** Why the camera is asked for; the cleaning wording when left out. */
+  permissionHint?: string;
+  /** A named button in place of the round shutter: the press takes the photo and sends it. */
+  action?: { label: string; sending: string; color: string; onFailed: () => void };
+  /** What went wrong with the last press, shown over the picture (a toast stays under it). */
+  problem?: string | null;
   onShot: (shot: Shot) => void;
   onClose: () => void;
 }) {
@@ -61,9 +73,10 @@ export function ShotCamera({
           height: photo.height,
           shotAt: new Date().toISOString(),
         });
-      }
+      } else action?.onFailed();
     } catch {
       // A photo that failed is simply not there; the person presses again.
+      action?.onFailed();
     } finally {
       setShooting(false);
     }
@@ -87,7 +100,7 @@ export function ShotCamera({
             <EmptyState
               icon={<Camera size={48} strokeWidth={1.5} color={colors.input} />}
               title={t('mobile.scan.permission')}
-              hint={t('mobile.facility.camera.permissionHint')}
+              hint={permissionHint ?? t('mobile.facility.camera.permissionHint')}
             />
             {permission.canAskAgain ? (
               <PillButton title={t('mobile.scan.allow')} onPress={() => void requestPermission()} />
@@ -104,7 +117,7 @@ export function ShotCamera({
         <View style={styles.root}>
           <StatusBar style="light" />
           {visible ? (
-            <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" />
+            <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} />
           ) : null}
           <Pressable
             accessibilityRole="button"
@@ -129,25 +142,41 @@ export function ShotCamera({
               { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
             ]}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('mobile.facility.camera.shoot')}
-              accessibilityState={{ disabled: shooting || busy, busy: shooting || busy }}
-              disabled={shooting || busy}
-              onPress={() => void shoot()}
-              style={({ pressed }) => [
-                styles.shutter,
-                (pressed || shooting || busy) && styles.shutterDown,
-              ]}
-            >
-              <View style={styles.shutterCore} />
-            </Pressable>
+            {problem ? (
+              <View accessibilityRole="alert" style={styles.problem}>
+                <Text style={[type.body, styles.problemText]}>{problem}</Text>
+              </View>
+            ) : null}
+            {action ? (
+              <PillButton
+                title={action.label}
+                icon={<Camera size={22} strokeWidth={2.2} color={colors.primaryForeground} />}
+                height={60}
+                disabled={shooting || busy}
+                onPress={() => void shoot()}
+                style={[styles.action, { backgroundColor: action.color }]}
+              />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('mobile.facility.camera.shoot')}
+                accessibilityState={{ disabled: shooting || busy, busy: shooting || busy }}
+                disabled={shooting || busy}
+                onPress={() => void shoot()}
+                style={({ pressed }) => [
+                  styles.shutter,
+                  (pressed || shooting || busy) && styles.shutterDown,
+                ]}
+              >
+                <View style={styles.shutterCore} />
+              </Pressable>
+            )}
           </View>
           {busy ? (
             <View style={styles.sending}>
               <ActivityIndicator color={colors.primaryForeground} size="large" />
               <Text style={[type.heading, styles.sendingText]}>
-                {t('mobile.facility.camera.sending')}
+                {action?.sending ?? t('mobile.facility.camera.sending')}
               </Text>
             </View>
           ) : null}
@@ -191,6 +220,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: spacing.lg,
   },
+  problem: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.field,
+    backgroundColor: colors.card,
+  },
+  problemText: { color: colors.destructive, textAlign: 'center' },
+  action: { alignSelf: 'stretch', marginHorizontal: spacing.lg },
   shutter: {
     width: SHUTTER,
     height: SHUTTER,

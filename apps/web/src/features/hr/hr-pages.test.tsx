@@ -191,6 +191,8 @@ const event = (fields: Partial<Schemas['AttendanceEvent']>): Schemas['Attendance
   deleteReason: null,
   offlineArrivedAt: null,
   offlineClock: null,
+  photoUrl: null,
+  reviewedAt: null,
   ...fields,
 });
 const EVENTS = [
@@ -512,5 +514,71 @@ describe('«Ирцийн тохиргоо»', () => {
       }),
     ).toBeDisabled();
     expect(employees.queryByRole('button', { name: /^Засах:/ })).toBeNull();
+  });
+});
+
+describe('«Зурагтай ирц» (ADR-0398)', () => {
+  const punch = (fields: Partial<Schemas['PhotoPunch']> = {}): Schemas['PhotoPunch'] => ({
+    event: event({ id: 300, source: 'COLLEAGUE', photoUrl: '/api/v1/files/public/300' }),
+    status: 'PENDING',
+    fullName: 'Нярав Дорж',
+    cardPhotoUrl: null,
+    registeredByName: 'Нягтлан Сараа',
+    reviewedByName: null,
+    ...fields,
+  });
+  const words = mn.hr.photoPunches;
+  const named = (text: string) => text.replace('{{name}}', 'Нярав Дорж');
+  const LIST = 'GET /api/v1/hr/attendance/photo-punches';
+
+  it('opens on what waits and confirms the person on the photo', async () => {
+    let waiting = [punch()];
+    const fetchMock = signedIn(HR_USER, {
+      ...routes(),
+      [LIST]: () => json(waiting),
+      'POST /api/v1/hr/attendance/photo-punches/300/confirm': () => {
+        waiting = [];
+        return json(punch({ status: 'CONFIRMED' }));
+      },
+    });
+    renderApp('/hr/attendance/photos', fetchMock);
+    const user = userEvent.setup();
+    expect(await screen.findByAltText(named(words.photoOf))).toHaveAttribute(
+      'src',
+      '/api/v1/files/public/300',
+    );
+    expect(screen.getByText(words.noCard)).toBeInTheDocument();
+    const [read] = calls(fetchMock, 'GET', '/api/v1/hr/attendance/photo-punches');
+    expect(read?.url).toContain('status=PENDING');
+    await user.click(screen.getByRole('button', { name: named(words.confirmFor) }));
+    expect(await screen.findByText(words.empty)).toBeInTheDocument();
+  });
+
+  it('rejects somebody else’s photo with a reason', async () => {
+    const path = '/api/v1/hr/attendance/photo-punches/300/reject';
+    const fetchMock = signedIn(HR_USER, {
+      ...routes(),
+      [LIST]: () => json([punch()]),
+      [`POST ${path}`]: () => json(punch({ status: 'REJECTED' })),
+    });
+    renderApp('/hr/attendance/photos', fetchMock);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: named(words.rejectFor) }));
+    const dialog = within(await screen.findByRole('dialog', { name: words.rejectTitle }));
+    await user.click(dialog.getByRole('button', { name: words.reject }));
+    await waitFor(() => expect(calls(fetchMock, 'POST', path)).toHaveLength(1));
+    expect(await bodyOf(calls(fetchMock, 'POST', path)[0])).toEqual({
+      reason: words.rejectDefault,
+    });
+  });
+
+  it('gives a viewer the photos without the decision', async () => {
+    renderApp(
+      '/hr/attendance/photos',
+      signedIn(VIEWER, { ...routes(), [LIST]: () => json([punch()]) }),
+    );
+    expect(await screen.findByAltText(named(words.photoOf))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: named(words.confirmFor) })).toBeNull();
+    expect(screen.queryByRole('button', { name: named(words.rejectFor) })).toBeNull();
   });
 });

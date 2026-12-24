@@ -318,6 +318,34 @@ function EventsSheet(props: {
                         )}
                       </span>
                     ) : null}
+                    {/* Registered on a colleague's phone (ADR-0398): the photo opens in full. */}
+                    {event.photoUrl ? (
+                      <a
+                        href={event.photoUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 block w-fit"
+                      >
+                        <img
+                          src={event.photoUrl}
+                          alt={t('hr.photoPunches.taken')}
+                          loading="lazy"
+                          className="h-16 rounded-md bg-muted object-contain"
+                        />
+                      </a>
+                    ) : null}
+                    {event.photoUrl && !struck ? (
+                      <span
+                        className={cn(
+                          'block text-xs',
+                          event.reviewedAt ? 'text-success' : 'text-warning',
+                        )}
+                      >
+                        {t(
+                          `hr.photoPunches.statuses.${event.reviewedAt ? 'CONFIRMED' : 'PENDING'}`,
+                        )}
+                      </span>
+                    ) : null}
                   </TableCell>
                   <TableCell>{event.siteName ?? t('common.none')}</TableCell>
                   <TableCell className="text-right font-mono">

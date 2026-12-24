@@ -5,6 +5,7 @@ import {
   hoursAndMinutes,
   isWorkday,
   minutesOf,
+  photoPunchStatus,
   requestedPunch,
   summarizeDay,
   timeOf,
@@ -128,5 +129,15 @@ describe('a requested punch on a day that has punches', () => {
     expect(ask(full, 'OUT', '13:00')).toBe('INSIDE');
     expect(ask(full, 'IN', '14:00')).toBe('INSIDE');
     expect(ask([], 'OUT', '18:00')).toBe('ORDER');
+  });
+});
+
+describe('photoPunchStatus', () => {
+  it('waits until HR decides, and a strike-out wins over a confirmation', () => {
+    const at = new Date('2026-12-25T01:00:00Z');
+    expect(photoPunchStatus({ reviewedAt: null, deletedAt: null })).toBe('PENDING');
+    expect(photoPunchStatus({ reviewedAt: at, deletedAt: null })).toBe('CONFIRMED');
+    expect(photoPunchStatus({ reviewedAt: at, deletedAt: at })).toBe('REJECTED');
+    expect(photoPunchStatus({ reviewedAt: null, deletedAt: at })).toBe('REJECTED');
   });
 });
