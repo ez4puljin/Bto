@@ -197,6 +197,7 @@ const ORDER: Schemas['SalesOrderDetail'] = {
       toStageName: 'ХТ Захиалга',
       actorId: 3,
       actorName: 'Оффис Сараа',
+      auto: false,
       createdAt: STAMP,
     },
     {
@@ -206,6 +207,7 @@ const ORDER: Schemas['SalesOrderDetail'] = {
       toStageName: 'Нярав Хяналт',
       actorId: 1,
       actorName: 'Систем Админ',
+      auto: false,
       createdAt: LATER,
     },
   ],
