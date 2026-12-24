@@ -185,6 +185,8 @@ export const payrollPositionKpis = pgTable(
     items: jsonValue('items').notNull(),
     /** ADR-0391: the planned hours a holder misses are taken off the base salary. */
     deductAttendance: boolean('deduct_attendance').notNull().default(false),
+    /** ADR-0400: false = its holders are on no month's run (paid by the turn, not the month). */
+    monthlyRun: boolean('monthly_run').notNull().default(true),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },

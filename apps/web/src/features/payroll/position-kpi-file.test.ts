@@ -14,6 +14,7 @@ const position = (values: Partial<PayrollPositionPay> = {}): PayrollPositionPay 
   employeeCount: 2,
   baseSalary: '1000.00',
   deductAttendance: true,
+  monthlyRun: false,
   items: [
     {
       key: 'k1',
@@ -52,10 +53,11 @@ describe('positions’ KPI file (ADR-0385)', () => {
 
   it('carries whether missed hours leave the salary, and reads a file that does not say', () => {
     const file = positionKpiFile([position()], new Map());
-    expect(file.positions[0]?.deductAttendance).toBe(true);
-    const { deductAttendance: _, ...old } = file.positions[0]!;
+    expect(file.positions[0]).toMatchObject({ deductAttendance: true, monthlyRun: false });
+    const { deductAttendance: _, monthlyRun: __, ...old } = file.positions[0]!;
     const read = readPositionKpiFile(JSON.stringify({ ...file, positions: [old] }));
     expect(read?.positions[0]?.deductAttendance).toBeUndefined();
+    expect(read?.positions[0]?.monthlyRun).toBeUndefined();
   });
 
   it('carries a race’s prizes, and refuses a race without any', () => {

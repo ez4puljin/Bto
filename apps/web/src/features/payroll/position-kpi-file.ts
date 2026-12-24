@@ -47,6 +47,8 @@ const fileSchema = z.object({
         baseSalary: z.string().regex(PAYROLL_AMOUNT_PATTERN),
         /** Absent in a file from before ADR-0391: the position keeps its own. */
         deductAttendance: z.boolean().optional(),
+        /** Absent in a file from before ADR-0400: the position keeps its own. */
+        monthlyRun: z.boolean().optional(),
         items: z.array(itemSchema),
       }),
     )
@@ -70,6 +72,7 @@ export function positionKpiFile(
         name: position.name,
         baseSalary: position.baseSalary,
         deductAttendance: position.deductAttendance,
+        monthlyRun: position.monthlyRun,
         items: position.items.map((item) => ({
           name: item.name,
           source: item.source,

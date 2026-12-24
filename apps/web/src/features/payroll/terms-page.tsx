@@ -558,6 +558,8 @@ export function PayrollTermsPage() {
                   <TableCell>
                     {!row.hasTerms ? (
                       <Badge variant="warning">{t('payroll.web.staff.noSalary')}</Badge>
+                    ) : row.active && !row.onMonthlyRun ? (
+                      <Badge variant="outline">{t('payroll.web.terms.statusOffRun')}</Badge>
                     ) : row.active ? (
                       <Badge variant="success">{t('payroll.web.terms.statusActive')}</Badge>
                     ) : (
