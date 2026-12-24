@@ -1639,6 +1639,13 @@
       "when": 1798144743807,
       "tag": "0248_card_advance",
       "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "7",
+      "when": 1798148754081,
+      "tag": "0249_off_monthly_run",
+      "breakpoints": true
     }
   ]
 }

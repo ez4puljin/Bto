@@ -25,6 +25,7 @@ const CASHIER: Schemas['PayrollPositionPay'] = {
   employeeCount: 2,
   baseSalary: '1000000.00',
   deductAttendance: false,
+  monthlyRun: true,
   items: [
     {
       key: 'sales',
@@ -54,6 +55,7 @@ const DRIVER: Schemas['PayrollPositionPay'] = {
   employeeCount: 0,
   baseSalary: '0.00',
   deductAttendance: false,
+  monthlyRun: true,
   items: [],
   kpiMonthlyTotal: '0.00',
   monthlyTotal: '0.00',
@@ -71,14 +73,22 @@ const routes = () => ({
 
 describe('«Албан тушаалын KPI» (ADR-0378)', () => {
   it('lists each position’s base salary, KPI items with their threshold, and totals', async () => {
-    renderApp('/hr/payroll/positions', signedIn(HR, routes()));
+    renderApp(
+      '/hr/payroll/positions',
+      signedIn(HR, {
+        ...routes(),
+        'GET /api/v1/payroll/positions': () => json([CASHIER, { ...DRIVER, monthlyRun: false }]),
+      }),
+    );
     const row = within((await screen.findByText('Ахлах кассчин')).closest('tr') as HTMLElement);
+    expect(row.queryByText(text.offMonthlyRun)).not.toBeInTheDocument();
     expect(row.getByText('Борлуулалт (80%)')).toBeInTheDocument();
     expect(row.getByText('1,000,000')).toBeInTheDocument();
     expect(row.getByText('200,000')).toBeInTheDocument();
     expect(row.getByText('1,200,000')).toBeInTheDocument();
     const empty = within(screen.getByText('Жолооч').closest('tr') as HTMLElement);
     expect(empty.getByText(text.none)).toBeInTheDocument();
+    expect(empty.getByText(text.offMonthlyRun)).toBeInTheDocument();
     // Nobody holds the position: there is nobody to give its amounts to.
     expect(
       empty.getByRole('button', { name: text.applyFor.replace('{{name}}', 'Жолооч') }),
@@ -112,6 +122,7 @@ describe('«Албан тушаалын KPI» (ADR-0378)', () => {
     await user.selectOptions(await dialog.findByLabelText(at(text.evaluatorUserFor)), '9');
     await user.selectOptions(dialog.getByLabelText(at(text.frequencyFor)), 'QUARTERLY');
     await user.click(dialog.getByRole('checkbox', { name: text.deductAttendance }));
+    await user.click(dialog.getByRole('checkbox', { name: text.monthlyRun }));
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
     await waitFor(() =>
       expect(calls(fetchMock, 'PUT', '/api/v1/payroll/positions/4')).toHaveLength(1),
@@ -119,6 +130,7 @@ describe('«Албан тушаалын KPI» (ADR-0378)', () => {
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/positions/4')[0])).toEqual({
       baseSalary: '1000000',
       deductAttendance: true,
+      monthlyRun: false,
       items: [
         {
           key: 'sales',

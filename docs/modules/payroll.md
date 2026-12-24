@@ -12,6 +12,12 @@
 - Every holder of `hr.payroll.score` still scores every manual item once a month; a daily or weekly one is rated by its evaluator (ADR-0385, below).
 - Web: «Цалин → Албан тушаалын KPI» (`apps/web/src/features/payroll/position-kpis-page.tsx`); the run's line window and «KPI оноо оруулах» show the threshold. Tests: `payroll-position-kpis.int-spec.ts`, `position-kpis-page.test.tsx`, the shared unit tests.
 
+### Positions paid outside the month (ADR-0400, migration `0249_off_monthly_run`)
+
+- `payroll_position_kpis.monthly_run` (default true; `monthlyRun` on `PositionPay`, optional on its `PUT` and in the position file): false = the holders are on no run. `syncTermsInTx` and `salaryChangedInTx` ask `PayrollPositionKpisService.offRunPositions`.
+- A save that changes it calls the hook `useMonthlyRunChanged` that `PayrollRunsService` registers: the holders' lines leave or join every run that is not APPROVED (REVIEW → DRAFT), audited as RECOMPUTE with who came and went.
+- `Terms.onMonthlyRun` says it on «Ажилтнуудын цалин». Plans, scores, ratings, «Миний KPI» and pending source deductions are untouched. The pay of a turn is not built yet.
+
 ### KPI ratings (ADR-0385, migration `0238_kpi_ratings`)
 
 - `payroll_kpi_ratings`: one row per (user, `item_key`, `period_date`): `outcome` GOOD / FAIR / POOR / NOT_WORKED, `comment`, `rated_by` / `rated_at`, `history` jsonb (the earlier answers), the item's name, position and frequency as rated. `payroll_kpi_rating_photos`: `rating_id` (NULL until a rating takes it), `file_id`, `taken_by`. `REVOKE DELETE, TRUNCATE` on the ratings. `payroll_settings.kpi_from` (date, NULL = every day counts), `payroll_line_items.basis` jsonb.

@@ -23,6 +23,7 @@ interface PositionPayJson {
   baseSalary: string;
   kpiMonthlyTotal: string;
   monthlyTotal: string;
+  monthlyRun: boolean;
   items: ItemJson[];
 }
 interface LineItemJson {
@@ -454,6 +455,89 @@ describe('payroll: a position’s KPI definitions', () => {
     expect(lineOf(await run(created.id), anna).items[2]?.earned).toBe('0.00');
     await score(created.id, quarterly.id, '60');
     expect(lineOf(await run(created.id), anna).items[2]?.earned).toBe('90000.00');
+  });
+
+  it('takes the holders of a position paid outside the month off every open run (ADR-0400)', async () => {
+    const definition = (
+      await http()
+        .get(api(`/positions/${positionId}`))
+        .set(bearer(admin))
+        .expect(200)
+    ).body as PositionPayJson;
+    expect(definition.monthlyRun).toBe(true);
+    const save = async (over: Record<string, unknown>) =>
+      (
+        await http()
+          .put(api(`/positions/${positionId}`))
+          .set(bearer(admin))
+          .send({
+            baseSalary: definition.baseSalary,
+            items: definition.items.map((entry) => back(entry)),
+            ...over,
+          })
+          .expect(200)
+      ).body as PositionPayJson;
+    const runs = (await http().get(api('/runs')).set(bearer(admin)).expect(200)).body as {
+      id: number;
+      month: string;
+    }[];
+    const idOf = (month: string): number => {
+      const found = runs.find((entry) => entry.month === month);
+      if (!found) throw new Error(`no run of ${month}`);
+      return found.id;
+    };
+    const holders = async (runId: number) =>
+      (await run(runId)).lines
+        .map((entry) => entry.userId)
+        .filter((userId) => userId === anna || userId === bold)
+        .sort((a, b) => a - b);
+    const both = [anna, bold].sort((a, b) => a - b);
+    expect(await holders(idOf(MONTH))).toEqual(both);
+
+    // An approved month never changes.
+    await db.execute(sql`UPDATE payroll_runs
+        SET status = 'APPROVED', submitted_by = ${managerId}, submitted_at = now(),
+            approved_by = ${managerId}, approved_at = now()
+      WHERE id = ${idOf(QUARTER_END)}`);
+    // A run under review goes back to HR: it is not what was sent any more.
+    await db.execute(sql`UPDATE payroll_runs
+        SET status = 'REVIEW', submitted_by = ${managerId}, submitted_at = now()
+      WHERE id = ${idOf(MONTH)}`);
+    expect((await save({ monthlyRun: false })).monthlyRun).toBe(false);
+    expect(await holders(idOf(MONTH))).toEqual([]);
+    expect(await run(idOf(MONTH))).toMatchObject({ status: 'DRAFT' });
+    expect(await holders(idOf(QUARTER_END))).toEqual(both);
+    const terms = await http()
+      .get(api(`/terms/${anna}`))
+      .set(bearer(admin))
+      .expect(200);
+    expect(terms.body).toMatchObject({ active: true, onMonthlyRun: false });
+
+    // Neither a refresh of the terms nor a save without the field brings them back.
+    await http()
+      .post(api(`/runs/${idOf(MONTH)}/recompute`))
+      .set(bearer(admin))
+      .send({ refreshTerms: true })
+      .expect(200);
+    expect(await holders(idOf(MONTH))).toEqual([]);
+    expect((await save({})).monthlyRun).toBe(false);
+    expect(await holders(idOf(MONTH))).toEqual([]);
+
+    // Their KPIs still stand on their own page.
+    const { rows } = await db.execute<{ username: string; phone: string }>(
+      sql`SELECT username, phone FROM users WHERE id = ${anna}`,
+    );
+    const mine = await login(app, { ...rows[0]!, password: 'Position-2026' });
+    const kpis = await http()
+      .get(api(`/me/kpi?month=${MONTH}`))
+      .set(bearer(mine.accessToken))
+      .expect(200);
+    expect((kpis.body as { items: unknown[] }).items).toHaveLength(2);
+
+    // Back on the run: the lines come again, computed.
+    expect((await save({ monthlyRun: true })).monthlyRun).toBe(true);
+    expect(await holders(idOf(MONTH))).toEqual(both);
+    expect(lineOf(await run(idOf(MONTH)), anna).gross).toBe('1000000.00');
   });
 
   it('gives the holders the position’s amounts only when HR applies them', async () => {
