@@ -2,6 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
+import { ReceivingFiguresService } from '../../src/modules/inventory';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
 import { expectReconciled, inventoryApi, postReceipt } from '../harness/inventory';
@@ -183,6 +184,7 @@ describe('a posted receipt’s line moves to another warehouse', () => {
         await http()
           .put(`/api/v1/receipts/${id}/costs`)
           .set(bearer(admin))
+          .set(idempotency())
           .send({
             costingVersion: 0,
             lines: posted.lines.map((line, index) => ({
@@ -210,8 +212,6 @@ describe('a posted receipt’s line moves to another warehouse', () => {
       expect(await factsOf(id)).toEqual(before);
       expect(Number(await onHand(store))).toBe(hall + 10);
       expect(Number(await onHand(first))).toBe(source - 10);
-      const { ReceivingFiguresService } =
-        await import('../../src/modules/inventory/services/receiving-figures.service');
       const edits = await app
         .get(ReceivingFiguresService, { strict: false })
         .receiptEdits({ from: '2000-01-01', to: '2999-12-31' });
