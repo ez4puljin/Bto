@@ -93,17 +93,6 @@ describe('a posted receipt’s line moves to another warehouse', () => {
     const [big, small] = posted.lines;
     if (!big || !small) throw new Error('two lines expected');
 
-    // A wholesale line does not move into a store.
-    await revise(id, [
-      {
-        lineId: big.id,
-        productUnitId: unitOf(item, 'PCS').id,
-        enteredQty: '160',
-        warehouseId: store,
-      },
-      { lineId: small.id, productUnitId: unitOf(item, 'PCS').id, enteredQty: '40' },
-    ]).expect(422);
-
     const moved = (
       await revise(id, [
         {
@@ -136,4 +125,97 @@ describe('a posted receipt’s line moves to another warehouse', () => {
       { warehouse_id: second, q: '160.000' },
     ]);
   });
+
+  /** Everything of the receipt that a move must leave alone. */
+  const factsOf = async (id: number) => {
+    const header = await sql.query(
+      `SELECT number, supplier_doc_date::text, effective_date::text, posted_at, posted_by,
+              costing_status, costed_at, costed_by, note, note_total_qty, note_total_amount,
+              vat_rate_pct, payment_method
+         FROM goods_receipts WHERE id = $1`,
+      [id],
+    );
+    const lines = await sql.query(
+      `SELECT l.product_id, l.product_unit_id, l.entered_qty, l.qty_base, l.doc_unit_price,
+              l.doc_amount, l.free_goods, l.sale_price, l.checked_at, l.printed_unit_price,
+              l.printed_price_factor, v.doc_amount AS costed, v.discount_amount
+         FROM goods_receipt_lines l
+         LEFT JOIN LATERAL (
+           SELECT doc_amount, discount_amount FROM stock_valuation_adjustments a
+            WHERE a.doc_type = 'GR' AND a.doc_id = l.receipt_id AND a.doc_line_id = l.id
+            ORDER BY a.id DESC LIMIT 1) v ON true
+        WHERE l.receipt_id = $1 AND l.superseded_at IS NULL ORDER BY l.qty_base DESC`,
+      [id],
+    );
+    const items = await sql.query(
+      `SELECT count(*)::int AS prices FROM base_price_events WHERE receipt_id = $1`,
+      [id],
+    );
+    const owed = await sql.query(
+      `SELECT coalesce(sum(credit - debit), 0)::text AS owed FROM fin.journal_lines
+        WHERE party_id IS NOT NULL`,
+    );
+    return { header: header.rows, lines: lines.rows, items: items.rows, owed: owed.rows };
+  };
+
+  it.each([false, true])(
+    'moves into a hall and changes nothing but the place (prices confirmed: %s)',
+    async (costed) => {
+      await inventoryApi(app, admin).setHome(item.id, first);
+      const unit = unitOf(item, 'PCS').id;
+      const draft = await http()
+        .post('/api/v1/receipts')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          supplierId,
+          lines: [
+            { productUnitId: unit, enteredQty: '7', docAmount: '10000' },
+            { productUnitId: unit, enteredQty: '3', docAmount: '1000' },
+          ],
+        })
+        .expect(201);
+      const id = (draft.body as { id: number }).id;
+      await postReceipt(app, admin, id);
+      const posted = (await http().get(`/api/v1/receipts/${id}`).set(bearer(admin)).expect(200))
+        .body as ReceiptJson;
+      if (costed) {
+        await http()
+          .put(`/api/v1/receipts/${id}/costs`)
+          .set(bearer(admin))
+          .send({
+            costingVersion: 0,
+            lines: posted.lines.map((line, index) => ({
+              lineId: line.id,
+              amount: index === 0 ? '10000' : '1000',
+            })),
+            discounts: [{ kind: 'NOTE', amount: '100' }],
+          })
+          .expect(200);
+      }
+      const before = await factsOf(id);
+      const hall = Number(await onHand(store));
+      const source = Number(await onHand(first));
+
+      await revise(
+        id,
+        posted.lines.map((line) => ({
+          lineId: line.id,
+          productUnitId: unit,
+          enteredQty: line.enteredQty,
+          warehouseId: store,
+        })),
+      ).expect(200);
+
+      expect(await factsOf(id)).toEqual(before);
+      expect(Number(await onHand(store))).toBe(hall + 10);
+      expect(Number(await onHand(first))).toBe(source - 10);
+      const { ReceivingFiguresService } =
+        await import('../../src/modules/inventory/services/receiving-figures.service');
+      const edits = await app
+        .get(ReceivingFiguresService, { strict: false })
+        .receiptEdits({ from: '2000-01-01', to: '2999-12-31' });
+      expect(edits.filter((edit) => edit.receiptId === id)).toEqual([]);
+    },
+  );
 });
