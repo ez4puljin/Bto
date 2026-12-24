@@ -19,7 +19,6 @@ import {
   useStoreProductsOf,
   useStoreQuote,
 } from '../../../src/api/customer';
-import { problemFrom } from '../../../src/api/problem';
 import { type CartLine, linesOf } from '../../../src/cart/cart';
 import { useCustomerSendOrder } from '../../../src/cart/use-customer-send';
 import { creditWarningOf } from '../../../src/customer/account';
@@ -32,7 +31,10 @@ import {
   quotedLine,
   quoteFor,
 } from '../../../src/customer/shop';
+import { isEstimated } from '../../../src/customer/kept-shop';
 import { CreditNote } from '../../../src/customer/shop-credit';
+import { unpricedCount } from '../../../src/offline/estimate';
+import { EstimateNote } from '../../../src/offline/kept-note';
 import { lineStockNote } from '../../../src/customer/stock';
 import { formatMnt } from '../../../src/format/format';
 import { useUnitWords } from '../../../src/shop/unit-words';
@@ -41,13 +43,14 @@ import { useShop } from '../../../src/state/shop';
 import { colors, fonts, radii, spacing, tabular, type } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
 import { Separator } from '../../../src/ui/grouped';
-import { EmptyState, ProblemText } from '../../../src/ui/kit';
+import { EmptyState } from '../../../src/ui/kit';
 import { Page, SectionHeader } from '../../../src/ui/layout';
 import { usePendingWords } from '../../../src/customer/pending-words';
 import { PendingSendView } from '../../../src/ui/pending-send';
 import { HeaderTextButton, StoreHeader } from '../../../src/ui/store-header';
 import { useStoreTabBarInset } from '../../../src/ui/store-tab-bar';
 import { Text } from '../../../src/ui/text';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 /**
  * «Сагс» of «Bto300» (the Cart board, ADR-0079 #5): why the office may not confirm yet (the store
@@ -95,7 +98,12 @@ export default function StoreCartScreen() {
     );
   }
 
-  const unpriced = answered !== null && answered.quote.lines.some((line) => !line.priced);
+  const estimated = answered !== null && isEstimated(answered);
+  const unpriced =
+    answered !== null && !estimated && answered.quote.lines.some((line) => !line.priced);
+  const totalText = quote.data
+    ? t('pricing.money', { amount: formatMnt(quote.data.quote.total) })
+    : '';
   const discount = answered ? new Decimal(answered.quote.discountTotal) : new Decimal(0);
   const orderDeals = orderDealHintsOf(answered?.orderDeals ?? []);
 
@@ -195,7 +203,9 @@ export default function StoreCartScreen() {
             <Text style={type.heading}>{t('mobile.cart.total')}</Text>
             <Text style={[styles.total, !answered && styles.stale]}>
               {quote.data
-                ? t('pricing.money', { amount: formatMnt(quote.data.quote.total) })
+                ? estimated
+                  ? t('mobile.orders.approx', { amount: totalText })
+                  : totalText
                 : t('common.none')}
             </Text>
           </View>
@@ -211,10 +221,14 @@ export default function StoreCartScreen() {
             </>
           ) : null}
           <Separator />
-          <Text style={[type.secondary, styles.note]}>{t('mobile.customer.cart.priceNote')}</Text>
+          {estimated ? (
+            <EstimateNote unpriced={unpricedCount(answered.quote)} style={styles.note} />
+          ) : (
+            <Text style={[type.secondary, styles.note]}>{t('mobile.customer.cart.priceNote')}</Text>
+          )}
         </View>
 
-        {quote.error ? <ProblemText problem={problemFrom(quote.error)} /> : null}
+        <ReadProblem error={quote.error} />
         {unpriced ? (
           <Text style={[type.secondary, styles.warning]}>{t('mobile.customer.cart.unpriced')}</Text>
         ) : null}

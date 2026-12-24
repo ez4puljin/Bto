@@ -74,8 +74,8 @@ export const secureTokenStore: TokenStore = {
 };
 
 /**
- * Who signed in, as `GET /auth/me` last answered (`bto.identity.v1:<server>:<userId>`): the staff
- * app opens from it when the server does not answer (owner 2026-11-19). The user and the rights,
+ * Who signed in, as the server last answered (`bto.identity.v1:<server>:<userId>`): either app
+ * opens from it when the server does not answer (owner 2026-11-19; «Оргил», ADR-0397). The user and the rights,
  * no token; cleared when the session ends.
  */
 export const identityStore: IdentityStore = {

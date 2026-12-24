@@ -29,6 +29,14 @@ export function setUpWeb(): void {
     });
   }
 
+  // «Оргил» opens without the server (ADR-0397): `public-bto300/sw.js` keeps the page and its
+  // files in the browser. A browser that refuses it works as before, with the server only.
+  if (APP.variant === 'customer' && base !== '' && 'serviceWorker' in navigator) {
+    void navigator.serviceWorker
+      .register(`${base}/sw.js`, { scope: `${base}/`, updateViaCache: 'none' })
+      .catch(() => undefined);
+  }
+
   // «Оргил» is a shop: its shelves may fill a computer's window. The staff app may not.
   if (APP.variant === 'staff') standAsPhoneColumn();
 

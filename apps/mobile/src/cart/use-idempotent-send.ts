@@ -43,6 +43,9 @@ export interface Sender<O> {
 const WAIT_MS = 1_500;
 const WAITS = 4;
 
+/** The keys being sent now, by a button or by itself: one send at a time for each. */
+const busy = new Set<string>();
+
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The shop's pending send: the cart's (ADR-0061 #8). */
@@ -109,10 +112,16 @@ export function useIdempotentSend<B, O>({
     setSending(true);
     try {
       const next = pendingFor(pending, body, Crypto.randomUUID, new Date());
-      await setPending(next);
-      const result = await post(next);
-      await finish(result);
-      return result;
+      if (busy.has(next.key)) return null;
+      busy.add(next.key);
+      try {
+        await setPending(next);
+        const result = await post(next);
+        await finish(result);
+        return result;
+      } finally {
+        busy.delete(next.key);
+      }
     } finally {
       setSending(false);
     }
@@ -120,13 +129,15 @@ export function useIdempotentSend<B, O>({
 
   /** Repeats a pending send with its own key and body (the answer was lost). */
   const resend = async (): Promise<SendResult<O> | null> => {
-    if (!pending || sending) return null;
+    if (!pending || sending || busy.has(pending.key)) return null;
+    busy.add(pending.key);
     setSending(true);
     try {
       const result = await post(pending);
       await finish(result);
       return result;
     } finally {
+      busy.delete(pending.key);
       setSending(false);
     }
   };

@@ -5,13 +5,12 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type StoreBankAccount, useBankAccounts } from '../api/customer';
-import { problemFrom } from '../api/problem';
 import { colors, fonts, radii, spacing, storeType, tabular, type } from '../theme/tokens';
-import { ProblemText } from '../ui/kit';
 import { Sheet, SheetClose, SheetHeader } from '../ui/sheet';
 import { Text } from '../ui/text';
 import { ibanInGroups } from './account';
 import { splitAround } from './money';
+import { ReadProblem } from './read-problem';
 
 /** How long a copy button says «Хуулсан». */
 const COPIED_MS = 2_000;
@@ -80,7 +79,7 @@ function BankList() {
       ]}
     >
       {banks.isLoading ? <ActivityIndicator style={styles.state} color={colors.primary} /> : null}
-      {banks.error ? <ProblemText problem={problemFrom(banks.error)} /> : null}
+      <ReadProblem error={banks.error} />
       {banks.isSuccess && accounts.length === 0 ? (
         <Text style={[type.row, styles.state, styles.center]}>
           {t('mobile.customer.account.bankInfo.empty')}

@@ -8,7 +8,6 @@ import {
   useStoreMe,
   useStoreOrders,
 } from '../../../src/api/customer';
-import { problemFrom } from '../../../src/api/problem';
 import { AccountPanel } from '../../../src/customer/account-panel';
 import { BankInfoSheet } from '../../../src/customer/bank-info-sheet';
 import { StoreOrderFilterSheet } from '../../../src/customer/order-filter-sheet';
@@ -35,13 +34,14 @@ import { DateRangeSheet } from '../../../src/orders/date-range-sheet';
 import { colors, radii, spacing, type } from '../../../src/theme/tokens';
 import { ActiveChip, ChoiceChip, PillButton } from '../../../src/ui/controls';
 import { Separator } from '../../../src/ui/grouped';
-import { EmptyState, ProblemText } from '../../../src/ui/kit';
+import { EmptyState } from '../../../src/ui/kit';
 import { Page } from '../../../src/ui/layout';
 import { StatRow } from '../../../src/ui/stat-row';
 import { HeaderIconButton, StoreHeader } from '../../../src/ui/store-header';
 import { useStoreTabBarInset } from '../../../src/ui/store-tab-bar';
 import { StoreTabs } from '../../../src/ui/store-tabs';
 import { Text } from '../../../src/ui/text';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 /** The days the page offers as chips (the Orders board); the calendar sets any other. */
 const PAGE_PRESETS: readonly RangePreset[] = ['today', 'week', 'month'];
@@ -196,8 +196,8 @@ export default function StoreOrdersScreen() {
           ]}
         />
       </View>
-      {me.error ? <ProblemText problem={problemFrom(me.error)} /> : null}
-      {orders.error ? <ProblemText problem={problemFrom(orders.error)} /> : null}
+      <ReadProblem error={me.error} />
+      <ReadProblem error={orders.error} />
     </View>
   );
 

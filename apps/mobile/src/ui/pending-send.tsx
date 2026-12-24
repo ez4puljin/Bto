@@ -14,6 +14,8 @@ export interface PendingSendWords {
   unknownHint: string;
   checkOrders: string;
   forgetHint: string;
+  /** While the server is away the order goes by itself later: said instead of «no answer». */
+  waiting?: { title: string; hint: string } | undefined;
 }
 
 /**
@@ -33,7 +35,7 @@ export function PendingSendView<O extends { id: number }>({
   words?: PendingSendWords;
 }) {
   const { t } = useTranslation();
-  const said = words ?? {
+  const said: PendingSendWords = words ?? {
     unknownHint: t('mobile.cart.unknownHint'),
     checkOrders: t('mobile.cart.checkOrders'),
     forgetHint: t('mobile.cart.forgetHint'),
@@ -60,8 +62,10 @@ export function PendingSendView<O extends { id: number }>({
 
   return (
     <View style={styles.card} accessibilityRole="alert">
-      <Text style={styles.title}>{t('mobile.cart.pendingTitle')}</Text>
-      <Text style={styles.body}>{unknown ? said.unknownHint : t('mobile.cart.pendingHint')}</Text>
+      <Text style={styles.title}>{said.waiting?.title ?? t('mobile.cart.pendingTitle')}</Text>
+      <Text style={styles.body}>
+        {said.waiting?.hint ?? (unknown ? said.unknownHint : t('mobile.cart.pendingHint'))}
+      </Text>
       <ProblemText problem={problem} />
       <PillButton
         title={t('mobile.cart.resend')}

@@ -20,7 +20,6 @@ import {
   useStoreProductsOf,
   useToggleFavourite,
 } from '../../../src/api/customer';
-import { problemFrom } from '../../../src/api/problem';
 import { lineOf } from '../../../src/cart/cart';
 import { DealNote } from '../../../src/customer/deal-note';
 import {
@@ -43,9 +42,10 @@ import { useCustomer } from '../../../src/state/session';
 import { useShop } from '../../../src/state/shop';
 import { colors, fonts, spacing, tabular, type } from '../../../src/theme/tokens';
 import { PillButton, Segmented } from '../../../src/ui/controls';
-import { EmptyState, ProblemText } from '../../../src/ui/kit';
+import { EmptyState } from '../../../src/ui/kit';
 import { Page } from '../../../src/ui/layout';
 import { Text } from '../../../src/ui/text';
+import { ReadProblem } from '../../../src/customer/read-problem';
 
 const MAX_QTY = 9999;
 const HERO_HEIGHT = 250;
@@ -116,7 +116,7 @@ export default function StoreProductScreen() {
         <StoreHeader title="" onBack={back} />
         <View style={styles.missing}>
           {query.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
-          {query.error ? <ProblemText problem={problemFrom(query.error)} /> : null}
+          <ReadProblem error={query.error} />
           {query.isSuccess && !product ? (
             <EmptyState
               icon={<Package size={44} strokeWidth={1.5} color={colors.input} />}
@@ -328,7 +328,7 @@ export default function StoreProductScreen() {
               </Text>
             </View>
           ) : null}
-          {quote.error ? <ProblemText problem={problemFrom(quote.error)} /> : null}
+          <ReadProblem error={quote.error} />
 
           {line && !locked ? (
             <Pressable

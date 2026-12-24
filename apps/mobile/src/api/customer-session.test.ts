@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CustomerSession, type StoredSession, type TokenStore } from './session';
+import {
+  CustomerSession,
+  type IdentityStore,
+  serverAway,
+  type StoredSession,
+  type TokenStore,
+} from './session';
 
 const SERVER = 'http://192.168.0.100:3301';
 let uuids = 0;
@@ -242,5 +248,85 @@ describe('the store’s session in «Bto300» (ADR-0079 #3, ADR-0082)', () => {
     expect(await flaky.login('99112233', 'delguur-nuuts-9')).toBeNull();
     expect(flaky.getSnapshot()).toEqual({ status: 'offline' });
     expect(store.value).toMatchObject({ userId: 12 });
+  });
+});
+
+describe('«Оргил» without the server (ADR-0397)', () => {
+  const kept = () => {
+    const values = new Map<string, unknown>();
+    const identity: IdentityStore = {
+      load: (server, userId) => Promise.resolve(values.get(`${server}:${userId}`) ?? null),
+      save: (server, userId, me) => {
+        values.set(`${server}:${userId}`, me);
+        return Promise.resolve();
+      },
+      clear: (server, userId) => {
+        values.delete(`${server}:${userId}`);
+        return Promise.resolve();
+      },
+    };
+    return { values, identity };
+  };
+
+  it('opens with the stored store, and is online again when the server answers', async () => {
+    const { server, store } = setup();
+    const { identity } = kept();
+    const make = () =>
+      new CustomerSession({
+        server: SERVER,
+        store,
+        fetch: (request) => server.fetch(request),
+        randomUUID,
+        now: () => server.now,
+        identity,
+        setTimer: () => 0,
+        clearTimer: () => undefined,
+      });
+    expect(await make().login('99112233', 'delguur-nuuts-9')).toBeNull();
+
+    server.offline = true;
+    const session = make();
+    await session.restore();
+    expect(session.getSnapshot()).toMatchObject({
+      status: 'signedIn',
+      offline: true,
+      me: { accountId: 12, store: { name: 'Номин дэлгүүр' } },
+    });
+
+    server.offline = false;
+    await session.reconnect();
+    const online = session.getSnapshot();
+    expect(online.status === 'signedIn' && online.offline === true).toBe(false);
+    session.dispose();
+  });
+
+  it('takes the tunnel’s 530 for no connection, and the server’s own 500 not', async () => {
+    const { server, store } = setup();
+    const original = server.fetch;
+    let status = 0;
+    const session = new CustomerSession({
+      server: SERVER,
+      store,
+      fetch: (request) =>
+        status === 0
+          ? original(request)
+          : Promise.resolve(new Response('error code: 1033', { status })),
+      randomUUID,
+      now: () => server.now,
+      identity: kept().identity,
+    });
+    await session.login('99112233', 'delguur-nuuts-9');
+    status = 500;
+    await session.client.GET('/api/v1/customer-app/me');
+    expect(session.getSnapshot()).not.toMatchObject({ offline: true });
+    status = 530;
+    await session.client.GET('/api/v1/customer-app/me');
+    expect(session.getSnapshot()).toMatchObject({ status: 'signedIn', offline: true });
+    session.dispose();
+  });
+
+  it('knows which answers mean the server is away', () => {
+    expect([0, 502, 503, 504, 520, 530].every(serverAway)).toBe(true);
+    expect([200, 401, 403, 409, 500, 501].some(serverAway)).toBe(false);
   });
 });

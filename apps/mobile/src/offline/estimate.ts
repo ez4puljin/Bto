@@ -1,7 +1,19 @@
 import type { components } from '@tugeel/api-client';
 import { Decimal } from '@tugeel/shared/money';
 import { type QuoteUnit, splitWholesale, unitPriceOf } from '@tugeel/shared/pricing';
-import type { KeptProduct } from './walk';
+
+type PricedUnit = components['schemas']['CustomerAppUnit'];
+
+/** What the estimate needs of a product: either app's row has it. */
+export interface PricedRow {
+  id: number;
+  basePrice: string | null;
+  dealPrice: string | null;
+  units: readonly Pick<
+    PricedUnit,
+    'id' | 'uomName' | 'factorToBase' | 'isBase' | 'wholesale' | 'basis'
+  >[];
+}
 
 type Quote = components['schemas']['Quote'];
 type QuoteLine = Quote['lines'][number];
@@ -21,7 +33,7 @@ export function unpricedCount(quote: MaybeEstimated | undefined): number {
 const ZERO = new Decimal(0);
 
 /** The product's units as the shared quote helpers take them. */
-function quoteUnits(product: KeptProduct): QuoteUnit[] {
+function quoteUnits(product: PricedRow): QuoteUnit[] {
   return product.units.map((unit) => ({
     unitId: unit.id,
     // The kept row has no unit-of-measure id; the unit's own id stands for it.
@@ -35,7 +47,7 @@ function quoteUnits(product: KeptProduct): QuoteUnit[] {
  * The whole pack the server splits a line by: the smallest pack the shop prices at the warehouse
  * price (`basis` WAREHOUSE); none when the product has no packs.
  */
-function wholeUnit(product: KeptProduct, units: readonly QuoteUnit[]): QuoteUnit | null {
+function wholeUnit(product: PricedRow, units: readonly QuoteUnit[]): QuoteUnit | null {
   const packs = product.units
     .filter((unit) => !unit.isBase && unit.basis === 'WAREHOUSE')
     .map((unit) => units.find((one) => one.unitId === unit.id))
@@ -51,7 +63,7 @@ function wholeUnit(product: KeptProduct, units: readonly QuoteUnit[]): QuoteUnit
  * bonuses: those are the server's. Unpriced when the row has no price for a part.
  */
 export function estimateLine(
-  product: KeptProduct,
+  product: PricedRow,
   productUnitId: number,
   qty: string,
 ): QuoteLine | null {
@@ -116,7 +128,7 @@ export function estimateLine(
 }
 
 function unpriced(
-  product: KeptProduct,
+  product: PricedRow,
   productUnitId: number,
   qty: Decimal,
   qtyBase: Decimal,
@@ -141,11 +153,11 @@ function unpriced(
  * whose product is not kept is unpriced. `today` is the phone's date in Ulaanbaatar.
  */
 export function estimateQuote(
-  products: readonly KeptProduct[],
+  products: readonly PricedRow[],
   lines: readonly { productUnitId: number; qty: string }[],
   today: string,
 ): MaybeEstimated {
-  const byUnit = new Map<number, KeptProduct>();
+  const byUnit = new Map<number, PricedRow>();
   for (const product of products) for (const unit of product.units) byUnit.set(unit.id, product);
   const out: QuoteLine[] = lines.map((line) => {
     const product = byUnit.get(line.productUnitId);

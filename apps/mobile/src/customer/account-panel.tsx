@@ -4,15 +4,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { STORE_KEY, useStoreBalance, useStoreMe } from '../api/customer';
-import { problemFrom } from '../api/problem';
 import { monthDay } from '../dates/calendar';
 import { formatMnt } from '../format/format';
 import { useCustomer } from '../state/session';
 import { colors, fonts, radii, spacing, tabular, type } from '../theme/tokens';
-import { ProblemText } from '../ui/kit';
 import { Text } from '../ui/text';
 import { creditBarOf, debtOf, settlementCardOf } from './account';
 import { StatementPanel } from './statement-panel';
+import { ReadProblem } from './read-problem';
 
 /**
  * «Тооцоо» (the Account board, ADR-0079 #7; redrawn by the owner's word 2026-11-06, ADR-0167), read
@@ -161,7 +160,7 @@ export function AccountPanel({ bottom }: { bottom: number }) {
       ) : balance.isLoading ? (
         <ActivityIndicator style={styles.loading} color={colors.primary} />
       ) : null}
-      {problem ? <ProblemText problem={problemFrom(problem)} /> : null}
+      <ReadProblem error={problem} />
       {settlement ? (
         <Text style={[type.secondary, styles.rule]}>
           {t(`mobile.customer.account.settleRule.${settlement.group}`)}

@@ -12,13 +12,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { type StoreStatement, type StoreStatementEntry, useStoreStatement } from '../api/customer';
-import { problemFrom } from '../api/problem';
 import { type DateRange, monthDay } from '../dates/calendar';
 import { formatMnt } from '../format/format';
 import { DateRangeSheet } from '../orders/date-range-sheet';
 import { colors, radii, spacing, storeType, tabular, type } from '../theme/tokens';
 import { ChoiceChip } from '../ui/controls';
-import { ProblemText } from '../ui/kit';
 import { Text } from '../ui/text';
 import { useTakerText } from './order-row';
 import { takerOf } from './orders';
@@ -30,6 +28,7 @@ import {
   statementLink,
   statementRange,
 } from './statement';
+import { ReadProblem } from './read-problem';
 
 /** «Дебит» and «Кредит»: «2,095,200» whole at 13 px; a larger amount shrinks to fit. */
 const AMOUNT = 60;
@@ -96,7 +95,7 @@ export function StatementPanel({ today }: { today: string }) {
       {statement.isLoading ? (
         <ActivityIndicator style={styles.loading} color={colors.primary} />
       ) : statement.error ? (
-        <ProblemText problem={problemFrom(statement.error)} />
+        <ReadProblem error={statement.error} />
       ) : data ? (
         <View style={statement.isPlaceholderData && styles.stale}>
           <StatementSum data={data} />

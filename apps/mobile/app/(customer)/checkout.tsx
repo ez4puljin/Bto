@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { CalendarDays, Check, ChevronRight, Info, Truck, Warehouse } from 'lucide-react-native';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +12,7 @@ import {
   useStoreMe,
   useStoreQuote,
 } from '../../src/api/customer';
-import { type AppProblem, problemFrom } from '../../src/api/problem';
+import { type AppProblem } from '../../src/api/problem';
 import { customerCartIssues, linesOf } from '../../src/cart/cart';
 import { useCustomerSendOrder } from '../../src/cart/use-customer-send';
 import { creditWarningOf } from '../../src/customer/account';
@@ -25,10 +25,13 @@ import {
   quickDays,
   quoteFor,
 } from '../../src/customer/shop';
+import { isEstimated, onPhoneDay } from '../../src/customer/kept-shop';
 import { CreditNote } from '../../src/customer/shop-credit';
 import { monthDay } from '../../src/dates/calendar';
-import { monthOf, weekdayOf } from '../../src/dates/dates';
+import { monthOf, ubDate, weekdayOf } from '../../src/dates/dates';
 import { formatMnt } from '../../src/format/format';
+import { unpricedCount } from '../../src/offline/estimate';
+import { EstimateNote } from '../../src/offline/kept-note';
 import { useCustomer } from '../../src/state/session';
 import { useShop } from '../../src/state/shop';
 import { colors, fonts, radii, shadows, spacing, tabular, type } from '../../src/theme/tokens';
@@ -43,6 +46,7 @@ import { PendingSendView } from '../../src/ui/pending-send';
 import { Sheet, SheetClose, SheetHeader } from '../../src/ui/sheet';
 import { PAYMENT_DOTS } from '../../src/ui/status';
 import { Text, TextInput } from '../../src/ui/text';
+import { ReadProblem } from '../../src/customer/read-problem';
 
 type Address = StoreCheckout['addresses'][number];
 
@@ -58,7 +62,7 @@ export default function StoreCheckoutScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { me } = useCustomer();
+  const { me, offline } = useCustomer();
   const { cart, dispatch, pending } = useShop();
   const store = useStoreMe();
   const options = useCheckoutOptions();
@@ -82,7 +86,14 @@ export default function StoreCheckoutScreen() {
   const noteRef = useRef<View>(null);
   const scrollY = useRef(0);
   const locked = pending !== null;
-  const data = options.data;
+  const data = useMemo(
+    () =>
+      options.data && offline
+        ? onPhoneDay(options.data, ubDate(new Date().toISOString()))
+        : options.data,
+    [options.data, offline],
+  );
+  const estimated = answered !== null && isEstimated(answered);
 
   // The store's default address and today, once the choices are known; a day out of range and an
   // address no longer live are replaced.
@@ -146,9 +157,10 @@ export default function StoreCheckoutScreen() {
   const tileNames = [t('mobile.days.today'), t('mobile.days.tomorrow'), t('mobile.days.dayAfter')];
   const otherDay =
     cart.deliveryDate && !tiles.includes(cart.deliveryDate) ? cart.deliveryDate : null;
-  const totalText = quote.data
+  const money = quote.data
     ? t('pricing.money', { amount: formatMnt(quote.data.quote.total) })
     : t('common.none');
+  const totalText = estimated ? t('mobile.orders.approx', { amount: money }) : money;
   const storeName = store.data?.name ?? me.store.name;
 
   const submit = async () => {
@@ -221,7 +233,7 @@ export default function StoreCheckoutScreen() {
           </View>
         ) : null}
         {locked ? <PendingSendView sender={sender} onSent={setSent} words={pendingWords} /> : null}
-        {options.error ? <ProblemText problem={problemFrom(options.error)} /> : null}
+        <ReadProblem error={options.error} />
 
         <SectionHeader style={styles.section}>{t('mobile.checkout.receive')}</SectionHeader>
         <View accessibilityRole="radiogroup" style={styles.options}>
@@ -335,8 +347,9 @@ export default function StoreCheckoutScreen() {
           </Text>
         </View>
 
+        {estimated && !locked ? <EstimateNote unpriced={unpricedCount(answered.quote)} /> : null}
         <ProblemText problem={problem} />
-        {unknown ? (
+        {unknown && !offline ? (
           <Text style={[type.secondary, styles.issue]}>{pendingWords.unknownHint}</Text>
         ) : null}
         {!locked && !closed && issues.length > 0 && cart.lines.length > 0 ? (

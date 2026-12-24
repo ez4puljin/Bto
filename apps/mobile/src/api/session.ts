@@ -34,7 +34,7 @@ export interface TokenStore {
 }
 
 /**
- * Who signed in, as the server last said it (the staff app only): kept per server and user at
+ * Who signed in, as the server last said it: kept per server and user at
  * every sign-in and restore, so the app opens from it when the server does not answer. No token.
  */
 export interface IdentityStore {
@@ -82,6 +82,13 @@ type Who<P> = { me: P } | { problem: AppProblem };
 /** A server that failed (5xx) or never answered says nothing about the session: keep it. */
 const serverFailed = (problem: AppProblem) => problem.status === 0 || problem.status >= 500;
 
+/**
+ * Is the server away: nothing answered, or only what stands before it did (Caddy's 502–504,
+ * Cloudflare's 520–530 while the store's tunnel is down)? The server's own 500 is not «away».
+ */
+export const serverAway = (status: number) =>
+  status === 0 || (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
+
 /** The path of a URL without the URL class (Hermes' URL may lack it). */
 const pathOf = (url: string) =>
   url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+/i, '').split(/[?#]/)[0] ?? '';
@@ -121,8 +128,8 @@ export interface SessionOptions {
   /** Milliseconds before a call is abandoned; `REQUEST_TIMEOUT_MS` unless a test shortens it. */
   timeoutMs?: number;
   /**
-   * The stored identity (the staff app, owner 2026-11-19): with it a stored session opens without
-   * the server and tries again by itself. «Bto300» passes none and keeps the offline page.
+   * The stored identity (the staff app, owner 2026-11-19; «Оргил», ADR-0397): with it a stored
+   * session opens without the server and tries again by itself; without it, the offline page.
    */
   identity?: IdentityStore;
   /** Timers for the tries again; the platform's unless a test drives them. */
@@ -160,7 +167,7 @@ export abstract class MobileSession<P> {
   protected abstract postLogout(refreshToken: string): Promise<unknown>;
   /** Who the session is (a call with the access token); throws when nothing answered. */
   protected abstract whoAmI(userId: number): Promise<Who<P>>;
-  /** A stored identity read back; null when it is not one (the customer session keeps none). */
+  /** A stored identity read back; null when it is not one. */
   protected identityOf(_value: unknown): P | null {
     return null;
   }
@@ -232,7 +239,15 @@ export abstract class MobileSession<P> {
     this.stopRetries();
   }
 
-  /** Is this the staff app's session that may open without the server? */
+  /**
+   * An answer that did not come from the server but from what stands before it (the tunnel, the
+   * proxy): it counts as no connection. The staff app waits for a call that fails instead.
+   */
+  protected isAway(_status: number): boolean {
+    return false;
+  }
+
+  /** Does this session open without the server? */
   get keepsIdentity(): boolean {
     return this.options.identity !== undefined;
   }
@@ -447,7 +462,7 @@ export abstract class MobileSession<P> {
   }
 
   /**
-   * A call that tells the session about the connection (the staff app): no answer starts the
+   * A call that tells the session about the connection: no answer starts the
    * «no connection» note and the tries again; any answer while it shows asks the server again.
    */
   private async watched(request: Request): Promise<Response> {
@@ -458,7 +473,8 @@ export abstract class MobileSession<P> {
       this.lostConnection();
       throw error;
     }
-    if (this.state.status === 'signedIn' && this.state.offline) void this.reconnect();
+    if (this.isAway(response.status)) this.lostConnection();
+    else if (this.state.status === 'signedIn' && this.state.offline) void this.reconnect();
     return response;
   }
 
@@ -589,6 +605,20 @@ export class CustomerSession extends MobileSession<CustomerPrincipal> {
 
   protected postLogout(refreshToken: string) {
     return customerLogout(this.client, refreshToken);
+  }
+
+  /** The office's web is reached through a tunnel: a switched-off server answers 530 (ADR-0397). */
+  protected override isAway(status: number): boolean {
+    return serverAway(status);
+  }
+
+  /** The stored store, when it still looks like one. */
+  protected override identityOf(value: unknown): CustomerPrincipal | null {
+    if (typeof value !== 'object' || value === null) return null;
+    const me = value as Partial<CustomerPrincipal>;
+    return typeof me.accountId === 'number' && typeof me.store?.name === 'string'
+      ? (value as CustomerPrincipal)
+      : null;
   }
 
   protected async whoAmI(userId: number): Promise<Who<CustomerPrincipal>> {

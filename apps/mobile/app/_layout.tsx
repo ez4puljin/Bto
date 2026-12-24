@@ -8,6 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APP } from '../src/config/app';
 import { setUpWeb } from '../src/config/web-setup';
+import { keepQueries, restoreKeptQueries } from '../src/customer/kept-queries';
 import { i18n } from '../src/i18n/i18n';
 import { phaseOf } from '../src/state/phase';
 import { SessionProvider, useSession } from '../src/state/session';
@@ -20,14 +21,54 @@ setUpWeb();
 const STAFF = APP.variant === 'staff';
 const CUSTOMER = APP.variant === 'customer';
 
-/** Server data in one cache per user and server: the provider is remounted when either changes. */
-function DataProvider({ children }: { children: ReactNode }) {
+/** A day: «Оргил» keeps what it has seen for the time the server is away (ADR-0397). */
+const KEPT_MS = 24 * 3600 * 1000;
+
+/**
+ * Server data in one cache per user and server: the provider is remounted when either changes.
+ * `kept` (a signed-in store): the last answers are read back from the phone first and stored as
+ * they change.
+ */
+function DataProvider({
+  kept,
+  children,
+}: {
+  kept: { server: string; userId: number } | null;
+  children: ReactNode;
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
-        defaultOptions: { queries: { retry: 1, staleTime: 30_000, refetchOnWindowFocus: false } },
+        defaultOptions: {
+          queries: {
+            retry: 1,
+            staleTime: 30_000,
+            refetchOnWindowFocus: false,
+            ...(kept ? { gcTime: KEPT_MS } : {}),
+          },
+        },
       }),
   );
+  const server = kept?.server;
+  const userId = kept?.userId;
+  const [ready, setReady] = useState(kept === null);
+  useEffect(() => {
+    if (server === undefined || userId === undefined) return;
+    let stop: (() => void) | null = null;
+    let live = true;
+    void restoreKeptQueries(queryClient, server, userId)
+      .catch(() => undefined)
+      .then(() => {
+        if (!live) return;
+        stop = keepQueries(queryClient, server, userId);
+        setReady(true);
+      });
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [queryClient, server, userId]);
+  if (!ready) return <View style={styles.boot} />;
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
@@ -42,7 +83,10 @@ function Navigator() {
 
   if (phase === 'boot') return <View style={styles.boot} />;
   return (
-    <DataProvider key={`${server ?? ''}:${userId}`}>
+    <DataProvider
+      key={`${server ?? ''}:${userId}`}
+      kept={CUSTOMER && server && userId > 0 ? { server, userId } : null}
+    >
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}
       >
