@@ -105,7 +105,8 @@ export class ReceivingFiguresService {
 
   /**
    * The products edited on booked receipts, one row per receipt and product. A changed note or
-   * delivery-note date is text, not a product, and is left out.
+   * delivery-note date is text, not a product, and is left out; so is a line that only moved to
+   * another warehouse.
    */
   async receiptEdits(range: Range): Promise<EditedReceiptProduct[]> {
     if (range.from > range.to) return [];
@@ -125,6 +126,10 @@ export class ReceivingFiguresService {
           isNotNull(goodsReceipts.postedBy),
           onBusinessDays(goodsReceiptRevisions.createdAt, range),
           sql`change ->> 'kind' IN ('ADDED', 'REMOVED', 'CHANGED')`,
+          // Goods that only changed their warehouse are no mistake of the person who booked them.
+          sql`NOT (change ->> 'warehouseNameBefore' IS NOT NULL
+            AND change ->> 'qtyBefore' IS NOT DISTINCT FROM change ->> 'qtyAfter'
+            AND change ->> 'priceBefore' IS NOT DISTINCT FROM change ->> 'priceAfter')`,
         ),
       )
       .groupBy(goodsReceipts.postedBy, goodsReceipts.id, edited);
