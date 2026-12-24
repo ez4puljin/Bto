@@ -142,6 +142,7 @@ export class SalesBatchesController {
   ): Promise<SalesBatchMoveResultDto> {
     const result = await this.batches.move(ctx, id, {
       stageId: body.stageId,
+      fromStageId: body.fromStageId ?? null,
       reason: body.reason ?? null,
     });
     return { batch: toBatch(result.batch), print: result.print, orderIds: result.orderIds };

@@ -447,4 +447,18 @@ describe('printing orders', () => {
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     print.mockRestore();
   });
+
+  it('tells the server a pick list was printed, and prints all the same when that fails (ADR-0399)', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/warehouses': warehouses,
+      'GET /api/v1/sales-orders/batch': () => json([order(5), order(7)]),
+      'POST /api/v1/sales-orders/pick-lists-printed': () => json({ code: 'INTERNAL_ERROR' }, 500),
+    });
+    renderApp('/sales/print/PICK_LIST?ids=5,7', fetchMock);
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const [told] = calls(fetchMock, 'POST', '/api/v1/sales-orders/pick-lists-printed');
+    expect(await told?.json()).toEqual({ orderIds: [5, 7] });
+    print.mockRestore();
+  });
 });

@@ -376,6 +376,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0395](ADR-0395-stock-ordering-decisions.md) | The floor organiser decides who answers for each hall outage and overstocked product (more than 60 days' sales) and types the amount; it comes off the seller's `STOCK_ORDERING` KPI (`pos_stock_decisions`, `pos_stock_charges`, migration `0245`) | Accepted (amends ADR-0337, ADR-0386) | 2026-12-23 |
 | [ADR-0396](ADR-0396-shift-roster-people.md) | «Ээлжийн хуваарьтай» on the employee's card says who stands on the shift roster; the roster, its shifts and swaps are for those people only, and taking somebody off clears the shifts to come (`hr_employees.on_roster`, migration `0246`) | Accepted (amends ADR-0391) | 2026-12-25 |
 | [ADR-0398](ADR-0398-photo-attendance-for-a-colleague.md) | A person without a phone is registered on a colleague's with a photo from the front camera; it counts at once and HR confirms or strikes it out from the photo (`hr_attendance_events.photo_file_id`, migration `0247`) | Accepted (amends ADR-0131) | 2026-12-25 |
+| [ADR-0399](ADR-0399-cards-advance-by-themselves.md) | A card moves forward by itself while its order is prepared: its pick list printed, a warehouse begun, every warehouse done, into the stages its pipeline names; the sale, the transfer and every move back stay a person's (`printed_stage_id`, `picking_stage_id`, `prepared_stage_id`, `sales_stage_moves.auto`, migration `0248_card_advance`) | Accepted (amends ADR-0126, ADR-0129) | 2026-12-25 |
 
 ## Template
 

@@ -238,7 +238,7 @@ function StageProgress({
   const at = live.find((stage) => stage.id === order.stageId);
   const may = (stage: SalesStage) => (at ? canMoveTo(live, at, stage, moveAny) : stage.canMove);
   const move = (stage: SalesStage) => {
-    if (stage.id !== order.stageId) mover.start(order.id, stage);
+    if (stage.id !== order.stageId) mover.start(order.id, stage, order.stageId ?? undefined);
   };
   const busy = blocked || mover.busy;
 

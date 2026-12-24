@@ -87,7 +87,9 @@ describe('store seed', () => {
       `INSERT INTO sales_stages (name, position, pipeline_id) SELECT 'Ачигдсан', 1, id FROM sales_pipelines`,
     );
     await source.query(
-      `UPDATE sales_pipelines SET loaded_stage_id = (SELECT id FROM sales_stages)`,
+      `UPDATE sales_pipelines
+          SET loaded_stage_id = s.id, printed_stage_id = s.id, picking_stage_id = s.id, prepared_stage_id = s.id
+         FROM sales_stages s`,
     );
     // An edge server keeps its row, never its token.
     await source.query(
@@ -185,7 +187,9 @@ describe('store seed', () => {
     expect(files.rows).toEqual([{ kind: 'hr.employee_photo' }]);
     expect(await seededFileKeys(source)).toEqual(['11111111-1111-4111-8111-111111111111.jpg']);
     const loaded = await target.query<{ stage: string }>(
-      `SELECT s.name AS stage FROM sales_pipelines p JOIN sales_stages s ON s.id = p.loaded_stage_id`,
+      `SELECT s.name AS stage FROM sales_pipelines p JOIN sales_stages s
+          ON s.id = p.loaded_stage_id AND s.id = p.printed_stage_id
+         AND s.id = p.picking_stage_id AND s.id = p.prepared_stage_id`,
     );
     expect(loaded.rows).toEqual([{ stage: 'Ачигдсан' }]);
     const node = await target.query(

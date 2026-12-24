@@ -40,6 +40,7 @@ import {
   salesPipelines,
 } from '../schema';
 import { type Access, isContext, SalesAccessService } from './sales-access.service';
+import { SalesCardAdvanceService } from './sales-card-advance.service';
 
 type OrderRow = typeof salesOrders.$inferSelect;
 type LineRow = typeof salesOrderLines.$inferSelect;
@@ -108,6 +109,7 @@ export class SalesPicksService {
     private readonly adjustments: AdjustmentsService,
     private readonly locations: ProductLocationsService,
     private readonly transfers: TransfersService,
+    private readonly advance: SalesCardAdvanceService,
   ) {}
 
   /**
@@ -656,6 +658,7 @@ export class SalesPicksService {
       await this.event(tx, ctx, order.id, order.status, status);
       order.status = status;
     }
+    await this.advance.advanceInTx(tx, ctx, order, packed ? 'PREPARED' : 'PICKING');
     return packed;
   }
 
@@ -979,6 +982,7 @@ export class SalesPicksService {
       before: { warehouseId: part.warehouseId, pickerId: part.pickerId },
       after: { warehouseId: part.warehouseId, pickerId },
     });
+    await this.advance.advanceInTx(tx, ctx, order, 'PICKING');
   }
 
   /**

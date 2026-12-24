@@ -81,8 +81,9 @@ import {
   salesStageMoves,
   salesStages,
 } from '../schema';
-import { type Access, isContext, SalesAccessService } from './sales-access.service';
+import { type Access, isContext, SalesAccessService, type StageView } from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
+import { SalesCardAdvanceService } from './sales-card-advance.service';
 import { SalesPicksService } from './sales-picks.service';
 import { type Placement, SalesPipelinesService } from './sales-pipelines.service';
 import { SalesSettingsService } from './sales-settings.service';
@@ -173,6 +174,8 @@ export interface PickLineInfo {
 /** A card's move (ADR-0056 #3): the stage, a CANCEL stage's reason, an organisation (ADR-0302). */
 export interface MoveInput {
   stageId: number;
+  /** ADR-0399: the stage the caller saw the card on; absent from an app of before it. */
+  fromStageId?: number | null;
   reason?: string | null;
   /** ADR-0302: the organisation the board's lookup found for a stage issuing its VAT receipt. */
   ebarimtBuyer?: { tin: string; name: string } | null;
@@ -259,6 +262,7 @@ export class SalesOrdersService implements OnModuleInit {
     private readonly org: OrgService,
     private readonly transfers: TransfersService,
     private readonly picks: SalesPicksService,
+    private readonly advance: SalesCardAdvanceService,
     private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -739,7 +743,7 @@ export class SalesOrdersService implements OnModuleInit {
         };
         await this.picks.syncInTx(tx, id);
         // The last unfinished warehouse may have left the order: its other parts are all done.
-        await this.picks.settleInTx(tx, ctx, order);
+        await this.settleEditInTx(tx, ctx, order);
       }
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
@@ -1155,7 +1159,7 @@ export class SalesOrdersService implements OnModuleInit {
           .where(eq(salesOrderLines.id, entry.lineId));
       }
       await this.picks.syncInTx(tx, id);
-      await this.picks.settleInTx(tx, ctx, order);
+      await this.settleEditInTx(tx, ctx, order);
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
         entity: 'sales_orders',
@@ -1250,7 +1254,7 @@ export class SalesOrdersService implements OnModuleInit {
           .where(eq(salesOrderLines.id, entry.lineId));
       }
       await this.picks.syncInTx(tx, id);
-      await this.picks.settleInTx(tx, ctx, order);
+      await this.settleEditInTx(tx, ctx, order);
       await tx
         .update(salesOrders)
         .set({ updatedAt: sql`now()` })
@@ -1462,6 +1466,7 @@ export class SalesOrdersService implements OnModuleInit {
         });
       }
       const { pipeline, stage, rights } = await this.pipelines.stageFor(ctx, tx, input.stageId);
+      await this.assertCardSeen(tx, order, pipeline.stages, stage, input.fromStageId ?? null);
       // ADR-0129: a card moves one stage at a time (a CANCEL stage from anywhere); only the holder
       // of sales.orders.moveAny jumps stages or takes the card into another pipeline.
       const moveAny = ctx.permissions.has('sales.orders.moveAny');
@@ -1645,6 +1650,45 @@ export class SalesOrdersService implements OnModuleInit {
       });
       return this.pipelines.printsOf(stage);
     }
+  }
+
+  /** An edit that took the last unfinished warehouse off: PACKED, and its card moves on (ADR-0399). */
+  private async settleEditInTx(tx: Tx, ctx: AuthContext, order: OrderRow): Promise<void> {
+    if (order.status === 'PACKED') return;
+    if (await this.picks.settleInTx(tx, ctx, order)) {
+      await this.advance.advanceInTx(tx, ctx, order, 'PREPARED');
+    }
+  }
+
+  /**
+   * ADR-0399: a card that moved by itself is not pulled back by someone whose board still shows it
+   * where it was: back into a picking stage their «forward» move would take every confirmed count
+   * back. An app that does not say where it saw the card is refused for the first minutes only.
+   */
+  private async assertCardSeen(
+    tx: Tx,
+    order: OrderRow,
+    stages: readonly StageView[],
+    stage: StageView,
+    seen: number | null,
+  ): Promise<void> {
+    if (stage.action === 'CANCEL' || order.stageId === null || seen === order.stageId) return;
+    if (!isEarlierStage(stages, stage.id, order.stageId)) return;
+    if (seen === null) {
+      const [last] = await tx
+        .select({
+          fresh: sql<boolean>`${salesStageMoves.auto} AND ${salesStageMoves.createdAt} > now() - interval '2 minutes'`,
+        })
+        .from(salesStageMoves)
+        .where(eq(salesStageMoves.orderId, order.id))
+        .orderBy(desc(salesStageMoves.id))
+        .limit(1);
+      if (!last?.fresh) return;
+    }
+    throw new AppError('STAGE_CHANGED', 'the card moved on since the caller saw it', {
+      number: order.number ?? String(order.id),
+      stage: stages.find((entry) => entry.id === order.stageId)?.name ?? '',
+    });
   }
 
   /** What the pick form proposes per line: the fixed shelf, else the shelves holding the product. */

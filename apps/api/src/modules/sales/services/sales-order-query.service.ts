@@ -162,6 +162,8 @@ export interface StageMove {
   toStageName: string | null;
   actorId: number | null;
   actorName: string | null;
+  /** ADR-0399: the card moved by itself, by what the actor did. */
+  auto: boolean;
   createdAt: Date;
 }
 
@@ -1024,6 +1026,7 @@ export class SalesOrderQueryService {
             toStageName: stageNames.get(move.toStageId) ?? null,
             actorId: move.actorId,
             actorName: nameOf(move.actorId),
+            auto: move.auto,
             createdAt: move.createdAt,
           })),
         changes: changes

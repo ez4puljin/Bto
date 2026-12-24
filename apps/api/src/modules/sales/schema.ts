@@ -495,6 +495,13 @@ export const salesPipelines = pgTable(
      * null: the card stays where it is.
      */
     loadedStageId: ref('loaded_stage_id'),
+    /**
+     * ADR-0399: the stages a card moves forward into by itself: its pick list printed, its first
+     * warehouse begun, its last warehouse done; null: that step moves nothing.
+     */
+    printedStageId: ref('printed_stage_id'),
+    pickingStageId: ref('picking_stage_id'),
+    preparedStageId: ref('prepared_stage_id'),
     /** ADR-0387: the keepers of this warehouse see every stage, the ones hidden from them too. */
     keeperWarehouseId: ref('keeper_warehouse_id').references(() => warehouses.id),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
@@ -518,6 +525,21 @@ export const salesPipelines = pgTable(
     foreignKey({
       name: 'sales_pipelines_loaded_stage_fk',
       columns: [t.id, t.loadedStageId],
+      foreignColumns: [salesStages.pipelineId, salesStages.id],
+    }),
+    foreignKey({
+      name: 'sales_pipelines_printed_stage_fk',
+      columns: [t.id, t.printedStageId],
+      foreignColumns: [salesStages.pipelineId, salesStages.id],
+    }),
+    foreignKey({
+      name: 'sales_pipelines_picking_stage_fk',
+      columns: [t.id, t.pickingStageId],
+      foreignColumns: [salesStages.pipelineId, salesStages.id],
+    }),
+    foreignKey({
+      name: 'sales_pipelines_prepared_stage_fk',
+      columns: [t.id, t.preparedStageId],
       foreignColumns: [salesStages.pipelineId, salesStages.id],
     }),
   ],
@@ -897,6 +919,8 @@ export const salesStageMoves = pgTable(
       .notNull()
       .references(() => salesStages.id),
     actorId: userRef('actor_id'),
+    /** ADR-0399: the card moved by itself, by what the actor did (a print, a start, a count). */
+    auto: boolean('auto').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index('sales_stage_moves_order_idx').on(t.orderId, t.id)],

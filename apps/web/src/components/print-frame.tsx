@@ -34,6 +34,8 @@ export function PrintFrame(props: {
   autoPrint?: boolean;
   /** More controls beside «Хэвлэх», off the printout (e.g. the number of copies). */
   toolbar?: ReactNode;
+  /** Told at each print, the one on load and every press of «Хэвлэх». */
+  onPrint?: () => void;
   children: (narrow: boolean) => ReactNode;
 }) {
   const { ready, error, title, printLabel, children } = props;
@@ -43,6 +45,11 @@ export function PrintFrame(props: {
   const format = props.landscape ? 'A4' : (parsePrintFormat(search.get('format')) ?? saved);
   const narrow = format === 'MM80';
   const printed = useRef(props.autoPrint === false);
+  const { onPrint } = props;
+  const told = useRef(onPrint);
+  useEffect(() => {
+    told.current = onPrint;
+  }, [onPrint]);
   useEffect(() => {
     if (ready) document.title = title;
   }, [ready, title]);
@@ -50,6 +57,7 @@ export function PrintFrame(props: {
     if (!ready || printed.current) return;
     const timer = window.setTimeout(() => {
       printed.current = true;
+      told.current?.();
       window.print();
     }, 300);
     return () => window.clearTimeout(timer);
@@ -71,7 +79,13 @@ export function PrintFrame(props: {
       <div className="mx-auto mb-4 flex max-w-3xl flex-wrap items-center gap-2 print:hidden">
         {props.landscape ? null : <PrintFormatToggle value={format} onChange={change} />}
         {props.toolbar}
-        <Button disabled={!ready} onClick={() => window.print()}>
+        <Button
+          disabled={!ready}
+          onClick={() => {
+            onPrint?.();
+            window.print();
+          }}
+        >
           {printLabel ?? t('common.print')}
         </Button>
         <Button variant="outline" onClick={() => window.close()}>

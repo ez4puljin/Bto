@@ -54,6 +54,9 @@ const PIPELINE: Schemas['SalesPipeline'] = {
   pickListTemplateId: null,
   deliveryNoteTemplateId: null,
   loadedStageId: null,
+  printedStageId: null,
+  pickingStageId: null,
+  preparedStageId: null,
   keeperWarehouseId: null,
   kind: 'SALES',
   archivedAt: null,
@@ -258,7 +261,7 @@ describe('order panel (ADR-0059)', () => {
     );
     const [moved] = calls(fetchMock, 'POST', '/api/v1/sales-orders/5/move');
     expect(moved?.headers.get('Idempotency-Key')).toMatch(UUID);
-    expect(await bodyOf(moved)).toEqual({ stageId: 3 });
+    expect(await bodyOf(moved)).toEqual({ stageId: 3, fromStageId: 2 });
 
     // A CANCEL stage asks its reason first.
     await user.click(

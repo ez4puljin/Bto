@@ -113,6 +113,7 @@ export default function BoardScreen() {
         key,
         orderId: target.card.id,
         stageId: target.to.id,
+        ...(stageId === null ? {} : { fromStageId: stageId }),
         ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}),
       });
       close();

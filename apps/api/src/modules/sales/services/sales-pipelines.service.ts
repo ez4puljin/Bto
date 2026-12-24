@@ -87,6 +87,10 @@ export interface PipelineInput {
   deliveryNoteTemplateId?: number | null;
   /** ADR-0179 #3: a saved stage of this pipeline running no action; null: none; absent: kept. */
   loadedStageId?: number | null;
+  /** ADR-0399: where a card moves by itself while it is prepared; undefined: kept. */
+  printedStageId?: number | null;
+  pickingStageId?: number | null;
+  preparedStageId?: number | null;
   /** ADR-0387: whose keepers see the stages hidden from their role; null: none; absent: kept. */
   keeperWarehouseId?: number | null;
   roles: Record<PipelineRight, readonly number[]>;
@@ -105,6 +109,20 @@ export interface Placement {
   pipelineId: number;
   stageId: number;
 }
+
+/** ADR-0399: the stages a card moves into by itself while its order is prepared. */
+const ADVANCE_STAGES = ['printedStageId', 'pickingStageId', 'preparedStageId'] as const;
+
+/** The actions a stage a card moves into by itself may run (ADR-0179 #3, ADR-0399). */
+const AUTO_STAGES: Record<
+  'loadedStageId' | (typeof ADVANCE_STAGES)[number],
+  readonly StageAction[]
+> = {
+  loadedStageId: ['NONE'],
+  printedStageId: ['NONE', 'PICK'],
+  pickingStageId: ['NONE', 'PICK'],
+  preparedStageId: ['NONE', 'PICK'],
+};
 
 /** Statuses an order may still change from: such an order holds a stage or a pipeline. */
 const unfinished = () => notInArray(salesOrders.status, [...FINISHED_STATUSES]);
@@ -313,7 +331,7 @@ export class SalesPipelinesService {
           });
         }
       }
-      await this.applyLoadedStage(tx, id, input.loadedStageId, pipeline.loadedStageId);
+      await this.applyAutoStages(tx, id, input, pipeline);
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
         entity: 'sales_pipelines',
@@ -335,43 +353,37 @@ export class SalesPipelinesService {
   }
 
   /**
-   * ADR-0179 #3: the loaded stage, after the stages are saved. A stage named in the request must be
-   * a live stage of the pipeline running no action; a kept one that was removed or now acts is
-   * simply cleared.
+   * The stages a card moves into by itself (ADR-0179 #3, ADR-0399), after the stages are saved. One
+   * named in the request must be a live stage of the pipeline with an action of the target's; a
+   * kept one that was removed or now acts otherwise is simply cleared.
    */
-  private async applyLoadedStage(
+  private async applyAutoStages(
     tx: Tx,
     pipelineId: number,
-    requested: number | null | undefined,
-    current: number | null,
+    input: PipelineInput,
+    current: PipelineView,
   ): Promise<void> {
-    const wanted = requested === undefined ? current : requested;
-    let loadedStageId: number | null = null;
-    if (wanted !== null) {
-      const [stage] = await tx
-        .select({ id: salesStages.id })
-        .from(salesStages)
-        .where(
-          and(
-            eq(salesStages.id, wanted),
-            eq(salesStages.pipelineId, pipelineId),
-            isNull(salesStages.archivedAt),
-            eq(salesStages.action, 'NONE'),
-          ),
-        );
-      if (stage) loadedStageId = stage.id;
-      else if (requested !== undefined) {
-        throw invalid(
-          'loadedStageId',
-          'loadedStage',
-          'a live stage of the pipeline with no action',
-        );
+    const live = await tx
+      .select({ id: salesStages.id, action: salesStages.action })
+      .from(salesStages)
+      .where(and(eq(salesStages.pipelineId, pipelineId), isNull(salesStages.archivedAt)));
+    const next: Partial<Record<keyof typeof AUTO_STAGES, number | null>> = {};
+    for (const field of ['loadedStageId', ...ADVANCE_STAGES] as const) {
+      const requested = input[field];
+      const wanted = requested === undefined ? current[field] : requested;
+      const stage = live.find(
+        (entry) => entry.id === wanted && AUTO_STAGES[field].includes(entry.action),
+      );
+      if (wanted !== null && !stage && requested !== undefined) {
+        throw invalid(field, 'autoStage', 'a live stage of the pipeline with a fitting action');
       }
+      const id = stage?.id ?? null;
+      if (id !== current[field]) next[field] = id;
     }
-    if (loadedStageId === current) return;
+    if (Object.keys(next).length === 0) return;
     await tx
       .update(salesPipelines)
-      .set({ loadedStageId, updatedAt: sql`now()` })
+      .set({ ...next, updatedAt: sql`now()` })
       .where(eq(salesPipelines.id, pipelineId));
   }
 
@@ -1022,6 +1034,9 @@ function summaryOf(input: PipelineInput, name: string) {
     pickListTemplateId: input.pickListTemplateId,
     deliveryNoteTemplateId: input.deliveryNoteTemplateId,
     loadedStageId: input.loadedStageId,
+    printedStageId: input.printedStageId,
+    pickingStageId: input.pickingStageId,
+    preparedStageId: input.preparedStageId,
     keeperWarehouseId: input.keeperWarehouseId,
     roles: rolesFor(input),
   };

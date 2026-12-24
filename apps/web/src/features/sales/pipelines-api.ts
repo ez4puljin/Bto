@@ -358,12 +358,15 @@ export function useSalesMutations() {
         orderId,
         key,
         stageId,
+        fromStageId,
         reason,
         ebarimtBuyerNo,
       }: {
         orderId: number;
         key: string;
         stageId: number;
+        /** ADR-0399: where this screen shows the card. */
+        fromStageId?: number;
         reason?: string;
         /** ADR-0302: the organisation's register number for its VAT receipt. */
         ebarimtBuyerNo?: string;
@@ -373,6 +376,7 @@ export function useSalesMutations() {
             params: { path: { id: orderId }, header: idempotencyKey(key) },
             body: {
               stageId,
+              ...(fromStageId ? { fromStageId } : {}),
               ...(reason ? { reason } : {}),
               ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}),
             },
@@ -464,6 +468,21 @@ export function useSalesMutations() {
         unwrap(await api.POST('/api/v1/sales-orders/{id}/unarchive', { params: { path: { id } } })),
       ...done,
     }),
+  };
+}
+
+/**
+ * Tells the server that these orders' pick lists went to the printer: their cards move into the
+ * pipeline's print stage by themselves (ADR-0399). The paper never waits for it nor shows its
+ * failure: a card left behind is moved by hand.
+ */
+export function useReportPickListsPrinted() {
+  const api = useApiClient();
+  return (orderIds: readonly number[]) => {
+    if (orderIds.length === 0) return;
+    void api
+      .POST('/api/v1/sales-orders/pick-lists-printed', { body: { orderIds: [...orderIds] } })
+      .catch(() => undefined);
   };
 }
 

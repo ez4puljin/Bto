@@ -32752,6 +32752,53 @@
         ]
       }
     },
+    "/api/v1/sales-orders/pick-lists-printed": {
+      "post": {
+        "operationId": "SalesOrders_pickListsPrinted",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesPickListsPrintedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesPickListsPrinted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The pick lists of these orders were printed: their cards move on by themselves (ADR-0399).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-orders/{id}/move": {
       "post": {
         "operationId": "SalesOrders_move",
@@ -106119,6 +106166,10 @@
             "type": "string",
             "nullable": true
           },
+          "auto": {
+            "type": "boolean",
+            "description": "ADR-0399: the card moved by itself, by what the actor did"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -106131,6 +106182,7 @@
           "toStageName",
           "actorId",
           "actorName",
+          "auto",
           "createdAt"
         ]
       },
@@ -106857,6 +106909,39 @@
           "lineIds"
         ]
       },
+      "SalesPickListsPrintedRequest": {
+        "type": "object",
+        "properties": {
+          "orderIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "The orders whose pick lists were printed",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "orderIds"
+        ]
+      },
+      "SalesPickListsPrinted": {
+        "type": "object",
+        "properties": {
+          "movedIds": {
+            "description": "The orders whose cards moved",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "movedIds"
+        ]
+      },
       "SalesOrderMoveRequest": {
         "type": "object",
         "properties": {
@@ -106864,6 +106949,12 @@
             "type": "number",
             "minimum": 1,
             "description": "A stage of the order's pipeline"
+          },
+          "fromStageId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "ADR-0399: the stage the caller saw the card on; a move back from a stage it reached meanwhile answers 409 STAGE_CHANGED"
           },
           "reason": {
             "type": "string",
@@ -107601,6 +107692,21 @@
             "nullable": true,
             "description": "ADR-0179 #3: the stage a loaded, sold order moves into"
           },
+          "printedStageId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0399: the stage a card whose pick list was printed moves into by itself"
+          },
+          "pickingStageId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0399: the stage a card whose first warehouse began picking moves into by itself"
+          },
+          "preparedStageId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0399: the stage a card whose every warehouse is done moves into by itself"
+          },
           "keeperWarehouseId": {
             "type": "number",
             "nullable": true,
@@ -107646,6 +107752,9 @@
           "pickListTemplateId",
           "deliveryNoteTemplateId",
           "loadedStageId",
+          "printedStageId",
+          "pickingStageId",
+          "preparedStageId",
           "keeperWarehouseId",
           "archivedAt",
           "createdAt",
@@ -108054,6 +108163,24 @@
             "nullable": true,
             "minimum": 1,
             "description": "ADR-0179 #3: the saved stage, running no action, a loaded sold order moves into; null: none; absent: kept"
+          },
+          "printedStageId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "ADR-0399: the saved stage (no action or PICK) a card whose pick list was printed moves into by itself; null: none; absent: kept"
+          },
+          "pickingStageId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "ADR-0399: the saved stage (no action or PICK) a card whose first warehouse began picking moves into by itself; null: none; absent: kept"
+          },
+          "preparedStageId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "ADR-0399: the saved stage (no action or PICK) a card whose every warehouse is done moves into by itself; null: none; absent: kept"
           },
           "keeperWarehouseId": {
             "type": "number",
@@ -157172,6 +157299,7 @@
           "CREDIT_NEEDS_APPROVAL",
           "ORDER_STATE_INVALID",
           "STAGE_SKIP",
+          "STAGE_CHANGED",
           "SALE_STAGE_SKIPPED",
           "SALE_NOTHING_PREPARED",
           "ORDER_IN_BATCH",
