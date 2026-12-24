@@ -15,9 +15,28 @@ dayjs.extend(timezone);
 export const ATTENDANCE_KINDS = ['IN', 'OUT'] as const;
 export type AttendanceKind = (typeof ATTENDANCE_KINDS)[number];
 
-/** APP: punched on the phone inside a work site; OFFICE: typed by HR as a correction; REQUEST: an approved time request's punch (ADR-0144). */
-export const ATTENDANCE_SOURCES = ['APP', 'OFFICE', 'REQUEST'] as const;
+/**
+ * APP: punched on the phone inside a work site; OFFICE: typed by HR as a correction; REQUEST: an
+ * approved time request's punch (ADR-0144); COLLEAGUE: pressed on a colleague's phone, with a photo
+ * of the person (ADR-0398).
+ */
+export const ATTENDANCE_SOURCES = ['APP', 'OFFICE', 'REQUEST', 'COLLEAGUE'] as const;
 export type AttendanceSource = (typeof ATTENDANCE_SOURCES)[number];
+
+/**
+ * A photo punch (ADR-0398): it counts from the press; HR looks at the photo and confirms it, or
+ * rejects it, which strikes the punch out.
+ */
+export const PHOTO_PUNCH_STATUSES = ['PENDING', 'CONFIRMED', 'REJECTED'] as const;
+export type PhotoPunchStatus = (typeof PHOTO_PUNCH_STATUSES)[number];
+
+export function photoPunchStatus(punch: {
+  reviewedAt: Date | string | null;
+  deletedAt: Date | string | null;
+}): PhotoPunchStatus {
+  if (punch.deletedAt !== null) return 'REJECTED';
+  return punch.reviewedAt === null ? 'PENDING' : 'CONFIRMED';
+}
 
 /**
  * How a punch pressed without the server measured the time since the press (ADR-0366): STEADY by
@@ -38,6 +57,8 @@ export const HR_LIMITS = {
   maxGraceMinutes: 120,
   /** A punch pressed without the server is accepted this long after the press (ADR-0366). */
   maxOfflinePunchHours: 72,
+  /** The long side of a photo punch's picture, in pixels (ADR-0398). */
+  punchPhotoSide: 1024,
 } as const;
 
 /** `HH:mm`, 24-hour. */

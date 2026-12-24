@@ -84,6 +84,7 @@ import {
   Repeat,
   Ruler,
   Scale,
+  ScanFace,
   ScanBarcode,
   ScanSearch,
   ScrollText,
@@ -613,6 +614,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: '/hr/attendance/days',
         label: 'nav.hrDays',
         icon: CalendarCheck,
+        permission: 'hr.attendance.view',
+      },
+      {
+        // A person without a phone, registered on a colleague's with a photo (ADR-0398).
+        to: '/hr/attendance/photos',
+        label: 'nav.hrPhotoPunches',
+        icon: ScanFace,
         permission: 'hr.attendance.view',
       },
       {
@@ -1377,7 +1385,8 @@ export type AttentionCount =
   | 'shiftsToHandOver'
   | 'expiryExpired'
   | 'expiryDueSoon'
-  | 'expirySoldOut';
+  | 'expirySoldOut'
+  | 'photoPunches';
 
 export interface AttentionTile {
   count: AttentionCount;
@@ -1487,5 +1496,12 @@ export const ATTENTION_TILES: readonly AttentionTile[] = [
     icon: PackageSearch,
     permission: 'expiry.items.manage',
     to: '/inventory/expiry?view=SOLD_OUT_CHECK',
+  },
+  {
+    count: 'photoPunches',
+    label: 'home.attention.photoPunches',
+    icon: ScanFace,
+    permission: 'hr.attendance.manage',
+    to: '/hr/attendance/photos',
   },
 ];

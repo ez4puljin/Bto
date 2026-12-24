@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { ATTENTION_TILES, type AttentionTile, type ModuleKey, navTrail } from '@/app/nav-items';
 import { useExpiryAttention } from '@/features/expiry/api';
 import { useFinanceAttention } from '@/features/finance/api';
+import { usePhotoPunchesWaiting } from '@/features/hr/api';
 import { useRatingsStatus } from '@/features/payroll/payroll-api';
 import { usePosAttention } from '@/features/pos/api';
 import { cn } from '@/lib/utils';
@@ -48,7 +49,8 @@ function useAttention(permissions: readonly Permission[], only?: ModuleKey) {
         tile.count !== 'shiftsToHandOver' &&
         tile.count !== 'expiryExpired' &&
         tile.count !== 'expiryDueSoon' &&
-        tile.count !== 'expirySoldOut',
+        tile.count !== 'expirySoldOut' &&
+        tile.count !== 'photoPunches',
     ),
   );
   const pricing = usePricingAttention(
@@ -64,6 +66,7 @@ function useAttention(permissions: readonly Permission[], only?: ModuleKey) {
         tile.count === 'expirySoldOut',
     ),
   );
+  const photos = usePhotoPunchesWaiting(tiles.some((tile) => tile.count === 'photoPunches'));
 
   // «KPI-ийн үнэлгээ» (ADR-0385): no right names an evaluator, a KPI item does; the server knows.
   const asksRatings = only === undefined || navTrail('/hr/payroll/ratings')?.module.key === only;
@@ -78,6 +81,7 @@ function useAttention(permissions: readonly Permission[], only?: ModuleKey) {
       finance.data,
       pos.data,
       expiry.data,
+      photos.data,
     );
     return counted && counted.count > 0 ? [{ tile, ...counted }] : [];
   });
@@ -86,7 +90,7 @@ function useAttention(permissions: readonly Permission[], only?: ModuleKey) {
       ? [{ tile: RATINGS_TILE, count: pending, cap: 1000, to: RATINGS_PATH }, ...rows]
       : rows;
   // Every count it asked for has come back (a query it never asked for stays idle).
-  const settled = [inventory, pricing, finance, pos, expiry, ratings].every(
+  const settled = [inventory, pricing, finance, pos, expiry, photos, ratings].every(
     (query) => query.isSuccess || (query.isPending && query.fetchStatus === 'idle'),
   );
   return { shown, settled };
@@ -217,7 +221,11 @@ function countOf(
   finance: ReturnType<typeof useFinanceAttention>['data'],
   pos: ReturnType<typeof usePosAttention>['data'],
   expiry: ReturnType<typeof useExpiryAttention>['data'],
+  photos: ReturnType<typeof usePhotoPunchesWaiting>['data'],
 ): { count: number; cap: number; to: string } | null {
+  if (tile.count === 'photoPunches') {
+    return photos ? { count: photos.waiting, cap: 100, to: tile.to } : null;
+  }
   if (tile.count === 'expiryExpired') {
     return expiry ? { count: expiry.expired, cap: expiry.cap, to: tile.to } : null;
   }

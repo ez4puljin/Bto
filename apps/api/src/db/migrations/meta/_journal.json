@@ -1625,6 +1625,13 @@
       "when": 1798134089252,
       "tag": "0246_roster_people",
       "breakpoints": true
+    },
+    {
+      "idx": 242,
+      "version": "7",
+      "when": 1798137382467,
+      "tag": "0247_photo_punches",
+      "breakpoints": true
     }
   ]
 }

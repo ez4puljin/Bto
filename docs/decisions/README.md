@@ -375,6 +375,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0394](ADR-0394-sales-progress-for-everyone.md) | «Борлуулалтын биелэлт»: the approved plans' progress, the tills' sales and the goods in demand by money and count, for every staff member on the web and for the plan's people in the staff app | Accepted (amends ADR-0386) | 2026-12-23 |
 | [ADR-0395](ADR-0395-stock-ordering-decisions.md) | The floor organiser decides who answers for each hall outage and overstocked product (more than 60 days' sales) and types the amount; it comes off the seller's `STOCK_ORDERING` KPI (`pos_stock_decisions`, `pos_stock_charges`, migration `0245`) | Accepted (amends ADR-0337, ADR-0386) | 2026-12-23 |
 | [ADR-0396](ADR-0396-shift-roster-people.md) | «Ээлжийн хуваарьтай» on the employee's card says who stands on the shift roster; the roster, its shifts and swaps are for those people only, and taking somebody off clears the shifts to come (`hr_employees.on_roster`, migration `0246`) | Accepted (amends ADR-0391) | 2026-12-25 |
+| [ADR-0398](ADR-0398-photo-attendance-for-a-colleague.md) | A person without a phone is registered on a colleague's with a photo from the front camera; it counts at once and HR confirms or strikes it out from the photo (`hr_attendance_events.photo_file_id`, migration `0247`) | Accepted (amends ADR-0131) | 2026-12-25 |
 
 ## Template
 

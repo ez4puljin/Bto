@@ -8,6 +8,7 @@ import { DirectoryController } from './controllers/directory.controller';
 import { PositionsController } from './controllers/positions.controller';
 import { EngagementController } from './controllers/engagement.controller';
 import { AttendanceController, HrSetupController } from './controllers/hr.controller';
+import { PhotoPunchesController } from './controllers/photo-punches.controller';
 import { RosterController } from './controllers/roster.controller';
 import { WorkforceController } from './controllers/workforce.controller';
 import { AttendanceService } from './services/attendance.service';
@@ -16,6 +17,7 @@ import { EngagementService } from './services/engagement.service';
 import { HrExportsService } from './services/hr-exports.service';
 import { HrSettingsService } from './services/hr-settings.service';
 import { HrInsightsService } from './services/insights.service';
+import { PhotoPunchesService } from './services/photo-punches.service';
 import { HrReportsService } from './services/reports.service';
 import { RequestsService } from './services/requests.service';
 import { RosterService } from './services/roster.service';
@@ -68,6 +70,7 @@ export class HrBootstrap implements OnApplicationBootstrap {
   controllers: [
     HrSetupController,
     AttendanceController,
+    PhotoPunchesController,
     WorkforceController,
     RosterController,
     PositionsController,
@@ -79,6 +82,7 @@ export class HrBootstrap implements OnApplicationBootstrap {
     EngagementService,
     HrInsightsService,
     DirectoryService,
+    PhotoPunchesService,
     RosterService,
     ShiftSwapsService,
     HrBootstrap,

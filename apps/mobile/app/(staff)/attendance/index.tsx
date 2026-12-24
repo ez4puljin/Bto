@@ -12,6 +12,7 @@ import {
   MapPin,
   MapPinOff,
   Send,
+  UserPlus,
   UserRound,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -487,6 +488,18 @@ export default function AttendanceScreen() {
             </Text>
           </Pressable>
         </View>
+        {/* A person without a phone (ADR-0398): registered here with their photo. */}
+        <Group inset={ICON_INSET}>
+          <Row
+            icon={
+              <IconTile color={colors.secondary}>
+                <UserPlus size={18} strokeWidth={2.2} color={colors.link} />
+              </IconTile>
+            }
+            title={t('mobile.attendance.colleague.open')}
+            onPress={() => router.push('/attendance/colleague')}
+          />
+        </Group>
 
         <View style={styles.todayBlock}>
           <View style={styles.todayHead}>

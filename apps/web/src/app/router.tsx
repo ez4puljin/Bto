@@ -166,6 +166,7 @@ import { CleaningMonthPage } from '@/features/facility/cleaning-month-page';
 import { EquipmentPage } from '@/features/facility/equipment-page';
 import { HandoverPage } from '@/features/facility/handover-page';
 import { FacilityMediaPage } from '@/features/facility/media-page';
+import { PhotoPunchesPage } from '@/features/hr/photo-punches-page';
 import { RequestsPage } from '@/features/hr/requests-page';
 import { RosterPage } from '@/features/hr/roster-page';
 import { SchedulesPage } from '@/features/hr/schedules-page';
@@ -1571,6 +1572,11 @@ function hrRoutes(): RouteObject[] {
       path: 'hr/attendance/days',
       handle: { width: 'wide' },
       element: view(<AttendanceDaysPage />),
+    },
+    {
+      path: 'hr/attendance/photos',
+      handle: { width: 'wide' },
+      element: view(<PhotoPunchesPage />),
     },
     { path: 'hr/setup', handle: { width: 'reading' }, element: view(<AttendanceSetupPage />) },
     { path: 'hr/home', handle: { width: 'wide' }, element: view(<HrHomePage />) },

@@ -212,6 +212,8 @@ export default function StaffLayout() {
                       {/* «Ирц» (ADR-0131): everyone's. */}
                       <Stack.Screen name="attendance/index" />
                       <Stack.Screen name="attendance/history" />
+                      {/* «Өөр хүний ирц» (ADR-0398): everyone may register a colleague, with a photo. */}
+                      <Stack.Screen name="attendance/colleague" />
                       {/* «Цагийн хүсэлт» (ADR-0144): every staff member sends their own. */}
                       <Stack.Screen name="attendance/requests" />
                       {/* «Хугацаа илрүүлэлт» (ADR-0172, opened from «Цэс» since ADR-0174): every staff member records what is on the shelf. */}

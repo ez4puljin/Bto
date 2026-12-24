@@ -6197,6 +6197,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/attendance/colleagues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PhotoPunches_colleagues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/attendance/photo-punches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PhotoPunches_list"];
+        put?: never;
+        post: operations["PhotoPunches_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/attendance/photo-punches/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PhotoPunches_waiting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/attendance/photo-punches/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PhotoPunches_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/attendance/photo-punches/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PhotoPunches_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/divisions": {
         parameters: {
             query?: never;
@@ -19702,7 +19782,7 @@ export interface components {
         };
         FileUploadRequest: {
             /** @enum {string} */
-            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "payroll.rating_upload" | "payroll.rating_photo" | "facility.shelf_video" | "inventory.count_video" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
+            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "hr.punch_upload" | "hr.punch_photo" | "facility.photo_upload" | "facility.cleaning_photo" | "payroll.rating_upload" | "payroll.rating_photo" | "facility.shelf_video" | "inventory.count_video" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
             /** @example image/jpeg */
             contentType: string;
             sizeBytes: number;
@@ -25725,8 +25805,11 @@ export interface components {
             at: string;
             /** @description The Ulaanbaatar date */
             businessDate: string;
-            /** @enum {string} */
-            source: "APP" | "OFFICE" | "REQUEST";
+            /**
+             * @description COLLEAGUE: pressed on a colleague’s phone with a photo (ADR-0398)
+             * @enum {string}
+             */
+            source: "APP" | "OFFICE" | "REQUEST" | "COLLEAGUE";
             siteId: number | null;
             siteName: string | null;
             lat: string | null;
@@ -25744,6 +25827,13 @@ export interface components {
             offlineArrivedAt: string | null;
             /** @enum {string|null} */
             offlineClock: "STEADY" | "PHONE" | null;
+            /** @description A photo punch’s stamped photo */
+            photoUrl: string | null;
+            /**
+             * Format: date-time
+             * @description When HR confirmed a photo punch; null while it waits
+             */
+            reviewedAt: string | null;
         };
         AttendanceDay: {
             userId: number;
@@ -25886,6 +25976,48 @@ export interface components {
         };
         AttendanceStrikeRequest: {
             reason: string;
+        };
+        AttendanceColleague: {
+            userId: number;
+            /** @description «Г. Энхтуяа» */
+            displayName: string;
+            fullName: string;
+            position: string | null;
+            divisionName: string | null;
+            photoUrl: string | null;
+            /**
+             * @description IN = there now
+             * @enum {string|null}
+             */
+            state: "IN" | "OUT" | null;
+        };
+        PhotoPunchRequest: {
+            /** @enum {string} */
+            kind: "IN" | "OUT";
+            lat: string;
+            lng: string;
+            /** @description The fix’s radius in metres */
+            accuracyM?: number | null;
+            /** @description Who came or left; never the caller */
+            userId: number;
+            /** @description The uploaded hr.punch_upload */
+            fileId: number;
+        };
+        PhotoPunch: {
+            event: components["schemas"]["AttendanceEvent"];
+            /** @enum {string} */
+            status: "PENDING" | "CONFIRMED" | "REJECTED";
+            fullName: string;
+            /** @description The photo on the employee’s card */
+            cardPhotoUrl: string | null;
+            /** @description Whose phone it was pressed on */
+            registeredByName: string;
+            /** @description Who confirmed or rejected it */
+            reviewedByName: string | null;
+        };
+        PhotoPunchesWaiting: {
+            /** @description Waiting for HR, at most 100 */
+            waiting: number;
         };
         HrDivision: {
             id: number;
@@ -57550,6 +57682,195 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceEvent"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhotoPunches_colleagues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceColleague"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhotoPunches_list: {
+        parameters: {
+            query?: {
+                status?: "PENDING" | "CONFIRMED" | "REJECTED";
+                /** @description YYYY-MM-DD */
+                from?: string;
+                /** @description YYYY-MM-DD */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPunch"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhotoPunches_register: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoPunchRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPunch"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhotoPunches_waiting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPunchesWaiting"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhotoPunches_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPunch"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhotoPunches_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceStrikeRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPunch"];
                 };
             };
             /** @description RFC 9457 problem details */

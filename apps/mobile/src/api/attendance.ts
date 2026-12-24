@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { components } from '@tugeel/api-client';
+import { type components, idempotencyKey } from '@tugeel/api-client';
+import { type AttendanceKind, HR_LIMITS } from '@tugeel/shared/hr';
 import { stateWith } from '../attendance/pending';
+import { coordinateText, type Fix } from '../attendance/status';
 import { usePunchQueue } from '../attendance/punch-queue';
 import { ubDate } from '../dates/dates';
 import { readJson, userKey, writeJson } from '../device/storage';
 import { useSignedIn } from '../state/session';
 import { unreachable } from '../later/queue';
 import { problemFrom, unwrap } from './problem';
+import { sendJpeg } from './send-jpeg';
 
 // «Ирц» (ADR-0131): the signed-in person's own attendance — today, a month's days, and the punch.
 // Every write refreshes `['attendance']`.
@@ -156,6 +159,57 @@ export function useCancelRequest() {
           params: { path: { id } },
         }),
       ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['attendance'] }),
+  });
+}
+
+// «Өөр хүний ирц» (ADR-0398): a person without a phone, registered from this one with their photo.
+
+export type AttendanceColleague = components['schemas']['AttendanceColleague'];
+
+/** Everybody employed but the caller, and who is in now. */
+export function useAttendanceColleagues() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: ['attendance', 'colleagues'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/hr/attendance/colleagues')),
+    staleTime: 15_000,
+    refetchOnMount: true,
+  });
+}
+
+/** Sends the photo, then the punch; both need the server, so nothing is kept on the phone. */
+export function usePhotoPunch() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (punch: {
+      key: string;
+      userId: number;
+      kind: AttendanceKind;
+      fix: Fix;
+      shot: { uri: string; width: number; height: number };
+    }) => {
+      const fileId = await sendJpeg(
+        session,
+        'hr.punch_upload',
+        punch.shot,
+        HR_LIMITS.punchPhotoSide,
+      );
+      return unwrap(
+        await session.client.POST('/api/v1/hr/attendance/photo-punches', {
+          params: { header: idempotencyKey(punch.key) },
+          body: {
+            userId: punch.userId,
+            kind: punch.kind,
+            lat: coordinateText(punch.fix.lat),
+            lng: coordinateText(punch.fix.lng),
+            accuracyM: punch.fix.accuracyM,
+            fileId,
+          },
+        }),
+      );
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['attendance'] }),
   });
 }

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@tugeel/api-client';
+import type { PhotoPunchStatus } from '@tugeel/shared/hr';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
 
@@ -23,6 +24,7 @@ export type AttendanceTrendPoint = Schemas['AttendanceTrendPoint'];
 export type AttendanceDay = Schemas['AttendanceDay'];
 export type AttendanceEvent = Schemas['AttendanceEvent'];
 export type AttendanceEventRequest = Schemas['AttendanceEventRequest'];
+export type PhotoPunch = Schemas['PhotoPunch'];
 export type DayStatus = AttendanceDay['status'];
 
 export const HR_KEYS = {
@@ -33,6 +35,7 @@ export const HR_KEYS = {
   dashboard: ['hr', 'dashboard'] as const,
   days: ['hr', 'days'] as const,
   events: ['hr', 'events'] as const,
+  photoPunches: ['hr', 'photo-punches'] as const,
 };
 
 /** The day's board, refreshed every minute while the page is open. */
@@ -179,6 +182,7 @@ export function useAttendanceCorrections() {
     void queryClient.invalidateQueries({ queryKey: HR_KEYS.events });
     void queryClient.invalidateQueries({ queryKey: HR_KEYS.days });
     void queryClient.invalidateQueries({ queryKey: HR_KEYS.dashboard });
+    void queryClient.invalidateQueries({ queryKey: HR_KEYS.photoPunches });
   };
   return {
     addEvent: useMutation({
@@ -190,6 +194,64 @@ export function useAttendanceCorrections() {
       mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
         unwrap(
           await api.DELETE('/api/v1/hr/attendance/events/{id}', {
+            params: { path: { id } },
+            body: { reason },
+          }),
+        ),
+      onSuccess: refresh,
+    }),
+  };
+}
+
+/** The attendance registered with a photo on a colleague's phone (ADR-0398), newest first. */
+export function usePhotoPunches(filter: {
+  status: PhotoPunchStatus | undefined;
+  from: string | undefined;
+  to: string | undefined;
+}) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...HR_KEYS.photoPunches, 'list', filter],
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/hr/attendance/photo-punches', { params: { query: filter }, signal }),
+      ),
+  });
+}
+
+/** How many wait for HR's look (the home page's «Анхаарах»). */
+export function usePhotoPunchesWaiting(enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...HR_KEYS.photoPunches, 'waiting'],
+    enabled,
+    refetchInterval: 60_000,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/hr/attendance/photo-punches/waiting', { signal })),
+  });
+}
+
+/** «Мөн байна» and «Өөр хүн»; a rejected punch leaves the day's hours. */
+export function usePhotoPunchReview() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: HR_KEYS.all });
+  return {
+    confirm: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(
+          await api.POST('/api/v1/hr/attendance/photo-punches/{id}/confirm', {
+            params: { path: { id } },
+          }),
+        ),
+      onSuccess: refresh,
+    }),
+    reject: useMutation({
+      mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+        unwrap(
+          await api.POST('/api/v1/hr/attendance/photo-punches/{id}/reject', {
             params: { path: { id } },
             body: { reason },
           }),

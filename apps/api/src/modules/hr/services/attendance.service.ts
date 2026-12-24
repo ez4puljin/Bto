@@ -3,10 +3,12 @@ import { type Coordinates, distanceMeters } from '@tugeel/shared/geo';
 import {
   type AttendanceEventLike,
   type AttendanceKind,
+  type AttendanceSource,
   type DaySummary,
   HR_LIMITS,
   isWorkday,
   type OfflineClock,
+  type PhotoPunchStatus,
   punchesAlternate,
   requestedPunch,
   type Schedule,
@@ -15,12 +17,12 @@ import {
 } from '@tugeel/shared/hr';
 import { Decimal } from '@tugeel/shared/money';
 import { addDays, businessDate, businessMonthStart, isIsoDate } from '@tugeel/shared/time';
-import { and, asc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
-import { type AuthContext, AuditService } from '../../identity';
+import { type AuthContext, AuditService, StorageService } from '../../identity';
 import { hrAttendanceEvents, hrEmployeeSites, hrWorkSites } from '../schema';
 import {
   type Employee,
@@ -53,7 +55,7 @@ export interface AttendanceEvent {
   kind: AttendanceKind;
   at: Date;
   businessDate: string;
-  source: 'APP' | 'OFFICE' | 'REQUEST';
+  source: AttendanceSource;
   siteId: number | null;
   siteName: string | null;
   lat: string | null;
@@ -63,10 +65,15 @@ export interface AttendanceEvent {
   note: string | null;
   createdBy: number;
   deletedAt: Date | null;
+  deletedBy: number | null;
   deleteReason: string | null;
   /** When the server got a punch pressed without it (ADR-0366); null when it came at once. */
   offlineArrivedAt: Date | null;
   offlineClock: OfflineClock | null;
+  /** A photo punch (ADR-0398): the stamped photo and when HR confirmed it. */
+  photoUrl: string | null;
+  reviewedAt: Date | null;
+  reviewedBy: number | null;
 }
 
 /** One person on one day: the summary plus the site of the first IN. */
@@ -141,6 +148,7 @@ export class AttendanceService {
     private readonly audit: AuditService,
     private readonly sites: WorkSitesService,
     private readonly settings: HrSettingsService,
+    private readonly storage: StorageService,
   ) {}
 
   /** The sites a person may punch at: their own, or every active one when none is assigned. */
@@ -156,7 +164,7 @@ export class AttendanceService {
   }
 
   async punch(ctx: AuthContext, input: PunchInput): Promise<AttendanceEvent> {
-    const { here, nearest } = await this.siteOf(ctx, input);
+    const { here, nearest } = await this.siteOf(ctx.userId, input);
     return inTransaction(this.db, async (tx) => {
       await this.lockUser(tx, ctx.userId);
       const now = new Date();
@@ -207,7 +215,7 @@ export class AttendanceService {
         hours: HR_LIMITS.maxOfflinePunchHours,
       });
     }
-    const { here, nearest } = await this.siteOf(ctx, input);
+    const { here, nearest } = await this.siteOf(ctx.userId, input);
     return inTransaction(this.db, async (tx) => {
       await this.lockUser(tx, ctx.userId);
       const arrived = new Date();
@@ -266,8 +274,143 @@ export class AttendanceService {
     });
   }
 
+  /** Where these people stand today: the last live punch's kind. */
+  async statesToday(userIds: readonly number[]): Promise<Map<number, AttendanceKind>> {
+    const today = businessDate();
+    const events = await this.liveEvents({ from: today, to: today, userIds });
+    return new Map(events.map((event) => [event.userId, event.kind]));
+  }
+
+  /**
+   * A punch pressed on a colleague's phone (ADR-0398): in turn like the person's own, dated by the
+   * server, with the stamped photo. The caller has checked the place and confirms the photo's file
+   * in the same transaction.
+   */
+  async addPhotoPunchInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    input: {
+      userId: number;
+      kind: AttendanceKind;
+      at: Date;
+      place: Awaited<ReturnType<AttendanceService['siteOf']>>;
+      accuracyM: number | null;
+      photoFileId: number;
+    },
+  ): Promise<number> {
+    await this.lockUser(tx, input.userId);
+    const date = businessDate(input.at);
+    const last = await this.lastOf(tx, input.userId, date);
+    if (input.kind !== (last?.kind === 'IN' ? 'OUT' : 'IN')) {
+      throw new AppError('ATTENDANCE_EVENT_ORDER', 'IN and OUT must alternate', {
+        date,
+        kind: input.kind,
+      });
+    }
+    const { here, nearest } = input.place;
+    const [row] = await tx
+      .insert(hrAttendanceEvents)
+      .values({
+        userId: input.userId,
+        kind: input.kind,
+        at: input.at,
+        businessDate: date,
+        source: 'COLLEAGUE',
+        siteId: nearest.site.id,
+        lat: new Decimal(here.lat),
+        lng: new Decimal(here.lng),
+        accuracyM: input.accuracyM === null ? null : Math.round(input.accuracyM),
+        distanceM: nearest.distanceM,
+        photoFileId: input.photoFileId,
+        createdBy: ctx.userId,
+      })
+      .returning({ id: hrAttendanceEvents.id });
+    if (!row) throw new Error('photo punch returned no row');
+    await this.audit.record(tx, ctx, {
+      action: 'PUNCH',
+      entity: 'hr_attendance_event',
+      entityId: row.id,
+      after: {
+        userId: input.userId,
+        kind: input.kind,
+        source: 'COLLEAGUE',
+        siteId: nearest.site.id,
+        distanceM: nearest.distanceM,
+        photoFileId: input.photoFileId,
+      },
+    });
+    return row.id;
+  }
+
+  async eventById(id: number): Promise<AttendanceEvent> {
+    return this.event(this.db, id);
+  }
+
+  /** The photo punch, or NOT_FOUND for any other event. */
+  async photoPunch(id: number, executor: Db | Tx = this.db): Promise<AttendanceEvent> {
+    const event = await this.event(executor, id);
+    if (event.source !== 'COLLEAGUE') throw notFound('photo punch', id);
+    return event;
+  }
+
+  /** Photo punches newest first (ADR-0398): one status, or a range of days. */
+  async photoPunches(query: {
+    status?: PhotoPunchStatus | undefined;
+    from?: string | undefined;
+    to?: string | undefined;
+    limit: number;
+  }): Promise<AttendanceEvent[]> {
+    const t = hrAttendanceEvents;
+    const rows = await this.db
+      .select()
+      .from(t)
+      .where(
+        and(
+          eq(t.source, 'COLLEAGUE'),
+          query.from === undefined ? undefined : gte(t.businessDate, query.from),
+          query.to === undefined ? undefined : lte(t.businessDate, query.to),
+          query.status === undefined
+            ? undefined
+            : query.status === 'REJECTED'
+              ? isNotNull(t.deletedAt)
+              : and(
+                  isNull(t.deletedAt),
+                  query.status === 'PENDING' ? isNull(t.reviewedAt) : isNotNull(t.reviewedAt),
+                ),
+        ),
+      )
+      .orderBy(desc(t.at), desc(t.id))
+      .limit(query.limit);
+    return this.withSites(rows);
+  }
+
+  /** HR saw the person on the photo: the punch is confirmed; one struck out cannot be. */
+  async confirmPhotoPunch(ctx: AuthContext, id: number): Promise<AttendanceEvent> {
+    this.assertManage(ctx);
+    return inTransaction(this.db, async (tx) => {
+      const found = await this.photoPunch(id, tx);
+      await this.lockUser(tx, found.userId);
+      const before = await this.event(tx, id);
+      if (before.deletedAt !== null) {
+        throw new AppError('DOC_STATE_INVALID', 'the punch is struck out', { status: 'REJECTED' });
+      }
+      if (before.reviewedAt !== null) return before;
+      await tx
+        .update(hrAttendanceEvents)
+        .set({ reviewedAt: sql`now()`, reviewedBy: ctx.userId })
+        .where(eq(hrAttendanceEvents.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'CONFIRM',
+        entity: 'hr_attendance_event',
+        entityId: id,
+        after: { userId: before.userId, kind: before.kind, at: before.at.toISOString() },
+      });
+      return this.event(tx, id);
+    });
+  }
+
   /** The fix's nearest work site of the person, refused when loose or outside every one. */
-  private async siteOf(ctx: AuthContext, input: PunchInput) {
+  async siteOf(userId: number, input: Pick<PunchInput, 'lat' | 'lng' | 'accuracyM'>) {
     if (input.accuracyM !== null && input.accuracyM > HR_LIMITS.maxAccuracyM) {
       throw new AppError('ATTENDANCE_LOCATION_IMPRECISE', 'the fix is too loose', {
         accuracyM: Math.round(input.accuracyM),
@@ -278,7 +421,7 @@ export class AttendanceService {
       lat: new Decimal(input.lat).toDecimalPlaces(6).toString(),
       lng: new Decimal(input.lng).toDecimalPlaces(6).toString(),
     };
-    const sites = await this.sitesFor(ctx.userId);
+    const sites = await this.sitesFor(userId);
     if (sites.length === 0) throw new AppError('ATTENDANCE_NO_SITE', 'no work site to punch at');
     const nearest = sites
       .map((site) => ({ site, distanceM: distanceMeters(here, site) }))
@@ -679,6 +822,10 @@ export class AttendanceService {
               .where(inArray(hrWorkSites.id, siteIds))
           ).map((site) => [site.id, site.name]),
     );
+    const photos = await this.storage.publicUrls(
+      rows.flatMap((row) => (row.photoFileId === null ? [] : [row.photoFileId])),
+      executor,
+    );
     return rows.map((row) => ({
       id: row.id,
       userId: row.userId,
@@ -695,9 +842,13 @@ export class AttendanceService {
       note: row.note,
       createdBy: row.createdBy,
       deletedAt: row.deletedAt,
+      deletedBy: row.deletedBy,
       deleteReason: row.deleteReason,
       offlineArrivedAt: row.offlineArrivedAt,
       offlineClock: row.offlineClock,
+      photoUrl: row.photoFileId === null ? null : (photos.get(row.photoFileId) ?? null),
+      reviewedAt: row.reviewedAt,
+      reviewedBy: row.reviewedBy,
     }));
   }
 }

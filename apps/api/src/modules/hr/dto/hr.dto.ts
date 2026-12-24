@@ -1,5 +1,11 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
-import { ATTENDANCE_KINDS, HR_LIMITS, OFFLINE_CLOCKS } from '@tugeel/shared/hr';
+import {
+  ATTENDANCE_KINDS,
+  ATTENDANCE_SOURCES,
+  type AttendanceSource,
+  HR_LIMITS,
+  OFFLINE_CLOCKS,
+} from '@tugeel/shared/hr';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -178,7 +184,11 @@ export class AttendanceEventDto {
   @ApiProperty({ enum: ATTENDANCE_KINDS }) kind: 'IN' | 'OUT';
   @ApiProperty({ type: String, format: 'date-time' }) at: string;
   @ApiProperty({ description: 'The Ulaanbaatar date' }) businessDate: string;
-  @ApiProperty({ enum: ['APP', 'OFFICE', 'REQUEST'] }) source: 'APP' | 'OFFICE' | 'REQUEST';
+  @ApiProperty({
+    enum: ATTENDANCE_SOURCES,
+    description: 'COLLEAGUE: pressed on a colleague’s phone with a photo (ADR-0398)',
+  })
+  source: AttendanceSource;
   @ApiProperty({ type: Number, nullable: true }) siteId: number | null;
   @ApiProperty({ type: String, nullable: true }) siteName: string | null;
   @ApiProperty({ type: String, nullable: true }) lat: string | null;
@@ -196,6 +206,15 @@ export class AttendanceEventDto {
   })
   offlineArrivedAt: string | null;
   @ApiProperty({ enum: OFFLINE_CLOCKS, nullable: true }) offlineClock: 'STEADY' | 'PHONE' | null;
+  @ApiProperty({ type: String, nullable: true, description: 'A photo punch’s stamped photo' })
+  photoUrl: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When HR confirmed a photo punch; null while it waits',
+  })
+  reviewedAt: string | null;
 }
 
 @ApiSchema({ name: 'AttendanceSite' })
