@@ -4,7 +4,9 @@ import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { setZXingModuleOverrides } from 'barcode-detector';
 import { loadAsync } from 'expo-font';
+import { standAsPhoneColumn } from '../device/phone-column.web';
 import { fonts } from '../theme/tokens';
+import { APP } from './app';
 
 /** React DOM's complaint about a pressable row holding its own button (a star, a «+»). */
 const NESTED = /cannot (be a descendant of|contain a nested)/;
@@ -26,6 +28,9 @@ export function setUpWeb(): void {
         path.endsWith('.wasm') ? `${base}/zxing_reader.wasm` : `${prefix}${path}`,
     });
   }
+
+  // «Оргил» is a shop: its shelves may fill a computer's window. The staff app may not.
+  if (APP.variant === 'staff') standAsPhoneColumn();
 
   void loadAsync({
     [fonts.regular]: Inter_400Regular,
