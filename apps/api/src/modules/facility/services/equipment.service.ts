@@ -8,7 +8,7 @@ import {
 import type { Permission } from '@tugeel/shared/auth';
 import { kpiRatingPeriods } from '@tugeel/shared/payroll';
 import { addDays, businessDate, daysInMonth } from '@tugeel/shared/time';
-import { and, asc, between, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, inArray, min, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -335,7 +335,10 @@ export class EquipmentService {
     }
   }
 
-  /** A month's checks for the organiser: the weeks its Saturdays close, by person. */
+  /**
+   * A month's checks for the organiser: the weeks its Saturdays close, by person. The weeks that
+   * ended before there was anything to check are left out: nobody missed them.
+   */
   async month(asked?: string): Promise<EquipmentMonthView> {
     const today = businessDate();
     const month = asked ?? facilityWeekOf(today).slice(0, 7);
@@ -352,14 +355,18 @@ export class EquipmentService {
         ...rows.map((row) => row.userId),
       ]),
     ];
-    const names = await this.names.namesOf(ids);
+    const [names, [first]] = await Promise.all([
+      this.names.namesOf(ids),
+      this.db.select({ at: min(facilityEquipmentItems.createdAt) }).from(facilityEquipmentItems),
+    ]);
+    const since = first?.at ? businessDate(first.at) : today;
+    const sent = new Set(rows.map((row) => row.weekDate));
     return {
       month,
       today,
-      weeks: kpiRatingPeriods('WEEKLY', from, to).map((week) => ({
-        weekDate: week.date,
-        weekFrom: week.from,
-      })),
+      weeks: kpiRatingPeriods('WEEKLY', from, to)
+        .filter((week) => week.date >= since || sent.has(week.date))
+        .map((week) => ({ weekDate: week.date, weekFrom: week.from })),
       people: ids
         .map((id) => ({ id, fullName: names.get(id) ?? '' }))
         .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn')),

@@ -13,10 +13,11 @@ import {
 } from 'react-native';
 import { type FacilityPhoto, type FacilityReview, useHandover } from '../../../src/api/facility';
 import { problemFrom } from '../../../src/api/problem';
+import { shortDate } from '../../../src/dates/dates';
 import { ReviewCard } from '../../../src/facility/review-card';
 import { ShelfRow } from '../../../src/facility/shelf-row';
 import { colors, spacing, tabular, TOUCH, type } from '../../../src/theme/tokens';
-import { PillButton } from '../../../src/ui/controls';
+import { ChoiceChip, PillButton } from '../../../src/ui/controls';
 import { Group, ICON_INSET, IconTile, Row } from '../../../src/ui/grouped';
 import { EmptyState, ProblemText } from '../../../src/ui/kit';
 import { Page, SectionHeader } from '../../../src/ui/layout';
@@ -113,7 +114,10 @@ export default function HandoverScreen() {
               onPress={() => void handover.refetch()}
             />
           </View>
-        ) : isToday ? (
+        ) : (
+          <UnratedDays days={data.unratedDays} shown={data.date} onChoose={setDate} />
+        )}
+        {!data || handover.error ? null : isToday ? (
           <>
             <Notice>{t('mobile.facility.handover.title')}</Notice>
             <SectionHeader>{t('mobile.facility.handover.sellers')}</SectionHeader>
@@ -201,7 +205,45 @@ export default function HandoverScreen() {
   );
 }
 
+/**
+ * The month's days whose counter videos nobody has rated: until they are, the month's payroll
+ * cannot be approved (ADR-0392). One press goes to the day.
+ */
+function UnratedDays({
+  days,
+  shown,
+  onChoose,
+}: {
+  days: readonly { date: string; count: number }[];
+  shown: string;
+  onChoose: (date: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (days.length === 0) return null;
+  return (
+    <View style={styles.unrated}>
+      <Text style={type.label}>{t('facility.handover.unrated')}</Text>
+      <View style={styles.days}>
+        {days.map((day) => (
+          <ChoiceChip
+            key={day.date}
+            label={t('facility.handover.unratedDay', {
+              day: shortDate(day.date).replace('-', '.'),
+              count: day.count,
+            })}
+            selected={day.date === shown}
+            onPress={() => onChoose(day.date)}
+            hitSlop={{ top: 4, bottom: 4 }}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  unrated: { gap: spacing.sm },
+  days: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   body: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
   loading: { marginTop: spacing.xl },
   failed: { gap: spacing.md },

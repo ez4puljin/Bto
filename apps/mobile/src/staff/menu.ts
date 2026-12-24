@@ -22,6 +22,7 @@ import {
   mayDecideForTeam,
 } from '../state/phase';
 import type { Me } from '../api/session';
+import { mayRateEveryone } from '../payroll/logic';
 
 // «Цэс» of the staff app (ADR-0174): every screen the app has, by the person's rights, and the
 // favourites picked from them. Pure, so the rights are tested without a phone.
@@ -141,8 +142,10 @@ export function menuOf(me: Rights, { kpiEvaluator = false, salesPlan = false } =
         ...(mayReviewVoids(me) ? [{ key: 'voidReviews' as const, href: '/void-reviews' }] : []),
         // «Ээлжийн үнэлгээ» (ADR-0273): the organiser's 16:00 review; the seller's counter photos.
         ...(mayRecordFacility(me) ? [{ key: 'handover' as const, href: '/handover' }] : []),
-        // «KPI-ийн үнэлгээ» (ADR-0385): whoever rates someone's KPI items.
-        ...(kpiEvaluator ? [{ key: 'kpiRatings' as const, href: '/ratings' }] : []),
+        // «KPI-ийн үнэлгээ» (ADR-0385): whoever rates someone's KPI items, and HR everyone's.
+        ...(kpiEvaluator || mayRateEveryone(me)
+          ? [{ key: 'kpiRatings' as const, href: '/ratings' }]
+          : []),
         // «Борлуулалтын биелэлт» (ADR-0394): whoever a till's sales plan concerns.
         ...(salesPlan ? [{ key: 'salesProgress' as const, href: '/sales-progress' }] : []),
         ...(mayTakeShelfPhotos(me) ? [{ key: 'shelfPhotos' as const, href: '/shelf' }] : []),

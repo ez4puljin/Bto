@@ -54,6 +54,11 @@ describe('the staff menu', () => {
     expect(items).toContainEqual({ key: 'kpiRatings', href: '/ratings' });
   });
 
+  it('shows «KPI-ийн үнэлгээ» to HR, who rates in anyone’s place, and not to a payroll reader', () => {
+    expect(keysOf(['hr.payroll.manage'])).toContain('kpiRatings');
+    expect(keysOf(['hr.payroll.view', 'hr.payroll.score'])).not.toContain('kpiRatings');
+  });
+
   it('shows «Борлуулалтын биелэлт» to whoever a sales plan concerns (ADR-0394)', () => {
     expect(keysOf([])).not.toContain('salesProgress');
     const groups = menuOf(person([]), { salesPlan: true });

@@ -36,6 +36,11 @@
         height: 100%;
         flex: 1;
       }
+      /* A field shows its focus on its own box; a computer's browser drew a second ring inside it. */
+      input:focus,
+      textarea:focus {
+        outline: none;
+      }
     </style>
   </head>
 

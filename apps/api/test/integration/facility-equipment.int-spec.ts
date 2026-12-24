@@ -239,6 +239,16 @@ describe('«Тоног төхөөрөмжийн шалгалт»: once a week, c
     expect(states).toContainEqual({ userId: operator.id, weekDate: week, status: 'CONFIRMED' });
   });
 
+  it('leaves out the weeks that ended before there was anything to check', async () => {
+    // The list was made today (the migration ran), so last month asks nobody for a sheet.
+    const before = addDays(`${week.slice(0, 7)}-01`, -20).slice(0, 7);
+    expect((await month(before)).weeks).toEqual([]);
+    await sql.query(
+      `UPDATE facility_equipment_items SET created_at = created_at - interval '70 days'`,
+    );
+    expect((await month(before)).weeks.length).toBeGreaterThanOrEqual(4);
+  });
+
   it('asks only for the pieces still on the list', async () => {
     const item = items[2]!;
     await http()

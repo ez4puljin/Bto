@@ -1,4 +1,4 @@
-import { FACILITY_RATINGS, type FacilityRating } from '@tugeel/shared';
+import type { FacilityRating } from '@tugeel/shared';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -15,11 +15,11 @@ import {
 import { useFacilityPhoto, useRatePhoto } from '../../../../src/api/facility';
 import { problemFrom } from '../../../../src/api/problem';
 import { ubTime } from '../../../../src/dates/dates';
-import { RatingPill } from '../../../../src/facility/parts';
+import { FacilityRatingChoices, RatingPill } from '../../../../src/facility/parts';
 import { PhotoViewer } from '../../../../src/facility/photo-viewer';
 import { useSignedIn } from '../../../../src/state/session';
 import { colors, radii, spacing, tabular, type } from '../../../../src/theme/tokens';
-import { ChoiceChip, PillButton } from '../../../../src/ui/controls';
+import { PillButton } from '../../../../src/ui/controls';
 import { TextField } from '../../../../src/ui/field';
 import { ProblemText, useProblemText } from '../../../../src/ui/kit';
 import { Page } from '../../../../src/ui/layout';
@@ -117,16 +117,11 @@ export default function FacilityPhotoScreen() {
               {data.rateable ? (
                 <View style={styles.rate}>
                   <Text style={type.bodyStrong}>{t('mobile.facility.rateTitle')}</Text>
-                  <View style={styles.choices}>
-                    {FACILITY_RATINGS.map((one) => (
-                      <ChoiceChip
-                        key={one}
-                        label={t(`mobile.facility.rating.${one}`)}
-                        selected={rating === one}
-                        onPress={() => setRating(one)}
-                      />
-                    ))}
-                  </View>
+                  <FacilityRatingChoices
+                    value={rating}
+                    label={t('mobile.facility.rateTitle')}
+                    onChoose={setRating}
+                  />
                   <TextField
                     label={t('mobile.facility.note')}
                     value={note}
@@ -170,5 +165,4 @@ const styles = StyleSheet.create({
   facts: { gap: spacing.xs, alignItems: 'flex-start' },
   warn: { color: colors.warningText },
   rate: { gap: spacing.md },
-  choices: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
 });

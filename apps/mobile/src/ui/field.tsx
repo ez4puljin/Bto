@@ -16,7 +16,8 @@ import { colors, fonts, radii, TOUCH, type } from '../theme/tokens';
 /**
  * A labelled text field of the sign-in boards (ADR-0068): the label above a 52 px grey box with a
  * leading icon; white with a blue border while focused, a red one with the message under it on an
- * error. `trailing` holds a 44 px button (clear, show the password, a spinner).
+ * error. `trailing` holds a 44 px button (clear, show the password, a spinner). A `multiline` field
+ * is four lines tall and grows with the text: a reason is read back before it is sent.
  */
 export function TextField({
   label,
@@ -42,12 +43,14 @@ export function TextField({
 }) {
   const [focused, setFocused] = useState(false);
   const failed = Boolean(error);
+  const multiline = props.multiline === true;
   return (
     <View style={style}>
       <Text style={[type.label, styles.label]}>{label}</Text>
       <View
         style={[
           styles.box,
+          multiline && styles.boxMultiline,
           (focused || failed) && styles.boxActive,
           focused && styles.boxFocused,
           failed && styles.boxFailed,
@@ -74,7 +77,12 @@ export function TextField({
           {...props}
           // The family is set on every render: Android gives a password field a monospace face,
           // and showing it again must keep Inter (React Native 0.86 keeps it, older ones did not).
-          style={[type.field, styles.input, { fontFamily: fonts.regular }]}
+          style={[
+            type.field,
+            styles.input,
+            multiline && styles.inputMultiline,
+            { fontFamily: fonts.regular },
+          ]}
         />
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
       </View>
@@ -126,10 +134,12 @@ const styles = StyleSheet.create({
     borderColor: STAFF_LOOK ? colors.fieldBorder : colors.field,
     backgroundColor: STAFF_LOOK ? colors.card : colors.field,
   },
+  boxMultiline: { height: undefined, minHeight: 104, alignItems: 'flex-start', paddingRight: 14 },
   boxActive: { backgroundColor: colors.card },
   boxFocused: { borderColor: colors.primary },
   boxFailed: { borderColor: colors.destructive },
   input: { flex: 1, alignSelf: 'stretch', paddingVertical: 0, paddingHorizontal: 0 },
+  inputMultiline: { minHeight: 101, paddingVertical: 12, textAlignVertical: 'top' },
   trailing: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   button: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   message: { marginTop: 6, flexDirection: 'row', alignItems: 'flex-start', gap: 6 },

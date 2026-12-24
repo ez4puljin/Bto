@@ -8,7 +8,7 @@ import type { FacilityPhoto } from '../api/facility';
 import { ubTime } from '../dates/dates';
 import { useSignedIn } from '../state/session';
 import { colors, radii, spacing, tabular, type } from '../theme/tokens';
-import { ChoiceChip } from '../ui/controls';
+import { RatingChoices } from '../ui/rating-choices';
 import { Pill, type Tone } from '../ui/staff-kit';
 import { Text } from '../ui/text';
 import { PhotoViewer } from './photo-viewer';
@@ -21,6 +21,38 @@ export const RATING_TONE: Record<FacilityRating, Tone> = {
   FAIR: 'warn',
   POOR: 'bad',
 };
+
+/** «Сайн», «Дунд», «Муу» as one row of buttons (the photos, the handover's criteria). */
+export function FacilityRatingChoices({
+  value,
+  label,
+  onChoose,
+  disabled,
+  height,
+}: {
+  value: FacilityRating | null;
+  /** What is rated, for a screen reader. */
+  label: string;
+  onChoose: (rating: FacilityRating) => void;
+  disabled?: boolean;
+  height?: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <RatingChoices
+      options={FACILITY_RATINGS.map((rating) => ({
+        value: rating,
+        label: t(`mobile.facility.rating.${rating}`),
+        tone: RATING_TONE[rating],
+      }))}
+      value={value}
+      label={label}
+      onChoose={onChoose}
+      disabled={disabled}
+      height={height}
+    />
+  );
+}
 
 export function RatingPill({ rating }: { rating: FacilityRating | null }) {
   const { t } = useTranslation();
@@ -117,20 +149,15 @@ export function PhotoRow({
           <Text style={[type.caption, styles.warn]}>{t('mobile.facility.clockSkewed')}</Text>
         ) : null}
         {onRate && photo.rateable ? (
-          <View style={[styles.quick, rating && styles.busy]}>
-            {FACILITY_RATINGS.map((one) => (
-              <ChoiceChip
-                key={one}
-                compact
-                onWhite
-                label={t(`mobile.facility.rating.${one}`)}
-                selected={photo.rating === one}
-                onPress={() => {
-                  if (!rating && photo.rating !== one) onRate(one);
-                }}
-              />
-            ))}
-          </View>
+          <FacilityRatingChoices
+            value={photo.rating}
+            label={caption}
+            disabled={rating}
+            height={40}
+            onChoose={(one) => {
+              if (photo.rating !== one) onRate(one);
+            }}
+          />
         ) : (
           <RatingPill rating={photo.rating} />
         )}
@@ -168,6 +195,4 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: spacing.xs, alignItems: 'flex-start' },
   time: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   warn: { color: colors.warningText },
-  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  busy: { opacity: 0.5 },
 });

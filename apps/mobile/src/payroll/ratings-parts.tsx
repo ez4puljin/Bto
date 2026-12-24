@@ -1,43 +1,48 @@
 import { KPI_RATING_OUTCOMES, type KpiRatingOutcome } from '@tugeel/shared/payroll';
+import { addDays } from '@tugeel/shared/time';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, ChevronRight, ClipboardCheck } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, ClipboardCheck, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useToday } from '../api/community';
+import { ubDate, ubTime } from '../dates/dates';
 import { PhotoViewer } from '../facility/photo-viewer';
 import { useSignedIn } from '../state/session';
 import { colors, radii, spacing, tabular, TOUCH, type } from '../theme/tokens';
-import { ChoiceChip } from '../ui/controls';
+import { RatingChoices } from '../ui/rating-choices';
 import { Notice, Pill } from '../ui/staff-kit';
 import { Text } from '../ui/text';
 import { monthParts } from './logic';
-import { type RatingPhoto, useRatingsStatus } from './ratings-api';
-import { OUTCOME_TONE, shiftMonth } from './ratings-logic';
+import { type RatingEntry, type RatingPhoto, useRatingsStatus } from './ratings-api';
+import { dayParts, OUTCOME_TONE, periodText, shiftMonth } from './ratings-logic';
 
 // The pieces «KPI-ийн үнэлгээ» and «Миний үнэлгээ» share (ADR-0385).
 
-/** «Сайн», «Дунд», «Муу», «Ажиллаагүй» as four chips. */
-export function OutcomeChips({
+/** «Сайн», «Дунд», «Муу», «Ажиллаагүй» as one row of buttons. */
+export function OutcomeChoices({
   value,
+  label,
   onChoose,
 }: {
   value: KpiRatingOutcome | null;
+  /** Who and what is rated, for a screen reader. */
+  label: string;
   onChoose: (outcome: KpiRatingOutcome) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <View style={styles.chips}>
-      {KPI_RATING_OUTCOMES.map((outcome) => (
-        <ChoiceChip
-          key={outcome}
-          label={t(`payroll.ratings.outcomes.${outcome}`)}
-          selected={value === outcome}
-          onWhite
-          onPress={() => onChoose(outcome)}
-        />
-      ))}
-    </View>
+    <RatingChoices
+      options={KPI_RATING_OUTCOMES.map((outcome) => ({
+        value: outcome,
+        label: t(`payroll.ratings.outcomes.${outcome}`),
+        tone: OUTCOME_TONE[outcome],
+      }))}
+      value={value}
+      label={label}
+      onChoose={onChoose}
+    />
   );
 }
 
@@ -46,29 +51,100 @@ export function OutcomePill({ outcome }: { outcome: KpiRatingOutcome }) {
   return <Pill label={t(`payroll.ratings.outcomes.${outcome}`)} tone={OUTCOME_TONE[outcome]} />;
 }
 
-/** A rating's photos; a press opens one on the whole screen. */
-export function RatingPhotos({ photos }: { photos: readonly RatingPhoto[] }) {
+/**
+ * «Өнөөдөр · 12-р сарын 24, Пүрэв» of a day's ratings, «7 хоног: 2026.12.20 – 2026.12.26» of a
+ * week's.
+ */
+export function usePeriodTitle(): (
+  entry: Pick<RatingEntry, 'frequency' | 'from' | 'date'>,
+) => string {
+  const { t } = useTranslation();
+  const today = useToday();
+  return (entry) => {
+    if (entry.frequency !== 'DAILY') {
+      const { key, values } = periodText(entry);
+      return t(key, values);
+    }
+    const { month, day, weekday } = dayParts(entry.date);
+    const values = { month, day, weekday: t(`mobile.weekdaysLong.${weekday}`) };
+    if (entry.date === today) return t('payroll.app.ratings.today', values);
+    if (entry.date === addDays(today, -1)) return t('payroll.app.ratings.yesterday', values);
+    return t('payroll.app.ratings.day', values);
+  };
+}
+
+/** Who rated and when, then every earlier state of the rating. */
+export function RatingHistory({ rating }: { rating: NonNullable<RatingEntry['rating']> }) {
+  const { t } = useTranslation();
+  const by = (name: string | null, at: string) =>
+    t('payroll.web.ratings.ratedBy', {
+      name: name ?? t('common.none'),
+      at: `${ubDate(at)} ${ubTime(at)}`,
+    });
+  return (
+    <View style={styles.history}>
+      <Text style={type.secondary}>{by(rating.ratedByName, rating.ratedAt)}</Text>
+      {rating.history.length > 0 ? (
+        <>
+          <Text style={type.label}>{t('payroll.web.ratings.history')}</Text>
+          {rating.history.map((change) => (
+            <Text key={change.at} style={type.secondary}>
+              {[
+                t(`payroll.ratings.outcomes.${change.outcome}`),
+                change.comment,
+                by(change.byName, change.at),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          ))}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/** A rating's photos; a press opens one on the whole screen, `onRemove` puts an × on each. */
+export function RatingPhotos({
+  photos,
+  onRemove,
+}: {
+  photos: readonly RatingPhoto[];
+  onRemove?: (id: number) => void;
+}) {
   const { t } = useTranslation();
   const { server } = useSignedIn();
   const [viewing, setViewing] = useState<string | null>(null);
   if (photos.every((photo) => photo.url === null)) return null;
   return (
     <View style={styles.photos}>
-      {photos.map((photo) =>
+      {photos.map((photo, index) =>
         photo.url ? (
-          <Pressable
-            key={photo.id}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={t('mobile.facility.viewer.open')}
-            onPress={() => setViewing(`${server}${photo.url}`)}
-          >
-            <Image
-              source={{ uri: `${server}${photo.url}` }}
-              style={styles.thumb}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-            />
-          </Pressable>
+          <View key={photo.id}>
+            <Pressable
+              accessibilityRole="imagebutton"
+              accessibilityLabel={t('mobile.facility.viewer.open')}
+              onPress={() => setViewing(`${server}${photo.url}`)}
+            >
+              <Image
+                source={{ uri: `${server}${photo.url}` }}
+                style={styles.thumb}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+              />
+            </Pressable>
+            {onRemove ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('payroll.web.ratings.removePhoto', { index: index + 1 })}
+                onPress={() => onRemove(photo.id)}
+                hitSlop={8}
+                style={styles.remove}
+              >
+                <X size={16} strokeWidth={2.6} color={colors.primaryForeground} />
+              </Pressable>
+            ) : null}
+          </View>
         ) : null,
       )}
       <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />
@@ -139,9 +215,20 @@ export function KpiRatingsReminder() {
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  history: { gap: spacing.xs },
+  remove: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.popupBackdrop,
+  },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  thumb: { width: 72, height: 96, borderRadius: radii.control, backgroundColor: colors.fill },
+  thumb: { width: 84, height: 112, borderRadius: radii.control, backgroundColor: colors.fill },
   monthBar: {
     flexDirection: 'row',
     alignItems: 'center',
