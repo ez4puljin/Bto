@@ -25,12 +25,13 @@ describe('file kinds (ADR-0029)', () => {
   });
 
   // Anyone may be named the evaluator of a KPI item, so its raw photo asks no permission (ADR-0385).
-  it('lets every staff member upload only their own photo, a count clip and a rating photo (ADR-0209, ADR-0282, ADR-0385)', () => {
+  it('lets every staff member upload only their own photo, a count clip, a rating photo and a colleague’s attendance photo (ADR-0209, ADR-0282, ADR-0385, ADR-0398)', () => {
     const open = Object.entries(FILE_KINDS).filter(
       ([, definition]) => 'anyStaff' in definition && definition.anyStaff,
     );
     expect(open.map(([kind]) => kind)).toEqual([
       'hr.employee_photo',
+      'hr.punch_upload',
       'payroll.rating_upload',
       'inventory.count_video',
     ]);
