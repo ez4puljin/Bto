@@ -36,6 +36,17 @@
         height: 100%;
         flex: 1;
       }
+      /* The staff app in a computer's window (`src/device/phone-column.web.ts`): a phone's width in
+         the middle. The transform keeps what is fixed to the window (sheets, dialogs) inside it;
+         the map writes its own margin on the page, hence !important. */
+      html.phone-column {
+        background-color: #c7c7cc;
+      }
+      html.phone-column body {
+        width: 480px;
+        margin: 0 auto !important;
+        transform: translateZ(0);
+      }
       /* A field shows its focus on its own box; a computer's browser drew a second ring inside it. */
       input:focus,
       textarea:focus {
