@@ -469,6 +469,7 @@ function PositionDialog(props: { position: PayrollPositionPay; onClose: () => vo
   const [base, setBase] = useState(() => plain(props.position.baseSalary));
   const [items, setItems] = useState<KpiDraft[]>(() => props.position.items.map(draftOf));
   const [deducts, setDeducts] = useState(props.position.deductAttendance);
+  const [monthlyRun, setMonthlyRun] = useState(props.position.monthlyRun);
   const [baseError, setBaseError] = useState<string | undefined>();
   const [itemsError, setItemsError] = useState<string | undefined>();
   const kpiTotal = monthlyTotalOf(items);
@@ -496,6 +497,7 @@ function PositionDialog(props: { position: PayrollPositionPay; onClose: () => vo
         positionId: props.position.positionId,
         baseSalary: base,
         deductAttendance: deducts,
+        monthlyRun,
         items: requestOf(items),
       }),
     );
@@ -537,6 +539,20 @@ function PositionDialog(props: { position: PayrollPositionPay; onClose: () => vo
             <div className="rounded-lg bg-muted/50 p-3">
               <p className="text-xs text-muted-foreground">{t('payroll.web.positions.total')}</p>
               <p className="font-mono font-semibold">{total === null ? '' : money(total)}</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="position-monthly-run"
+              checked={monthlyRun}
+              onCheckedChange={(checked) => setMonthlyRun(checked === true)}
+              aria-describedby="position-monthly-run-hint"
+            />
+            <div className="flex flex-col gap-0.5">
+              <Label htmlFor="position-monthly-run">{t('payroll.web.positions.monthlyRun')}</Label>
+              <p id="position-monthly-run-hint" className="text-[0.8125rem] text-muted-foreground">
+                {t('payroll.web.positions.monthlyRunHint')}
+              </p>
             </div>
           </div>
           <div className="flex items-start gap-2">
@@ -783,6 +799,11 @@ export function PayrollPositionKpisPage() {
                           {t('payroll.web.positions.archived')}
                         </Badge>
                       ) : null}
+                      {row.monthlyRun ? null : (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {t('payroll.web.positions.offMonthlyRun')}
+                        </span>
+                      )}
                       {row.deductAttendance ? (
                         <span className="block text-xs font-normal text-muted-foreground">
                           {t('payroll.web.positions.deductsAttendance')}

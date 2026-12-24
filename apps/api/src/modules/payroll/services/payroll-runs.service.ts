@@ -31,7 +31,7 @@ import {
   salaryDays,
 } from '@tugeel/shared/payroll';
 import { addDays, businessDate } from '@tugeel/shared/time';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -346,6 +346,9 @@ export class PayrollRunsService {
     this.sources.useLineRecompute((tx, month, userId) => this.lineChangedInTx(tx, month, userId));
     this.ratings.useRatingsChanged((ctx, month, userIds) =>
       this.scoresChanged(ctx, month, userIds),
+    );
+    this.positionKpis.useMonthlyRunChanged((ctx, positionId) =>
+      this.positionMembersChanged(ctx, positionId),
     );
   }
 
@@ -935,6 +938,47 @@ export class PayrollRunsService {
     });
   }
 
+  /**
+   * A position left the monthly run or came back to it (ADR-0400): its holders' lines leave or join
+   * every run that is not approved; nobody else's terms are read again.
+   */
+  private async positionMembersChanged(ctx: AuthContext, positionId: number): Promise<void> {
+    const open = await this.db
+      .select({ id: payrollRuns.id, month: payrollRuns.month })
+      .from(payrollRuns)
+      .where(ne(payrollRuns.status, 'APPROVED'))
+      .orderBy(asc(payrollRuns.month));
+    for (const { id, month } of open) {
+      const facts = await this.facts(month);
+      await inTransaction(this.db, async (tx) => {
+        const run = await this.editableInTx(tx, ctx, id);
+        const changed = await this.syncTermsInTx(tx, run, facts, positionId);
+        if (changed.added.length > 0) {
+          const lines = await tx
+            .select()
+            .from(payrollLines)
+            .where(and(eq(payrollLines.runId, id), inArray(payrollLines.userId, changed.added)));
+          for (const line of lines) {
+            await this.computeLineInTx(
+              tx,
+              month,
+              line,
+              settingsOf(run.settings),
+              this.lineFactsOf(facts, month, line.userId),
+            );
+          }
+        }
+        if (changed.added.length + changed.removed.length === 0) return;
+        await this.audit.record(tx, ctx, {
+          action: 'RECOMPUTE',
+          entity: 'payroll_run',
+          entityId: id,
+          after: { positionId, ...changed },
+        });
+      });
+    }
+  }
+
   // ── inside ────────────────────────────────────────────────────────────────
 
   /** The rates, the staff and the month's attendance, read before the transaction opens. */
@@ -1003,23 +1047,29 @@ export class PayrollRunsService {
   /**
    * Brings the run's lines to the terms as they are: adds the people who belong on the month and
    * have none, removes those who no longer do, and rewrites each snapshot, an item keeping its
-   * score by its key. Returns who came and went, for the audit.
+   * score by its key. Holders of a position paid outside the month (ADR-0400) belong on none.
+   * Returns who came and went, for the audit. `positionId`: only that position's people.
    */
   private async syncTermsInTx(
     tx: Tx,
     run: RunRow,
     facts: MonthFacts,
+    positionId?: number,
   ): Promise<{ added: number[]; removed: number[] }> {
     const range = payrollMonthRange(run.month);
     const terms = await this.terms.activeByUser(tx, run.month);
     const kpis = await this.positionKpis.itemsByPosition(tx);
+    const offRun = await this.positionKpis.offRunPositions(tx);
+    const asked = (person: PayrollPerson | undefined) =>
+      positionId === undefined || person?.positionId === positionId;
     const lines = await tx.select().from(payrollLines).where(eq(payrollLines.runId, run.id));
     const byUser = new Map(lines.map((line) => [line.userId, line]));
     const added: number[] = [];
     const removed: number[] = [];
     for (const line of lines) {
       const person = facts.people.get(line.userId);
-      if (terms.has(line.userId) && person && employedIn(person, range.from, range.to)) continue;
+      if (!asked(person)) continue;
+      if (terms.has(line.userId) && person && onMonthlyRun(person, range, offRun)) continue;
       await tx.delete(payrollLineItems).where(eq(payrollLineItems.lineId, line.id));
       await tx.delete(payrollLineAdjustments).where(eq(payrollLineAdjustments.lineId, line.id));
       await tx.delete(payrollLines).where(eq(payrollLines.id, line.id));
@@ -1030,7 +1080,7 @@ export class PayrollRunsService {
     for (const userId of userIds) {
       const person = facts.people.get(userId);
       const own = terms.get(userId);
-      if (!person || !own || !employedIn(person, range.from, range.to)) continue;
+      if (!person || !own || !asked(person) || !onMonthlyRun(person, range, offRun)) continue;
       const created = await this.upsertLineInTx(tx, run, person, own, byUser.get(userId), kpis);
       if (created) added.push(userId);
     }
@@ -1115,7 +1165,8 @@ export class PayrollRunsService {
     const facts = await this.facts(month);
     const person = facts.people.get(userId);
     const range = payrollMonthRange(month);
-    if (!own || !person || !employedIn(person, range.from, range.to)) return;
+    const offRun = await this.positionKpis.offRunPositions(tx);
+    if (!own || !person || !onMonthlyRun(person, range, offRun)) return;
     const [existing] = await tx
       .select()
       .from(payrollLines)
@@ -1623,6 +1674,15 @@ export class PayrollRunsService {
 }
 
 /** A trimmed note, null when empty; refused above the limit. */
+/** On a month's run: employed at some point of it, in a position the run pays (ADR-0400). */
+const onMonthlyRun = (
+  person: PayrollPerson,
+  range: { from: string; to: string },
+  offRun: ReadonlySet<number>,
+): boolean =>
+  employedIn(person, range.from, range.to) &&
+  (person.positionId === null || !offRun.has(person.positionId));
+
 export function cleanNote(path: string, value: string | null): string | null {
   const text = value?.trim() ?? '';
   if (text.length === 0) return null;

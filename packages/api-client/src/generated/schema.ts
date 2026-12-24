@@ -27700,6 +27700,8 @@ export interface components {
             hasTerms: boolean;
             /** @description Only active terms put the person on a payroll run */
             active: boolean;
+            /** @description False: the position is paid outside the month's run (ADR-0400) */
+            onMonthlyRun: boolean;
             /**
              * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
@@ -27771,6 +27773,8 @@ export interface components {
             baseSalary: string;
             /** @description The planned hours a holder misses are taken off the base salary */
             deductAttendance: boolean;
+            /** @description The holders are on the month's run (ADR-0400) */
+            monthlyRun: boolean;
             items: components["schemas"]["PayrollPositionKpiItem"][];
             /**
              * @description The monthly items' sum
@@ -27820,6 +27824,8 @@ export interface components {
             baseSalary: string;
             /** @description Absent: unchanged */
             deductAttendance?: boolean;
+            /** @description Absent: unchanged */
+            monthlyRun?: boolean;
             /** @description Any number of items */
             items: components["schemas"]["PayrollPositionKpiItemRequest"][];
         };

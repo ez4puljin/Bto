@@ -29,6 +29,7 @@ import { assertPayroll, PAYROLL_MANAGE } from '../payroll.rights';
 import { type PositionKpiItem, positionSheet } from '../position-kpis';
 import { payrollKpiTemplates, payrollRuns, payrollSalaries, payrollTerms } from '../schema';
 import { PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
+import { PayrollPositionKpisService } from './payroll-position-kpis.service';
 import { PayrollSettingsService } from './payroll-settings.service';
 
 export interface KpiTemplate {
@@ -68,6 +69,8 @@ export interface PayTerms {
   hasTerms: boolean;
   /** Only active terms put the person on a payroll run. */
   active: boolean;
+  /** False: the position is paid outside the monthly run (ADR-0400), whatever `active` says. */
+  onMonthlyRun: boolean;
   baseSalary: string;
   kpiAmount: string;
   monthlyTotal: string;
@@ -154,6 +157,7 @@ export class PayrollTermsService {
     private readonly positions: PositionsService,
     private readonly accounts: StaffAccountsService,
     private readonly settings: PayrollSettingsService,
+    private readonly positionKpis: PayrollPositionKpisService,
   ) {}
 
   // ── templates ─────────────────────────────────────────────────────────────
@@ -343,12 +347,13 @@ export class PayrollTermsService {
       executor.select().from(payrollTerms),
     ]);
     const terms = new Map(rows.map((row) => [row.userId, row]));
-    const [salaries, month] = await Promise.all([
+    const [salaries, month, offRun] = await Promise.all([
       this.salaryRows(
         executor,
         people.map((person) => person.userId),
       ),
       this.salaryMonth(executor),
+      this.positionKpis.offRunPositions(executor),
     ]);
     return people
       .filter((person) => !person.left || terms.has(person.userId) || salaries.has(person.userId))
@@ -358,6 +363,7 @@ export class PayrollTermsService {
           terms.get(person.userId) ?? null,
           salaries.get(person.userId) ?? [],
           month,
+          offRun,
         ),
       );
   }
@@ -365,12 +371,13 @@ export class PayrollTermsService {
   async one(userId: number, executor: Db | Tx = this.db): Promise<PayTerms> {
     const person = (await this.people.byId()).get(userId);
     if (!person) throw notFound('employee', userId);
-    const [[row], salaries, month] = await Promise.all([
+    const [[row], salaries, month, offRun] = await Promise.all([
       executor.select().from(payrollTerms).where(eq(payrollTerms.userId, userId)),
       this.salaryRows(executor, [userId]),
       this.salaryMonth(executor),
+      this.positionKpis.offRunPositions(executor),
     ]);
-    return this.view(person, row ?? null, salaries.get(userId) ?? [], month);
+    return this.view(person, row ?? null, salaries.get(userId) ?? [], month, offRun);
   }
 
   /** Insurance, the account and whether the person is on payroll; the salary has its own save. */
@@ -455,7 +462,9 @@ export class PayrollTermsService {
       this.salaryRows(this.db, [userId]),
       this.salaryMonth(this.db),
     ]);
-    const view = person ? this.view(person, row ?? null, salaries.get(userId) ?? [], month) : null;
+    const view = person
+      ? this.view(person, row ?? null, salaries.get(userId) ?? [], month, new Set())
+      : null;
     const on = view !== null && view.hasTerms && view.active;
     const kpiAmount = on ? view.kpiAmount : '0.00';
     return {
@@ -621,6 +630,7 @@ export class PayrollTermsService {
     row: TermsRow | null,
     salaries: SalaryRow[],
     month: string,
+    offRun: ReadonlySet<number>,
   ): PayTerms {
     const current = salaries.find((entry) => entry.effectiveMonth <= month) ?? null;
     // The nearest change after this month (a scheduled one), oldest first.
@@ -635,6 +645,7 @@ export class PayrollTermsService {
       left: person.left,
       hasTerms: current !== null,
       active: row?.active ?? true,
+      onMonthlyRun: person.positionId === null || !offRun.has(person.positionId),
       baseSalary: current?.baseSalary.toFixed(2) ?? '0.00',
       kpiAmount: current?.kpiAmount.toFixed(2) ?? '0.00',
       monthlyTotal: current ? current.baseSalary.plus(current.kpiAmount).toFixed(2) : '0.00',

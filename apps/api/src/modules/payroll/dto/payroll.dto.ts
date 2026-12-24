@@ -244,6 +244,8 @@ export class PayrollPositionPayDto {
   @ApiProperty(AMOUNT) baseSalary: string;
   @ApiProperty({ description: 'The planned hours a holder misses are taken off the base salary' })
   deductAttendance: boolean;
+  @ApiProperty({ description: "The holders are on the month's run (ADR-0400)" })
+  monthlyRun: boolean;
   @ApiProperty({ type: [PayrollPositionKpiItemDto] }) items: PayrollPositionKpiItemDto[];
   @ApiProperty({ ...AMOUNT, description: "The monthly items' sum" }) kpiMonthlyTotal: string;
   @ApiProperty({ ...AMOUNT, description: 'Base salary + the monthly KPI amount' })
@@ -259,6 +261,10 @@ export class PayrollPositionPayRequestDto {
   @IsOptional()
   @IsBoolean()
   deductAttendance?: boolean;
+  @ApiPropertyOptional({ description: 'Absent: unchanged' })
+  @IsOptional()
+  @IsBoolean()
+  monthlyRun?: boolean;
   @ApiProperty({ type: [PayrollPositionKpiItemRequestDto], description: 'Any number of items' })
   @IsArray()
   @ValidateNested({ each: true })
@@ -327,6 +333,8 @@ export class PayrollTermsDto {
   @ApiProperty({ description: 'A salary applies this month' }) hasTerms: boolean;
   @ApiProperty({ description: 'Only active terms put the person on a payroll run' })
   active: boolean;
+  @ApiProperty({ description: "False: the position is paid outside the month's run (ADR-0400)" })
+  onMonthlyRun: boolean;
   @ApiProperty(AMOUNT) baseSalary: string;
   @ApiProperty(AMOUNT) kpiAmount: string;
   @ApiProperty({ ...AMOUNT, description: 'base + KPI amount' }) monthlyTotal: string;

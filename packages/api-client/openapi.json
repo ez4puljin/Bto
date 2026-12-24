@@ -103691,6 +103691,10 @@
             "type": "boolean",
             "description": "Only active terms put the person on a payroll run"
           },
+          "onMonthlyRun": {
+            "type": "boolean",
+            "description": "False: the position is paid outside the month's run (ADR-0400)"
+          },
           "baseSalary": {
             "type": "string",
             "description": "Money as text, «300000» or «300000.50»",
@@ -103768,6 +103772,7 @@
           "left",
           "hasTerms",
           "active",
+          "onMonthlyRun",
           "baseSalary",
           "kpiAmount",
           "monthlyTotal",
@@ -103900,6 +103905,10 @@
             "type": "boolean",
             "description": "The planned hours a holder misses are taken off the base salary"
           },
+          "monthlyRun": {
+            "type": "boolean",
+            "description": "The holders are on the month's run (ADR-0400)"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -103933,6 +103942,7 @@
           "employeeCount",
           "baseSalary",
           "deductAttendance",
+          "monthlyRun",
           "items",
           "kpiMonthlyTotal",
           "monthlyTotal",
@@ -104035,6 +104045,10 @@
             "example": "300000.00"
           },
           "deductAttendance": {
+            "type": "boolean",
+            "description": "Absent: unchanged"
+          },
+          "monthlyRun": {
             "type": "boolean",
             "description": "Absent: unchanged"
           },

@@ -32,6 +32,8 @@ export interface PositionPay {
   baseSalary: string;
   /** ADR-0391: the planned hours a holder misses are taken off their base salary. */
   deductAttendance: boolean;
+  /** ADR-0400: the holders are on the month's run. */
+  monthlyRun: boolean;
   items: PositionKpiItemView[];
   /** The monthly items' sum: the KPI amount a holder's salary takes from the position. */
   kpiMonthlyTotal: string;
@@ -45,8 +47,12 @@ export interface PositionPayInput {
   baseSalary: string;
   /** Left out by a page of before ADR-0391: stays as it is. */
   deductAttendance?: boolean;
+  /** Left out: stays as it is (ADR-0400). */
+  monthlyRun?: boolean;
   items: PositionKpiItemInput[];
 }
+
+type MonthlyRunChanged = (ctx: AuthContext, positionId: number) => Promise<void>;
 
 /**
  * The positions' pay definitions (ADR-0378): a base salary and any number of KPI items, each with
@@ -55,6 +61,8 @@ export interface PositionPayInput {
  */
 @Injectable()
 export class PayrollPositionKpisService {
+  private monthlyRunChanged: MonthlyRunChanged | null = null;
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
@@ -62,6 +70,11 @@ export class PayrollPositionKpisService {
     private readonly people: PayrollPeopleService,
     private readonly positions: PositionsService,
   ) {}
+
+  /** The runs follow a position that leaves or joins them (ADR-0400): `PayrollRunsService` registers. */
+  useMonthlyRunChanged(fn: MonthlyRunChanged): void {
+    this.monthlyRunChanged = fn;
+  }
 
   async list(includeArchived = false): Promise<PositionPay[]> {
     const [catalog, rows] = await Promise.all([
@@ -90,6 +103,7 @@ export class PayrollPositionKpisService {
           employeeCount: position.employeeCount,
           baseSalary: baseSalary.toFixed(2),
           deductAttendance: row?.deductAttendance ?? false,
+          monthlyRun: row?.monthlyRun ?? true,
           items: items.map((item) => ({
             ...item,
             evaluatorName:
@@ -125,14 +139,15 @@ export class PayrollPositionKpisService {
       input.items,
       new Set(people.filter((person) => !person.left).map((person) => person.userId)),
     );
-    await inTransaction(this.db, async (tx) => {
+    const moved = await inTransaction(this.db, async (tx) => {
       const [before] = await tx
         .select()
         .from(payrollPositionKpis)
         .where(eq(payrollPositionKpis.positionId, positionId))
         .for('update');
       const deductAttendance = input.deductAttendance ?? before?.deductAttendance ?? false;
-      const values = { baseSalary, items, deductAttendance, updatedBy: ctx.userId };
+      const monthlyRun = input.monthlyRun ?? before?.monthlyRun ?? true;
+      const values = { baseSalary, items, deductAttendance, monthlyRun, updatedBy: ctx.userId };
       await tx
         .insert(payrollPositionKpis)
         .values({ positionId, ...values })
@@ -147,15 +162,22 @@ export class PayrollPositionKpisService {
         entityId: positionId,
         // Audit readers need not have payroll access: the amounts stay in payroll.
         before: before
-          ? { deductAttendance: before.deductAttendance, items: beforeItems.map(auditItem) }
+          ? {
+              deductAttendance: before.deductAttendance,
+              monthlyRun: before.monthlyRun,
+              items: beforeItems.map(auditItem),
+            }
           : undefined,
         after: {
           salaryChanged: !before || !before.baseSalary.eq(baseSalary),
           deductAttendance,
+          monthlyRun,
           items: items.map(auditItem),
         },
       });
+      return monthlyRun !== (before?.monthlyRun ?? true);
     });
+    if (moved) await this.monthlyRunChanged?.(ctx, positionId);
     return this.one(positionId);
   }
 
@@ -165,6 +187,15 @@ export class PayrollPositionKpisService {
       .select({ positionId: payrollPositionKpis.positionId })
       .from(payrollPositionKpis)
       .where(eq(payrollPositionKpis.deductAttendance, true));
+    return new Set(rows.map((row) => row.positionId));
+  }
+
+  /** The positions whose holders are on no month's run (ADR-0400). */
+  async offRunPositions(executor: Db | Tx = this.db): Promise<Set<number>> {
+    const rows = await executor
+      .select({ positionId: payrollPositionKpis.positionId })
+      .from(payrollPositionKpis)
+      .where(eq(payrollPositionKpis.monthlyRun, false));
     return new Set(rows.map((row) => row.positionId));
   }
 

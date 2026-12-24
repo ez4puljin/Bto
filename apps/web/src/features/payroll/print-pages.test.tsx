@@ -38,6 +38,7 @@ const CASHIER: Schemas['PayrollPositionPay'] = {
   employeeCount: 2,
   baseSalary: '6000.00',
   deductAttendance: true,
+  monthlyRun: true,
   items: [
     item('Төлөвлөгөө', { source: 'SALES_PLAN', thresholdPercent: '95', amount: '2000.00' }),
     item('Устгал', { source: 'TILL_VOIDS', unitCut: '50.00', amount: '1000.00' }),

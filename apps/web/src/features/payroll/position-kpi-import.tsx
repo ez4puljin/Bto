@@ -59,6 +59,7 @@ export function PositionKpiImportDialog(props: {
           positionId: to.positionId,
           baseSalary: from.baseSalary,
           deductAttendance: from.deductAttendance ?? to.deductAttendance,
+          monthlyRun: from.monthlyRun ?? to.monthlyRun,
           items,
         });
       }

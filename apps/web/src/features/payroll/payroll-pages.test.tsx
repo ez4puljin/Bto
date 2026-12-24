@@ -199,6 +199,7 @@ const payTerms = (changes: Partial<Schemas['PayrollTerms']> = {}): Schemas['Payr
   left: false,
   hasTerms: true,
   active: true,
+  onMonthlyRun: true,
   baseSalary: '1000000.00',
   kpiAmount: '300000.00',
   monthlyTotal: '1300000.00',
@@ -233,6 +234,13 @@ const termsRoutes = (terms: Schemas['PayrollTerms']) => ({
 const staff = mn.payroll.web.staff;
 
 describe('payroll pages (ADR-0235, ADR-0359)', () => {
+  it('says who is paid outside the month (ADR-0400)', async () => {
+    renderApp('/hr/payroll/terms', signedIn(HR, termsRoutes(payTerms({ onMonthlyRun: false }))));
+    const row = within((await screen.findByText('Кассчин Сараа')).closest('tr') as HTMLElement);
+    expect(row.getByText(mn.payroll.web.terms.statusOffRun)).toBeInTheDocument();
+    expect(row.queryByText(mn.payroll.web.terms.statusActive)).not.toBeInTheDocument();
+  });
+
   it('lists each employee’s base, KPI and total, with the bank or «Дансгүй»', async () => {
     const fetchMock = signedIn(
       HR,
