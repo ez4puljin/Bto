@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { problemFrom } from '../../../src/api/problem';
 import { formatMnt } from '../../../src/format/format';
 import { useMyPayslips, useMyPendingDeductions } from '../../../src/payroll/api';
-import { mayScoreKpi, monthParts } from '../../../src/payroll/logic';
+import { mayRateEveryone, mayScoreKpi, monthParts } from '../../../src/payroll/logic';
 import { useSignedIn } from '../../../src/state/session';
 import { colors, spacing, tabular, type } from '../../../src/theme/tokens';
 import { Group, ICON_INSET, IconTile, Row } from '../../../src/ui/grouped';
@@ -67,10 +67,21 @@ export default function PayrollScreen() {
             title={t('payroll.app.ratings.mine')}
             onPress={() => router.push('/payroll/ratings')}
           />
-          {mayScoreKpi(me) ? (
+          {mayRateEveryone(me) ? (
             <Row
               icon={
                 <IconTile color={colors.tint.orange}>
+                  <Star size={20} strokeWidth={2} color={colors.primaryForeground} />
+                </IconTile>
+              }
+              title={t('payroll.app.ratings.give')}
+              onPress={() => router.push('/ratings')}
+            />
+          ) : null}
+          {mayScoreKpi(me) ? (
+            <Row
+              icon={
+                <IconTile color={colors.tint.purple}>
                   <ClipboardCheck size={20} strokeWidth={2} color={colors.primaryForeground} />
                 </IconTile>
               }

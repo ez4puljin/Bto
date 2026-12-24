@@ -1,9 +1,8 @@
 import type { FacilityRating } from '@tugeel/shared';
-import { FACILITY_RATINGS } from '@tugeel/shared';
 import * as Crypto from 'expo-crypto';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Camera } from 'lucide-react-native';
+import { Camera, CheckCheck } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,12 +22,13 @@ import {
   useShelfPhotos,
 } from '../../../src/api/facility';
 import { problemFrom } from '../../../src/api/problem';
+import { FacilityRatingChoices } from '../../../src/facility/parts';
 import { PhotoViewer } from '../../../src/facility/photo-viewer';
 import { ShelfRow } from '../../../src/facility/shelf-row';
 import { type Shot, ShotCamera } from '../../../src/facility/shot-camera';
 import { useSignedIn } from '../../../src/state/session';
 import { colors, radii, spacing, type } from '../../../src/theme/tokens';
-import { ChoiceChip, PillButton } from '../../../src/ui/controls';
+import { PillButton } from '../../../src/ui/controls';
 import { TextField } from '../../../src/ui/field';
 import { ProblemText, useProblemText } from '../../../src/ui/kit';
 import { Page, SectionHeader } from '../../../src/ui/layout';
@@ -145,23 +145,31 @@ export default function HandoverReviewScreen() {
                 (shelf.data ?? []).map((photo) => <ShelfRow key={photo.id} photo={photo} />)
               )}
               <SectionHeader>{t('mobile.facility.handover.criteria')}</SectionHeader>
+              {/* Most evenings are good throughout: one press, then what was not is changed. */}
+              {missing > 1 ? (
+                <PillButton
+                  title={t('mobile.facility.handover.allGood')}
+                  variant="soft"
+                  icon={<CheckCheck size={18} strokeWidth={2.2} color={colors.link} />}
+                  onPress={() =>
+                    setRatings((current) => ({
+                      ...Object.fromEntries(criteria.map((one) => [one.id, 'GOOD' as const])),
+                      ...current,
+                    }))
+                  }
+                />
+              ) : null}
               {criteria.map((criterion) => (
                 <Card key={criterion.id}>
                   <View style={styles.criterion}>
                     <Text style={type.bodyStrong}>{criterion.name}</Text>
-                    <View style={styles.choices}>
-                      {FACILITY_RATINGS.map((one) => (
-                        <ChoiceChip
-                          key={one}
-                          label={t(`mobile.facility.rating.${one}`)}
-                          selected={ratings[criterion.id] === one}
-                          onWhite
-                          onPress={() =>
-                            setRatings((current) => ({ ...current, [criterion.id]: one }))
-                          }
-                        />
-                      ))}
-                    </View>
+                    <FacilityRatingChoices
+                      value={ratings[criterion.id] ?? null}
+                      label={criterion.name}
+                      onChoose={(one) =>
+                        setRatings((current) => ({ ...current, [criterion.id]: one }))
+                      }
+                    />
                   </View>
                 </Card>
               ))}
@@ -239,7 +247,6 @@ const styles = StyleSheet.create({
   body: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
   loading: { marginTop: spacing.xl },
   criterion: { gap: spacing.sm },
-  choices: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   thumb: { width: 84, height: 112, borderRadius: radii.control, backgroundColor: colors.fill },
 });

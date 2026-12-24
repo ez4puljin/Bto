@@ -137,7 +137,7 @@ export function Row({
           {value}
         </Text>
       ) : null}
-      {right}
+      {right ? <View style={styles.right}>{right}</View> : null}
       {checked ? <Check size={20} strokeWidth={2.6} color={colors.primary} /> : null}
       {chevron ? <ChevronRight size={16} strokeWidth={2.6} color={colors.input} /> : null}
     </>
@@ -185,6 +185,8 @@ const styles = StyleSheet.create({
     paddingRight: 14,
   },
   text: { flex: 1, paddingVertical: 10, gap: 1 },
+  // Its own box: a status pill keeps its size and stands on the row's middle.
+  right: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   value: { color: colors.muted, maxWidth: '55%', textAlign: 'right' },
   pressed: { backgroundColor: colors.accent },
   disabled: { opacity: 0.5 },

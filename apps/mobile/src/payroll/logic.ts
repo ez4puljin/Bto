@@ -13,6 +13,11 @@ export function mayScoreKpi(me: Pick<Me, 'permissions'>): boolean {
   );
 }
 
+/** HR gives anyone's KPI ratings in an evaluator's place, on the phone as on the web (ADR-0385). */
+export function mayRateEveryone(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(PAYROLL_MANAGE_RIGHT);
+}
+
 /** «2026-11» → the year and month number for «{{year}} оны {{month}}-р сар». */
 export function monthParts(month: string): { year: string; month: number } {
   const [year = '', mon = '1'] = month.split('-');

@@ -148,7 +148,7 @@ export default function EquipmentCheckScreen() {
                     title={t('mobile.facility.equipment.confirm')}
                     loading={decide.isPending}
                     onPress={() => onDecide('CONFIRMED')}
-                    style={styles.flex}
+                    style={styles.confirm}
                   />
                 )}
               </>
@@ -163,6 +163,8 @@ export default function EquipmentCheckScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // «Баталгаажуулах» whole on a 360 px phone.
+  confirm: { flex: 1.4, paddingHorizontal: spacing.md },
   body: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
   loading: { marginTop: spacing.xl },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

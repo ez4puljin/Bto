@@ -20,12 +20,17 @@ import { problemFrom } from '../../../src/api/problem';
 import { type Shot, ShotCamera } from '../../../src/facility/shot-camera';
 import {
   type RatingPhoto,
-  useMyRatings,
+  useRatingsMonth,
   useSaveRatings,
   useSendRatingPhoto,
 } from '../../../src/payroll/ratings-api';
-import { periodText, ratingKey } from '../../../src/payroll/ratings-logic';
-import { OutcomeChips, RatingPhotos } from '../../../src/payroll/ratings-parts';
+import { ratingKey } from '../../../src/payroll/ratings-logic';
+import {
+  OutcomeChoices,
+  RatingHistory,
+  RatingPhotos,
+  usePeriodTitle,
+} from '../../../src/payroll/ratings-parts';
 import { colors, spacing, type } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
 import { TextField } from '../../../src/ui/field';
@@ -38,15 +43,22 @@ import { useToast } from '../../../src/ui/toast';
 
 /**
  * One rating with its reason and photos (ADR-0385): «Дунд» and «Муу» need the reason, any rating may
- * carry both. The employee reads them in «Миний үнэлгээ». Photos come from the app's camera only.
+ * carry both. The employee reads them in «Миний үнэлгээ». Photos come from the app's camera only; one
+ * taken by mistake is dropped before saving. Under them, who rated it before and how.
  */
 export default function RateScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const toast = useToast();
   const problemText = useProblemText();
-  const params = useLocalSearchParams<{ month: string; entry: string; outcome?: string }>();
-  const ratings = useMyRatings(params.month ?? '');
+  const params = useLocalSearchParams<{
+    month: string;
+    scope?: string;
+    entry: string;
+    outcome?: string;
+  }>();
+  const titleOf = usePeriodTitle();
+  const ratings = useRatingsMonth(params.month ?? '', params.scope === 'ALL' ? 'ALL' : 'MINE');
   const save = useSaveRatings();
   const send = useSendRatingPhoto();
   const entry = ratings.data?.entries.find((one) => ratingKey(one) === params.entry);
@@ -100,7 +112,6 @@ export default function RateScreen() {
       },
     );
   };
-  const period = entry ? periodText(entry) : null;
 
   return (
     <Page edges={[]}>
@@ -120,25 +131,36 @@ export default function RateScreen() {
         >
           {ratings.isPending ? (
             <ActivityIndicator style={styles.loading} color={colors.primary} />
-          ) : !entry ? (
+          ) : ratings.error ? (
             <ProblemText problem={problemFrom(ratings.error)} />
+          ) : !entry ? (
+            <Notice tone="warn">{t('payroll.app.ratings.gone')}</Notice>
           ) : (
             <>
-              {period ? <Text style={type.secondary}>{t(period.key, period.values)}</Text> : null}
-              <OutcomeChips value={outcome} onChoose={setOutcome} />
+              <Text style={type.sectionTitle}>{titleOf(entry)}</Text>
+              <OutcomeChoices
+                value={outcome}
+                label={`${entry.fullName}: ${entry.itemName}`}
+                onChoose={setOutcome}
+              />
               {needsComment ? (
                 <Notice tone="warn">{t('payroll.ratings.commentRequired')}</Notice>
               ) : null}
               <TextField
                 label={t('payroll.web.ratings.comment')}
+                hint={t('payroll.web.ratings.commentHint')}
+                placeholder={t('payroll.app.ratings.commentPlaceholder')}
                 value={comment}
                 onChangeText={setComment}
                 maxLength={KPI_RATING_LIMITS.maxComment}
                 multiline
               />
-              <Text style={type.secondary}>{t('payroll.web.ratings.commentHint')}</Text>
               <SectionHeader>{t('payroll.web.ratings.photos')}</SectionHeader>
-              <RatingPhotos photos={[...kept, ...photos]} />
+              <RatingPhotos photos={kept} />
+              <RatingPhotos
+                photos={photos}
+                onRemove={(id) => setPhotos((list) => list.filter((one) => one.id !== id))}
+              />
               {kept.length + photos.length < KPI_RATING_LIMITS.maxPhotos ? (
                 <PillButton
                   title={t('payroll.web.ratings.addPhoto')}
@@ -147,6 +169,7 @@ export default function RateScreen() {
                   onPress={() => setShooting(true)}
                 />
               ) : null}
+              {entry.rating ? <RatingHistory rating={entry.rating} /> : null}
             </>
           )}
         </ScrollView>

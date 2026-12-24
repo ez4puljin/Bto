@@ -1,20 +1,23 @@
 import { useRouter } from 'expo-router';
-import { ClipboardCheck } from 'lucide-react-native';
+import { ChevronRight, ClipboardCheck, Star } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { problemFrom } from '../../../../src/api/problem';
 import { useScoringRuns } from '../../../../src/payroll/api';
-import { mayScoreKpi, monthParts } from '../../../../src/payroll/logic';
+import { mayRateEveryone, mayScoreKpi, monthParts } from '../../../../src/payroll/logic';
 import { useSignedIn } from '../../../../src/state/session';
 import { colors, spacing } from '../../../../src/theme/tokens';
 import { Group, Row } from '../../../../src/ui/grouped';
 import { EmptyState, ProblemText } from '../../../../src/ui/kit';
 import { Page } from '../../../../src/ui/layout';
-import { Pill } from '../../../../src/ui/staff-kit';
+import { Notice, Pill } from '../../../../src/ui/staff-kit';
 import { StoreHeader } from '../../../../src/ui/store-header';
 
-/** «KPI үнэлгээ»: the draft runs, newest first, with how many manual scores are still missing. */
+/**
+ * «KPI оноо оруулах»: the draft runs, newest first, with how many of the month's manual scores are
+ * still missing. The daily and weekly ratings have their own screen, named here for HR (ADR-0385).
+ */
 export default function ScoringRunsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -36,14 +39,39 @@ export default function ScoringRunsScreen() {
           <RefreshControl refreshing={runs.isRefetching} onRefresh={() => void runs.refetch()} />
         }
       >
+        {mayRateEveryone(me) ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/ratings')}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Notice
+              icon={Star}
+              right={<ChevronRight size={18} strokeWidth={2.2} color={colors.link} />}
+            >
+              {t('payroll.app.ratings.elsewhere')}
+            </Notice>
+          </Pressable>
+        ) : null}
         {drafts.length > 0 ? (
           <Group>
             {drafts.map((run) => {
               const { year, month } = monthParts(run.month);
+              const title = t('mobile.calendar.month', { year, month });
+              // No position has an item scored by hand once a month: nothing to open.
+              if (run.manualCount === 0) {
+                return (
+                  <Row
+                    key={run.runId}
+                    title={title}
+                    subtitle={t('payroll.app.ratings.noneMonthly')}
+                  />
+                );
+              }
               return (
                 <Row
                   key={run.runId}
-                  title={t('mobile.calendar.month', { year, month })}
+                  title={title}
                   subtitle={t('payroll.app.unscoredOf', {
                     unscored: run.unscoredCount,
                     total: run.manualCount,
@@ -80,4 +108,5 @@ export default function ScoringRunsScreen() {
 const styles = StyleSheet.create({
   body: { padding: spacing.lg, gap: spacing.md },
   loading: { marginTop: spacing.xl },
+  pressed: { opacity: 0.7 },
 });

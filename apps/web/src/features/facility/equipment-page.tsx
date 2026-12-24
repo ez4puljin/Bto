@@ -115,6 +115,8 @@ export function EquipmentPage() {
           </p>
         ) : data.people.length === 0 ? (
           <EmptyState title={t('facility.equipment.empty')} />
+        ) : data.weeks.length === 0 ? (
+          <EmptyState title={t('mobile.facility.equipment.nobody')} />
         ) : (
           <div className="overflow-x-auto [scrollbar-width:thin]">
             <table className="w-full border-separate border-spacing-0 text-sm">

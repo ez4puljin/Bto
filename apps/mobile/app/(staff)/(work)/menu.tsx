@@ -201,7 +201,8 @@ const styles = StyleSheet.create({
   clear: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   quickRow: { gap: spacing.sm, paddingRight: PAGE.padding },
   quickCard: {
-    width: 112,
+    // Wide enough for the longest word («Цэвэрлэгээний») on one line.
+    width: 128,
     minHeight: 104,
     justifyContent: 'space-between',
     gap: spacing.sm,
