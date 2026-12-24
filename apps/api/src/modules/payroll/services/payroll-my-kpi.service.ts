@@ -53,7 +53,13 @@ export class PayrollMyKpiService {
   ) {}
 
   async month(ctx: AuthContext, month: string): Promise<MyKpiMonth> {
-    if (await this.runs.isApproved(month)) return this.approved(ctx, month);
+    if (await this.runs.isApproved(month)) {
+      const approved = await this.approved(ctx, month);
+      // Someone paid by the turn is on no month's run: their month stays as it stands today.
+      if (approved || !(await this.runs.turnPeople()).has(ctx.userId)) {
+        return approved ?? monthOf(month, true, []);
+      }
+    }
     const [terms, people, kpis] = await Promise.all([
       this.terms.activeFor(this.db, month, ctx.userId),
       this.people.byId(),
@@ -94,12 +100,15 @@ export class PayrollMyKpiService {
     );
   }
 
-  private async approved(ctx: AuthContext, month: string): Promise<MyKpiMonth> {
-    const line = (await this.runs.myPayslips(ctx)).find((one) => one.month === month);
+  private async approved(ctx: AuthContext, month: string): Promise<MyKpiMonth | null> {
+    const line = (await this.runs.myPayslips(ctx)).find(
+      (one) => one.kind === 'MONTH' && one.month === month,
+    );
+    if (!line) return null;
     return monthOf(
       month,
       true,
-      (line?.items ?? []).map((item) => ({
+      line.items.map((item) => ({
         key: item.key,
         name: item.name,
         source: item.source,

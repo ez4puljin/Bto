@@ -15,8 +15,10 @@ import {
   deductionLines,
   isZero,
   monthParts,
+  payslipKey,
   percentText,
   salaryFraction,
+  shortDay,
   splitAdjustments,
 } from '../../../src/payroll/logic';
 import { colors, radii, spacing, tabular, type } from '../../../src/theme/tokens';
@@ -28,24 +30,30 @@ import { StoreHeader } from '../../../src/ui/store-header';
 import { Text } from '../../../src/ui/text';
 
 /**
- * One month's payslip (ADR-0235), whole: the fixed salary, each KPI item with its score and what
- * it earned, the additions and deductions, the total, НДШ and ХХОАТ when present, the advance,
- * and «Гарт олгох» big. It reads the list's cache: no second request.
+ * One month's payslip (ADR-0235) or one turn's (ADR-0402), whole: the fixed salary, each KPI item
+ * with its score and what it earned, the additions and deductions, the total, НДШ and ХХОАТ when
+ * present, the advance, and «Гарт олгох» big. It reads the list's cache: no second request.
  */
 export default function PayslipScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { month = '' } = useLocalSearchParams<{ month: string }>();
+  const { month: key = '' } = useLocalSearchParams<{ month: string }>();
   const slips = useMyPayslips();
-  const slip = slips.data?.find((one) => one.month === month);
-  const parts = monthParts(month);
+  const slip = slips.data?.find((one) => payslipKey(one) === key);
+  const parts = monthParts(slip?.month ?? key);
   const money = (value: string) => t('payroll.app.money', { amount: formatMnt(value) });
 
   return (
     <Page edges={[]}>
       <StoreHeader
-        title={t('mobile.calendar.month', { year: parts.year, month: parts.month })}
+        title={
+          slip?.kind === 'TURN'
+            ? t('payroll.app.turn', { from: shortDay(slip.turnFrom), to: shortDay(slip.turnTo) })
+            : key.startsWith('turn-')
+              ? t('payroll.app.title')
+              : t('mobile.calendar.month', { year: parts.year, month: parts.month })
+        }
         subtitle={slip?.fullName ?? null}
         onBack={() => router.back()}
       />

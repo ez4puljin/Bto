@@ -23,6 +23,7 @@ export type PayrollSalaryRequest = Schemas['PayrollSalaryRequest'];
 export type PayrollAdvance = Schemas['PayrollAdvance'];
 export type PayrollRun = Schemas['PayrollRun'];
 export type PayrollRunDetail = Schemas['PayrollRunDetail'];
+export type PayrollTurnPerson = Schemas['PayrollTurnPerson'];
 export type PayrollLine = Schemas['PayrollLine'];
 export type PayrollScoring = Schemas['PayrollScoring'];
 export type PayrollScoringRun = Schemas['PayrollScoringRun'];
@@ -42,6 +43,7 @@ export const PAYROLL_KEYS = {
   banks: ['payroll', 'banks'] as const,
   advances: ['payroll', 'advances'] as const,
   runs: ['payroll', 'runs'] as const,
+  turns: ['payroll', 'turns'] as const,
   scoring: ['payroll', 'scoring'] as const,
   ratings: ['payroll', 'ratings'] as const,
   kpiSettings: ['payroll', 'kpi-settings'] as const,
@@ -58,7 +60,14 @@ export interface PayrollSourceDeduction {
   requestedMonth: string | null;
   assignedMonth: string | null;
   reversesId: number | null;
-  state: 'NEEDS_MONTH' | 'WAITING_RUN' | 'MONTH_CLOSED' | 'MISSING_LINE' | 'READY' | 'SETTLED';
+  state:
+    | 'NEEDS_MONTH'
+    | 'WAITING_RUN'
+    | 'WAITING_TURN'
+    | 'MONTH_CLOSED'
+    | 'MISSING_LINE'
+    | 'READY'
+    | 'SETTLED';
   createdAt: string;
   settlements: {
     id: number;
@@ -216,6 +225,25 @@ export function useRun(id: number) {
     queryKey: [...PAYROLL_KEYS.runs, id],
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/payroll/runs/{id}', { params: { path: { id } }, signal })),
+  });
+}
+
+/** The turns' pay, newest first (ADR-0402); each opens as a run of one person. */
+export function useTurns() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...PAYROLL_KEYS.turns, 'list'],
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/payroll/turns', { signal })),
+  });
+}
+
+/** Who is paid by the turn, and the turns their punches show that have no pay yet. */
+export function useTurnPeople() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...PAYROLL_KEYS.turns, 'people'],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/payroll/turns/people', { signal })),
   });
 }
 
@@ -428,6 +456,26 @@ export function usePayrollMutations() {
             body,
           }),
         ),
+      onSuccess: refresh,
+    }),
+    createTurn: useMutation({
+      mutationFn: async ({ key, ...body }: Schemas['PayrollTurnCreateRequest'] & { key: string }) =>
+        unwrap(
+          await api.POST('/api/v1/payroll/turns', {
+            params: { header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: refresh,
+    }),
+    changeTurn: useMutation({
+      mutationFn: async ({ id, ...body }: Schemas['PayrollTurnDaysRequest'] & { id: number }) =>
+        unwrap(await api.PUT('/api/v1/payroll/turns/{id}', { ...run(id), body })),
+      onSuccess: refresh,
+    }),
+    removeTurn: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(await api.DELETE('/api/v1/payroll/turns/{id}', run(id))),
       onSuccess: refresh,
     }),
     recompute: useMutation({

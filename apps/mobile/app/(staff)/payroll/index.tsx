@@ -6,7 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { problemFrom } from '../../../src/api/problem';
 import { formatMnt } from '../../../src/format/format';
 import { useMyPayslips, useMyPendingDeductions } from '../../../src/payroll/api';
-import { mayRateEveryone, mayScoreKpi, monthParts } from '../../../src/payroll/logic';
+import {
+  mayRateEveryone,
+  mayScoreKpi,
+  monthParts,
+  payslipKey,
+  shortDay,
+} from '../../../src/payroll/logic';
 import { useSignedIn } from '../../../src/state/session';
 import { colors, spacing, tabular, type } from '../../../src/theme/tokens';
 import { Group, ICON_INSET, IconTile, Row } from '../../../src/ui/grouped';
@@ -17,8 +23,8 @@ import { Text } from '../../../src/ui/text';
 
 /**
  * «Миний цалин» (ADR-0235): the person's approved payslips, newest month first, each with what
- * they take in hand; «Миний KPI» above them, and «KPI үнэлгээ» for a scorer. The deductions not
- * on an approved payslip yet sit above the months (ADR-0359 #12).
+ * they take in hand (a turn's by its days, ADR-0402); «Миний KPI» above them, and «KPI үнэлгээ»
+ * for a scorer. The deductions not on an approved payslip yet sit above the months (ADR-0359 #12).
  */
 export default function PayrollScreen() {
   const { t } = useTranslation();
@@ -124,14 +130,21 @@ export default function PayrollScreen() {
               return (
                 <Row
                   key={slip.id}
-                  title={t('mobile.calendar.month', { year, month })}
+                  title={
+                    slip.kind === 'TURN'
+                      ? t('payroll.app.turn', {
+                          from: shortDay(slip.turnFrom),
+                          to: shortDay(slip.turnTo),
+                        })
+                      : t('mobile.calendar.month', { year, month })
+                  }
                   subtitle={t('payroll.app.netLabel')}
                   right={
                     <Text style={[type.rowStrong, tabular]}>
                       {t('payroll.app.money', { amount: formatMnt(slip.net) })}
                     </Text>
                   }
-                  onPress={() => router.push(`/payroll/${slip.month}`)}
+                  onPress={() => router.push(`/payroll/${payslipKey(slip)}`)}
                 />
               );
             })}

@@ -10,6 +10,7 @@ import {
   type KpiBasis,
   type KpiRatingOutcome,
   PAYROLL_ADJUSTMENT_KINDS,
+  PAYROLL_RUN_KINDS,
   PAYROLL_RUN_STATUSES,
 } from '@tugeel/shared/payroll';
 import { sql } from 'drizzle-orm';
@@ -234,9 +235,13 @@ export const payrollAdvances = pgTable(
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidedBy: userRef('voided_by'),
     voidReason: text('void_reason'),
+    /** The approved turn that took it (ADR-0402); a month's run finds its own by the month. */
+    settledRunId: ref('settled_run_id').references((): AnyPgColumn => payrollRuns.id),
   },
   (t) => [
     index('payroll_advances_month_user_idx').on(t.month, t.userId),
+    index('payroll_advances_settled_run_idx').on(t.settledRunId),
+    check('payroll_advances_settled', sql`${t.settledRunId} IS NULL OR ${t.voidedAt} IS NULL`),
     check('payroll_advances_month', sql`${t.month} ~ ${MONTH}`),
     check('payroll_advances_amount', sql`${t.amount} > 0`),
     check('payroll_advances_note', sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 300`),
@@ -249,13 +254,20 @@ export const payrollAdvances = pgTable(
 
 /**
  * A month's payroll run (ADR-0235 #8): DRAFT while HR works on it, REVIEW once sent to the
- * accountant (ADR-0359 #10), APPROVED once frozen.
+ * accountant (ADR-0359 #10), APPROVED once frozen. A TURN (ADR-0402) is a run of one person for the
+ * days of their turn; its month is the one the turn ended in. Migration 0250 adds by hand that a
+ * person's turns never overlap, and that only a TURN never approved is deleted.
  */
 export const payrollRuns = pgTable(
   'payroll_runs',
   {
     id: id(),
+    kind: text('kind', { enum: PAYROLL_RUN_KINDS }).notNull().default('MONTH'),
     month: text('month').notNull(),
+    /** A TURN's person and days, both ends counted; NULL on a month's run. */
+    turnUserId: userRef('turn_user_id'),
+    turnFrom: date('turn_from', { mode: 'string' }),
+    turnTo: date('turn_to', { mode: 'string' }),
     status: text('status', { enum: PAYROLL_RUN_STATUSES }).notNull().default('DRAFT'),
     note: text('note'),
     /** The `PayrollSettings` the lines were last computed with. */
@@ -275,7 +287,15 @@ export const payrollRuns = pgTable(
     reopenReason: text('reopen_reason'),
   },
   (t) => [
-    uniqueIndex('payroll_runs_month_key').on(t.month),
+    uniqueIndex('payroll_runs_month_once')
+      .on(t.month)
+      .where(sql`${t.kind} = 'MONTH'`),
+    index('payroll_runs_turn_user_idx').on(t.turnUserId, t.turnTo),
+    check('payroll_runs_kind', sql`${t.kind} IN (${inList(PAYROLL_RUN_KINDS)})`),
+    check(
+      'payroll_runs_turn',
+      sql`(${t.kind} = 'TURN') = (${t.turnUserId} IS NOT NULL) AND (${t.kind} = 'TURN') = (${t.turnFrom} IS NOT NULL) AND (${t.kind} = 'TURN') = (${t.turnTo} IS NOT NULL) AND (${t.kind} <> 'TURN' OR (${t.turnFrom} <= ${t.turnTo} AND ${t.month} = to_char(${t.turnTo}::timestamp, 'YYYY-MM')))`,
+    ),
     check('payroll_runs_month', sql`${t.month} ~ ${MONTH}`),
     check('payroll_runs_status', sql`${t.status} IN (${inList(PAYROLL_RUN_STATUSES)})`),
     check(

@@ -51,6 +51,9 @@ const TOTALS: Schemas['PayrollRunTotals'] = {
 const line = (scored: boolean): Schemas['PayrollLine'] => ({
   id: 7,
   runId: 3,
+  kind: 'MONTH',
+  turnFrom: null,
+  turnTo: null,
   month: '2026-11',
   runStatus: 'DRAFT',
   approvedAt: null,
@@ -118,6 +121,8 @@ const run = (
   status: Schemas['PayrollRunDetail']['status'] = 'DRAFT',
 ): Schemas['PayrollRunDetail'] => ({
   id: 3,
+  kind: 'MONTH',
+  turn: null,
   month: '2026-11',
   status,
   note: null,
@@ -137,8 +142,43 @@ const run = (
   unscoredCount: scored ? 0 : 1,
   totals: TOTALS,
   newDeductions: 0,
+  handoverCounts: [],
   lines: [line(scored)],
 });
+/** The same pay as one person's turn (ADR-0402), with its handover stocktake. */
+const turnRun = (
+  changes: Partial<Schemas['PayrollRunDetail']> = {},
+): Schemas['PayrollRunDetail'] => ({
+  ...run(true),
+  kind: 'TURN',
+  turn: { userId: 5, fullName: 'Кассчин Сараа', from: '2026-11-01', to: '2026-11-09', days: 9 },
+  handoverCounts: [
+    { id: 4, number: 'ТО-4', day: '2026-11-10', warehouseName: 'Заал', finished: false },
+  ],
+  lines: [{ ...line(true), kind: 'TURN', turnFrom: '2026-11-01', turnTo: '2026-11-09' }],
+  ...changes,
+});
+const TURN_PEOPLE: Schemas['PayrollTurnPerson'][] = [
+  {
+    userId: 5,
+    fullName: 'Кассчин Сараа',
+    position: 'Кассчин',
+    hasTerms: true,
+    paidTo: null,
+    unpaid: [
+      { from: '2026-10-01', to: '2026-10-12', workedDays: 11, running: false },
+      { from: '2026-11-15', to: '2026-11-20', workedDays: 6, running: true },
+    ],
+  },
+  {
+    userId: 6,
+    fullName: 'Кассчин Дорж',
+    position: 'Кассчин',
+    hasTerms: false,
+    paidTo: null,
+    unpaid: [{ from: '2026-10-13', to: '2026-10-20', workedDays: 8, running: false }],
+  },
+];
 const SCORING: Schemas['PayrollScoring'] = {
   runId: 3,
   month: '2026-11',
@@ -638,4 +678,119 @@ it('shows pending sale losses and return credits and explicitly assigns a payrol
   expect(
     await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/source-deductions/8/month')[0]),
   ).toEqual({ month: chosen });
+});
+
+describe('the pay of a turn (ADR-0402)', () => {
+  const text = mn.payroll.web.turns;
+  const turnRoutes = (detail = turnRun()) => ({
+    'GET /api/v1/payroll/turns': () => json([detail]),
+    'GET /api/v1/payroll/turns/people': () => json(TURN_PEOPLE),
+    'POST /api/v1/payroll/turns': () => json(detail, 201),
+    'GET /api/v1/payroll/runs/3': () => json(detail),
+    'PUT /api/v1/payroll/turns/3': () => json(detail),
+    'DELETE /api/v1/payroll/turns/3': () => new Response(null, { status: 204 }),
+  });
+
+  it('lists the turns and the ones the punches show, and opens a pay with their days', async () => {
+    const fetchMock = signedIn(HR, turnRoutes());
+    renderApp('/hr/payroll/turns', fetchMock);
+    const unpaid = within(await screen.findByRole('region', { name: text.unpaid }));
+    expect(unpaid.getByText('2026-10-01 – 2026-10-12')).toBeInTheDocument();
+    expect(unpaid.getAllByText(text.running)).toHaveLength(1);
+    // Nobody is paid without a salary: Дорж has no button.
+    expect(unpaid.getByText(text.noSalary)).toBeInTheDocument();
+    const buttons = unpaid.getAllByRole('button', { name: text.open });
+    expect(buttons).toHaveLength(2);
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByRole('link', { name: 'Кассчин Сараа' })).toHaveAttribute(
+      'href',
+      '/hr/payroll/turns/3',
+    );
+    const user = userEvent.setup();
+    await user.click(buttons[0] as HTMLElement);
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByLabelText(text.employee)).toHaveValue('5');
+    expect(dialog.getByText(text.daysTotal.replace('{{days}}', '12'))).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: mn.payroll.web.runs.build }));
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/payroll/turns')).toHaveLength(1));
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/payroll/turns')[0])).toEqual({
+      userId: 5,
+      from: '2026-10-01',
+      to: '2026-10-12',
+      note: null,
+    });
+    // The pay opens at once.
+    expect(
+      await screen.findByRole('heading', {
+        name: text.runTitle.replace('{{name}}', 'Кассчин Сараа'),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('fills the days of the oldest finished turn when a person is chosen', async () => {
+    renderApp('/hr/payroll/turns?new=1', signedIn(HR, turnRoutes()));
+    const dialog = within(await screen.findByRole('dialog'));
+    const user = userEvent.setup();
+    await user.click(dialog.getByRole('button', { name: mn.payroll.web.runs.build }));
+    expect(await dialog.findByText(mn.validation.required)).toBeInTheDocument();
+    expect(dialog.queryByRole('option', { name: 'Кассчин Дорж' })).toBeNull();
+    await user.selectOptions(dialog.getByLabelText(text.employee), '5');
+    expect(dialog.getByText(text.daysTotal.replace('{{days}}', '12'))).toBeInTheDocument();
+  });
+
+  it('waits for the handover stocktake before the pay is sent', async () => {
+    renderApp('/hr/payroll/turns/3', signedIn(HR, turnRoutes()));
+    expect(await screen.findByText(text.countWaiting)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: mn.payroll.web.run.submit })).toBeDisabled();
+    cleanup();
+    const finished = turnRun({
+      handoverCounts: [
+        { id: 4, number: 'ТО-4', day: '2026-11-10', warehouseName: 'Заал', finished: true },
+      ],
+    });
+    renderApp('/hr/payroll/turns/3', signedIn(HR, turnRoutes(finished)));
+    expect(await screen.findByText(text.countFinished)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: mn.payroll.web.run.submit })).toBeEnabled();
+    cleanup();
+    renderApp('/hr/payroll/turns/3', signedIn(HR, turnRoutes(turnRun({ handoverCounts: [] }))));
+    expect(
+      await screen.findByText(text.noCount.replace('{{to}}', '2026-11-09')),
+    ).toBeInTheDocument();
+  });
+
+  it('removes a turn opened by mistake after asking, never one that was approved', async () => {
+    const fetchMock = signedIn(HR, turnRoutes());
+    renderApp('/hr/payroll/turns/3', fetchMock);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: text.remove.action }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(text.remove.description)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: text.remove.action }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'DELETE', '/api/v1/payroll/turns/3')).toHaveLength(1),
+    );
+    expect(await screen.findByRole('heading', { name: text.title })).toBeInTheDocument();
+    cleanup();
+    renderApp(
+      '/hr/payroll/turns/3',
+      signedIn(HR, turnRoutes(turnRun({ reopenedAt: STAMP, reopenReason: 'Алдаа' }))),
+    );
+    expect(await screen.findByRole('button', { name: text.changeDays })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: text.remove.action })).toBeNull();
+  });
+
+  it('gives an approved turn its bank list only: insurance and tax go by the month', async () => {
+    renderApp(
+      '/hr/payroll/turns/3',
+      signedIn(ACCOUNTANT, turnRoutes(turnRun({ status: 'APPROVED', approvedAt: STAMP }))),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: mn.payroll.web.run.reports.menu }));
+    expect(
+      await screen.findByRole('menuitem', { name: mn.payroll.web.run.reports.bankTransfer }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: mn.payroll.web.run.reports.socialInsurance }),
+    ).toBeNull();
+  });
 });

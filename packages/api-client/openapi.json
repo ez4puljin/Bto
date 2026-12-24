@@ -30540,6 +30540,229 @@
         ]
       }
     },
+    "/api/v1/payroll/turns": {
+      "get": {
+        "operationId": "Payroll_listTurns",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayrollRun"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      },
+      "post": {
+        "operationId": "Payroll_createTurn",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollTurnCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRunDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/turns/people": {
+      "get": {
+        "operationId": "Payroll_turnPeople",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayrollTurnPerson"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/turns/{id}": {
+      "put": {
+        "operationId": "Payroll_changeTurn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollTurnDaysRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRunDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      },
+      "delete": {
+        "operationId": "Payroll_removeTurn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/runs/{id}": {
       "get": {
         "operationId": "Payroll_getRun",
@@ -102108,12 +102331,14 @@
             "enum": [
               "NEEDS_MONTH",
               "WAITING_RUN",
+              "WAITING_TURN",
               "MONTH_CLOSED",
               "MISSING_LINE",
               "READY",
               "SETTLED"
             ],
-            "type": "string"
+            "type": "string",
+            "description": "WAITING_TURN: the person is paid by the turn, the next one takes it (ADR-0402)"
           },
           "createdAt": {
             "type": "string",
@@ -102155,6 +102380,14 @@
         "required": [
           "month"
         ]
+      },
+      "PayrollRunKind": {
+        "type": "string",
+        "enum": [
+          "MONTH",
+          "TURN"
+        ],
+        "description": "TURN: the pay of one turn, turnFrom to turnTo (ADR-0402)"
       },
       "PayrollRunStatus": {
         "type": "string",
@@ -102931,9 +103164,28 @@
           "runId": {
             "type": "number"
           },
+          "kind": {
+            "description": "TURN: the pay of one turn, turnFrom to turnTo (ADR-0402)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollRunKind"
+              }
+            ]
+          },
           "month": {
             "type": "string",
-            "example": "2026-10"
+            "example": "2026-10",
+            "description": "A turn’s: the month it ended in"
+          },
+          "turnFrom": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-07"
+          },
+          "turnTo": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-15"
           },
           "runStatus": {
             "allOf": [
@@ -103120,7 +103372,10 @@
         "required": [
           "id",
           "runId",
+          "kind",
           "month",
+          "turnFrom",
+          "turnTo",
           "runStatus",
           "approvedAt",
           "userId",
@@ -104514,6 +104769,35 @@
           "scores"
         ]
       },
+      "PayrollTurn": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "example": "2026-12-07"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-12-15"
+          },
+          "days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "from",
+          "to",
+          "days"
+        ]
+      },
       "PayrollRunTotals": {
         "type": "object",
         "properties": {
@@ -104599,9 +104883,27 @@
           "id": {
             "type": "number"
           },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollRunKind"
+              }
+            ]
+          },
           "month": {
             "type": "string",
-            "example": "2026-10"
+            "example": "2026-10",
+            "description": "A turn’s: the month it ended in"
+          },
+          "turn": {
+            "nullable": true,
+            "description": "Null on a month’s run",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollTurn"
+              }
+            ]
           },
           "status": {
             "allOf": [
@@ -104683,7 +104985,9 @@
         },
         "required": [
           "id",
+          "kind",
           "month",
+          "turn",
           "status",
           "note",
           "settings",
@@ -104720,6 +105024,36 @@
           "month"
         ]
       },
+      "PayrollTurnCount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "string",
+            "example": "2026-12-16"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "finished": {
+            "type": "boolean",
+            "description": "Approved; the turn’s approval waits for every one of them"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "day",
+          "warehouseName",
+          "finished"
+        ]
+      },
       "PayrollLine": {
         "type": "object",
         "properties": {
@@ -104729,9 +105063,28 @@
           "runId": {
             "type": "number"
           },
+          "kind": {
+            "description": "TURN: the pay of one turn, turnFrom to turnTo (ADR-0402)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollRunKind"
+              }
+            ]
+          },
           "month": {
             "type": "string",
-            "example": "2026-10"
+            "example": "2026-10",
+            "description": "A turn’s: the month it ended in"
+          },
+          "turnFrom": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-07"
+          },
+          "turnTo": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-15"
           },
           "runStatus": {
             "allOf": [
@@ -104928,7 +105281,10 @@
         "required": [
           "id",
           "runId",
+          "kind",
           "month",
+          "turnFrom",
+          "turnTo",
           "runStatus",
           "approvedAt",
           "userId",
@@ -104975,9 +105331,27 @@
           "id": {
             "type": "number"
           },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollRunKind"
+              }
+            ]
+          },
           "month": {
             "type": "string",
-            "example": "2026-10"
+            "example": "2026-10",
+            "description": "A turn’s: the month it ended in"
+          },
+          "turn": {
+            "nullable": true,
+            "description": "Null on a month’s run",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayrollTurn"
+              }
+            ]
           },
           "status": {
             "allOf": [
@@ -105060,6 +105434,13 @@
             "type": "number",
             "description": "Open deductions assigned to a DRAFT or REVIEW since it was computed"
           },
+          "handoverCounts": {
+            "description": "A turn’s; empty on a month’s run",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollTurnCount"
+            }
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -105069,7 +105450,9 @@
         },
         "required": [
           "id",
+          "kind",
           "month",
+          "turn",
           "status",
           "note",
           "settings",
@@ -105088,7 +105471,117 @@
           "unscoredCount",
           "totals",
           "newDeductions",
+          "handoverCounts",
           "lines"
+        ]
+      },
+      "PayrollTurnStretch": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "workedDays": {
+            "type": "number",
+            "description": "Days with a punch"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "The person was here yesterday or today: the turn may still run"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "workedDays",
+          "running"
+        ]
+      },
+      "PayrollTurnPerson": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasTerms": {
+            "type": "boolean",
+            "description": "False: no salary is set, so no turn can be opened"
+          },
+          "paidTo": {
+            "type": "string",
+            "nullable": true,
+            "description": "The last day a turn already holds"
+          },
+          "unpaid": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollTurnStretch"
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "position",
+          "hasTerms",
+          "paidTo",
+          "unpaid"
+        ]
+      },
+      "PayrollTurnCreateRequest": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-12-07"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-12-15",
+            "description": "The last day counted, not after today"
+          },
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "userId"
+        ]
+      },
+      "PayrollTurnDaysRequest": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-12-07"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-12-15",
+            "description": "The last day counted, not after today"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ]
       },
       "PayrollRecomputeRequest": {
@@ -157335,6 +157828,7 @@
           "PICK_PART_TRANSFERRED",
           "HALL_ALREADY_ORDERED",
           "HALL_NOTHING_TO_ORDER",
+          "HALL_OWN_PRODUCT",
           "STOCK_DECISION_STALE",
           "COUNT_SESSIONS_OPEN",
           "COUNT_SESSION_REQUIRED",

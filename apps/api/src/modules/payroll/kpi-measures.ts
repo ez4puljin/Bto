@@ -39,6 +39,24 @@ export interface KpiMeasured extends MeasuredKpiScore {
   itemKey: string;
 }
 
+/** One person's turn (ADR-0402), both days counted. */
+export interface PayrollTurnDays {
+  userId: number;
+  from: string;
+  to: string;
+}
+
+/** A stocktake that closes a turn: the next cashier takes the hall over by it (ADR-0402). */
+export interface TurnHandoverCount {
+  id: number;
+  /** Null until it is approved. */
+  number: string | null;
+  day: string;
+  warehouseName: string;
+  /** Approved: the shortage charged to the person is among their deductions. */
+  finished: boolean;
+}
+
 /**
  * The automatic measures payroll does not know how to read (the tills' sales …): payroll depends on
  * identity and hr only, so the composition root binds the module that measures (`store-kpi`). Without
@@ -46,5 +64,12 @@ export interface KpiMeasured extends MeasuredKpiScore {
  */
 export interface KpiMeasures {
   measure(month: string, requests: readonly KpiMeasureRequest[]): Promise<KpiMeasured[]>;
+  /** The same for the days of one person's turn: the plans of its months by its share of days. */
+  measureTurn(
+    turn: PayrollTurnDays,
+    requests: readonly KpiMeasureRequest[],
+  ): Promise<KpiMeasured[]>;
+  /** The stocktakes begun where the person sold, on the turn's last day or the one after it. */
+  handoverCounts(turn: PayrollTurnDays): Promise<TurnHandoverCount[]>;
 }
 export const KPI_MEASURES = Symbol('KPI_MEASURES');

@@ -97,7 +97,7 @@ export class PayrollSalariesService {
       const [run] = await tx
         .select({ status: payrollRuns.status })
         .from(payrollRuns)
-        .where(eq(payrollRuns.month, effectiveMonth));
+        .where(and(eq(payrollRuns.kind, 'MONTH'), eq(payrollRuns.month, effectiveMonth)));
       if (run && run.status !== 'DRAFT') {
         throw new AppError('DOC_STATE_INVALID', `the payroll of ${effectiveMonth} is approved`, {
           status: run.status,

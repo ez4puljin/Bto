@@ -139,6 +139,13 @@ export class PayrollAdvancesService {
           status: 'VOIDED',
         });
       }
+      // The month's own refusal comes from the run; an approved turn holds its advances itself.
+      if (row.settledRunId !== null) {
+        throw new AppError('DOC_STATE_INVALID', `advance ${id} is on an approved turn`, {
+          status: 'APPROVED',
+          month: row.month,
+        });
+      }
       await tx
         .update(payrollAdvances)
         .set({ voidedAt: sql`now()`, voidedBy: ctx.userId, voidReason: text })

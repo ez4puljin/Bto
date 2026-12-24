@@ -6,8 +6,10 @@ import {
   mayScoreKpi,
   monthParts,
   parseScore,
+  payslipKey,
   percentText,
   salaryFraction,
+  shortDay,
   splitAdjustments,
 } from './logic';
 
@@ -24,6 +26,13 @@ describe('payroll on the phone', () => {
   it('reads a month', () => {
     expect(monthParts('2026-11')).toEqual({ year: '2026', month: 11 });
     expect(monthParts('2026-02')).toEqual({ year: '2026', month: 2 });
+  });
+
+  it('opens a turn by its run: two payslips can share a month (ADR-0402)', () => {
+    expect(payslipKey({ kind: 'MONTH', month: '2026-12', runId: 3 })).toBe('2026-12');
+    expect(payslipKey({ kind: 'TURN', month: '2026-12', runId: 4 })).toBe('turn-4');
+    expect(shortDay('2026-12-07')).toBe('12-07');
+    expect(shortDay(null)).toBe('');
   });
 
   it('shows percents without trailing zeros', () => {

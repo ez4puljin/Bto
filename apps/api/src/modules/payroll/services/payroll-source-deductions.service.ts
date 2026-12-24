@@ -8,13 +8,13 @@ import {
   type PayrollDeductionGroup,
 } from '@tugeel/shared/payroll';
 import { addMonths } from '@tugeel/shared/time';
-import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { type Actor, actorUserId, type AuthContext, AuditService } from '../../identity';
-import { assertMonth, lockMonth } from '../payroll-month';
+import { assertMonth, lastMonthTaken, lockMonth } from '../payroll-month';
 import { assertPayroll, PAYROLL_MANAGE, PAYROLL_VIEW } from '../payroll.rights';
 import {
   payrollLines,
@@ -26,8 +26,17 @@ import {
 type SourceRow = typeof payrollSourceDeductions.$inferSelect;
 type RunRow = typeof payrollRuns.$inferSelect;
 export type PayrollSourceKind = SourceRow['sourceKind'];
-export type PayrollSourceState =
-  'NEEDS_MONTH' | 'WAITING_RUN' | 'MONTH_CLOSED' | 'MISSING_LINE' | 'READY' | 'SETTLED';
+/** WAITING_TURN: the person is paid by the turn, their next one takes it (ADR-0402). */
+export const PAYROLL_SOURCE_STATES = [
+  'NEEDS_MONTH',
+  'WAITING_RUN',
+  'WAITING_TURN',
+  'MONTH_CLOSED',
+  'MISSING_LINE',
+  'READY',
+  'SETTLED',
+] as const;
+export type PayrollSourceState = (typeof PAYROLL_SOURCE_STATES)[number];
 export const EXPIRY_DEDUCTION_LABEL = mn.payroll.web.sourceDeductions.title;
 const SOURCE_LABELS: Record<PayrollSourceKind, string> = {
   EXPIRY_SALE: EXPIRY_DEDUCTION_LABEL,
@@ -38,6 +47,16 @@ const SOURCE_LABELS: Record<PayrollSourceKind, string> = {
 
 /** A recompute of one person's DRAFT line of a month (registered by the payroll runs). */
 export type LineRecompute = (tx: Tx, month: string, userId: number) => Promise<void>;
+
+/** The people paid by the turn, not the month (ADR-0400; registered by the payroll runs). */
+export type TurnPeople = () => Promise<ReadonlySet<number>>;
+
+/** The run a source is taken by: its month's, or a turn, which takes everything due already. */
+type SourceRun = Pick<RunRow, 'kind' | 'month'>;
+const takenBy = (run: SourceRun) =>
+  run.kind === 'TURN'
+    ? lte(payrollSourceDeductions.assignedMonth, lastMonthTaken(run))
+    : eq(payrollSourceDeductions.assignedMonth, run.month);
 
 /** One person's open sources of a month, by the payslip's deduction group (ADR-0359 #6). */
 export interface PayrollSourceTotals {
@@ -106,6 +125,7 @@ export interface PayrollSourceFilter {
 }
 
 const ZERO = new Decimal(0);
+const NOBODY: ReadonlySet<number> = new Set();
 const sum = (values: readonly Decimal[]) =>
   values.reduce((total, value) => total.plus(value), ZERO);
 const nextMonthOf = (month: string): string => addMonths(`${month}-01`, 1).slice(0, 7);
@@ -136,6 +156,7 @@ const unsettledSource = sql`NOT EXISTS (SELECT 1 FROM ${payrollSourceSettlements
 @Injectable()
 export class PayrollSourceDeductionsService {
   private recompute: LineRecompute | null = null;
+  private turnPeople: TurnPeople | null = null;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -145,6 +166,10 @@ export class PayrollSourceDeductionsService {
   /** The payroll runs recompute a DRAFT line whenever its sources change (ADR-0359 #8). */
   useLineRecompute(fn: LineRecompute): void {
     this.recompute = fn;
+  }
+
+  useTurnPeople(fn: TurnPeople): void {
+    this.turnPeople = fn;
   }
 
   /** Commerce prelocks the whole batch before expiry financial row locks (and follows its
@@ -320,7 +345,7 @@ export class PayrollSourceDeductionsService {
       )
       .orderBy(desc(payrollSourceDeductions.id))
       .limit(2000);
-    return this.views(this.db, rows);
+    return this.views(this.db, rows, (await this.turnPeople?.()) ?? NOBODY);
   }
 
   /**
@@ -384,7 +409,13 @@ export class PayrollSourceDeductionsService {
       const [closed] = await tx
         .select()
         .from(payrollRuns)
-        .where(and(eq(payrollRuns.month, month), eq(payrollRuns.status, 'APPROVED')));
+        .where(
+          and(
+            eq(payrollRuns.kind, 'MONTH'),
+            eq(payrollRuns.month, month),
+            eq(payrollRuns.status, 'APPROVED'),
+          ),
+        );
       if (closed)
         throw new AppError('DOC_STATE_INVALID', 'chosen payroll month is approved', {
           month,
@@ -421,8 +452,8 @@ export class PayrollSourceDeductionsService {
   }
 
   /** Called under the run's month lock. Deductions by group; returns stay untaxed refunds. */
-  async totalsInTx(tx: Tx, month: string, userId: number): Promise<PayrollSourceTotals> {
-    const rows = await this.openRows(tx, month, userId);
+  async totalsInTx(tx: Tx, run: SourceRun, userId: number): Promise<PayrollSourceTotals> {
+    const rows = await this.openRows(tx, run, userId);
     const groups = Object.fromEntries(
       PAYROLL_DEDUCTION_GROUPS.map((group) => [group, ZERO]),
     ) as Record<PayrollDeductionGroup, Decimal>;
@@ -435,15 +466,19 @@ export class PayrollSourceDeductionsService {
     return { groups, refunds };
   }
 
-  /** New open sources of a month assigned after `since`: the run's «new deductions» banner. */
-  async newSinceCount(executor: Db | Tx, month: string, since: Date): Promise<number> {
+  /** New open sources assigned since a run was computed: its «new deductions» banner. */
+  async newSinceCount(
+    executor: Db | Tx,
+    run: Pick<RunRow, 'kind' | 'month' | 'turnUserId' | 'computedAt'>,
+  ): Promise<number> {
     const [row] = await executor
       .select({ count: sql<number>`count(*)::int` })
       .from(payrollSourceDeductions)
       .where(
         and(
-          eq(payrollSourceDeductions.assignedMonth, month),
-          sql`${payrollSourceDeductions.assignedAt} > ${since}`,
+          takenBy(run),
+          run.turnUserId === null ? undefined : eq(payrollSourceDeductions.userId, run.turnUserId),
+          sql`${payrollSourceDeductions.assignedAt} > ${run.computedAt}`,
           unsettledSource,
         ),
       );
@@ -453,7 +488,8 @@ export class PayrollSourceDeductionsService {
   /**
    * Approval (the run still DRAFT, its month locked): every open source of a line is settled in
    * full, and what the pay did not cover becomes a CARRY_OVER of the next month, linked to its
-   * source (ADR-0359 #8). Within a group the oldest is paid first, so the newest is carried.
+   * source (ADR-0359 #8). Within a group the oldest is paid first, so the newest is carried. A turn
+   * carries on inside its own month, where the person's next turn finds it (ADR-0402).
    */
   async settleInTx(
     tx: Tx,
@@ -461,7 +497,7 @@ export class PayrollSourceDeductionsService {
     run: RunRow,
     carries: readonly PayrollCarryInput[] = [],
   ): Promise<void> {
-    await this.carryInTx(tx, actor, run, carries);
+    const carried = await this.carryInTx(tx, actor, run, carries);
     const rows = await tx
       .select({ source: payrollSourceDeductions })
       .from(payrollSourceDeductions)
@@ -472,7 +508,13 @@ export class PayrollSourceDeductionsService {
           eq(payrollLines.userId, payrollSourceDeductions.userId),
         ),
       )
-      .where(and(eq(payrollSourceDeductions.assignedMonth, run.month), unsettledSource));
+      .where(
+        and(
+          takenBy(run),
+          unsettledSource,
+          carried.length ? notInArray(payrollSourceDeductions.id, carried) : undefined,
+        ),
+      );
     if (!rows.length) return;
     await tx.insert(payrollSourceSettlements).values(
       rows.map(({ source }) => ({
@@ -539,7 +581,7 @@ export class PayrollSourceDeductionsService {
             .from(payrollSourceDeductions)
             .where(
               and(
-                eq(payrollSourceDeductions.assignedMonth, run.month),
+                takenBy(run),
                 inArray(payrollSourceDeductions.userId, [...userIds]),
                 unsettledSource,
               ),
@@ -580,17 +622,11 @@ export class PayrollSourceDeductionsService {
     }
   }
 
-  private async openRows(tx: Tx, month: string, userId: number): Promise<SourceRow[]> {
+  private async openRows(tx: Tx, run: SourceRun, userId: number): Promise<SourceRow[]> {
     return tx
       .select()
       .from(payrollSourceDeductions)
-      .where(
-        and(
-          eq(payrollSourceDeductions.assignedMonth, month),
-          eq(payrollSourceDeductions.userId, userId),
-          unsettledSource,
-        ),
-      )
+      .where(and(takenBy(run), eq(payrollSourceDeductions.userId, userId), unsettledSource))
       .orderBy(asc(payrollSourceDeductions.id));
   }
 
@@ -599,16 +635,20 @@ export class PayrollSourceDeductionsService {
     actor: Actor,
     run: RunRow,
     carries: readonly PayrollCarryInput[],
-  ): Promise<void> {
+  ): Promise<number[]> {
     const due = carries.filter((entry) => entry.capped.carriedTotal.gt(0));
-    if (!due.length) return;
-    const next = nextMonthOf(run.month);
+    if (!due.length) return [];
+    const next = run.kind === 'TURN' ? run.month : nextMonthOf(run.month);
     await lockMonth(tx, next);
-    const [nextRun] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, next));
-    const assigned = nextRun?.status === 'APPROVED' ? null : next;
+    const [nextRun] = await tx
+      .select()
+      .from(payrollRuns)
+      .where(and(eq(payrollRuns.kind, 'MONTH'), eq(payrollRuns.month, next)));
+    const closed = run.kind === 'MONTH' && nextRun?.status === 'APPROVED';
+    const assigned = closed ? null : next;
     const values: (typeof payrollSourceDeductions.$inferInsert)[] = [];
     for (const entry of due) {
-      const rows = await this.openRows(tx, run.month, entry.userId);
+      const rows = await this.openRows(tx, run, entry.userId);
       // A reversal nets against its original: only what is still owed can be carried.
       const reversed = new Map<number, Decimal>();
       for (const row of rows)
@@ -645,7 +685,7 @@ export class PayrollSourceDeductionsService {
         if (left.gt(0)) throw new Error(`payroll carry of ${group} exceeds its sources`);
       }
     }
-    if (!values.length) return;
+    if (!values.length) return [];
     const created = await tx.insert(payrollSourceDeductions).values(values).returning();
     await this.touch(tx, created);
     await this.audit.record(tx, actor, {
@@ -654,6 +694,7 @@ export class PayrollSourceDeductionsService {
       entityId: created[0]!.id,
       after: { runId: run.id, month: next, sourceIds: created.map((row) => row.id) },
     });
+    return created.map((row) => row.id);
   }
 
   private async reverseCarriesInTx(tx: Tx, actor: Actor, run: RunRow): Promise<void> {
@@ -723,6 +764,7 @@ export class PayrollSourceDeductionsService {
   private async views(
     executor: Db | Tx,
     rows: readonly SourceRow[],
+    byTurn: ReadonlySet<number> = NOBODY,
   ): Promise<PayrollSourceDeductionView[]> {
     if (!rows.length) return [];
     const settlements = await executor
@@ -739,8 +781,12 @@ export class PayrollSourceDeductionsService {
       ...new Set(rows.flatMap((row) => (row.assignedMonth ? [row.assignedMonth] : []))),
     ];
     const runs = months.length
-      ? await executor.select().from(payrollRuns).where(inArray(payrollRuns.month, months))
+      ? await executor
+          .select()
+          .from(payrollRuns)
+          .where(and(eq(payrollRuns.kind, 'MONTH'), inArray(payrollRuns.month, months)))
       : [];
+
     const lines = runs.length
       ? await executor
           .select({ runId: payrollLines.runId, userId: payrollLines.userId })
@@ -765,13 +811,15 @@ export class PayrollSourceDeductionsService {
         ? 'SETTLED'
         : row.assignedMonth === null
           ? 'NEEDS_MONTH'
-          : !run
-            ? 'WAITING_RUN'
-            : run.status === 'APPROVED'
-              ? 'MONTH_CLOSED'
-              : !lines.some((line) => line.runId === run.id && line.userId === row.userId)
-                ? 'MISSING_LINE'
-                : 'READY';
+          : byTurn.has(row.userId)
+            ? 'WAITING_TURN'
+            : !run
+              ? 'WAITING_RUN'
+              : run.status === 'APPROVED'
+                ? 'MONTH_CLOSED'
+                : !lines.some((line) => line.runId === run.id && line.userId === row.userId)
+                  ? 'MISSING_LINE'
+                  : 'READY';
       return {
         ...brief(row),
         sourceKey: row.sourceKey,

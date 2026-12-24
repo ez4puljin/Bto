@@ -18,7 +18,7 @@ The liquor till of the supermarket is worked by one cashier at a time, whole day
 3. **Their plan, KPIs and ratings stay.** The plan, «Борлуулалтын биелэлт», «KPI-ийн үнэлгээ» and the staff app's «Миний KPI» work as before: the turn's pay will be worked out from them.
 4. **What waits for them keeps waiting.** A stocktake shortage or an expiry loss charged to such a person stays pending («Удахгүй суутгагдах» in their app), because no run settles it; so does an advance.
 
-Not decided here: how a turn's pay is worked out, asked of the owner on 2026-12-25.
+Not decided here: how a turn's pay is worked out, asked of the owner on 2026-12-25 and decided the same day (ADR-0402).
 
 ## Alternatives considered
 

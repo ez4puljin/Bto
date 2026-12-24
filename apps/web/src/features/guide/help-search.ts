@@ -31,6 +31,7 @@ const destinations: Record<string, string> = {
   'product-create': '/catalog/products',
   'stock-documents': '/reports/stock-documents',
   'payroll-kpi': '/hr/payroll/runs',
+  'eeljiin-tootsoo': '/hr/payroll/turns',
   'banknii-huulga': '/finance/bank-statements',
   'office-returns': '/pos/office-returns',
   'bonus-promotion': '/pricing/discounts',

@@ -112,12 +112,15 @@ export class PayrollExportsService {
 
   /**
    * The social insurance report of an approved month (ADR-0359 #11): every insured employee, the
-   * salary insurance is counted on, the employee's and the employer's share.
+   * salary insurance is counted on, the employee's and the employer's share. The approved turns that
+   * ended in the month are in it (ADR-0402), one row a person.
    */
   async socialInsuranceWorkbook(id: number): Promise<RunFile> {
     const labels = mn.payroll.excel;
     const run = await this.approved(id);
-    const lines = run.lines.filter((line) => line.paysSocialInsurance && sum([line.siBase]).gt(0));
+    const lines = (await this.runs.taxLines(id)).filter(
+      (line) => line.paysSocialInsurance && sum([line.siBase]).gt(0),
+    );
     const registers = await this.registers(lines.map((line) => line.userId));
     const columns: ExcelColumn[] = [
       { name: labels.index, kind: 'number' },
@@ -156,7 +159,7 @@ export class PayrollExportsService {
   async pitWorkbook(id: number): Promise<RunFile> {
     const labels = mn.payroll.excel;
     const run = await this.approved(id);
-    const lines = run.lines.filter((line) => line.paysSocialInsurance);
+    const lines = (await this.runs.taxLines(id)).filter((line) => line.paysSocialInsurance);
     const registers = await this.registers(lines.map((line) => line.userId));
     const columns: ExcelColumn[] = [
       { name: labels.index, kind: 'number' },

@@ -637,7 +637,6 @@ describe('payroll', () => {
         ),
       ).toBe('23514');
       for (const table of [
-        'payroll_runs',
         'payroll_advances',
         'payroll_terms',
         'payroll_settings',
@@ -645,6 +644,8 @@ describe('payroll', () => {
       ]) {
         expect(await sqlStateOf(asApp.query(`DELETE FROM ${table}`))).toBe('42501');
       }
+      // A turn never approved may go (ADR-0402), a month's run never does.
+      expect(await sqlStateOf(asApp.query('DELETE FROM payroll_runs'))).toBe('23514');
     } finally {
       await asApp.end();
     }

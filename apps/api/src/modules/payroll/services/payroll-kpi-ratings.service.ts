@@ -13,6 +13,7 @@ import {
   type KpiRatingPeriod,
   kpiRatingPeriods,
   kpiRatingsScore,
+  kpiTurnSpan,
   payrollMonthRange,
 } from '@tugeel/shared/payroll';
 import { addDays, addMonths, businessDate, businessDateTime, isIsoDate } from '@tugeel/shared/time';
@@ -26,7 +27,7 @@ import { HrReportsService } from '../../hr';
 import { type AuthContext, AuditService, StorageService, UserNamesService } from '../../identity';
 import { assertMonth, lockMonth } from '../payroll-month';
 import { assertPayroll, PAYROLL_MANAGE, PAYROLL_SCORE, PAYROLL_VIEW } from '../payroll.rights';
-import type { MeasuredKpiScore } from '../kpi-measures';
+import type { MeasuredKpiScore, PayrollTurnDays } from '../kpi-measures';
 import type { PositionKpiItem } from '../position-kpis';
 import {
   type KpiRatingChange,
@@ -196,7 +197,23 @@ export class PayrollKpiRatingsService {
    * over the counted days, blended with the days before KPI results were counted.
    */
   async scoresOf(month: string): Promise<Map<number, Map<string, MeasuredKpiScore>>> {
-    const items = await this.ratedItems(month);
+    return this.scoresFrom(await this.ratedItems(month));
+  }
+
+  /** The same for the days of one person's turn (ADR-0402): the ratings whose day falls inside. */
+  async scoresOfTurn(turn: PayrollTurnDays): Promise<ReadonlyMap<string, MeasuredKpiScore>> {
+    const kpiFrom = await this.settings.kpiFrom();
+    const items = await this.ratedItemsIn(
+      turn,
+      () => kpiTurnSpan(turn.from, turn.to, kpiFrom),
+      ({ person }) => person.userId === turn.userId,
+    );
+    return (await this.scoresFrom(items)).get(turn.userId) ?? new Map<string, MeasuredKpiScore>();
+  }
+
+  private async scoresFrom(
+    items: readonly RatedItem[],
+  ): Promise<Map<number, Map<string, MeasuredKpiScore>>> {
     const entries = await this.entriesOf(items);
     const scores = new Map<number, Map<string, MeasuredKpiScore>>();
     const today = businessDate();
@@ -272,16 +289,24 @@ export class PayrollKpiRatingsService {
       }
       return { ...entry, found };
     });
+    // The month's approval closes the ratings of the people it paid; a turn's closes its own days.
+    const offRun = await this.positionKpis.offRunPositions();
+    const byMonth = new Set(
+      checked
+        .filter((entry) => !offRun.has(entry.found.person.positionId))
+        .map((entry) => entry.date.slice(0, 7)),
+    );
     const ids = await inTransaction(this.db, async (tx) => {
       for (const month of months) {
         await lockMonth(tx, month);
-        if (await this.isClosed(tx, month)) {
+        if (byMonth.has(month) && (await this.isClosed(tx, month))) {
           throw new AppError('DOC_STATE_INVALID', `the payroll of ${month} is approved`, {
             status: 'APPROVED',
             month,
           });
         }
       }
+      await this.assertTurnsOpen(tx, checked);
       const saved: number[] = [];
       for (const entry of checked) saved.push(await this.saveOneInTx(tx, ctx, entry));
       return saved;
@@ -454,8 +479,40 @@ export class PayrollKpiRatingsService {
     const [run] = await executor
       .select({ status: payrollRuns.status })
       .from(payrollRuns)
-      .where(eq(payrollRuns.month, month));
+      .where(and(eq(payrollRuns.kind, 'MONTH'), eq(payrollRuns.month, month)));
     return run?.status === 'APPROVED';
+  }
+
+  /** A day inside an approved turn of the person is paid already (ADR-0402). */
+  private async assertTurnsOpen(
+    tx: Tx,
+    entries: readonly Pick<KpiRatingInput, 'userId' | 'date'>[],
+  ): Promise<void> {
+    const turns = await tx
+      .select({
+        userId: payrollRuns.turnUserId,
+        from: payrollRuns.turnFrom,
+        to: payrollRuns.turnTo,
+      })
+      .from(payrollRuns)
+      .where(
+        and(
+          eq(payrollRuns.kind, 'TURN'),
+          eq(payrollRuns.status, 'APPROVED'),
+          inArray(payrollRuns.turnUserId, [...new Set(entries.map((entry) => entry.userId))]),
+        ),
+      );
+    for (const { userId, date } of entries) {
+      const paid = turns.some(
+        (turn) => turn.userId === userId && turn.from! <= date && date <= turn.to!,
+      );
+      if (paid) {
+        throw new AppError('DOC_STATE_INVALID', `the turn holding ${date} is approved`, {
+          status: 'APPROVED',
+          month: date.slice(0, 7),
+        });
+      }
+    }
   }
 
   /** The people of a month whose position has an item rated by period, with those periods. */
@@ -463,16 +520,27 @@ export class PayrollKpiRatingsService {
     month: string,
     keep: (item: Omit<RatedItem, 'span' | 'periods'>) => boolean = () => true,
   ): Promise<RatedItem[]> {
-    const [kpis, people, kpiFrom] = await Promise.all([
+    const kpiFrom = await this.settings.kpiFrom();
+    return this.ratedItemsIn(
+      payrollMonthRange(month),
+      (person) => kpiCountedSpan(month, kpiFrom, { from: person.employedOn, to: person.leftOn }),
+      keep,
+    );
+  }
+
+  private async ratedItemsIn(
+    range: { from: string; to: string },
+    spanOf: (person: PayrollPerson) => KpiCountedSpan,
+    keep: (item: Omit<RatedItem, 'span' | 'periods'>) => boolean,
+  ): Promise<RatedItem[]> {
+    const [kpis, people] = await Promise.all([
       this.positionKpis.itemsByPosition(this.db),
       this.people.all(),
-      this.settings.kpiFrom(),
     ]);
-    const range = payrollMonthRange(month);
     const result: RatedItem[] = [];
     for (const person of people) {
       if (person.positionId === null || !employedIn(person, range.from, range.to)) continue;
-      const span = kpiCountedSpan(month, kpiFrom, { from: person.employedOn, to: person.leftOn });
+      const span = spanOf(person);
       for (const item of kpis.get(person.positionId) ?? []) {
         if (item.source !== 'MANUAL' || !isRatedFrequency(item.frequency)) continue;
         const named =

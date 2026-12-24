@@ -78,6 +78,10 @@ export {
   StockCountParticipantsService,
 } from './services/stock-count-participants.service';
 export {
+  type BegunStockCount,
+  StockCountsReaderService,
+} from './services/stock-counts-reader.service';
+export {
   type EditedReceiptProduct,
   ReceivingFiguresService,
   type SellerDayLines,

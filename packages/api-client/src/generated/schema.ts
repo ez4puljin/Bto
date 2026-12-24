@@ -7837,6 +7837,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_listTurns"];
+        put?: never;
+        post: operations["Payroll_createTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/turns/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_turnPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/turns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Payroll_changeTurn"];
+        post?: never;
+        delete: operations["Payroll_removeTurn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}": {
         parameters: {
             query?: never;
@@ -27131,8 +27179,11 @@ export interface components {
             requestedMonth: string | null;
             assignedMonth: string | null;
             reversesId: number | null;
-            /** @enum {string} */
-            state: "NEEDS_MONTH" | "WAITING_RUN" | "MONTH_CLOSED" | "MISSING_LINE" | "READY" | "SETTLED";
+            /**
+             * @description WAITING_TURN: the person is paid by the turn, the next one takes it (ADR-0402)
+             * @enum {string}
+             */
+            state: "NEEDS_MONTH" | "WAITING_RUN" | "WAITING_TURN" | "MONTH_CLOSED" | "MISSING_LINE" | "READY" | "SETTLED";
             /** Format: date-time */
             createdAt: string;
             settlements: components["schemas"]["PayrollSourceSettlement"][];
@@ -27144,6 +27195,11 @@ export interface components {
              */
             month: string;
         };
+        /**
+         * @description TURN: the pay of one turn, turnFrom to turnTo (ADR-0402)
+         * @enum {string}
+         */
+        PayrollRunKind: "MONTH" | "TURN";
         /** @enum {string} */
         PayrollRunStatus: "DRAFT" | "REVIEW" | "APPROVED";
         /** @enum {string} */
@@ -27378,8 +27434,17 @@ export interface components {
         PayrollPayslip: {
             id: number;
             runId: number;
-            /** @example 2026-10 */
+            /** @description TURN: the pay of one turn, turnFrom to turnTo (ADR-0402) */
+            kind: components["schemas"]["PayrollRunKind"];
+            /**
+             * @description A turn’s: the month it ended in
+             * @example 2026-10
+             */
             month: string;
+            /** @example 2026-12-07 */
+            turnFrom: string | null;
+            /** @example 2026-12-15 */
+            turnTo: string | null;
             runStatus: components["schemas"]["PayrollRunStatus"];
             /** Format: date-time */
             approvedAt: string | null;
@@ -27968,6 +28033,15 @@ export interface components {
         PayrollScoresRequest: {
             scores: components["schemas"]["PayrollScoreEntry"][];
         };
+        PayrollTurn: {
+            userId: number;
+            fullName: string;
+            /** @example 2026-12-07 */
+            from: string;
+            /** @example 2026-12-15 */
+            to: string;
+            days: number;
+        };
         PayrollRunTotals: {
             /**
              * @description Money as text, «300000» or «300000.50»
@@ -28032,8 +28106,14 @@ export interface components {
         };
         PayrollRun: {
             id: number;
-            /** @example 2026-10 */
+            kind: components["schemas"]["PayrollRunKind"];
+            /**
+             * @description A turn’s: the month it ended in
+             * @example 2026-10
+             */
             month: string;
+            /** @description Null on a month’s run */
+            turn: components["schemas"]["PayrollTurn"] | null;
             status: components["schemas"]["PayrollRunStatus"];
             note: string | null;
             /** @description The rates the lines were computed with */
@@ -28065,11 +28145,29 @@ export interface components {
             month: string;
             note?: string | null;
         };
+        PayrollTurnCount: {
+            id: number;
+            number: string | null;
+            /** @example 2026-12-16 */
+            day: string;
+            warehouseName: string;
+            /** @description Approved; the turn’s approval waits for every one of them */
+            finished: boolean;
+        };
         PayrollLine: {
             id: number;
             runId: number;
-            /** @example 2026-10 */
+            /** @description TURN: the pay of one turn, turnFrom to turnTo (ADR-0402) */
+            kind: components["schemas"]["PayrollRunKind"];
+            /**
+             * @description A turn’s: the month it ended in
+             * @example 2026-10
+             */
             month: string;
+            /** @example 2026-12-07 */
+            turnFrom: string | null;
+            /** @example 2026-12-15 */
+            turnTo: string | null;
             runStatus: components["schemas"]["PayrollRunStatus"];
             /** Format: date-time */
             approvedAt: string | null;
@@ -28196,8 +28294,14 @@ export interface components {
         };
         PayrollRunDetail: {
             id: number;
-            /** @example 2026-10 */
+            kind: components["schemas"]["PayrollRunKind"];
+            /**
+             * @description A turn’s: the month it ended in
+             * @example 2026-10
+             */
             month: string;
+            /** @description Null on a month’s run */
+            turn: components["schemas"]["PayrollTurn"] | null;
             status: components["schemas"]["PayrollRunStatus"];
             note: string | null;
             /** @description The rates the lines were computed with */
@@ -28225,7 +28329,47 @@ export interface components {
             totals: components["schemas"]["PayrollRunTotals"];
             /** @description Open deductions assigned to a DRAFT or REVIEW since it was computed */
             newDeductions: number;
+            /** @description A turn’s; empty on a month’s run */
+            handoverCounts: components["schemas"]["PayrollTurnCount"][];
             lines: components["schemas"]["PayrollLine"][];
+        };
+        PayrollTurnStretch: {
+            from: string;
+            to: string;
+            /** @description Days with a punch */
+            workedDays: number;
+            /** @description The person was here yesterday or today: the turn may still run */
+            running: boolean;
+        };
+        PayrollTurnPerson: {
+            userId: number;
+            fullName: string;
+            position: string | null;
+            /** @description False: no salary is set, so no turn can be opened */
+            hasTerms: boolean;
+            /** @description The last day a turn already holds */
+            paidTo: string | null;
+            unpaid: components["schemas"]["PayrollTurnStretch"][];
+        };
+        PayrollTurnCreateRequest: {
+            /** @example 2026-12-07 */
+            from: string;
+            /**
+             * @description The last day counted, not after today
+             * @example 2026-12-15
+             */
+            to: string;
+            userId: number;
+            note?: string | null;
+        };
+        PayrollTurnDaysRequest: {
+            /** @example 2026-12-07 */
+            from: string;
+            /**
+             * @description The last day counted, not after today
+             * @example 2026-12-15
+             */
+            to: string;
         };
         PayrollRecomputeRequest: {
             /** @description Also bring the snapshot to the terms as they are now: salaries, items, who is on the run */
@@ -42886,7 +43030,7 @@ export interface components {
             recent: components["schemas"]["MarketingUsageRow"][];
         };
         /** @enum {string} */
-        ErrorCode: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "QUERY_TIMEOUT" | "REPORTS_BUSY" | "REPORT_VIEW_LIMIT" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_IN_PROGRESS" | "DUPLICATE_VALUE" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "SESSION_EXPIRED" | "PASSWORD_CODE_INVALID" | "PASSWORD_TOO_WEAK" | "CURRENT_PASSWORD_INCORRECT" | "LAST_ADMIN" | "SELF_EDIT_FORBIDDEN" | "ROLE_SYSTEM_READONLY" | "ROLE_IN_USE" | "ROLE_NAMED_ON_RECORDS" | "WAREHOUSE_KIND_NOT_ALLOWED" | "SETTING_NOT_EDITABLE" | "SETTING_MISSING" | "FILE_NOT_UPLOADED" | "FILE_KIND_MISMATCH" | "IN_USE" | "CATEGORY_CYCLE" | "CATEGORY_NOT_EMPTY" | "UNIT_FACTOR_INEXACT" | "UNIT_BASE_LOCKED" | "UNIT_BASE_IN_USE" | "UNIT_BASE_WHOLE_ONLY" | "BARCODE_INVALID" | "BARCODE_TAKEN" | "BARCODE_AMBIGUOUS" | "TAX_ATTRIBUTES_MISSING" | "SELECTION_TOO_LARGE" | "CUSTOMER_INACTIVE" | "SUPPLIER_INACTIVE" | "PARTNER_CODE_TAKEN" | "EXPENSE_TYPE_INACTIVE" | "CUSTOMER_CATEGORY_INACTIVE" | "CUSTOMER_CATEGORY_HAS_CHILDREN" | "SUPPLIER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_HAS_CHILDREN" | "PRODUCT_INACTIVE" | "SKU_OUT_OF_RANGE" | "SKU_RESERVED" | "SKU_RANGE_FULL" | "SKU_RANGE_OVERLAP" | "DOC_ALREADY_POSTED" | "ALREADY_POSTED" | "STOCK_INSUFFICIENT" | "BIN_LOCKED_FOR_COUNT" | "BIN_NOT_EMPTY" | "BIN_ARCHIVED" | "DOC_STATE_INVALID" | "PRODUCT_NOT_IN_WAREHOUSE" | "PRODUCT_NO_HOME" | "PRODUCT_NOT_SELLABLE" | "STAGE_IN_USE" | "BOARD_NOT_EMPTY" | "PIPELINE_IN_USE" | "ORDER_NUMBER_TAKEN" | "CUSTOMER_APP_CLOSED" | "CUSTOMER_ORDERS_HELD" | "PRODUCT_NOT_IN_APP" | "ORDER_BELOW_MINIMUM" | "PRODUCT_OUT_OF_APP_STOCK" | "ATTENDANCE_NO_SITE" | "ATTENDANCE_OUT_OF_RANGE" | "ATTENDANCE_LOCATION_IMPRECISE" | "ATTENDANCE_ALREADY_IN" | "ATTENDANCE_NOT_IN" | "SHIFT_SWAP_OPEN" | "ROSTER_NOT_MEMBER" | "ATTENDANCE_EVENT_ORDER" | "ATTENDANCE_REQUEST_INSIDE" | "ATTENDANCE_OFFLINE_TOO_OLD" | "COSTING_CLOSED" | "RECEIPT_DISCOUNT_TOO_LARGE" | "RECEIPT_FROM_ORDER" | "RECEIPT_LINES_UNCHECKED" | "RECEIPT_NOTE_MISSING" | "STORE_RECEIVING_STATUS" | "STORE_RECEIVING_PHOTO_MISSING" | "STORE_RECEIVING_BATCH_STATUS" | "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS" | "STORE_RECEIVING_NO_SUPPLIER" | "SUPPLIER_RETURN_NO_LOCATION" | "PRICE_REVIEW_STALE" | "RECEIPT_NOTE_QTY_MISMATCH" | "RECEIPT_NOTHING_ARRIVED" | "RECEIPT_WAREHOUSE_CONFIRMED" | "RECEIPT_NOTE_AMOUNT_MISMATCH" | "RECEIPT_PRODUCT_INACTIVE" | "RECEIPT_LINE_EXPIRY" | "RECEIPT_GOODS_USED" | "RECEIPT_PAID" | "RECEIPT_PERIOD_CLOSED" | "POS_SALE_DELETE_RETURN" | "POS_SALE_DELETE_RETURNED" | "POS_SALE_DELETE_CREDIT" | "POS_SALE_DELETE_CREDIT_PAID" | "POS_SALE_DELETE_INVOICE_RECEIPT" | "POS_SALE_DELETE_VOUCHER" | "POS_SALE_DELETE_EXPIRY" | "POS_SALE_DELETE_SHORTFALL" | "POS_SALE_DELETE_SHIFT_BOOKED" | "POS_SALE_HANDIN_SETTLED" | "POS_SALE_PERIOD_CLOSED" | "ISSUE_LINES_UNCHECKED" | "ISSUE_WAREHOUSE_CONFIRMED" | "ISSUE_PARTLY_POSTED" | "ISSUE_RECIPIENT_KIND" | "ISSUE_CORRECTION_OPEN" | "ISSUE_NOT_SENT" | "ISSUE_CORRECTED" | "ISSUE_REVISE_NOT_ALLOWED" | "PO_NOT_ARCHIVABLE" | "PO_NOT_EDITABLE" | "PO_LOAD_OVER" | "PO_BUYER_HAS_SUPPLIERS" | "PO_SUPPLIER_EMPTY" | "PO_STATUS_INVALID" | "PO_LINE_SKIPPED" | "PRODUCT_HAS_STOCK" | "SALE_PRICE_NO_TERMS" | "TRANSFER_NOTHING_SHIPPED" | "TRANSFER_LINES_UNCOUNTED" | "TRANSFER_REQUEST_EMPTY" | "LOCATION_MOVE_EMPTY" | "HR_POLL_CLOSED" | "HR_POLL_ANSWERED" | "STOCKTAKE_BINS_UNFINISHED" | "IMPORT_FILE_INVALID" | "IMPORT_STATE_INVALID" | "IMPORT_HAS_ERRORS" | "IMPORT_BUSY" | "IMPORT_REVERT_BLOCKED" | "DISCOUNT_PROGRAM_STARTED" | "DISCOUNT_PROGRAM_OVERLAP" | "PRICE_PROFILE_ARCHIVED" | "PRICE_PROFILE_IN_USE" | "SEGMENT_INVALID" | "EXPORT_TOO_LARGE" | "SEGMENT_TOO_LARGE" | "AI_NOT_CONFIGURED" | "AI_PROVIDER_FAILED" | "AI_QUERY_FAILED" | "AI_DATA_FORBIDDEN" | "AI_BUDGET_REACHED" | "AI_USER_LIMIT_REACHED" | "AI_KEY_SECRET_MISSING" | "AI_PRICE_REQUIRED" | "PICTURE_NOT_CONFIGURED" | "PICTURE_PROVIDER_FAILED" | "MARKETING_NOT_CONFIGURED" | "MARKETING_SKILL_NOT_FOUND" | "MARKETING_BUSY" | "MARKETING_DAILY_LIMIT" | "NOTE_READING_STATE" | "SCANNER_NOT_FOUND" | "SCANNER_FAILED" | "ERKHET_NOT_CONFIGURED" | "ERKHET_KEY_SECRET_MISSING" | "ERKHET_SYNC_RUNNING" | "ERKHET_RUN_SUPERSEDED" | "SMS_NOT_CONFIGURED" | "SMS_KEY_SECRET_MISSING" | "SMS_TEMPLATE_INVALID" | "SMS_TOO_LONG" | "UNIT_SUPERSEDED" | "PRICE_MISSING" | "DISCOUNT_OVER_CAP" | "CREDIT_BLOCKED" | "CREDIT_NEEDS_APPROVAL" | "ORDER_STATE_INVALID" | "STAGE_SKIP" | "STAGE_CHANGED" | "SALE_STAGE_SKIPPED" | "SALE_NOTHING_PREPARED" | "ORDER_IN_BATCH" | "BATCH_DISSOLVED" | "ORDER_CHANGED" | "ORDER_ALREADY_LOADED" | "ORDER_NOT_LOADABLE" | "LOAD_UNDO_FORBIDDEN" | "REPRINT_NOTHING_PREPARED" | "EBARIMT_FILE_UNREADABLE" | "EBARIMT_FILE_COLUMNS" | "EBARIMT_FILE_EMPTY" | "EBARIMT_FILE_ROW" | "EBARIMT_FILE_MONTHS" | "EBARIMT_FILE_LIMIT" | "EBARIMT_CELL_CONFLICT" | "EBARIMT_FILE_CHANGED" | "PICK_INCOMPLETE" | "PICK_PART_TRANSFERRED" | "HALL_ALREADY_ORDERED" | "HALL_NOTHING_TO_ORDER" | "STOCK_DECISION_STALE" | "COUNT_SESSIONS_OPEN" | "COUNT_SESSION_REQUIRED" | "COUNT_BARCODE_REQUIRED" | "COUNT_BARCODE_MISMATCH" | "COUNT_OFFLINE_CODE_UNKNOWN" | "COUNT_VIDEO_REQUIRED" | "PICK_TAKEN" | "LINE_EDIT_PART_DONE" | "LINE_EDIT_STAGE" | "PICK_STATE_INVALID" | "PICKER_INVALID" | "PIPELINE_KIND_STAGE" | "PIPELINE_KIND_CHANNEL" | "PIPELINE_NO_TRANSFER_WAREHOUSE" | "PIPELINE_TRANSFER_STAGE_NEEDS_STORE" | "PIPELINE_TRANSFER_WAREHOUSE_INVALID" | "EBARIMT_ATTRIBUTES_MISSING" | "TIN_PENDING" | "EBARIMT_INDETERMINATE" | "PAYMENT_NOT_VERIFIED" | "INVOICE_STATE_INVALID" | "PAYMENT_STATE_INVALID" | "PAYMENT_BANK_MATCHED" | "PAYMENT_TILL_HANDIN" | "PAYMENT_OWNED_ELSEWHERE" | "PAYMENT_PERIOD_CLOSED" | "PAYMENT_ALLOCATED" | "ALLOCATION_EXCEEDS" | "JOURNAL_UNBALANCED" | "JOURNAL_NOT_CORRECTABLE" | "ACCOUNT_ROLE_TAKEN" | "ACCOUNT_ROLE_MISSING" | "POS_TILL_PARTY_MISSING" | "BANK_STATEMENT_UNREADABLE" | "BANK_STATEMENT_NO_ACCOUNT" | "BANK_STATEMENT_EMPTY" | "BANK_STATEMENT_POSTED" | "BANK_STATEMENT_UNLINKED" | "BANK_STATEMENT_CURRENCY" | "BANK_LINE_LOCKED" | "BANK_LINE_POSTED" | "BANK_LINE_INCOMPLETE" | "POS_NOT_CONFIGURED" | "CONVERSION_LOCATION_MISSING" | "CONVERSION_STATE_INVALID" | "CONVERSION_GOODS_NOT_ARRIVED" | "TRANSFER_CORRECTION_STALE" | "TRANSFER_CHECK_STATE" | "TRANSFER_CHECK_NOT_FOUND" | "TRANSFER_CHECK_NOT_ON_ORDER" | "TRANSFER_CORRECTION_CONVERTED" | "POS_TOTALS_MISMATCH" | "POS_TAX_MISMATCH" | "POS_SHIFT_STATE_INVALID" | "POS_TILL_BUSY" | "POS_TILL_INACTIVE" | "POS_CASHIER_INACTIVE" | "POS_CASHIER_NOT_ON_TILL" | "POS_SUPERVISOR_NOT_ON_TILL" | "POS_PRODUCT_NOT_ON_TILL" | "POS_RETURN_EXCEEDS" | "POS_RETURN_WINDOW" | "POS_OFFICE_RETURN_BLOCKED" | "POS_OFFICE_RETURN_NOT_SET" | "POS_NUMBER_TAKEN" | "POS_DEV_ONLY" | "POS_PAIRING_INVALID" | "POS_DEVICE_UNKNOWN" | "EDGE_LINK_INVALID" | "EDGE_LINK_PEPPER_MISSING" | "EDGE_ALREADY_LINKED" | "EDGE_LINK_UNREACHABLE" | "POS_PIN_INVALID" | "POS_CASHIER_LOCKED" | "POS_PIN_WEAK" | "POS_PIN_CHANGE_OFFLINE" | "POS_SESSION_EXPIRED" | "POS_SNAPSHOT_MISSING" | "POS_SUPERVISOR_REQUIRED" | "POS_APPROVAL_CODE_INVALID" | "POS_APPROVAL_CODE_NOT_HERE" | "POS_APPROVAL_CODE_OFFLINE" | "POS_APPROVAL_CODE_LOCKED" | "POS_APPROVAL_ASK_NOT_FOUND" | "POS_APPROVAL_ASK_DONE" | "POS_APPROVAL_ASK_NOT_APPROVED" | "POS_PARKED_LIMIT" | "POS_BUYER_REQUIRED" | "POS_CUSTOMER_REQUIRED" | "POS_CREDIT_OFFLINE_OVER_LIMIT" | "POS_VOUCHER_INVALID" | "POS_VOUCHER_USED" | "POS_VOUCHER_WITH_CREDIT" | "POS_RETURN_VOUCHER_PART" | "POS_VOUCHER_NOTHING_TO_CHECK" | "POS_CARD_PENDING" | "POS_CARD_NOT_CHARGED" | "POS_CARD_ATTEMPT_STATE" | "QPAY_DISABLED" | "QPAY_UNAVAILABLE" | "QPAY_REJECTED" | "POS_QPAY_OFFLINE" | "POS_QPAY_NOT_PAID" | "POS_QPAY_INVOICE_USED" | "POS_QPAY_AMOUNT_MISMATCH" | "POS_QPAY_ALREADY_PAID" | "POS_QPAY_STATE" | "POS_MEMBER_NOT_FOUND" | "POS_MEMBER_BLOCKED" | "POS_MEMBER_PHONE_TAKEN" | "POS_MEMBER_PIN_INVALID" | "POS_MEMBER_LOCKED" | "POS_POINTS_INSUFFICIENT" | "POS_POINTS_WITH_CREDIT" | "POS_LOYALTY_NOTHING_TO_CHECK" | "EBARIMT_LOOKUP_UNAVAILABLE" | "EBARIMT_TAXPAYER_NOT_FOUND" | "EBARIMT_RECEIPT_STATE_INVALID" | "EBARIMT_POSAPI_UNAVAILABLE" | "EBARIMT_STAGE_LOCKED" | "EBARIMT_BUYER_REQUIRED" | "EXPIRY_ITEM_EXISTS" | "EXPIRY_ITEM_CHANGED" | "EXPIRY_ITEM_ARCHIVED" | "EXPIRY_MOVE_TOO_MUCH" | "EXPIRY_MOVE_HALL" | "EXPIRY_MOVE_NOT_FREE" | "EXPIRY_MOVE_NOT_SELLABLE" | "FACEBOOK_NOT_CONNECTED" | "FACEBOOK_REFUSED" | "FACEBOOK_WINDOW_CLOSED";
+        ErrorCode: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "QUERY_TIMEOUT" | "REPORTS_BUSY" | "REPORT_VIEW_LIMIT" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_IN_PROGRESS" | "DUPLICATE_VALUE" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "SESSION_EXPIRED" | "PASSWORD_CODE_INVALID" | "PASSWORD_TOO_WEAK" | "CURRENT_PASSWORD_INCORRECT" | "LAST_ADMIN" | "SELF_EDIT_FORBIDDEN" | "ROLE_SYSTEM_READONLY" | "ROLE_IN_USE" | "ROLE_NAMED_ON_RECORDS" | "WAREHOUSE_KIND_NOT_ALLOWED" | "SETTING_NOT_EDITABLE" | "SETTING_MISSING" | "FILE_NOT_UPLOADED" | "FILE_KIND_MISMATCH" | "IN_USE" | "CATEGORY_CYCLE" | "CATEGORY_NOT_EMPTY" | "UNIT_FACTOR_INEXACT" | "UNIT_BASE_LOCKED" | "UNIT_BASE_IN_USE" | "UNIT_BASE_WHOLE_ONLY" | "BARCODE_INVALID" | "BARCODE_TAKEN" | "BARCODE_AMBIGUOUS" | "TAX_ATTRIBUTES_MISSING" | "SELECTION_TOO_LARGE" | "CUSTOMER_INACTIVE" | "SUPPLIER_INACTIVE" | "PARTNER_CODE_TAKEN" | "EXPENSE_TYPE_INACTIVE" | "CUSTOMER_CATEGORY_INACTIVE" | "CUSTOMER_CATEGORY_HAS_CHILDREN" | "SUPPLIER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_HAS_CHILDREN" | "PRODUCT_INACTIVE" | "SKU_OUT_OF_RANGE" | "SKU_RESERVED" | "SKU_RANGE_FULL" | "SKU_RANGE_OVERLAP" | "DOC_ALREADY_POSTED" | "ALREADY_POSTED" | "STOCK_INSUFFICIENT" | "BIN_LOCKED_FOR_COUNT" | "BIN_NOT_EMPTY" | "BIN_ARCHIVED" | "DOC_STATE_INVALID" | "PRODUCT_NOT_IN_WAREHOUSE" | "PRODUCT_NO_HOME" | "PRODUCT_NOT_SELLABLE" | "STAGE_IN_USE" | "BOARD_NOT_EMPTY" | "PIPELINE_IN_USE" | "ORDER_NUMBER_TAKEN" | "CUSTOMER_APP_CLOSED" | "CUSTOMER_ORDERS_HELD" | "PRODUCT_NOT_IN_APP" | "ORDER_BELOW_MINIMUM" | "PRODUCT_OUT_OF_APP_STOCK" | "ATTENDANCE_NO_SITE" | "ATTENDANCE_OUT_OF_RANGE" | "ATTENDANCE_LOCATION_IMPRECISE" | "ATTENDANCE_ALREADY_IN" | "ATTENDANCE_NOT_IN" | "SHIFT_SWAP_OPEN" | "ROSTER_NOT_MEMBER" | "ATTENDANCE_EVENT_ORDER" | "ATTENDANCE_REQUEST_INSIDE" | "ATTENDANCE_OFFLINE_TOO_OLD" | "COSTING_CLOSED" | "RECEIPT_DISCOUNT_TOO_LARGE" | "RECEIPT_FROM_ORDER" | "RECEIPT_LINES_UNCHECKED" | "RECEIPT_NOTE_MISSING" | "STORE_RECEIVING_STATUS" | "STORE_RECEIVING_PHOTO_MISSING" | "STORE_RECEIVING_BATCH_STATUS" | "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS" | "STORE_RECEIVING_NO_SUPPLIER" | "SUPPLIER_RETURN_NO_LOCATION" | "PRICE_REVIEW_STALE" | "RECEIPT_NOTE_QTY_MISMATCH" | "RECEIPT_NOTHING_ARRIVED" | "RECEIPT_WAREHOUSE_CONFIRMED" | "RECEIPT_NOTE_AMOUNT_MISMATCH" | "RECEIPT_PRODUCT_INACTIVE" | "RECEIPT_LINE_EXPIRY" | "RECEIPT_GOODS_USED" | "RECEIPT_PAID" | "RECEIPT_PERIOD_CLOSED" | "POS_SALE_DELETE_RETURN" | "POS_SALE_DELETE_RETURNED" | "POS_SALE_DELETE_CREDIT" | "POS_SALE_DELETE_CREDIT_PAID" | "POS_SALE_DELETE_INVOICE_RECEIPT" | "POS_SALE_DELETE_VOUCHER" | "POS_SALE_DELETE_EXPIRY" | "POS_SALE_DELETE_SHORTFALL" | "POS_SALE_DELETE_SHIFT_BOOKED" | "POS_SALE_HANDIN_SETTLED" | "POS_SALE_PERIOD_CLOSED" | "ISSUE_LINES_UNCHECKED" | "ISSUE_WAREHOUSE_CONFIRMED" | "ISSUE_PARTLY_POSTED" | "ISSUE_RECIPIENT_KIND" | "ISSUE_CORRECTION_OPEN" | "ISSUE_NOT_SENT" | "ISSUE_CORRECTED" | "ISSUE_REVISE_NOT_ALLOWED" | "PO_NOT_ARCHIVABLE" | "PO_NOT_EDITABLE" | "PO_LOAD_OVER" | "PO_BUYER_HAS_SUPPLIERS" | "PO_SUPPLIER_EMPTY" | "PO_STATUS_INVALID" | "PO_LINE_SKIPPED" | "PRODUCT_HAS_STOCK" | "SALE_PRICE_NO_TERMS" | "TRANSFER_NOTHING_SHIPPED" | "TRANSFER_LINES_UNCOUNTED" | "TRANSFER_REQUEST_EMPTY" | "LOCATION_MOVE_EMPTY" | "HR_POLL_CLOSED" | "HR_POLL_ANSWERED" | "STOCKTAKE_BINS_UNFINISHED" | "IMPORT_FILE_INVALID" | "IMPORT_STATE_INVALID" | "IMPORT_HAS_ERRORS" | "IMPORT_BUSY" | "IMPORT_REVERT_BLOCKED" | "DISCOUNT_PROGRAM_STARTED" | "DISCOUNT_PROGRAM_OVERLAP" | "PRICE_PROFILE_ARCHIVED" | "PRICE_PROFILE_IN_USE" | "SEGMENT_INVALID" | "EXPORT_TOO_LARGE" | "SEGMENT_TOO_LARGE" | "AI_NOT_CONFIGURED" | "AI_PROVIDER_FAILED" | "AI_QUERY_FAILED" | "AI_DATA_FORBIDDEN" | "AI_BUDGET_REACHED" | "AI_USER_LIMIT_REACHED" | "AI_KEY_SECRET_MISSING" | "AI_PRICE_REQUIRED" | "PICTURE_NOT_CONFIGURED" | "PICTURE_PROVIDER_FAILED" | "MARKETING_NOT_CONFIGURED" | "MARKETING_SKILL_NOT_FOUND" | "MARKETING_BUSY" | "MARKETING_DAILY_LIMIT" | "NOTE_READING_STATE" | "SCANNER_NOT_FOUND" | "SCANNER_FAILED" | "ERKHET_NOT_CONFIGURED" | "ERKHET_KEY_SECRET_MISSING" | "ERKHET_SYNC_RUNNING" | "ERKHET_RUN_SUPERSEDED" | "SMS_NOT_CONFIGURED" | "SMS_KEY_SECRET_MISSING" | "SMS_TEMPLATE_INVALID" | "SMS_TOO_LONG" | "UNIT_SUPERSEDED" | "PRICE_MISSING" | "DISCOUNT_OVER_CAP" | "CREDIT_BLOCKED" | "CREDIT_NEEDS_APPROVAL" | "ORDER_STATE_INVALID" | "STAGE_SKIP" | "STAGE_CHANGED" | "SALE_STAGE_SKIPPED" | "SALE_NOTHING_PREPARED" | "ORDER_IN_BATCH" | "BATCH_DISSOLVED" | "ORDER_CHANGED" | "ORDER_ALREADY_LOADED" | "ORDER_NOT_LOADABLE" | "LOAD_UNDO_FORBIDDEN" | "REPRINT_NOTHING_PREPARED" | "EBARIMT_FILE_UNREADABLE" | "EBARIMT_FILE_COLUMNS" | "EBARIMT_FILE_EMPTY" | "EBARIMT_FILE_ROW" | "EBARIMT_FILE_MONTHS" | "EBARIMT_FILE_LIMIT" | "EBARIMT_CELL_CONFLICT" | "EBARIMT_FILE_CHANGED" | "PICK_INCOMPLETE" | "PICK_PART_TRANSFERRED" | "HALL_ALREADY_ORDERED" | "HALL_NOTHING_TO_ORDER" | "HALL_OWN_PRODUCT" | "STOCK_DECISION_STALE" | "COUNT_SESSIONS_OPEN" | "COUNT_SESSION_REQUIRED" | "COUNT_BARCODE_REQUIRED" | "COUNT_BARCODE_MISMATCH" | "COUNT_OFFLINE_CODE_UNKNOWN" | "COUNT_VIDEO_REQUIRED" | "PICK_TAKEN" | "LINE_EDIT_PART_DONE" | "LINE_EDIT_STAGE" | "PICK_STATE_INVALID" | "PICKER_INVALID" | "PIPELINE_KIND_STAGE" | "PIPELINE_KIND_CHANNEL" | "PIPELINE_NO_TRANSFER_WAREHOUSE" | "PIPELINE_TRANSFER_STAGE_NEEDS_STORE" | "PIPELINE_TRANSFER_WAREHOUSE_INVALID" | "EBARIMT_ATTRIBUTES_MISSING" | "TIN_PENDING" | "EBARIMT_INDETERMINATE" | "PAYMENT_NOT_VERIFIED" | "INVOICE_STATE_INVALID" | "PAYMENT_STATE_INVALID" | "PAYMENT_BANK_MATCHED" | "PAYMENT_TILL_HANDIN" | "PAYMENT_OWNED_ELSEWHERE" | "PAYMENT_PERIOD_CLOSED" | "PAYMENT_ALLOCATED" | "ALLOCATION_EXCEEDS" | "JOURNAL_UNBALANCED" | "JOURNAL_NOT_CORRECTABLE" | "ACCOUNT_ROLE_TAKEN" | "ACCOUNT_ROLE_MISSING" | "POS_TILL_PARTY_MISSING" | "BANK_STATEMENT_UNREADABLE" | "BANK_STATEMENT_NO_ACCOUNT" | "BANK_STATEMENT_EMPTY" | "BANK_STATEMENT_POSTED" | "BANK_STATEMENT_UNLINKED" | "BANK_STATEMENT_CURRENCY" | "BANK_LINE_LOCKED" | "BANK_LINE_POSTED" | "BANK_LINE_INCOMPLETE" | "POS_NOT_CONFIGURED" | "CONVERSION_LOCATION_MISSING" | "CONVERSION_STATE_INVALID" | "CONVERSION_GOODS_NOT_ARRIVED" | "TRANSFER_CORRECTION_STALE" | "TRANSFER_CHECK_STATE" | "TRANSFER_CHECK_NOT_FOUND" | "TRANSFER_CHECK_NOT_ON_ORDER" | "TRANSFER_CORRECTION_CONVERTED" | "POS_TOTALS_MISMATCH" | "POS_TAX_MISMATCH" | "POS_SHIFT_STATE_INVALID" | "POS_TILL_BUSY" | "POS_TILL_INACTIVE" | "POS_CASHIER_INACTIVE" | "POS_CASHIER_NOT_ON_TILL" | "POS_SUPERVISOR_NOT_ON_TILL" | "POS_PRODUCT_NOT_ON_TILL" | "POS_RETURN_EXCEEDS" | "POS_RETURN_WINDOW" | "POS_OFFICE_RETURN_BLOCKED" | "POS_OFFICE_RETURN_NOT_SET" | "POS_NUMBER_TAKEN" | "POS_DEV_ONLY" | "POS_PAIRING_INVALID" | "POS_DEVICE_UNKNOWN" | "EDGE_LINK_INVALID" | "EDGE_LINK_PEPPER_MISSING" | "EDGE_ALREADY_LINKED" | "EDGE_LINK_UNREACHABLE" | "POS_PIN_INVALID" | "POS_CASHIER_LOCKED" | "POS_PIN_WEAK" | "POS_PIN_CHANGE_OFFLINE" | "POS_SESSION_EXPIRED" | "POS_SNAPSHOT_MISSING" | "POS_SUPERVISOR_REQUIRED" | "POS_APPROVAL_CODE_INVALID" | "POS_APPROVAL_CODE_NOT_HERE" | "POS_APPROVAL_CODE_OFFLINE" | "POS_APPROVAL_CODE_LOCKED" | "POS_APPROVAL_ASK_NOT_FOUND" | "POS_APPROVAL_ASK_DONE" | "POS_APPROVAL_ASK_NOT_APPROVED" | "POS_PARKED_LIMIT" | "POS_BUYER_REQUIRED" | "POS_CUSTOMER_REQUIRED" | "POS_CREDIT_OFFLINE_OVER_LIMIT" | "POS_VOUCHER_INVALID" | "POS_VOUCHER_USED" | "POS_VOUCHER_WITH_CREDIT" | "POS_RETURN_VOUCHER_PART" | "POS_VOUCHER_NOTHING_TO_CHECK" | "POS_CARD_PENDING" | "POS_CARD_NOT_CHARGED" | "POS_CARD_ATTEMPT_STATE" | "QPAY_DISABLED" | "QPAY_UNAVAILABLE" | "QPAY_REJECTED" | "POS_QPAY_OFFLINE" | "POS_QPAY_NOT_PAID" | "POS_QPAY_INVOICE_USED" | "POS_QPAY_AMOUNT_MISMATCH" | "POS_QPAY_ALREADY_PAID" | "POS_QPAY_STATE" | "POS_MEMBER_NOT_FOUND" | "POS_MEMBER_BLOCKED" | "POS_MEMBER_PHONE_TAKEN" | "POS_MEMBER_PIN_INVALID" | "POS_MEMBER_LOCKED" | "POS_POINTS_INSUFFICIENT" | "POS_POINTS_WITH_CREDIT" | "POS_LOYALTY_NOTHING_TO_CHECK" | "EBARIMT_LOOKUP_UNAVAILABLE" | "EBARIMT_TAXPAYER_NOT_FOUND" | "EBARIMT_RECEIPT_STATE_INVALID" | "EBARIMT_POSAPI_UNAVAILABLE" | "EBARIMT_STAGE_LOCKED" | "EBARIMT_BUYER_REQUIRED" | "EXPIRY_ITEM_EXISTS" | "EXPIRY_ITEM_CHANGED" | "EXPIRY_ITEM_ARCHIVED" | "EXPIRY_MOVE_TOO_MUCH" | "EXPIRY_MOVE_HALL" | "EXPIRY_MOVE_NOT_FREE" | "EXPIRY_MOVE_NOT_SELLABLE" | "FACEBOOK_NOT_CONNECTED" | "FACEBOOK_REFUSED" | "FACEBOOK_WINDOW_CLOSED";
         ProblemFieldError: {
             /** @example quantity */
             path: string;
@@ -61837,6 +61981,159 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PayrollRunDetail"];
                 };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_listTurns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_createTurn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollTurnCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_turnPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTurnPerson"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_changeTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollTurnDaysRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_removeTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description RFC 9457 problem details */
             default: {

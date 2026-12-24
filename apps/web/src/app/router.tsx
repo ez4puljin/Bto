@@ -185,6 +185,7 @@ import { PositionKpisPrintPage } from '@/features/payroll/positions-print-page';
 import { PayrollRunPage } from '@/features/payroll/run-page';
 import { PayrollRunPrintPage } from '@/features/payroll/run-print-page';
 import { PayrollRunsPage } from '@/features/payroll/runs-page';
+import { PayrollTurnsPage } from '@/features/payroll/turns-page';
 import { PayrollRatingsPage } from '@/features/payroll/ratings-page';
 import { PayrollScoringPage } from '@/features/payroll/scoring-page';
 import { PayrollSettingsPage } from '@/features/payroll/settings-page';
@@ -1513,6 +1514,8 @@ function payrollRoutes(): RouteObject[] {
   return [
     { path: 'hr/payroll/runs', handle: { width: 'wide' }, element: view(<PayrollRunsPage />) },
     { path: 'hr/payroll/runs/:id', handle: { width: 'wide' }, element: view(<PayrollRunPage />) },
+    { path: 'hr/payroll/turns', handle: { width: 'wide' }, element: view(<PayrollTurnsPage />) },
+    { path: 'hr/payroll/turns/:id', handle: { width: 'wide' }, element: view(<PayrollRunPage />) },
     // Open to every staff member, like its API: being named as an evaluator is the right (ADR-0385).
     { path: 'hr/payroll/ratings', handle: { width: 'record' }, element: <PayrollRatingsPage /> },
     {

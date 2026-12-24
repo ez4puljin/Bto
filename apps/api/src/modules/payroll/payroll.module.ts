@@ -15,6 +15,7 @@ import { PayrollSalariesService } from './services/payroll-salaries.service';
 import { PayrollSettingsService } from './services/payroll-settings.service';
 import { PayrollTermsService } from './services/payroll-terms.service';
 import { PayrollSourceDeductionsService } from './services/payroll-source-deductions.service';
+import { PayrollTurnsService } from './services/payroll-turns.service';
 
 /**
  * Payroll with KPI evaluation (docs/modules/payroll.md, ADR-0235): the rates, KPI templates, each
@@ -31,6 +32,7 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollKpiRatingsService,
     PayrollKpiScoresService,
     PayrollRunsService,
+    PayrollTurnsService,
     PayrollMyKpiService,
     PayrollSalariesService,
     PayrollAdvancesService,
@@ -43,6 +45,7 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollPositionKpisService,
     PayrollKpiRatingsService,
     PayrollRunsService,
+    PayrollTurnsService,
     PayrollMyKpiService,
     PayrollAdvancesService,
     PayrollSourceDeductionsService,

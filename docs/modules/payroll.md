@@ -16,7 +16,26 @@
 
 - `payroll_position_kpis.monthly_run` (default true; `monthlyRun` on `PositionPay`, optional on its `PUT` and in the position file): false = the holders are on no run. `syncTermsInTx` and `salaryChangedInTx` ask `PayrollPositionKpisService.offRunPositions`.
 - A save that changes it calls the hook `useMonthlyRunChanged` that `PayrollRunsService` registers: the holders' lines leave or join every run that is not APPROVED (REVIEW → DRAFT), audited as RECOMPUTE with who came and went.
-- `Terms.onMonthlyRun` says it on «Ажилтнуудын цалин». Plans, scores, ratings, «Миний KPI» and pending source deductions are untouched. The pay of a turn is not built yet.
+- `Terms.onMonthlyRun` says it on «Ажилтнуудын цалин». Plans, scores, ratings, «Миний KPI» and pending source deductions are untouched. Their pay is a turn's, below.
+
+### The pay of a turn (ADR-0402, migration `0250_payroll_turns`)
+
+- `payroll_runs`: `kind` MONTH / TURN, `turn_user_id`, `turn_from`, `turn_to` (all three with TURN only; `month` = the last day's). One MONTH run a month (`payroll_runs_month_once`), a person's turns never overlap (`payroll_runs_turn_overlap`), only a turn never approved is deleted (trigger `payroll_run_keep`). `payroll_advances.settled_run_id`: the approved turn that took it; such an advance is not voided.
+- A turn holds one line: the whole salary and KPI amount, no split by days, no attendance cut. Its scores are read for its own days (`kpiTurnSpan`, `KpiMeasures.measureTurn`); the monthly items are on every turn, an item of a longer period on one that ends in the month closing it.
+- It takes every open source and advance due by `lastMonthTaken(run)`: its month, or the current one when it is paid later. A source of somebody paid by the turn reads `WAITING_TURN`.
+- `submit` and `approve` answer 409 `DOC_STATE_INVALID` with `params.openCounts` while a handover count is unfinished (`RunDetail.handoverCounts`).
+- `laterPayslipTotals`: a second payslip of the month is charged what the month owes less what the approved ones took. `taxLines(id)` gives the month's НДШ and ХХОАТ lists its approved turns too, one line a person.
+- `PayrollTurnsService.people()`: who is paid by the turn, and the unpaid stretches of their punches (`workedStretches`, 4 days' gap, 60 days back). Shared rules: `packages/shared/src/payroll/turns.ts`.
+
+| Route | Right | Body → answer |
+|---|---|---|
+| `GET /turns` | view | → `Run[]` of kind TURN, newest first |
+| `GET /turns/people` | view | → `{ userId, fullName, position, hasTerms, paidTo, unpaid: { from, to, workedDays, running }[] }[]` |
+| `POST /turns` (Idem) | manage | `{ userId, from, to, note? }` → 201 `RunDetail`; 422 on `userId` (`paidByTurn`, `hasTerms`) and `to` (`afterFrom`, `notFuture`, `range`), 409 `DUPLICATE_VALUE` for days another turn holds |
+| `PUT /turns/:id` | manage | `{ from, to }` → `RunDetail`, computed again; typed scores stay |
+| `DELETE /turns/:id` | manage | 204; 409 once it was approved |
+
+Everything else of a turn goes through `/runs/:id/…`. `GET /runs` and the scoring lists hold months only; `GET /me/payslips` holds both (`kind`, `turnFrom`, `turnTo`). Screens: web `turns-page.tsx` and `run-page.tsx` (`/hr/payroll/turns/:id`); staff app `/payroll/turn-<runId>`. Tests: `payroll-turns.int-spec.ts`, `turns.test.ts`, `payroll-pages.test.tsx`.
 
 ### KPI ratings (ADR-0385, migration `0238_kpi_ratings`)
 
