@@ -13,6 +13,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/app/api-client-context';
 import { useAuthState } from '@/app/auth-context';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DateInput } from '@/components/date-input';
 import { DialogFormFooter, FormField, FormFooter } from '@/components/form';
 import { NativeSelect } from '@/components/native-select';
@@ -26,6 +27,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { randomUuid } from '@/lib/uuid';
 import { problemFromError } from '@/lib/problem';
@@ -58,6 +61,7 @@ interface Draft {
   gender: EmployeeGender | '';
   employedOn: string;
   scheduleId: string;
+  onRoster: boolean;
   password: string;
 }
 
@@ -81,6 +85,7 @@ const draftOf = (staff: HrStaff | null): Draft => ({
   gender: staff?.gender ?? '',
   employedOn: staff?.employedOn ?? '',
   scheduleId: staff?.scheduleId === null || !staff ? '' : String(staff.scheduleId),
+  onRoster: staff?.onRoster ?? false,
   password: '',
 });
 
@@ -127,7 +132,7 @@ export function StaffForm(props: {
     event.preventDefault();
     void save(false);
   };
-  /** «Хадгалаад шинэ» (ADR-0151) keeps the division, schedule and kind of employment. */
+  /** «Хадгалаад шинэ» (ADR-0151) keeps the division, schedule, roster and kind of employment. */
   const save = async (another: boolean) => {
     const next: Errors = {};
     if (draft.lastName.trim() === '') next.lastName = 'validation.required';
@@ -154,9 +159,15 @@ export function StaffForm(props: {
       scheduleId: draft.scheduleId === '' ? null : Number(draft.scheduleId),
     };
     if (staff) {
-      const ok = await action.run(() =>
-        mutations.updateStaff.mutateAsync({ userId: staff.userId, ...body, password: null }),
-      );
+      const ok = await action.run(async () => {
+        await mutations.updateStaff.mutateAsync({ userId: staff.userId, ...body, password: null });
+        if (draft.onRoster !== staff.onRoster) {
+          await mutations.setRoster.mutateAsync({
+            userId: staff.userId,
+            onRoster: draft.onRoster,
+          });
+        }
+      });
       if (ok) {
         toast.success(t('hr.staff.dialog.saved'));
         props.onSaved(staff.userId);
@@ -165,7 +176,12 @@ export function StaffForm(props: {
     }
     let created: HrStaff | null = null;
     const ok = await action.run(async () => {
-      created = await mutations.createStaff.mutateAsync({ key, ...body, password: draft.password });
+      created = await mutations.createStaff.mutateAsync({
+        key,
+        ...body,
+        onRoster: draft.onRoster,
+        password: draft.password,
+      });
     });
     if (ok && created) {
       toast.success(t('hr.staff.dialog.created'));
@@ -177,6 +193,7 @@ export function StaffForm(props: {
           divisionId: prev.divisionId,
           positionId: prev.positionId,
           scheduleId: prev.scheduleId,
+          onRoster: prev.onRoster,
           employmentType: prev.employmentType,
           employedOn: prev.employedOn,
         }));
@@ -187,7 +204,10 @@ export function StaffForm(props: {
     }
   };
 
-  const pending = mutations.createStaff.isPending || mutations.updateStaff.isPending;
+  const pending =
+    mutations.createStaff.isPending ||
+    mutations.updateStaff.isPending ||
+    mutations.setRoster.isPending;
   return (
     <form ref={formRef} className="@container flex flex-col gap-4" noValidate onSubmit={submit}>
       <ProblemAlert problem={action.problem} />
@@ -339,6 +359,11 @@ export function StaffForm(props: {
           />
         </FormField>
       </div>
+      <RosterRow
+        id="staff-roster"
+        checked={draft.onRoster}
+        onChange={(checked) => set('onRoster', checked)}
+      />
       {selectedPosition ? (
         <PositionPreview
           position={selectedPosition}
@@ -372,6 +397,73 @@ export function StaffForm(props: {
         />
       )}
     </form>
+  );
+}
+
+/** «Ээлжийн хуваарьтай» with what it does (ADR-0396). */
+function RosterRow(props: {
+  id: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/50 px-3 py-2.5">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <Label htmlFor={props.id}>{t('hr.staff.roster.label')}</Label>
+        <p id={`${props.id}-hint`} className="text-[0.8125rem] text-muted-foreground">
+          {t(props.checked ? 'hr.staff.roster.onHint' : 'hr.staff.roster.offHint')}
+        </p>
+      </div>
+      <Switch
+        id={props.id}
+        aria-describedby={`${props.id}-hint`}
+        checked={props.checked}
+        disabled={props.disabled}
+        onCheckedChange={props.onChange}
+      />
+    </div>
+  );
+}
+
+/**
+ * The switch on the employee's card, saved at once; taking somebody off asks first, since the
+ * shifts typed for the days to come go with it.
+ */
+export function RosterSwitch({ staff, canManage }: { staff: HrStaff; canManage: boolean }) {
+  const { t } = useTranslation();
+  const mutations = useWorkforceMutations();
+  const action = useAction();
+  const [asking, setAsking] = useState(false);
+  const save = async (onRoster: boolean) => {
+    const ok = await action.run(() =>
+      mutations.setRoster.mutateAsync({ userId: staff.userId, onRoster }),
+    );
+    if (!ok) return;
+    setAsking(false);
+    toast.success(t(onRoster ? 'hr.staff.roster.savedOn' : 'hr.staff.roster.savedOff'));
+  };
+  return (
+    <>
+      {asking ? null : <ProblemAlert problem={action.problem} />}
+      <RosterRow
+        id="card-roster"
+        checked={staff.onRoster}
+        disabled={!canManage || mutations.setRoster.isPending}
+        onChange={(checked) => (checked ? void save(true) : setAsking(true))}
+      />
+      <ConfirmDialog
+        open={asking}
+        title={t('hr.staff.roster.offTitle', { name: staff.fullName })}
+        description={t('hr.staff.roster.offDescription')}
+        confirmLabel={t('hr.staff.roster.offConfirm')}
+        pending={mutations.setRoster.isPending}
+        problem={action.problem}
+        onConfirm={() => void save(false)}
+        onClose={() => setAsking(false)}
+      />
+    </>
   );
 }
 

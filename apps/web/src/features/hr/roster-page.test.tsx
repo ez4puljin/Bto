@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import mn from '@tugeel/shared/i18n/mn.json';
@@ -122,6 +122,27 @@ describe('«Ээлжийн хуваарь» (ADR-0391)', () => {
       ],
     });
     expect(await screen.findByText(text.saved)).toBeInTheDocument();
+  });
+
+  it('opens the cards from the names for HR, and says how to put people on it', async () => {
+    const HR: Me = { ...LEADER, permissions: ['hr.attendance.view', 'hr.attendance.manage'] };
+    const routes = (days: Schemas['HrRosterBoard']) => ({
+      [`GET ${PATH}`]: () => json(days),
+      [`GET ${SWAPS}`]: () => json([]),
+    });
+    renderApp(URL, signedIn(HR, routes(board(monday, week(monday)))));
+    expect(await screen.findByRole('link', { name: 'Бат Болд' })).toHaveAttribute(
+      'href',
+      '/hr/staff/7',
+    );
+    // Everybody listed works by the roster, so HR too reads whom nobody gave a shift.
+    expect(
+      screen.getByText(text.unplanned.replace('{{people}}', '1').replace('{{days}}', '7')),
+    ).toBeInTheDocument();
+    cleanup();
+
+    renderApp(URL, signedIn(HR, routes({ ...board(monday, []), people: [] })));
+    expect(await screen.findByText(text.nobody)).toBeInTheDocument();
   });
 
   it('copies the week before onto this one', async () => {

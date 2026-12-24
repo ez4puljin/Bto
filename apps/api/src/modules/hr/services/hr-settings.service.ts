@@ -84,6 +84,8 @@ export interface EmployeeCard {
   leftReasonKind: LeftReasonKind | null;
   /** «Шууд дарга» (ADR-0378 #5). */
   managerUserId: number | null;
+  /** «Ээлжийн хуваарьтай» (ADR-0396): the shift roster lists this person. */
+  onRoster: boolean;
 }
 
 export interface Employee extends EmployeeTerms, EmployeeCard {
@@ -287,6 +289,7 @@ export class HrSettingsService {
         jobLevel: mine?.jobLevel ?? null,
         leftReasonKind: mine?.leftReasonKind ?? null,
         managerUserId: mine?.managerUserId ?? null,
+        onRoster: mine?.onRoster ?? false,
         plan,
         ownPlan: assigned !== undefined || employee.workStart !== null || employee.workEnd !== null,
         roster,

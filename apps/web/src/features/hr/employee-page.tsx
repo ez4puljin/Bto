@@ -21,7 +21,13 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { useRoleLabel } from './hr-helpers';
 import { ManagerCard } from './manager-card';
-import { LeaveDialog, PhotoPicker, ResetPasswordDialog, StaffForm } from './staff-dialog';
+import {
+  LeaveDialog,
+  PhotoPicker,
+  ResetPasswordDialog,
+  RosterSwitch,
+  StaffForm,
+} from './staff-dialog';
 import { StaffDetailsCard } from './community/staff-details-card';
 import { type HrStaff, useStaff, useWorkforceMutations } from './workforce-api';
 
@@ -193,6 +199,7 @@ function CardFacts({ staff, canManage }: { staff: HrStaff; canManage: boolean })
   return (
     <div className="flex flex-col gap-4">
       <PhotoPicker staff={staff} canManage={canManage} />
+      <RosterSwitch staff={staff} canManage={canManage} />
       {staff.positionSalaryEffectiveMonth &&
       staff.positionSalaryEffectiveMonth > businessDate().slice(0, 7) ? (
         <p className="text-sm text-muted-foreground">

@@ -24658,6 +24658,62 @@
         ]
       }
     },
+    "/api/v1/hr/staff/{userId}/roster": {
+      "put": {
+        "operationId": "Workforce_setRosterMember",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrStaffRosterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrStaff"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Ээлжийн хуваарьтай» (ADR-0396): who stands on the shift roster.",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/staff/{userId}/photo": {
       "put": {
         "operationId": "Workforce_setPhoto",
@@ -97577,6 +97633,10 @@
             "type": "string",
             "nullable": true
           },
+          "onRoster": {
+            "type": "boolean",
+            "description": "«Ээлжийн хуваарьтай»: listed on the shift roster (ADR-0396)"
+          },
           "children": {
             "type": "array",
             "items": {
@@ -97620,6 +97680,7 @@
           "leftReasonKind",
           "managerUserId",
           "managerName",
+          "onRoster",
           "children"
         ]
       },
@@ -97678,6 +97739,10 @@
             "type": "number",
             "nullable": true,
             "minimum": 1
+          },
+          "onRoster": {
+            "type": "boolean",
+            "description": "Works shifts (ADR-0396), when registering; afterwards PUT staff/{userId}/roster"
           },
           "password": {
             "type": "string",
@@ -97749,6 +97814,18 @@
         },
         "required": [
           "managerUserId"
+        ]
+      },
+      "HrStaffRosterRequest": {
+        "type": "object",
+        "properties": {
+          "onRoster": {
+            "type": "boolean",
+            "description": "«Ээлжийн хуваарьтай»: off clears the shifts typed after today"
+          }
+        },
+        "required": [
+          "onRoster"
         ]
       },
       "HrStaffPhotoRequest": {
@@ -156535,6 +156612,7 @@
           "ATTENDANCE_ALREADY_IN",
           "ATTENDANCE_NOT_IN",
           "SHIFT_SWAP_OPEN",
+          "ROSTER_NOT_MEMBER",
           "ATTENDANCE_EVENT_ORDER",
           "ATTENDANCE_REQUEST_INSIDE",
           "ATTENDANCE_OFFLINE_TOO_OLD",

@@ -39,6 +39,7 @@ import {
   HrStaffManagerRequestDto,
   HrStaffPhotoRequestDto,
   HrStaffRequestDto,
+  HrStaffRosterRequestDto,
   HrTimeRequestCreateDto,
   HrTimeRequestDecisionDto,
   HrTimeRequestDto,
@@ -50,6 +51,7 @@ import { HrExportsService } from '../services/hr-exports.service';
 import { HrReportsService } from '../services/reports.service';
 import { PositionsService } from '../services/positions.service';
 import { RequestsService, type TimeRequest } from '../services/requests.service';
+import { RosterService } from '../services/roster.service';
 import { ATTENDANCE_MANAGE, ATTENDANCE_VIEW } from '../services/work-sites.service';
 import {
   type Division,
@@ -84,6 +86,7 @@ const staffInput = (body: HrStaffRequestDto): EmployeeInput => ({
   gender: body.gender ?? null,
   employedOn: body.employedOn ?? null,
   scheduleId: body.scheduleId ?? null,
+  onRoster: body.onRoster,
   password: body.password?.length ? body.password : null,
 });
 
@@ -101,6 +104,7 @@ export class WorkforceController {
     private readonly reports: HrReportsService,
     private readonly exports: HrExportsService,
     private readonly positions: PositionsService,
+    private readonly roster: RosterService,
   ) {}
 
   // divisions
@@ -232,6 +236,19 @@ export class WorkforceController {
       ctx,
       this.workforce.setManager(ctx, userId, body.managerUserId),
     );
+  }
+
+  /** «Ээлжийн хуваарьтай» (ADR-0396): who stands on the shift roster. */
+  @Put('staff/:userId/roster')
+  @RequirePermission(ATTENDANCE_MANAGE)
+  @ApiOkResponse({ type: HrStaffDto })
+  async setRosterMember(
+    @CurrentUser() ctx: AuthContext,
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() body: HrStaffRosterRequestDto,
+  ): Promise<HrStaffDto> {
+    await this.roster.setMember(ctx, userId, body.onRoster);
+    return this.positions.staffResponse(ctx, this.workforce.employee(userId));
   }
 
   @Put('staff/:userId/photo')

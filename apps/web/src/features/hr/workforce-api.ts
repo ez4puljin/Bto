@@ -237,6 +237,16 @@ export function useWorkforceMutations() {
         ),
       onSuccess: refresh,
     }),
+    setRoster: useMutation({
+      mutationFn: async ({ userId, onRoster }: { userId: number; onRoster: boolean }) =>
+        unwrap(
+          await api.PUT('/api/v1/hr/staff/{userId}/roster', {
+            ...user(userId),
+            body: { onRoster },
+          }),
+        ),
+      onSuccess: refresh,
+    }),
     setPhoto: useMutation({
       mutationFn: async ({ userId, fileId }: { userId: number; fileId: number | null }) =>
         unwrap(

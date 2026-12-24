@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (migration `0242_shift_roster`, additive) |
+| Status | Accepted (migration `0242_shift_roster`, additive); amended by ADR-0396 (only the people marked on their card stand on the roster) |
 | Date | 2026-12-23 |
 | Decider | Owner, 2026-12-22, in the approved plan of the supermarket's KPI pay: the shifts are typed by hand by the hall organiser, two people swap by request, whoever really worked is counted, absence and lateness come off the pay («чи мэдэж хий») |
 | Amends | ADR-0131 and ADR-0144 (a dated plan stands over the weekly schedule; a leader decides time requests), ADR-0235 (the salary before the insurance), ADR-0378 (a position says whether missed hours are cut) |

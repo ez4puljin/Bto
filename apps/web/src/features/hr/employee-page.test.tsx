@@ -53,6 +53,7 @@ const person = (fields: Partial<Schemas['HrStaff']>): Schemas['HrStaff'] => ({
   leftReasonKind: null,
   managerUserId: null,
   managerName: null,
+  onRoster: false,
   children: [],
   ...fields,
 });
@@ -244,6 +245,63 @@ describe('«Ажилтны бүртгэл», the one staff list (ADR-0145)', () 
       );
     },
   );
+
+  it('puts a person on the shift roster at once and asks before taking them off (ADR-0396)', async () => {
+    const ROSTER = '/api/v1/hr/staff/7/roster';
+    let staff = person({});
+    const fetchMock = signedIn(HR_ONLY, {
+      ...ROUTES,
+      'GET /api/v1/hr/staff': () => json([staff]),
+      [`PUT ${ROSTER}`]: () => {
+        staff = person({ onRoster: !staff.onRoster });
+        return json(staff);
+      },
+    });
+    renderApp('/hr/staff/7', fetchMock);
+    const user = userEvent.setup();
+    const text = mn.hr.staff.roster;
+    const toggle = await screen.findByRole('switch', { name: text.label });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await waitFor(() => expect(screen.getByRole('switch', { name: text.label })).toBeChecked());
+    expect(await bodyOf(calls(fetchMock, 'PUT', ROSTER)[0])).toEqual({ onRoster: true });
+
+    // The shifts to come go with it, so it asks; «Болих» leaves the person on.
+    await user.click(screen.getByRole('switch', { name: text.label }));
+    let dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: mn.common.cancel }));
+    expect(calls(fetchMock, 'PUT', ROSTER)).toHaveLength(1);
+    await user.click(screen.getByRole('switch', { name: text.label }));
+    dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: text.offConfirm }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: text.label })).not.toBeChecked());
+    expect(await bodyOf(calls(fetchMock, 'PUT', ROSTER)[1])).toEqual({ onRoster: false });
+  });
+
+  it('sends the roster switch of the edited card only when it changed', async () => {
+    const fetchMock = signedIn(HR_ONLY, {
+      ...ROUTES,
+      'PUT /api/v1/hr/staff/7': () => json(WORKING),
+      'PUT /api/v1/hr/staff/7/roster': () => json(person({ onRoster: true })),
+    });
+    renderApp('/hr/staff/7', fetchMock);
+    const user = userEvent.setup();
+    const edit = {
+      name: mn.common.editRecord.replace('{{name}}', mn.hr.staff.dialog.editTitle),
+    };
+    await user.click(await screen.findByRole('button', edit));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    await user.click(await screen.findByRole('button', edit));
+    expect(calls(fetchMock, 'PUT', '/api/v1/hr/staff/7/roster')).toHaveLength(0);
+    await user.click(screen.getByRole('switch', { name: mn.hr.staff.roster.label }));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/hr/staff/7/roster')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/hr/staff/7')[1])).not.toHaveProperty(
+      'onRoster',
+    );
+  });
 
   it('lets HR reset only an account without roles and read the roles without the users API', async () => {
     const fetchMock = signedIn(HR_ONLY, ROUTES);

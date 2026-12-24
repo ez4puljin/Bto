@@ -249,17 +249,18 @@ export default function KpiRatingsScreen() {
                 </Text>
                 {period.groups.map((group) => {
                   const waiting = waitingOf(group);
+                  const done = progress.get(group.key);
                   return (
                     <Card key={group.key} flush>
                       <View style={styles.item}>
                         <View style={styles.flex}>
                           <Text style={type.bodyStrong}>{group.first.itemName}</Text>
-                          <Text style={[type.secondary, tabular]}>
-                            {t(
-                              'payroll.app.ratings.progress',
-                              progress.get(group.key) ?? { rated: 0, total: 0 },
-                            )}
-                          </Text>
+                          {/* Nobody is due before somebody comes to work that day. */}
+                          {done && done.total > 0 ? (
+                            <Text style={[type.secondary, tabular]}>
+                              {t('payroll.app.ratings.progress', done)}
+                            </Text>
+                          ) : null}
                         </View>
                         {waiting.length > 1 ? (
                           <PillButton

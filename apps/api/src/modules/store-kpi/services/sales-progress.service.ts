@@ -125,7 +125,10 @@ export class SalesProgressService {
         actual: entry.actual,
         percent: plan && entry.percent,
         state: plan && progressState(plan, actual, today),
-        expected: running ? expectedByNow(plan, today).toFixed(2) : null,
+        // Whole tögrög, like the amount a day still needs.
+        expected: running
+          ? expectedByNow(plan, today).toDecimalPlaces(0, Decimal.ROUND_UP).toFixed(2)
+          : null,
         today: running ? todayNet.toFixed(2) : null,
         todayNeeded: running
           ? Decimal.max(0, plan.amount.minus(actual).plus(todayNet))
