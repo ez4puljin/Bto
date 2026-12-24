@@ -65,7 +65,7 @@ inventory depends on `identity` (audit, numbering, scopes, warehouses, `WAREHOUS
 ## 1. Owner's answers behind the design (interview of 2026-10-11)
 
 - **Warehouses and shelves.** Four or more wholesale warehouses besides the supermarket; numbered shelves, 300 and more per warehouse, each with a barcode label whose text is the shelf code (`A-01-03`: row letter, rack, level). Labels exist, so the system does not print them.
-- **Home warehouse.** The Excel column "харьяалагдах агуулах" means a product is stored only there; receiving it into another wholesale warehouse is refused. A product usually sits on one fixed shelf.
+- **Home warehouse.** The Excel column "харьяалагдах агуулах" means a product is stored only there; receiving it into another wholesale warehouse is refused. A product usually sits on one fixed shelf. Since 2026-12-25 (ADR-0400) the home may also be a STORE hall: office receipts go straight into it, and nothing orders its goods from a warehouse for that hall.
 - **Receiving.** Warehouse staff count the goods and register them; they do not know prices and must not see costs. The goods go straight onto the shelf and are sold at once. The accountant enters the supplier's prices ex-VAT separately, the same day; mistakes are corrected until the end of the next month. Suppliers add free bonus goods.
 - **Adjustments.** Reasons: damaged, expired, shortage (lost), surplus (found). Warehouse staff create them, an admin approves.
 - **Stocktakes.** Done when there is time, on no fixed day. Blind (2026-10-13, ADR-0038): counters see only what they counted themselves, not the expected products, quantities or differences; only the approver (the admin) sees those. The stock pages stay readable by everyone, counted shelves included.

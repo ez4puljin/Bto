@@ -248,7 +248,7 @@ export class TransferRequestsService {
       const store = await this.org.getWarehouse(input.destWarehouseId, tx);
       this.assertStore(store);
       this.scope.assertCanWriteWarehouse(ctx, store.id);
-      const byHome = await this.groupByHome(tx, input.lines);
+      const byHome = await this.groupByHome(tx, input.lines, store.id);
       const [header] = await tx
         .insert(transferRequests)
         .values({
@@ -320,7 +320,8 @@ export class TransferRequestsService {
       for (const change of changes) {
         const line = current.get(change.productId);
         const homeId = homes.get(change.productId);
-        if (homeId === undefined) {
+        // Goods that live in this very hall (ADR-0400) have no warehouse to ask.
+        if (homeId === undefined || homeId === header.destWarehouseId) {
           result.refused.push({ productId: change.productId, reason: 'NO_HOME' });
           continue;
         }
@@ -681,6 +682,7 @@ export class TransferRequestsService {
   private async groupByHome(
     tx: Tx,
     lines: readonly TransferRequestLineInput[],
+    storeId: number,
   ): Promise<Map<number, TransferRequestLineInput[]>> {
     const homes = await this.locations.homeOf(
       lines.map((line) => line.productId),
@@ -691,6 +693,11 @@ export class TransferRequestsService {
       const homeId = homes.get(line.productId);
       if (homeId === undefined) {
         throw new AppError('PRODUCT_NO_HOME', `product ${line.productId} has no home warehouse`, {
+          productId: line.productId,
+        });
+      }
+      if (homeId === storeId) {
+        throw new AppError('HALL_OWN_PRODUCT', `product ${line.productId} lives in this hall`, {
           productId: line.productId,
         });
       }

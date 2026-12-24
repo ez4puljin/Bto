@@ -133,6 +133,23 @@ export class AppSettingsService {
     return result;
   }
 
+  /**
+   * The warehouses each app counts (ADR-0173 #1): the ticked ones; with nothing ticked every
+   * warehouse but the halls. Goods that live in a hall (ADR-0400) are sold at its till, so an app
+   * offers them only once the office ticks that hall.
+   */
+  async countedWarehouses(executor: Db | Tx = this.db): Promise<Record<StockApp, number[]>> {
+    const ticked = await this.stockWarehouses(executor);
+    if (ticked.CUSTOMER.length > 0 && ticked.STAFF.length > 0) return ticked;
+    const every = (await this.org.listWarehouses())
+      .filter((warehouse) => warehouse.kind !== 'STORE' && warehouse.kind !== 'TRANSIT')
+      .map((warehouse) => warehouse.id);
+    return {
+      CUSTOMER: ticked.CUSTOMER.length > 0 ? ticked.CUSTOMER : every,
+      STAFF: ticked.STAFF.length > 0 ? ticked.STAFF : every,
+    };
+  }
+
   /** How «Bto300» shows stock (ADR-0173 #2), one column read: every card asks. */
   async customerStockDisplay(executor: Db | Tx = this.db): Promise<CustomerStockDisplay> {
     const [row] = await executor

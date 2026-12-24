@@ -101,6 +101,7 @@ export {
   type LocationInput,
   type LocationState,
   type ProductLocation,
+  HOME_KINDS,
   ProductLocationsService,
 } from './services/product-locations.service';
 export {

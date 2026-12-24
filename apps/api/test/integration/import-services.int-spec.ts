@@ -216,10 +216,15 @@ describe('services for imports', () => {
     });
     const homes = (await locations.ofProducts([first])).filter((row) => row.isHome);
     expect(homes.map((row) => row.warehouseId)).toEqual([wh2.id]);
+    // A hall may be a home (ADR-0400), the goods on the way may not.
+    const transit = Number(
+      (await sql.query<{ id: string }>(`SELECT id FROM warehouses WHERE kind = 'TRANSIT'`)).rows[0]
+        ?.id,
+    );
     expect(
       await codeOf(
         tx((t) =>
-          locations.setManyInTx(t, actor, [{ productId: first, homeWarehouseId: store.id }]),
+          locations.setManyInTx(t, actor, [{ productId: first, homeWarehouseId: transit }]),
         ),
       ),
     ).toBe('WAREHOUSE_KIND_NOT_ALLOWED');

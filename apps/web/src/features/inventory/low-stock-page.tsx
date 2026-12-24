@@ -42,11 +42,17 @@ const positiveId = (value: string | null) => {
   return Number.isSafeInteger(id) && id > 0 ? id : undefined;
 };
 
-/** The warehouse most of the rows call home: where a store asks for them. */
-function commonHome(rows: readonly LowStockRow[]): number | undefined {
+/** The warehouse most of the rows call home: where a store asks for them (never a hall). */
+function commonHome(
+  rows: readonly LowStockRow[],
+  sources: readonly { id: number }[],
+): number | undefined {
   const counts = new Map<number, number>();
   for (const row of rows) {
-    if (row.homeWarehouseId !== null) {
+    if (
+      row.homeWarehouseId !== null &&
+      sources.some((source) => source.id === row.homeWarehouseId)
+    ) {
       counts.set(row.homeWarehouseId, (counts.get(row.homeWarehouseId) ?? 0) + 1);
     }
   }
@@ -330,7 +336,7 @@ function RequestTransfer(props: {
   const ask = () => {
     action.clear();
     setKey(randomUuid());
-    setSource(commonHome(props.rows) ?? sources.options[0]?.id);
+    setSource(commonHome(props.rows, sources.options) ?? sources.options[0]?.id);
     setOpen(true);
   };
   const create = () =>

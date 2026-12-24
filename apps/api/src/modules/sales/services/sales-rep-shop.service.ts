@@ -278,7 +278,7 @@ export class SalesRepShopService {
     const { segmentId } = await this.settings.assortment(settings);
     return {
       segmentIds: segmentId === null ? null : [segmentId],
-      countedWarehouseIds: counted(settings.stockWarehouses.CUSTOMER),
+      countedWarehouseIds: counted((await this.settings.countedWarehouses()).CUSTOMER),
     };
   }
 
@@ -287,7 +287,7 @@ export class SalesRepShopService {
     const userId = actorUserId(ctx);
     return {
       segmentIds: userId === null ? null : await this.staffAssortments.segmentIdsOf(userId),
-      countedWarehouseIds: counted((await this.settings.stockWarehouses()).STAFF),
+      countedWarehouseIds: counted((await this.settings.countedWarehouses()).STAFF),
       ownWarehouseIds: (await this.ownStores(ctx)).map((store) => store.id),
     };
   }

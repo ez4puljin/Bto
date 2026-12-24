@@ -407,9 +407,20 @@ export class SalesOrdersService implements OnModuleInit {
       .where(eq(salesPipelines.id, pipelineId));
     if (!pipeline || pipeline.kind !== 'TRANSFER' || pipeline.hallId === null) return [];
     const mine = await tx
-      .select({ id: salesOrderLines.id, productId: salesOrderLines.productId })
+      .select({
+        id: salesOrderLines.id,
+        productId: salesOrderLines.productId,
+        warehouseId: salesOrderLines.warehouseId,
+      })
       .from(salesOrderLines)
       .where(eq(salesOrderLines.orderId, orderId));
+    // Goods that live in this very hall (ADR-0400) have no warehouse to send them.
+    const own = mine.find((line) => line.warehouseId === pipeline.hallId);
+    if (own) {
+      throw new AppError('HALL_OWN_PRODUCT', `product ${own.productId} lives in this hall`, {
+        productId: own.productId,
+      });
+    }
     const productIds = [...new Set(mine.map((line) => line.productId))];
     if (productIds.length === 0) return [];
     const others = await this.openHallLinesInTx(tx, pipeline.hallId, productIds, orderId);

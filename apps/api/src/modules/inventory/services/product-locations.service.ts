@@ -16,6 +16,7 @@ import {
   AuditService,
   OrgService,
   ScopeService,
+  type Warehouse,
 } from '../../identity';
 import { bins, productLocations, warehouseStock } from '../schema';
 import { notifyStockChanged } from './stock-notify';
@@ -23,13 +24,19 @@ import { advisoryLock, LOCKS } from './support';
 
 type LocationRow = typeof productLocations.$inferSelect;
 
+/**
+ * Where a product may live (ADR-0400): a wholesale warehouse, or a store hall for goods that are
+ * received straight into it and sold only there.
+ */
+export const HOME_KINDS: readonly Warehouse['kind'][] = ['WHOLESALE', 'STORE'];
+
 /** Rows per multi-row statement. */
 const CHUNK = 1_000;
 
 /** A product's location change in a bulk call; omitted fields stay as they are. */
 export interface LocationChange {
   productId: number;
-  /** A WHOLESALE warehouse as the product's home, or null for none. */
+  /** A WHOLESALE or STORE warehouse as the product's home, or null for none. */
   homeWarehouseId?: number | null;
   /** The product's fixed shelf in a warehouse (null clears it). */
   fixedBin?: { warehouseId: number; binId: number | null };
@@ -97,8 +104,8 @@ export interface LocationInput {
 }
 
 /**
- * Where products live (owner, 2026-10-11): one home warehouse per product — the only wholesale
- * warehouse it may be received into (ADR-0033) — and its fixed shelf and low-stock levels per
+ * Where products live (owner, 2026-10-11): one home per product, a wholesale warehouse or a hall
+ * (ADR-0400) — the only wholesale warehouse it may be received into (ADR-0033) — and its fixed shelf and low-stock levels per
  * warehouse. Warehouse staff set fixed shelves (`inventory.locations.manage`); the home warehouse is
  * set up by an admin or the import (`inventory.setup.manage`).
  */
@@ -602,7 +609,7 @@ export class ProductLocationsService {
   }
 
   /**
-   * Makes a wholesale warehouse the home of ticked products (ADR-0051 #1). `dryRun` answers which
+   * Makes a warehouse or a hall (ADR-0400) the home of ticked products (ADR-0051 #1). `dryRun` answers which
    * would move and which hold stock in another wholesale warehouse, without writing; the screen
    * asks only when that list is not empty. Applied, the old home's fixed shelf and minimum and
    * maximum go where it holds none of the product (its row, then empty, is removed); where stock
@@ -629,9 +636,14 @@ export class ProductLocationsService {
       );
       const changed = ids.filter((id) => homes.get(id)?.warehouseId !== input.warehouseId);
       const unchanged = ids.filter((id) => homes.get(id)?.warehouseId === input.warehouseId);
-      const others = (await this.org.listWarehouses({ kind: 'WHOLESALE' }))
-        .map((warehouse) => warehouse.id)
-        .filter((id) => id !== input.warehouseId);
+      // Every other wholesale warehouse, and the hall a product leaves: its shelf and levels stay
+      // while goods remain there.
+      const others = [
+        ...new Set([
+          ...(await this.org.listWarehouses({ kind: 'WHOLESALE' })).map((row) => row.id),
+          ...[...homes.values()].map((row) => row.warehouseId),
+        ]),
+      ].filter((id) => id !== input.warehouseId);
       const withStock =
         changed.length === 0 || others.length === 0
           ? []
@@ -808,7 +820,7 @@ export class ProductLocationsService {
     );
   }
 
-  /** Makes a WHOLESALE warehouse the product's home (null: no home); one home per product. */
+  /** Makes a warehouse or a hall the product's home (null: no home); one home per product. */
   async setHome(
     ctx: AuthContext,
     productId: number,
@@ -832,8 +844,8 @@ export class ProductLocationsService {
     await advisoryLock(tx, LOCKS.productHome, productId);
     if (warehouseId !== null) {
       const warehouse = await this.org.getWarehouse(warehouseId, tx);
-      if (warehouse.kind !== 'WHOLESALE') {
-        throw new AppError('WAREHOUSE_KIND_NOT_ALLOWED', 'a home warehouse is a wholesale one', {
+      if (!HOME_KINDS.includes(warehouse.kind)) {
+        throw new AppError('WAREHOUSE_KIND_NOT_ALLOWED', 'a home is a warehouse or a hall', {
           kind: warehouse.kind,
         });
       }
@@ -890,7 +902,7 @@ export class ProductLocationsService {
     });
   }
 
-  /** Home warehouses are wholesale ones (WAREHOUSE_KIND_NOT_ALLOWED otherwise). */
+  /** Homes are wholesale warehouses and halls (WAREHOUSE_KIND_NOT_ALLOWED otherwise). */
   private async assertHomes(
     tx: Tx,
     homes: readonly { warehouseId: number | null }[],
@@ -900,8 +912,8 @@ export class ProductLocationsService {
     ];
     for (const id of ids) {
       const warehouse = await this.org.getWarehouse(id, tx);
-      if (warehouse.kind !== 'WHOLESALE') {
-        throw new AppError('WAREHOUSE_KIND_NOT_ALLOWED', 'a home warehouse is a wholesale one', {
+      if (!HOME_KINDS.includes(warehouse.kind)) {
+        throw new AppError('WAREHOUSE_KIND_NOT_ALLOWED', 'a home is a warehouse or a hall', {
           kind: warehouse.kind,
         });
       }

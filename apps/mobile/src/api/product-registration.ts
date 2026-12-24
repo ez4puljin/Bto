@@ -44,14 +44,16 @@ export function useRegistrationCategories() {
   });
 }
 
-/** Active wholesale warehouses: a product's home is one of them (ADR-0044 #5). */
+/** Active warehouses and halls: a product's home is one of them (ADR-0044 #5, ADR-0400). */
 export function useHomeWarehouses() {
   const { session } = useSignedIn();
   return useQuery({
     queryKey: ['product-registration', 'warehouses'],
     queryFn: async () =>
       unwrap(await session.client.GET('/api/v1/warehouses')).data.filter(
-        (warehouse) => warehouse.kind === 'WHOLESALE' && warehouse.status === 'ACTIVE',
+        (warehouse) =>
+          (warehouse.kind === 'WHOLESALE' || warehouse.kind === 'STORE') &&
+          warehouse.status === 'ACTIVE',
       ),
   });
 }

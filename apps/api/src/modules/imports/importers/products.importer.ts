@@ -23,6 +23,7 @@ import {
 import { type Actor, OrgService, type Warehouse } from '../../identity';
 import {
   BinsService,
+  HOME_KINDS,
   type LocationChange,
   type LocationState,
   ProductLocationsService,
@@ -575,7 +576,7 @@ export class ProductsImporter implements Importer<ProductPlan> {
     if (homeText !== null) {
       const found = lookups.findWarehouse(homeText);
       if (!found.ok) check.error('homeWarehouse', found.code, { value: homeText });
-      else if (found.value.kind !== 'WHOLESALE') check.error('homeWarehouse', 'NOT_ALLOWED');
+      else if (!HOME_KINDS.includes(found.value.kind)) check.error('homeWarehouse', 'NOT_ALLOWED');
       else homeWarehouseId = found.value.id;
     }
     return {

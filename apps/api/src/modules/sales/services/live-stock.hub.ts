@@ -272,7 +272,7 @@ export class LiveStockHub implements OnModuleDestroy {
    * lists reads 0.
    */
   async staffItems(ids: readonly number[]): Promise<LiveStockStaffItem[]> {
-    const counted = (await this.settings.stockWarehouses()).STAFF;
+    const counted = (await this.settings.countedWarehouses()).STAFF;
     const scope: ShopScope = {
       segmentIds: null,
       countedWarehouseIds: counted.length === 0 ? null : counted,

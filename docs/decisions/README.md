@@ -377,6 +377,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0396](ADR-0396-shift-roster-people.md) | «Ээлжийн хуваарьтай» on the employee's card says who stands on the shift roster; the roster, its shifts and swaps are for those people only, and taking somebody off clears the shifts to come (`hr_employees.on_roster`, migration `0246`) | Accepted (amends ADR-0391) | 2026-12-25 |
 | [ADR-0398](ADR-0398-photo-attendance-for-a-colleague.md) | A person without a phone is registered on a colleague's with a photo from the front camera; it counts at once and HR confirms or strikes it out from the photo (`hr_attendance_events.photo_file_id`, migration `0247`) | Accepted (amends ADR-0131) | 2026-12-25 |
 | [ADR-0399](ADR-0399-cards-advance-by-themselves.md) | A card moves forward by itself while its order is prepared: its pick list printed, a warehouse begun, every warehouse done, into the stages its pipeline names; the sale, the transfer and every move back stay a person's (`printed_stage_id`, `picking_stage_id`, `prepared_stage_id`, `sales_stage_moves.auto`, migration `0248_card_advance`) | Accepted (amends ADR-0126, ADR-0129) | 2026-12-25 |
+| [ADR-0400](ADR-0400-a-hall-can-be-a-home.md) | A store hall can be a product's home: office receipts go straight into it, nothing orders those goods from a warehouse for the same hall, and the apps count a hall only once it is ticked | Accepted | 2026-12-25 |
 
 ## Template
 
