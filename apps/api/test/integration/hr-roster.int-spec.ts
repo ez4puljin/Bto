@@ -94,7 +94,11 @@ describe('hr: the shift roster', () => {
           .expect(201)
       ).body as { id: number }
     ).id;
-  const staff = async (firstName: string, positionId: number): Promise<SeededUser> => {
+  const staff = async (
+    firstName: string,
+    positionId: number,
+    onRoster?: boolean,
+  ): Promise<SeededUser> => {
     const phone = uniquePhone();
     const password = 'Roster-2026';
     const body = (
@@ -113,6 +117,7 @@ describe('hr: the shift roster', () => {
           gender: null,
           employedOn: null,
           scheduleId: null,
+          onRoster,
           password,
         })
         .expect(201)
@@ -127,6 +132,18 @@ describe('hr: the shift roster', () => {
     if (!person) throw new Error(`no person ${userId}`);
     return person.days;
   };
+  const lead = (userId: number) =>
+    http()
+      .put(`/api/v1/hr/staff/${userId}/manager`)
+      .set(bearer(admin))
+      .send({ managerUserId: leader.id })
+      .expect(200);
+  const setMember = (token: string, userId: number, onRoster: boolean, expected = 200) =>
+    http()
+      .put(`/api/v1/hr/staff/${userId}/roster`)
+      .set(bearer(token))
+      .send({ onRoster })
+      .expect(expected);
   const save = (token: string, cells: Record<string, unknown>[], expected = 204) =>
     http().put('/api/v1/hr/roster').set(bearer(token)).send({ cells }).expect(expected);
   const swap = (token: string, body: Record<string, unknown>, expected = 201) =>
@@ -155,11 +172,8 @@ describe('hr: the shift roster', () => {
     ben = await staff('Ben', sellerPosition);
     other = await staff('Other', sellerPosition);
     for (const user of [ann, ben]) {
-      await http()
-        .put(`/api/v1/hr/staff/${user.id}/manager`)
-        .set(bearer(admin))
-        .send({ managerUserId: leader.id })
-        .expect(200);
+      await lead(user.id);
+      await setMember(admin, user.id, true);
     }
     leaderToken = (await login(app, leader)).accessToken;
     annToken = (await login(app, ann)).accessToken;
@@ -203,6 +217,79 @@ describe('hr: the shift roster', () => {
       'Morning',
       'Evening',
     ]);
+  });
+
+  it('keeps only the people who work by the roster on it (ADR-0396)', async () => {
+    const fixed = await staff('Fixed', sellerPosition);
+    await lead(fixed.id);
+    const listed = async (token: string, from = monday, to = day(6)) =>
+      (await board(token, from, to)).people.map((person) => person.userId);
+    const shift = (date: string) => ({ userId: fixed.id, date, kind: 'SHIFT', shift: EVENING });
+    const colleagues = async (token: string) =>
+      (
+        (
+          await http()
+            .get('/api/v1/hr/roster/colleagues')
+            .query({ date: monday })
+            .set(bearer(token))
+            .expect(200)
+        ).body as { userId: number }[]
+      ).map((row) => row.userId);
+
+    // Led, but not on the roster: neither the leader nor HR sees them, and nobody types for them.
+    expect(await listed(leaderToken)).not.toContain(fixed.id);
+    expect(await listed(admin)).not.toContain(fixed.id);
+    expect((await save(admin, [shift(monday)], 409)).body).toMatchObject({
+      code: 'ROSTER_NOT_MEMBER',
+    });
+    const fixedToken = (await login(app, fixed)).accessToken;
+    expect(await colleagues(annToken)).toEqual([ben.id]);
+    expect(await colleagues(fixedToken)).toEqual([]);
+    await swap(annToken, { peerUserId: fixed.id, onDate: monday }, 422);
+    await swap(fixedToken, { peerUserId: ann.id, onDate: monday }, 422);
+
+    // HR switches it on the card, not the leader.
+    await setMember(leaderToken, fixed.id, true, 403);
+    expect((await setMember(admin, fixed.id, true)).body).toMatchObject({ onRoster: true });
+    expect(await listed(leaderToken)).toContain(fixed.id);
+    expect(await colleagues(annToken)).toContain(fixed.id);
+    const lastMonday = addDays(monday, -14);
+    await save(leaderToken, [shift(lastMonday), shift(monday)]);
+    expect((await daysOf(fixed.id))[0]).toMatchObject({ source: 'ROSTER', start: '16:00' });
+
+    // Taken off: the shifts to come go, the ones worked stay readable in their own week.
+    expect((await setMember(admin, fixed.id, false)).body).toMatchObject({ onRoster: false });
+    expect(await listed(leaderToken)).not.toContain(fixed.id);
+    const past = (await board(leaderToken, lastMonday, addDays(lastMonday, 6))).people.find(
+      (person) => person.userId === fixed.id,
+    );
+    expect(past).toMatchObject({ editable: false });
+    expect(past?.days[0]).toMatchObject({ source: 'ROSTER', start: '16:00' });
+    const mine = (
+      await http()
+        .get('/api/v1/hr/roster/mine')
+        .query({ from: monday, to: day(6) })
+        .set(bearer(fixedToken))
+        .expect(200)
+    ).body as { canSwap: boolean; days: CellJson[] };
+    expect(mine.canSwap).toBe(false);
+    expect(mine.days.map((cell) => cell.source)).toEqual(Array(7).fill('COMPANY'));
+
+    // A new employee may stand on it from the start; their card's form does not change it.
+    const fresh = await staff('Fresh', sellerPosition, true);
+    expect(await listed(admin)).toContain(fresh.id);
+    await http()
+      .put(`/api/v1/hr/staff/${fresh.id}`)
+      .set(bearer(admin))
+      .send({
+        firstName: 'Fresh',
+        lastName: 'Roster',
+        phone: fresh.phone,
+        employmentType: 'PERMANENT',
+        onRoster: false,
+      })
+      .expect(422);
+    expect(await listed(admin)).toContain(fresh.id);
   });
 
   it('takes the shifts of led people only and turns the days left empty into days off', async () => {

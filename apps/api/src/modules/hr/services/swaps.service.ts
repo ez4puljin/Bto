@@ -295,7 +295,10 @@ export class ShiftSwapsService {
     return swap;
   }
 
-  /** Both people with their days; a colleague must have the same leader, who then approves. */
+  /**
+   * Both people with their days, both on the roster (ADR-0396); a colleague must have the same
+   * leader, who then approves.
+   */
   private async pair(
     userId: number,
     peerUserId: number,
@@ -313,6 +316,8 @@ export class ShiftSwapsService {
     if (
       !peer ||
       peer.userId === me.userId ||
+      !me.onRoster ||
+      !peer.onRoster ||
       me.managerUserId === null ||
       peer.managerUserId !== me.managerUserId ||
       !employedIn(peer, from)

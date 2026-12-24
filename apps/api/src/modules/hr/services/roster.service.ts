@@ -12,13 +12,13 @@ import {
   weekStart,
 } from '@tugeel/shared/hr';
 import { addDays, businessDate, isIsoDate } from '@tugeel/shared/time';
-import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid } from '../../../common/errors/app-error';
 import { type AuthContext, actorUserId, AuditService } from '../../identity';
-import { hrRosterDays, hrSettings } from '../schema';
+import { hrEmployees, hrRosterDays, hrSettings } from '../schema';
 import { type Employee, HrSettingsService, planFor, planSourceOf } from './hr-settings.service';
 import { HrReportsService } from './reports.service';
 import { assertLeads, assertTeamReader, leads, seesTeamOf, TEAM_MANAGE } from './team-scope';
@@ -59,7 +59,7 @@ export interface RosterBoard {
   people: RosterPerson[];
 }
 
-/** A colleague a shift may be swapped with: the same leader's people. */
+/** A colleague a shift may be swapped with: the same leader's people on the roster. */
 export interface RosterColleague {
   userId: number;
   fullName: string;
@@ -70,7 +70,7 @@ export interface RosterColleague {
 
 export interface MyRoster {
   today: string;
-  /** Someone leads this person, so a swap has an approver. */
+  /** The person works by the roster and someone leads them, so a swap has an approver. */
   canSwap: boolean;
   days: RosterCell[];
 }
@@ -88,6 +88,7 @@ type RosterRow = typeof hrRosterDays.$inferSelect;
 /**
  * «Ээлжийн хуваарь» (ADR-0391): who works which shift on which date, typed by the person's leader
  * («Шууд дарга») or HR. A typed day stands over the weekly schedule wherever attendance is read.
+ * Only the people marked «Ээлжийн хуваарьтай» on their card stand on it (ADR-0396).
  */
 @Injectable()
 export class RosterService {
@@ -98,7 +99,11 @@ export class RosterService {
     private readonly reports: HrReportsService,
   ) {}
 
-  /** The people the caller leads, or everybody for a reader of attendance, day by day. */
+  /**
+   * The people on the roster whom the caller leads (or all of them, for a reader of attendance),
+   * day by day. A range already over also shows whoever had a day typed in it and left the roster
+   * since: they worked those shifts.
+   */
   async board(ctx: AuthContext, from: string, to: string): Promise<RosterBoard> {
     assertTeamReader(ctx);
     checkRange(from, to);
@@ -110,7 +115,12 @@ export class RosterService {
     ]);
     const seen = new Map(report.rows.map((row) => [`${row.userId}:${row.date}`, row]));
     const people = employees
-      .filter((person) => seesTeamOf(ctx, person) && employedIn(person, from))
+      .filter(
+        (person) =>
+          seesTeamOf(ctx, person) &&
+          employedIn(person, from) &&
+          (person.onRoster || (to < today && hasTypedDay(person, from, to))),
+      )
       .map((person): RosterPerson => {
         const days: RosterCell[] = [];
         for (let date = from; date <= to; date = addDays(date, 1)) {
@@ -129,7 +139,7 @@ export class RosterService {
           position: person.position,
           divisionId: person.divisionId,
           managerUserId: person.managerUserId,
-          editable: leads(ctx, person),
+          editable: person.onRoster && leads(ctx, person),
           days,
         };
       })
@@ -147,7 +157,11 @@ export class RosterService {
     const person = await this.settings.employee(ctx.userId, undefined, { from, to });
     const days: RosterCell[] = [];
     for (let date = from; date <= to; date = addDays(date, 1)) days.push(cellOf(person, date));
-    return { today: businessDate(), canSwap: person.managerUserId !== null, days };
+    return {
+      today: businessDate(),
+      canSwap: person.onRoster && person.managerUserId !== null,
+      days,
+    };
   }
 
   /** Whom the caller may swap with, and what each of them works on that date. */
@@ -155,11 +169,12 @@ export class RosterService {
     checkRange(date, date);
     const employees = await this.settings.employees(undefined, { from: date, to: date });
     const me = employees.find((person) => person.userId === ctx.userId);
-    if (!me || me.managerUserId === null) return [];
+    if (!me?.onRoster || me.managerUserId === null) return [];
     return employees
       .filter(
         (person) =>
           person.userId !== me.userId &&
+          person.onRoster &&
           person.managerUserId === me.managerUserId &&
           employedIn(person, date),
       )
@@ -224,12 +239,72 @@ export class RosterService {
     await inTransaction(this.db, async (tx) => {
       for (const [userId, mine] of [...byUser].sort(([a], [b]) => a - b)) {
         await this.lockUser(tx, userId);
+        await this.assertMember(tx, userId);
         const person = employees.get(userId);
         await this.writeInTx(tx, ctx, userId, mine, {
           fillWeeks: person !== undefined && !person.ownPlan,
         });
       }
     });
+  }
+
+  /**
+   * «Ээлжийн хуваарьтай» on the employee's card (ADR-0396). Taken off the roster, a person follows
+   * the weekly schedule again: the shifts typed after today are cleared, since nobody could see or
+   * change them any more; the days until today stay as they were worked.
+   */
+  async setMember(ctx: AuthContext, userId: number, onRoster: boolean): Promise<void> {
+    if (!ctx.permissions.has(ATTENDANCE_MANAGE)) {
+      throw new AppError('FORBIDDEN', `the roster's people need ${ATTENDANCE_MANAGE}`, {
+        permission: ATTENDANCE_MANAGE,
+      });
+    }
+    await this.settings.employee(userId);
+    await inTransaction(this.db, async (tx) => {
+      await this.lockUser(tx, userId);
+      const before = await this.isMember(tx, userId);
+      if (before === onRoster) return;
+      await tx
+        .insert(hrEmployees)
+        .values({ userId, onRoster, updatedBy: actorUserId(ctx) })
+        .onConflictDoUpdate({
+          target: hrEmployees.userId,
+          set: { onRoster, updatedBy: actorUserId(ctx), updatedAt: sql`now()` },
+        });
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'hr_employee',
+        entityId: userId,
+        before: { onRoster: before },
+        after: { onRoster },
+      });
+      if (onRoster) return;
+      const typed = await tx
+        .select({ date: hrRosterDays.date })
+        .from(hrRosterDays)
+        .where(and(eq(hrRosterDays.userId, userId), gt(hrRosterDays.date, businessDate())));
+      if (typed.length === 0) return;
+      const cells = typed.map(({ date }): RosterCellInput => ({
+        userId,
+        date,
+        kind: 'CLEAR',
+        shift: null,
+      }));
+      await this.writeInTx(tx, ctx, userId, cells, { fillWeeks: false });
+    });
+  }
+
+  private async isMember(tx: Tx, userId: number): Promise<boolean> {
+    const [row] = await tx
+      .select({ onRoster: hrEmployees.onRoster })
+      .from(hrEmployees)
+      .where(eq(hrEmployees.userId, userId));
+    return row?.onRoster ?? false;
+  }
+
+  /** Read under the person's lock, so a shift is never typed for someone just taken off. */
+  private async assertMember(tx: Tx, userId: number): Promise<void> {
+    if (!(await this.isMember(tx, userId))) throw notMember(userId);
   }
 
   /** The named shifts; the leaders keep them, as the store's hours change. */
@@ -300,6 +375,7 @@ export class RosterService {
     const people = await this.settings.employees(tx, { from, to });
     const [a, b] = userIds.map((userId) => people.find((person) => person.userId === userId));
     if (!a || !b) throw invalid('peerUserId', 'exists', 'no such employee');
+    for (const person of [a, b]) if (!person.onRoster) throw notMember(person.userId);
     const typed = (person: Employee, date: string, plan: DayPlan | null): RosterCellInput => {
       if (plan === null) return { userId: person.userId, date, kind: 'OFF', shift: null };
       if (plan.start === null || plan.end === null) {
@@ -433,6 +509,16 @@ export function cellOf(person: Employee, date: string): RosterCell {
     status: null,
     lateMinutes: 0,
   };
+}
+
+const notMember = (userId: number): AppError =>
+  new AppError('ROSTER_NOT_MEMBER', `user ${userId} does not work by the roster`, { userId });
+
+function hasTypedDay(person: Employee, from: string, to: string): boolean {
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    if (planSourceOf(person, date) === 'ROSTER') return true;
+  }
+  return false;
 }
 
 /** Still with the company at the start of the range. */

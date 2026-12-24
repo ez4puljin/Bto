@@ -231,6 +231,8 @@ export const hrEmployees = pgTable(
     leftReasonKind: text('left_reason_kind', { enum: LEFT_REASON_KINDS }),
     /** «Шууд дарга» (ADR-0378 #5): who scores this person's manager-scored KPI items. */
     managerUserId: userRef('manager_user_id'),
+    /** «Ээлжийн хуваарьтай» (ADR-0396): listed on the shift roster, where the leader types the days. */
+    onRoster: boolean('on_roster').notNull().default(false),
     /** Where the record came from, e.g. `timely:4184394`; unique when set. */
     externalRef: text('external_ref'),
     updatedBy: userRef('updated_by'),

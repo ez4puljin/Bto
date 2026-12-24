@@ -153,6 +153,8 @@ export class HrStaffDto {
   @ApiProperty({ type: Number, nullable: true, description: '«Шууд дарга» (ADR-0378)' })
   managerUserId: number | null;
   @ApiProperty({ type: String, nullable: true }) managerName: string | null;
+  @ApiProperty({ description: '«Ээлжийн хуваарьтай»: listed on the shift roster (ADR-0396)' })
+  onRoster: boolean;
   @ApiProperty({ type: [HrStaffChildDto] }) children: HrStaffChildDto[];
 }
 
@@ -202,6 +204,12 @@ export class HrStaffRequestDto {
   @ApiProperty({ type: Number, nullable: true }) @IsOptional() @IsInt() @Min(1) scheduleId:
     number | null;
   @ApiPropertyOptional({
+    description: 'Works shifts (ADR-0396), when registering; afterwards PUT staff/{userId}/roster',
+  })
+  @IsOptional()
+  @IsBoolean()
+  onRoster?: boolean;
+  @ApiPropertyOptional({
     type: String,
     nullable: true,
     description: 'The first password, when registering; never returned',
@@ -242,6 +250,13 @@ export class HrStaffManagerRequestDto {
   @IsInt()
   @Min(1)
   managerUserId: number | null;
+}
+
+@ApiSchema({ name: 'HrStaffRosterRequest' })
+export class HrStaffRosterRequestDto {
+  @ApiProperty({ description: '«Ээлжийн хуваарьтай»: off clears the shifts typed after today' })
+  @IsBoolean()
+  onRoster: boolean;
 }
 
 @ApiSchema({ name: 'HrStaffPhotoRequest' })

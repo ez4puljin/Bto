@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { LeaveGuard } from '@/components/leave-guard';
 import { EmptyState, FilterBar, ListCard, SearchField, SegmentedControl } from '@/components/list';
@@ -218,21 +218,18 @@ export function RosterPage() {
         : addDays(range.from, steps * 7),
     );
 
-  // Whom nobody gave a shift: worth saying of the people one leads, not of the whole company.
-  const unplanned =
-    canManage && position === ''
-      ? []
-      : people
-          .filter((person) => person.editable)
-          .map(
-            (person) =>
-              person.days.filter(
-                (cell) =>
-                  faceOf(cell, drafts.get(keyOf(person.userId, cell.date))).kind === 'NONE' &&
-                  cell.date >= today,
-              ).length,
-          )
-          .filter((count) => count > 0);
+  // Whom nobody gave a shift: everybody here works by the roster (ADR-0396).
+  const unplanned = people
+    .filter((person) => person.editable)
+    .map(
+      (person) =>
+        person.days.filter(
+          (cell) =>
+            faceOf(cell, drafts.get(keyOf(person.userId, cell.date))).kind === 'NONE' &&
+            cell.date >= today,
+        ).length,
+    )
+    .filter((count) => count > 0);
   const unplannedDays = unplanned.reduce((sum, count) => sum + count, 0);
 
   return (
@@ -386,6 +383,7 @@ export function RosterPage() {
               shifts={shifts}
               drafts={drafts}
               brush={brush}
+              openCards={canManage}
               onPaint={paint}
               onPaintRow={paintRow}
             />
@@ -453,6 +451,8 @@ function Grid(props: {
   shifts: readonly RosterShift[];
   drafts: Drafts;
   brush: Brush;
+  /** The names open the cards, where a person is put on the roster and taken off it. */
+  openCards: boolean;
   onPaint: (cells: HrRosterCellRequest[], toggle?: boolean) => void;
   onPaintRow: (person: HrRosterPerson) => void;
 }) {
@@ -517,7 +517,13 @@ function Grid(props: {
                 className={cn(NAMES, 'border-b px-3 py-1 text-left font-medium whitespace-nowrap')}
               >
                 <span className="flex items-center justify-between gap-2">
-                  {person.fullName}
+                  {props.openCards ? (
+                    <Link to={`/hr/staff/${person.userId}`} className="hover:underline">
+                      {person.fullName}
+                    </Link>
+                  ) : (
+                    person.fullName
+                  )}
                   {person.editable ? (
                     <Hint label={t('hr.roster.paintRow')}>
                       <Button

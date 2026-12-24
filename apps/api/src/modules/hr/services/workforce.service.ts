@@ -101,6 +101,8 @@ export interface EmployeeRow {
   /** «Шууд дарга» (ADR-0378 #5): the person who scores this employee's manager-scored KPI items. */
   managerUserId: number | null;
   managerName: string | null;
+  /** «Ээлжийн хуваарьтай» (ADR-0396): their leader types their shifts on the roster. */
+  onRoster: boolean;
   children: EmployeeChild[];
 }
 
@@ -142,6 +144,8 @@ export interface EmployeeInput {
   gender: EmployeeGender | null;
   employedOn: string | null;
   scheduleId: number | null;
+  /** Works shifts, only when registering (afterwards: `RosterService.setMember`). */
+  onRoster?: boolean;
   /** The first password, only when registering (a new one: `resetPassword`); never echoed. */
   password: string | null;
 }
@@ -363,6 +367,7 @@ export class WorkforceService implements OnApplicationBootstrap {
         managerUserId: person.managerUserId,
         managerName:
           person.managerUserId === null ? null : (nameOf.get(person.managerUserId) ?? null),
+        onRoster: person.onRoster,
         children: childrenOf.get(person.userId) ?? [],
       }))
       .sort(
@@ -409,7 +414,12 @@ export class WorkforceService implements OnApplicationBootstrap {
         tx,
         ctx,
         id,
-        { ...card, positionId: position?.id, position: position?.name ?? card.position },
+        {
+          ...card,
+          positionId: position?.id,
+          position: position?.name ?? card.position,
+          onRoster: input.onRoster ?? false,
+        },
         null,
       );
       return id;
@@ -421,6 +431,9 @@ export class WorkforceService implements OnApplicationBootstrap {
     this.assertManage(ctx);
     if (input.password !== null) {
       throw invalid('password', 'notHere', 'a new password goes through resetPassword');
+    }
+    if (input.onRoster !== undefined) {
+      throw invalid('onRoster', 'notHere', 'the roster has its own route');
     }
     const card = this.checkedCard(input);
     await inTransaction(this.db, async (tx) => {
@@ -1034,6 +1047,7 @@ export class WorkforceService implements OnApplicationBootstrap {
       lastName: card.lastName,
       position: card.position,
       ...(card.positionId === undefined ? {} : { positionId: card.positionId }),
+      ...(card.onRoster === undefined ? {} : { onRoster: card.onRoster }),
       divisionId: card.divisionId,
       employmentType: card.employmentType,
       gender: card.gender,
