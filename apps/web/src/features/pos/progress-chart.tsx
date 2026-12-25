@@ -10,6 +10,8 @@ import { shareOf, tillColor, tillSlot } from './progress-format';
 const HEIGHT = 300;
 /** Above this many columns a total over each would run into the next one. */
 const LABELLED_COLUMNS = 16;
+/** By `weekdayOf`: Monday first. */
+const WEEKDAYS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 
 const sumOf = (values: readonly string[]) =>
   values.reduce((sum, value) => sum.plus(value), new Decimal(0));
@@ -22,7 +24,7 @@ export function TillSalesChart({ view, label }: { view: SalesProgress; label: st
   const { t } = useTranslation();
   const short = useShortAmount();
   const byHour = view.period === 'TODAY';
-  const weekday = (day: string): string => t(`pos.progress.weekdays.${weekdayOf(day)}`);
+  const weekday = (day: string) => t(`pos.progress.weekdays.${WEEKDAYS[weekdayOf(day)] ?? '0'}`);
   const pointName = (point: string) =>
     byHour ? `${point}:00` : `${point.replaceAll('-', '.')}, ${weekday(point)}`;
   const axisName = (point: string) => {
