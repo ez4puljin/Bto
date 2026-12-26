@@ -73,6 +73,24 @@ export class SalesCardAdvanceService {
   }
 
   /**
+   * Orders just taken out of a batch: their cards waited for the others, now each stands where its
+   * own picking has brought it.
+   */
+  async leftBatchInTx(tx: Tx, ctx: AuthContext, orderIds: readonly number[]): Promise<void> {
+    if (orderIds.length === 0) return;
+    const orders = await tx
+      .select()
+      .from(salesOrders)
+      .where(idIn(salesOrders.id, orderIds))
+      .orderBy(asc(salesOrders.id))
+      .for('update');
+    for (const order of orders) {
+      if (order.status === 'PACKED') await this.advanceInTx(tx, ctx, order, 'PREPARED');
+      else if (order.status === 'PICKING') await this.advanceInTx(tx, ctx, order, 'PICKING');
+    }
+  }
+
+  /**
    * The pick lists of these orders went to the printer. Someone of the warehouse's work moves their
    * cards by it, as by a start or a count, whatever the print stage's MOVE right; for anyone else,
    * and for an order not confirmed or not theirs to see, a print is only a print. A batch moves

@@ -206,6 +206,15 @@ export class SalesBatchesService {
           members.filter((order) => order.id !== orderId).map((order) => order.id),
         );
         await this.markDissolved(tx, ctx, id);
+        await this.advance.leftBatchInTx(
+          tx,
+          ctx,
+          members.map((order) => order.id),
+        );
+      } else {
+        await this.advance.leftBatchInTx(tx, ctx, [orderId]);
+        // The one taken out may be all the rest of the batch was waiting for.
+        await this.advance.batchInTx(tx, ctx, id);
       }
       await this.audit.record(tx, ctx, {
         action: 'BATCH_REMOVE',
@@ -217,7 +226,10 @@ export class SalesBatchesService {
     return this.detail(ctx, id);
   }
 
-  /** Every order out of the batch; the orders stay where they are, each a card of its own. */
+  /**
+   * Every order out of the batch, each a card of its own again: it stays where it is, or stands
+   * where its own picking has brought it (ADR-0399 #5).
+   */
   async dissolve(ctx: AuthContext, id: number): Promise<void> {
     await inTransaction(this.db, async (tx) => {
       await this.lockBatch(tx, id);
@@ -229,6 +241,11 @@ export class SalesBatchesService {
         members.map((order) => order.id),
       );
       await this.markDissolved(tx, ctx, id);
+      await this.advance.leftBatchInTx(
+        tx,
+        ctx,
+        members.map((order) => order.id),
+      );
     });
   }
 
