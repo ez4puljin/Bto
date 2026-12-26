@@ -3,7 +3,11 @@ import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
+import { DB } from '../../src/common/db/db.tokens';
+import type { Db } from '../../src/common/db/db.types';
+import { inTransaction } from '../../src/common/db/transaction';
 import { FIN_DB, type FinDb, reconcileBooks } from '../../src/finance-core';
+import { StockPostingService } from '../../src/modules/inventory/services/stock-posting.service';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { financeApi } from '../harness/finance';
@@ -898,6 +902,78 @@ describe('stock counts', () => {
       settleOwn: false,
       settlement: { accountCode: null, party: null, charged: false },
     });
+  });
+
+  it('posts in full what sold below zero after it was counted (ADR-0341)', async () => {
+    const counted = await create({ scopeMode: 'ALL' });
+    const riceNow = new Decimal((await onHand(rice.id)) ?? 0);
+    const waterNow = new Decimal((await onHand(water.id)) ?? 0);
+    const colaNow = new Decimal((await onHand(cola.id)) ?? 0);
+    await start(counter1, counted.id).expect(200);
+    // Two rice short, one water over; the cola nobody counts.
+    await count(counter1, counted.id, rice, 'PCS', riceNow.minus(2).toFixed()).expect(201);
+    await count(counter1, counted.id, water, 'PCS', waterNow.plus(1).toFixed()).expect(201);
+    await send(counter1, counted.id).expect(200);
+    // The products go on selling: each ends three below zero before the approval.
+    const posting = app.get(StockPostingService);
+    const bins = await sql.query<{ product_id: string; bin_id: string }>(
+      `SELECT DISTINCT ON (product_id) product_id, bin_id FROM bin_stock
+        WHERE warehouse_id = $1 AND product_id = ANY($2) ORDER BY product_id, on_hand DESC`,
+      [wh.id, [rice.id, water.id, cola.id]],
+    );
+    const db = app.get<Db>(DB);
+    const actor = { kind: 'SYSTEM', label: 'stock-counts.int-spec' } as const;
+    const sold = [
+      { product: rice, now: riceNow },
+      { product: water, now: waterNow },
+      { product: cola, now: colaNow },
+    ];
+    await inTransaction(db, (tx) =>
+      posting.post(tx, actor, {
+        docs: [{ docType: 'POS', docId: 990_001, external: true }],
+        movements: sold.map(({ product, now }, index) => ({
+          docType: 'POS',
+          docId: 990_001,
+          docLineId: 990_001 + index,
+          movementType: 'POS_SALE',
+          leg: 1,
+          warehouseId: wh.id,
+          binId: Number(bins.rows.find((row) => Number(row.product_id) === product.id)?.bin_id),
+          productId: product.id,
+          lotId: null,
+          qtyBase: now.plus(3).negated(),
+          enteredQty: now.plus(3),
+          productUnitId: unitOf(product, 'PCS').id,
+          factorSnapshot: new Decimal(1),
+        })),
+      }),
+    );
+    expect(await onHand(rice.id)).toBe('-3.000');
+    if ((await detail(counted.id)).status === 'COUNTING') {
+      await act(keeper, counted.id, 'close').expect(200);
+    }
+
+    // The rice stays a shortage of two (2 × 800), it does not turn into a surplus.
+    const share = await http()
+      .get(`${base}/${counted.id}/share-preview`)
+      .query({ uncounted: 'LEAVE' })
+      .set(bearer(admin))
+      .expect(200);
+    expect(share.body).toMatchObject({ shortage: '1600.00', surplus: '300.00', net: '1300.00' });
+
+    await act(admin, counted.id, 'approve', {
+      uncounted: 'ZERO',
+      payrollMonth: null,
+      shares: null,
+    }).expect(200);
+    expect(await onHand(rice.id)).toBe('-5.000');
+    expect(await onHand(water.id)).toBe('-2.000');
+    expect(await onHand(cola.id)).toBe('0.000');
+    expect(await lineOf(counted.id, rice)).toMatchObject({ differenceQty: '-2' });
+    // Stock again for the tests that follow.
+    await receive(rice, '20', '10000');
+    await receive(water, '20', '4000');
+    await receive(cola, '48', '48000');
   });
 
   interface RefreshDocJson {
