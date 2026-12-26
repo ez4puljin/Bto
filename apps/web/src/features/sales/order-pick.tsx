@@ -13,21 +13,12 @@ import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
 import type { SalesOrder, SalesOrderLine } from './api';
+import { toNextCount } from './count-focus';
 import { PickStatusBadge } from './order-badges';
 import type { PickDrafts } from './pick-drafts';
 import { PICK_TONES } from './pick-tones';
 import { type PickPart, usePickers, useSalesMutations } from './pipelines-api';
 import { usePickerSelf } from './use-picker-self';
-
-/** Enter goes down to the next line's count, and from the last one to «Батлах» (ADR-0404). */
-function toNextCount(field: HTMLElement) {
-  const part = field.closest('[data-slot=list-card]');
-  const counts = [...(part?.querySelectorAll<HTMLElement>('[data-pick-count]') ?? [])];
-  const next = counts[counts.indexOf(field) + 1];
-  if (next) next.focus();
-  // Always in view (the part's header sticks): the lines stay where they are.
-  else part?.querySelector<HTMLElement>('[data-pick-confirm]')?.focus({ preventScroll: true });
-}
 
 /** The picked count and shelf of one line, typed by the keeper confirming that warehouse's part. */
 export function PickDraftCell({ line, drafts }: { line: SalesOrderLine; drafts: PickDrafts }) {
@@ -48,7 +39,7 @@ export function PickDraftCell({ line, drafts }: { line: SalesOrderLine; drafts: 
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return;
             event.preventDefault();
-            toNextCount(event.currentTarget);
+            toNextCount(event.currentTarget, '[data-slot=list-card]');
           }}
         />
         <Button

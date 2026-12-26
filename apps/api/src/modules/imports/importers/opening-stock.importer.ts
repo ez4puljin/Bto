@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { COST_SCALE, normalizeBinCode } from '@tugeel/shared/inventory';
+import { COST_SCALE, NO_SHELF_CODE, normalizeBinCode } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { isValidEnteredQty } from '@tugeel/shared/units';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -10,7 +10,6 @@ import {
   AdjustmentsService,
   BinsService,
   MAX_MOVEMENTS_PER_POST,
-  NO_SHELF_CODE,
   ProductLocationsService,
 } from '../../inventory';
 import { importDocuments } from '../schema';

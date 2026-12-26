@@ -103,6 +103,9 @@ export function isBinCode(code: string): boolean {
   return code.length <= BIN_CODE_MAX_LENGTH && BIN_CODE_PATTERN.test(code);
 }
 
+/** Code of a warehouse's «Тавиургүй»: where goods without a shelf of their own lie (ADR-0036 #5). */
+export const NO_SHELF_CODE = 'NOSHELF';
+
 export interface BinCodeRange {
   /** Row letters, inclusive ("A" to "C"). */
   rows: { from: string; to: string };

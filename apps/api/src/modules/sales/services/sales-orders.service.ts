@@ -164,12 +164,18 @@ export interface PickLineInput {
 }
 
 /** What the pick form proposes for a line: the fixed shelf, else the shelves holding stock. */
-export interface PickLineInfo {
+export interface PickLineInfo extends ProductShelves {
   lineId: number;
   warehouseId: number;
+}
+
+/** A product's shelves in a warehouse: the proposed one (fixed, else the fullest), those holding it. */
+export interface ProductShelves {
   proposedBinId: number | null;
   bins: { id: number; code: string; onHand: Decimal }[];
 }
+
+const NO_SHELVES: ProductShelves = { proposedBinId: null, bins: [] };
 
 /** A card's move (ADR-0056 #3): the stage, a CANCEL stage's reason, an organisation (ADR-0302). */
 export interface MoveInput {
@@ -1731,36 +1737,46 @@ export class SalesOrdersService implements OnModuleInit {
   /** What the pick form proposes per line: the fixed shelf, else the shelves holding the product. */
   async pickInfo(ctx: AuthContext, id: number): Promise<PickLineInfo[]> {
     const order = await this.queries.get(ctx, id);
-    const byWarehouse = new Map<number, number[]>();
-    for (const line of order.lines) {
-      byWarehouse.set(line.warehouseId, [
-        ...(byWarehouse.get(line.warehouseId) ?? []),
-        line.productId,
-      ]);
-    }
-    const fixed = new Map<string, number>();
-    for (const [warehouseId, productIds] of byWarehouse) {
-      for (const [productId, binId] of await this.locations.defaultBinOf(warehouseId, productIds)) {
-        fixed.set(`${warehouseId}:${productId}`, binId);
-      }
-    }
-    const stocks = new Map(
-      await Promise.all(
-        [...new Set(order.lines.map((line) => line.productId))].map(
-          async (productId) => [productId, await this.stock.ofProduct(productId)] as const,
+    const byWarehouse = new Map<number, Map<number, ProductShelves>>();
+    for (const warehouseId of new Set(order.lines.map((line) => line.warehouseId))) {
+      const lines = order.lines.filter((line) => line.warehouseId === warehouseId);
+      byWarehouse.set(
+        warehouseId,
+        await this.shelvesOf(
+          warehouseId,
+          lines.map((line) => line.productId),
         ),
-      ),
+      );
+    }
+    return order.lines.map((line) => ({
+      lineId: line.id,
+      warehouseId: line.warehouseId,
+      ...(byWarehouse.get(line.warehouseId)?.get(line.productId) ?? NO_SHELVES),
+    }));
+  }
+
+  /** The shelves of these products in a warehouse, read once for all of them. */
+  async shelvesOf(
+    warehouseId: number,
+    productIds: readonly number[],
+  ): Promise<Map<number, ProductShelves>> {
+    const ids = [...new Set(productIds)];
+    const fixed = await this.locations.defaultBinOf(warehouseId, ids);
+    const holding = await this.stock.shelvesHolding(warehouseId, ids);
+    return new Map(
+      ids.map((productId) => {
+        const bins = (holding.get(productId) ?? []).map((shelf) => ({
+          id: shelf.binId,
+          code: shelf.binCode,
+          onHand: shelf.onHand,
+        }));
+        const fullest = [...bins].sort((a, b) => b.onHand.comparedTo(a.onHand))[0];
+        return [
+          productId,
+          { proposedBinId: fixed.get(productId) ?? fullest?.id ?? null, bins },
+        ] as const;
+      }),
     );
-    return order.lines.map((line) => {
-      const bins = (stocks.get(line.productId)?.bins ?? [])
-        .filter((bin) => bin.warehouseId === line.warehouseId && bin.sellable && bin.onHand.gt(0))
-        .map((bin) => ({ id: bin.binId, code: bin.binCode, onHand: bin.onHand }));
-      const proposed =
-        fixed.get(`${line.warehouseId}:${line.productId}`) ??
-        [...bins].sort((a, b) => b.onHand.comparedTo(a.onHand))[0]?.id ??
-        null;
-      return { lineId: line.id, warehouseId: line.warehouseId, proposedBinId: proposed, bins };
-    });
   }
 
   /**

@@ -240,6 +240,45 @@ export class StockQueryService {
   }
 
   /**
+   * The sellable shelves of a warehouse holding each of these products (a row per lot, above zero),
+   * by shelf code: what the pick forms offer, read once for a whole order or batch.
+   */
+  async shelvesHolding(
+    warehouseId: number,
+    productIds: readonly number[],
+  ): Promise<Map<number, BinBalance[]>> {
+    const result = new Map<number, BinBalance[]>();
+    if (productIds.length === 0) return result;
+    const rows = await this.db
+      .select({
+        productId: binStock.productId,
+        binId: binStock.binId,
+        binCode: bins.code,
+        binType: bins.type,
+        sellable: bins.sellable,
+        lotId: binStock.lotId,
+        onHand: binStock.onHand,
+      })
+      .from(binStock)
+      .innerJoin(bins, eq(bins.id, binStock.binId))
+      .where(
+        and(
+          eq(binStock.warehouseId, warehouseId),
+          idIn(binStock.productId, productIds),
+          eq(bins.sellable, true),
+          gt(binStock.onHand, ZERO),
+        ),
+      )
+      .orderBy(bins.code, binStock.lotId);
+    for (const { productId, ...shelf } of rows) {
+      const shelves = result.get(productId);
+      if (shelves) shelves.push(shelf);
+      else result.set(productId, [shelf]);
+    }
+    return result;
+  }
+
+  /**
    * The on-hand base quantity of these products on one bin, lots summed, the rows locked FOR UPDATE
    * so two documents cannot both see the last units (the POS shortfall rule, ADR-0063 #5). A product
    * without a row is at 0.

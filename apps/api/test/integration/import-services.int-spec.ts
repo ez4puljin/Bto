@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { XLSX_CONTENT_TYPE } from '@tugeel/shared/files';
+import { NO_SHELF_CODE } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import type { Client } from 'pg';
 import request from 'supertest';
@@ -11,7 +12,6 @@ import { StorageService, systemActor } from '../../src/modules/identity';
 import {
   AdjustmentsService,
   BinsService,
-  NO_SHELF_CODE,
   ProductLocationsService,
   StockQueryService,
 } from '../../src/modules/inventory';

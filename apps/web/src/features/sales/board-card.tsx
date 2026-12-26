@@ -1,5 +1,5 @@
 import { Decimal } from '@tugeel/shared/money';
-import { isFinished, PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
+import { isFinished, type PipelineKind, PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
 import { businessDate } from '@tugeel/shared/time';
 import {
   AlertTriangle,
@@ -34,6 +34,7 @@ import { formatTugrik } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { NextStageButtons } from './next-stage-buttons';
 import { OrderStatusBadge, PaymentLabel, StockLabel } from './order-badges';
+import { ordererOf } from './orderer';
 import { PICK_TONES } from './pick-tones';
 import type { OrderCard, SalesStage } from './pipelines-api';
 
@@ -67,10 +68,12 @@ function sentShort(minute: string): string {
  * button), the button at its foot takes it to the next stage and its tick gathers it with others
  * (ADR-0404). The «Зөөх» menu moves it without dragging — to its neighbours, or anywhere for the
  * holder of sales.orders.moveAny, whose menu also lists the other pipelines (ADR-0129) — and
- * prints its documents again.
+ * prints its documents again. On a transfer board it names the employee who entered it and says
+ * nothing of the customer (owner 2026-12-26).
  */
 export function BoardCard({
   card,
+  kind,
   stage,
   next,
   targets,
@@ -88,6 +91,8 @@ export function BoardCard({
   onDragEnd,
 }: {
   card: OrderCard;
+  /** The board's. */
+  kind: PipelineKind;
   /** The stage it stands on. */
   stage: SalesStage;
   /** Where one press takes it (`nextStages`); empty where it may not go on. */
@@ -120,6 +125,10 @@ export function BoardCard({
     !isFinished(card.status);
   const sent = formatUbMinute(card.createdAt);
   const channel = t(`sales.channels.${card.channel}`);
+  const entered = card.createdByName
+    ? `${t('sales.work.cardCreatedBy', { name: card.createdByName })} · ${channel}`
+    : channel;
+  const transfer = kind === 'TRANSFER';
   return (
     <article
       draggable={targets.length > 0 && !moving}
@@ -192,10 +201,15 @@ export function BoardCard({
           />
         </div>
       </div>
-      {/* The customer's whole name: it wraps rather than being cut. */}
+      {/* The whole name: it wraps rather than being cut. */}
       <div className="mt-0.5 flex items-start gap-1">
-        <span className="min-w-0 leading-snug font-semibold break-words">{card.customerName}</span>
-        {card.customerOverdue ? (
+        <span
+          className="min-w-0 leading-snug font-semibold break-words"
+          title={transfer ? entered : undefined}
+        >
+          {ordererOf(card, kind)}
+        </span>
+        {!transfer && card.customerOverdue ? (
           // ADR-0101: the customer's overdue debt, a red reminder that never blocks.
           <span
             role="img"
@@ -241,7 +255,10 @@ export function BoardCard({
         <PickParts picks={card.picks} />
       ) : null}
       <CardMoney card={card} lines={lines} />
-      {/* On one line: the delivery day, when the order was sent (owner 2026-12-08) and by whom. */}
+      {/*
+        On one line: the delivery day, when the order was sent (owner 2026-12-08) and by whom, who
+        on a transfer board is its name already.
+      */}
       <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
         <span
           className={cn(
@@ -262,19 +279,14 @@ export function BoardCard({
           <span className="sr-only">{t('sales.boards.card.sentTitle')}</span>
           {sentShort(sent)}
         </span>
-        <span
-          className="inline-flex min-w-0 items-center gap-1"
-          title={
-            card.createdByName
-              ? `${t('sales.work.cardCreatedBy', { name: card.createdByName })} · ${channel}`
-              : channel
-          }
-        >
-          <UserRound className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">
-            {card.createdByName ? `${card.createdByName} · ${channel}` : channel}
+        {transfer ? null : (
+          <span className="inline-flex min-w-0 items-center gap-1" title={entered}>
+            <UserRound className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">
+              {card.createdByName ? `${card.createdByName} · ${channel}` : channel}
+            </span>
           </span>
-        </span>
+        )}
       </div>
       {card.autoReason ? (
         <div

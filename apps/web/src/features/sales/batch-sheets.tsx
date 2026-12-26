@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatUbMinute } from '@/lib/dayjs';
 import { formatQty } from '@/lib/money';
 import { cn } from '@/lib/utils';
+import { inSheetOrder } from './batch-items';
 import type { BatchSheetData } from './batch-sheet-data';
 import type { BatchWarehouse, SalesBatch } from './batches-api';
 
@@ -71,10 +72,7 @@ function Sheet({
         })
       : order.customerName;
   };
-  const products = [...warehouse.products].sort((a, b) => {
-    const byBin = binCodeOf(a.productId).localeCompare(binCodeOf(b.productId), 'mn');
-    return byBin !== 0 ? byBin : a.productName.localeCompare(b.productName, 'mn');
-  });
+  const products = inSheetOrder(warehouse.products, binCodeOf);
   const preparedBy = warehouse.pickerNames.join(', ');
   return (
     <article className="flex flex-col gap-3">

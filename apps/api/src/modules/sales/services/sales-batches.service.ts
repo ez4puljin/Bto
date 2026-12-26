@@ -20,7 +20,7 @@ import { SalesAccessService } from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
 import { SalesCardAdvanceService } from './sales-card-advance.service';
 import { type PartPickInput, SalesPicksService } from './sales-picks.service';
-import { SalesOrdersService } from './sales-orders.service';
+import { type ProductShelves, SalesOrdersService } from './sales-orders.service';
 import { SalesPipelinesService } from './sales-pipelines.service';
 
 type BatchRow = typeof salesPickBatches.$inferSelect;
@@ -106,10 +106,8 @@ export interface BatchWork {
 }
 
 /** A product's shelves in a warehouse: the proposed one and those holding it. */
-export interface BatchPickInfo {
+export interface BatchPickInfo extends ProductShelves {
   productId: number;
-  proposedBinId: number | null;
-  bins: { id: number; code: string; onHand: Decimal }[];
 }
 
 /** The statuses whose parts are still worked on. */
@@ -381,24 +379,11 @@ export class SalesBatchesService {
     const batch = await this.detail(ctx, id);
     const warehouse = batch.warehouses.find((entry) => entry.warehouseId === warehouseId);
     if (!warehouse) return [];
-    const byProduct = new Map<number, BatchPickInfo>();
-    const wanted = new Set(warehouse.products.map((product) => product.productId));
-    for (const orderId of warehouse.orderIds) {
-      if ([...wanted].every((productId) => byProduct.has(productId))) break;
-      const order = await this.queries.get(ctx, orderId);
-      const infos = await this.orders.pickInfo(ctx, orderId);
-      for (const info of infos) {
-        if (info.warehouseId !== warehouseId) continue;
-        const line = order.lines.find((entry) => entry.id === info.lineId);
-        if (!line || byProduct.has(line.productId)) continue;
-        byProduct.set(line.productId, {
-          productId: line.productId,
-          proposedBinId: info.proposedBinId,
-          bins: info.bins,
-        });
-      }
-    }
-    return [...byProduct.values()];
+    const shelves = await this.orders.shelvesOf(
+      warehouseId,
+      warehouse.products.map((product) => product.productId),
+    );
+    return [...shelves].map(([productId, entry]) => ({ productId, ...entry }));
   }
 
   /** The keeper's batches: their warehouses' parts of live batches, not done or done today. */

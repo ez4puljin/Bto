@@ -71,7 +71,6 @@ export {
   type BinRangeInput,
   type BinRangeResult,
   BinsService,
-  NO_SHELF_CODE,
 } from './services/bins.service';
 export {
   type CountAttendance,

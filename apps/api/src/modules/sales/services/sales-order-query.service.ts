@@ -56,7 +56,7 @@ import {
 } from '../schema';
 import type { OrderFieldChange, OrderLineChange } from './order-changes';
 import { type OrderLoading, SalesLoadingService } from './sales-loading.service';
-import { type Access, SalesAccessService } from './sales-access.service';
+import { type Access, SalesAccessService, type StageView } from './sales-access.service';
 
 type OrderRow = typeof salesOrders.$inferSelect;
 type LineRow = typeof salesOrderLines.$inferSelect;
@@ -204,6 +204,8 @@ export interface OrderFilters {
   warehouseId?: number;
   /** Only the orders the caller entered. */
   mine?: boolean;
+  /** Only the orders this user entered. */
+  createdById?: number;
   channel?: OrderChannel;
   fulfilment?: Fulfilment;
   paymentMethod?: PaymentMethod;
@@ -288,6 +290,8 @@ export interface OrderCard {
   loading: OrderLoading | null;
   /** «Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in; null alone. */
   batchId: number | null;
+  /** The live orders of that batch, also those the filters leave out: it moves whole. */
+  batchOrders: number | null;
 }
 
 /** The red block of a card: how many lines were taken off, their sum and the first few. */
@@ -307,6 +311,25 @@ export interface StageCards {
   /** Cards in the stage, also those beyond the first page. */
   count: number;
   total: Decimal;
+}
+
+/** Someone who entered orders of a pipeline, and how many of theirs stand on its board. */
+export interface OrderAuthor {
+  id: number;
+  name: string;
+  orders: number;
+}
+
+/** How long someone with no order on the board stays a choice of its «Захиалга оруулсан». */
+const AUTHOR_DAYS = 90;
+
+/** The live stages of a pipeline the caller sees: its board's columns. */
+function columnsOf(access: Access, pipelineId: number): StageView[] {
+  const pipeline = access.pipeline(pipelineId);
+  if (!pipeline || !access.pipelineRights(pipeline).view) throw notFound('pipeline', pipelineId);
+  return pipeline.stages.filter(
+    (stage) => stage.archivedAt === null && access.stageRights(pipeline, stage).view,
+  );
 }
 
 const text = (value: string | null | undefined): string | null => {
@@ -455,17 +478,48 @@ export class SalesOrderQueryService {
   }
 
   /**
+   * Who entered the pipeline's orders, by name: the choices of a transfer board's «Захиалга
+   * оруулсан» (owner 2026-12-26). Everyone with an order on the board, counted, and whoever entered
+   * one within `AUTHOR_DAYS` days, whose orders the list still finds in the archive. Only what the
+   * caller sees counts, as on the board.
+   */
+  async authors(ctx: AuthContext, pipelineId: number): Promise<OrderAuthor[]> {
+    const access = await this.access.load(ctx);
+    const stageIds = columnsOf(access, pipelineId).map((stage) => stage.id);
+    const onBoard = sql`(${salesOrders.archivedAt} IS NULL AND ${idIn(salesOrders.stageId, stageIds)})`;
+    const rows = await this.db
+      .select({
+        id: salesOrders.createdBy,
+        orders: sql<string>`count(*) FILTER (WHERE ${onBoard})`,
+      })
+      .from(salesOrders)
+      .where(
+        and(
+          eq(salesOrders.pipelineId, pipelineId),
+          access.visibleSql(),
+          sql`(${onBoard} OR ${salesOrders.createdAt} > now() - make_interval(days => ${AUTHOR_DAYS}::int))`,
+        ),
+      )
+      .groupBy(salesOrders.createdBy);
+    const names = await this.names.namesOf(
+      rows.flatMap((row) => (row.id === null ? [] : [row.id])),
+    );
+    return rows
+      .flatMap(({ id, orders }) => {
+        const name = id === null ? undefined : names.get(id);
+        return id === null || !name ? [] : [{ id, name, orders: int(orders) }];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'mn') || a.id - b.id);
+  }
+
+  /**
    * A pipeline's cards per visible live stage, each stage in its own sort, at most
    * `BOARD_LIMITS.cardsPerStage` each, archived orders left out; counts and totals over every
    * card the filters keep.
    */
   async cards(ctx: AuthContext, pipelineId: number, filters: OrderFilters): Promise<StageCards[]> {
     const access = await this.access.load(ctx);
-    const pipeline = access.pipeline(pipelineId);
-    if (!pipeline || !access.pipelineRights(pipeline).view) throw notFound('pipeline', pipelineId);
-    const stages = pipeline.stages.filter(
-      (stage) => stage.archivedAt === null && access.stageRights(pipeline, stage).view,
-    );
+    const stages = columnsOf(access, pipelineId);
     if (stages.length === 0) return [];
     const where =
       and(
@@ -494,6 +548,7 @@ export class SalesOrderQueryService {
       auto_reason: AutoOrderReason | null;
       note: string | null;
       batch_id: string | number | null;
+      batch_orders: string | number | null;
       line_count: string | number;
       picked: boolean;
     }>(sql`
@@ -510,6 +565,10 @@ export class SalesOrderQueryService {
                  ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
                  ${salesOrders.createdAt} AS created_at, ${salesOrders.autoReason} AS auto_reason,
                  ${salesOrders.note} AS note,
+                 CASE WHEN ${salesOrders.batchId} IS NOT NULL
+                      THEN (SELECT count(*) FROM ${salesOrders} b
+                             WHERE b.batch_id = ${salesOrders.batchId} AND b.archived_at IS NULL)
+                 END AS batch_orders,
                  (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count,
                  EXISTS (SELECT 1 FROM ${salesOrderLines} l
                           WHERE l.order_id = ${salesOrders.id} AND l.qty_picked > 0) AS picked
@@ -592,6 +651,7 @@ export class SalesOrderQueryService {
                   : new Decimal(row.total).plus(preparedChange.get(int(row.id)) ?? 0),
               loading: loadings.get(int(row.id)) ?? null,
               batchId: row.batch_id === null ? null : int(row.batch_id),
+              batchOrders: row.batch_orders === null ? null : int(row.batch_orders),
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
               autoReason: row.auto_reason,
               note: row.note === null || row.note.trim() === '' ? null : row.note,
@@ -715,6 +775,7 @@ export class SalesOrderQueryService {
       );
     }
     if (filters.mine) where.push(eq(salesOrders.createdBy, ctx.userId));
+    if (filters.createdById) where.push(eq(salesOrders.createdBy, filters.createdById));
     if (filters.channel) where.push(eq(salesOrders.channel, filters.channel));
     if (filters.fulfilment) where.push(eq(salesOrders.fulfilment, filters.fulfilment));
     if (filters.paymentMethod) where.push(eq(salesOrders.paymentMethod, filters.paymentMethod));

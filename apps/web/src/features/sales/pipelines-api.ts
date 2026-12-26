@@ -25,6 +25,7 @@ export type SalesStage = Schemas['SalesStage'];
 export type PipelineRequest = Schemas['SalesPipelineRequest'];
 export type StageInput = Schemas['SalesStageInput'];
 export type StageCards = Schemas['SalesStageCards'];
+export type PipelineAuthor = Schemas['SalesPipelineAuthor'];
 export type OrderCard = Schemas['SalesOrderCard'];
 export type PickLineInfo = Schemas['SalesOrderPickLineInfo'];
 export type MoveResult = Schemas['SalesOrderMoveResult'];
@@ -39,6 +40,7 @@ export interface FilterQuery {
   customerId?: number;
   warehouseId?: number;
   mine?: boolean;
+  createdById?: number;
   channel?: OrderChannel;
   fulfilment?: 'PICKUP' | 'DELIVERY';
   paymentMethod?: 'CASH' | 'BANK_TRANSFER' | 'CREDIT';
@@ -171,6 +173,27 @@ export function useStageCards(id: number | null, filters: FilterQuery) {
     refetchOnWindowFocus: true,
     // While a filter changes the cards stand; another pipeline's would empty every column.
     placeholderData: (previous, query) => (query?.queryKey[2] === id ? previous : undefined),
+  });
+}
+
+/**
+ * Who entered a pipeline's orders, each with how many of theirs stand on its board; read again
+ * with the cards. Null: nobody is asked for.
+ */
+export function usePipelineAuthors(id: number | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...SALES_KEYS.pipeline(id ?? 0), 'authors'],
+    enabled: id !== null,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/sales-pipelines/{id}/authors', {
+          params: { path: { id: id ?? 0 } },
+          signal,
+        }),
+      ),
   });
 }
 

@@ -1,5 +1,5 @@
 import { Decimal } from '@tugeel/shared/money';
-import { PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
+import { type PipelineKind, PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
 import { ArrowRight, ArrowRightLeft, LoaderCircle, Printer, Undo2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { FloatingBar, SelectionBar } from '@/components/selection-bar';
@@ -24,6 +24,7 @@ import { type Mover, orderOfCard, takesMany } from './use-mover';
  * them and stops the rest.
  */
 export function TickedBar({
+  kind,
   from,
   live,
   cards,
@@ -32,6 +33,8 @@ export function TickedBar({
   mover,
   onClear,
 }: {
+  /** The board's. */
+  kind: PipelineKind;
   /** The stage the ticked cards stand on; null: nothing is ticked. */
   from: SalesStage | null;
   /** The live stages of the pipeline. */
@@ -61,7 +64,7 @@ export function TickedBar({
     );
   }
   if (!from) return null;
-  const orders = cards.map(orderOfCard);
+  const orders = cards.map((card) => orderOfCard(card, kind));
   const total = orders.reduce((sum, order) => sum.plus(order.amount ?? 0), new Decimal(0));
   const together = (stage: SalesStage) => orders.length === 1 || takesMany(stage);
   const others = targets.filter(

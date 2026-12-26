@@ -99,7 +99,13 @@ export function OrderNextStage({
       stages={nextStages(live, from, moveAny, order.status === 'DRAFT')}
       disabled={blocked || mover.moving.has(order.id)}
       onMove={(to) =>
-        mover.start({ orders: [orderOfDetail(order)], to, from, live, oneStep: true })
+        mover.start({
+          orders: [orderOfDetail(order, pipeline.kind)],
+          to,
+          from,
+          live,
+          oneStep: true,
+        })
       }
     />
   );

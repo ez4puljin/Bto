@@ -1,4 +1,4 @@
-import { ORDER_STATUSES } from '@tugeel/shared/sales';
+import { ORDER_STATUSES, type PipelineKind } from '@tugeel/shared/sales';
 import { ShoppingCart } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,15 +23,18 @@ import { formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import {
   ARCHIVED_SCOPES,
+  columnTitle,
   DEFAULT_HIDDEN,
-  LIST_COLUMNS,
   LIST_SCOPES,
   type ListColumn,
+  listColumns,
   type ListColumns,
   type ListFilters,
+  listKind,
   LOCKED_COLUMNS,
 } from './list-filters';
 import { OrderStatusBadge, PaymentLabel } from './order-badges';
+import { ordererOf } from './orderer';
 import {
   type FilterQuery,
   type ListQuery,
@@ -65,13 +68,13 @@ const CHEVRON_COLUMN: ColumnSpec = { key: 'chevron', kind: 'chevron' };
 const staying = ({ drop: _drop, ...spec }: ColumnSpec): ColumnSpec => spec;
 
 /** «Баганууд» of the list view, at the end of the work page's bar. */
-export function ListColumnChooser({ columns }: { columns: ListColumns }) {
+export function ListColumnChooser({ columns, kind }: { columns: ListColumns; kind: PipelineKind }) {
   const { t } = useTranslation();
   return (
     <ColumnChooser
-      keys={LIST_COLUMNS}
+      keys={listColumns(kind)}
       locked={LOCKED_COLUMNS}
-      label={(column) => t(`sales.work.columns.${column}`)}
+      label={(column) => t(`sales.work.columns.${columnTitle(column, kind)}`)}
       hidden={columns.hidden}
       toggle={columns.toggle}
       showAll={columns.showAll}
@@ -211,8 +214,9 @@ export function ListView({
   useEffect(() => {
     onCount?.(total);
   }, [total, onCount]);
-  const shown = (column: ListColumn) => !columns.hidden.has(column);
-  const visible = LIST_COLUMNS.filter(shown);
+  const kind = listKind(own, pipeline);
+  const visible = listColumns(kind).filter((column) => !columns.hidden.has(column));
+  const shown = (column: ListColumn) => visible.includes(column);
   // The spec follows the shown columns, so the colgroup always matches the cells of a row.
   const hidden = columns.hidden;
   // Only the default set gives way on a narrow screen. A set the user widened in «Баганууд»
@@ -220,12 +224,12 @@ export function ListView({
   const widened = DEFAULT_HIDDEN.some((column) => !hidden.has(column));
   const specs = useMemo(
     () => [
-      ...LIST_COLUMNS.filter((column) => !hidden.has(column)).map((column) =>
-        widened ? staying(COLUMN_SPECS[column]) : COLUMN_SPECS[column],
-      ),
+      ...listColumns(kind)
+        .filter((column) => !hidden.has(column))
+        .map((column) => (widened ? staying(COLUMN_SPECS[column]) : COLUMN_SPECS[column])),
       CHEVRON_COLUMN,
     ],
-    [hidden, widened],
+    [hidden, kind, widened],
   );
   const problem = problemFromError(orders.error);
   return (
@@ -241,7 +245,7 @@ export function ListView({
             <TableRow>
               {visible.map((column) => (
                 <TableHead key={column} className={column === 'total' ? 'text-right' : undefined}>
-                  {t(`sales.work.columns.${column}`)}
+                  {t(`sales.work.columns.${columnTitle(column, kind)}`)}
                 </TableHead>
               ))}
               <ChevronHead />
@@ -272,14 +276,16 @@ export function ListView({
                       ) : null}
                     </TableCell>
                   ) : null}
-                  {shown('customer') ? (
+                  {!shown('customer') ? null : kind === 'TRANSFER' ? (
+                    <TruncateCell text={ordererOf(row, kind)} />
+                  ) : (
                     <TruncateCell text={`${row.customerName} · ${row.customerCode}`}>
                       {row.customerName}
                       <span className="ml-2 font-mono text-xs text-muted-foreground">
                         {row.customerCode}
                       </span>
                     </TruncateCell>
-                  ) : null}
+                  )}
                   {shown('stage') ? <TruncateCell text={stage} /> : null}
                   {shown('status') ? (
                     <TableCell>

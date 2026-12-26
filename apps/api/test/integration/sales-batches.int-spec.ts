@@ -242,20 +242,23 @@ describe('sales batches', () => {
     expect((await detail(second.id)).status).toBe('CONFIRMED');
     await moveBatch(id, 'Бэлдэх').expect(200);
 
-    // The board's cards carry the batch.
-    const stages = (
-      await http()
-        .get(`/api/v1/sales-pipelines/${pipeline.id}/cards`)
-        .set(bearer(admin))
-        .expect(200)
-    ).body as { cards: { id: number; batchId: number | null }[] }[];
-    const cards = stages.flatMap((entry) => entry.cards);
+    // The board's cards carry the batch, and its whole count when a filter leaves an order out.
+    const cardsOf = async (query: Record<string, unknown> = {}) =>
+      (
+        (
+          await http()
+            .get(`/api/v1/sales-pipelines/${pipeline.id}/cards`)
+            .query(query)
+            .set(bearer(admin))
+            .expect(200)
+        ).body as { cards: { id: number; batchId: number | null; batchOrders: number | null }[] }[]
+      )
+        .flatMap((entry) => entry.cards)
+        .filter((card) => card.batchId === id);
+    expect((await cardsOf()).map((card) => card.id).sort()).toEqual([first.id, second.id].sort());
     expect(
-      cards
-        .filter((card) => card.batchId === id)
-        .map((card) => card.id)
-        .sort(),
-    ).toEqual([first.id, second.id].sort());
+      (await cardsOf({ customerId: floorA.id })).map((card) => [card.id, card.batchOrders]),
+    ).toEqual([[first.id, 2]]);
 
     // Each warehouse: a product once, the total and every orderer's share; a keeper sees theirs.
     let sheet = await batch(admin, id);
@@ -270,6 +273,22 @@ describe('sales batches', () => {
     expect((await batch(keeperA, id)).warehouses.map((entry) => entry.warehouseId)).toEqual([
       whA.id,
     ]);
+    // The shelves its sheet and «Бараа засах» are ordered by: a product once, where it stands.
+    const shelves = async (token: string, warehouseId: number) =>
+      (
+        await http()
+          .get(`/api/v1/sales-batches/${id}/picks/${warehouseId}/info`)
+          .set(bearer(token))
+          .expect(200)
+      ).body as unknown[];
+    expect(await shelves(admin, whA.id)).toEqual([
+      {
+        productId: cola.id,
+        proposedBinId: shelfA,
+        bins: [{ id: shelfA, code: 'A-01-01', onHand: '50' }],
+      },
+    ]);
+    expect(await shelves(keeperA, whB.id)).toEqual([]);
     const work = (await http().get('/api/v1/sales-batches/work').set(bearer(keeperA)).expect(200))
       .body as { batchId: number; warehouseId: number; orders: number; status: string }[];
     expect(work.find((row) => row.batchId === id)).toMatchObject({

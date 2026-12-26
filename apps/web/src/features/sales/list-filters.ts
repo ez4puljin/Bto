@@ -1,4 +1,4 @@
-import { ORDER_STATUSES } from '@tugeel/shared/sales';
+import { ORDER_STATUSES, type PipelineKind } from '@tugeel/shared/sales';
 import { useHiddenColumns } from '@/lib/use-hidden-columns';
 import type { OrderStatus } from './api';
 
@@ -24,6 +24,19 @@ export const LIST_COLUMNS = [
   'createdAt',
 ] as const;
 export type ListColumn = (typeof LIST_COLUMNS)[number];
+/**
+ * A transfer pipeline's list names who entered the order where a sale's names the customer (owner
+ * 2026-12-26): «Харилцагч» is «Оруулсан» there, and the column of that name is not said twice.
+ */
+export const listColumns = (kind: PipelineKind): readonly ListColumn[] =>
+  kind === 'TRANSFER' ? LIST_COLUMNS.filter((column) => column !== 'createdBy') : LIST_COLUMNS;
+export const columnTitle = (column: ListColumn, kind: PipelineKind): ListColumn =>
+  kind === 'TRANSFER' && column === 'customer' ? 'createdBy' : column;
+/** What the list shows is one pipeline's: its kind. Orders of every pipeline read as sales. */
+export const listKind = (
+  filters: ListFilters,
+  pipeline: { kind: PipelineKind } | null,
+): PipelineKind => (filters.scope === 'PIPELINE' ? (pipeline?.kind ?? 'SALES') : 'SALES');
 export const LOCKED_COLUMNS: readonly ListColumn[] = ['number'];
 /** What a user who never chose sees hidden, so the list fits a laptop beside the panel (ADR-0066). */
 export const DEFAULT_HIDDEN: readonly ListColumn[] = ['createdBy', 'channel', 'createdAt'];

@@ -33,27 +33,26 @@ export function useSalesBatch(id: number | null, options: { fresh?: boolean } = 
   });
 }
 
-/** The shelves of each warehouse's products (the sheet's «Байршил»), per warehouse. */
+/** The shelves of each warehouse's products (the sheet's «Байршил»), per warehouse, all at once. */
 export function useBatchShelves(id: number | null, warehouseIds: readonly number[]) {
   const api = useApiClient();
   return useQuery({
     queryKey: [...BATCH_KEY(id ?? 0), 'shelves', warehouseIds],
     enabled: id !== null && id > 0 && warehouseIds.length > 0,
-    queryFn: async ({ signal }) => {
-      const result = new Map<number, BatchPickInfo[]>();
-      for (const warehouseId of warehouseIds) {
-        result.set(
-          warehouseId,
-          unwrap(
-            await api.GET('/api/v1/sales-batches/{id}/picks/{warehouseId}/info', {
-              params: { path: { id: id ?? 0, warehouseId } },
-              signal,
-            }),
-          ),
-        );
-      }
-      return result;
-    },
+    queryFn: async ({ signal }) =>
+      new Map(
+        await Promise.all(
+          warehouseIds.map(async (warehouseId): Promise<[number, BatchPickInfo[]]> => [
+            warehouseId,
+            unwrap(
+              await api.GET('/api/v1/sales-batches/{id}/picks/{warehouseId}/info', {
+                params: { path: { id: id ?? 0, warehouseId } },
+                signal,
+              }),
+            ),
+          ]),
+        ),
+      ),
   });
 }
 

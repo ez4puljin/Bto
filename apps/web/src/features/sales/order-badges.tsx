@@ -1,6 +1,13 @@
-import type { CardStockState, OrderStatus, PaymentMethod, PickStatus } from '@tugeel/shared/sales';
+import type {
+  CardStockState,
+  OrderStatus,
+  PaymentMethod,
+  PickStatus,
+  PipelineKind,
+} from '@tugeel/shared/sales';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
+import { ordererOf } from './orderer';
 
 const PICK_VARIANTS = {
   OPEN: 'outline',
@@ -89,5 +96,26 @@ export function StockLabel({ stock }: { stock: CardStockState }) {
     >
       {t(`sales.stock.label.${stock}`)}
     </Badge>
+  );
+}
+
+/**
+ * Whose order a short row is: the customer with who entered it after them; on a transfer board the
+ * employee alone (`ordererOf`).
+ */
+export function OrdererNames({
+  order,
+  kind,
+}: {
+  order: { customerName: string; createdByName: string | null };
+  kind: PipelineKind;
+}) {
+  return (
+    <>
+      <span className="font-medium">{ordererOf(order, kind)}</span>
+      {kind === 'SALES' && order.createdByName ? (
+        <span className="text-muted-foreground">{` · ${order.createdByName}`}</span>
+      ) : null}
+    </>
   );
 }
