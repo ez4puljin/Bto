@@ -62,7 +62,7 @@ import {
   useStageCards,
 } from './pipelines-api';
 import { printOrders } from './print-jobs';
-import { canMoveTo, nextStages } from './stage-moves';
+import { canMoveTo, type MovingOrder, nextStages } from './stage-moves';
 import { StageMark } from './stage-mark';
 import { PLAIN_COLUMN, STAGE_TONES } from './stage-tones';
 import { TickedBar } from './ticked-bar';
@@ -178,8 +178,8 @@ export function BoardView({
     const { from, batchId } = dragging;
     const orders = dragging.cards.map(moved);
     if (batchId !== null) {
-      const hidden = hiddenOrders(dragging.cards);
-      batchMover.start({ id: batchId, orders, hidden, to: stage, from, live });
+      const rest = hiddenOrders(dragging.cards);
+      batchMover.start({ id: batchId, orders, rest, to: stage, from, live });
       return;
     }
     // Many dropped together go on as from their bar: one question, one printout.
@@ -234,7 +234,7 @@ export function BoardView({
   const tickedStage = live.find((stage) => stage.id === ticked.stageId) ?? null;
   const targetsOf = (stage: SalesStage) =>
     stages.filter((target) => canMoveTo(live, stage, target, moveAny));
-  const nextOf = (stage: SalesStage, standing: readonly OrderCard[]) =>
+  const nextOf = (stage: SalesStage, standing: readonly MovingOrder[]) =>
     nextStages(
       live,
       stage,
@@ -411,12 +411,13 @@ export function BoardView({
                     <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
                       {items.map((item) => {
                         if (item.kind === 'batch') {
-                          const hidden = hiddenOrders(item.cards);
+                          const rest = hiddenOrders(item.cards);
+                          const whole = [...item.cards, ...rest];
                           const move = (target: SalesStage, oneStep: boolean) =>
                             batchMover.start({
                               id: item.id,
                               orders: item.cards.map(moved),
-                              hidden,
+                              rest,
                               to: target,
                               from: stage,
                               live,
@@ -428,10 +429,10 @@ export function BoardView({
                               id={item.id}
                               kind={kind}
                               cards={item.cards}
-                              hidden={hidden}
+                              rest={rest}
                               stage={stage}
                               targets={targets}
-                              next={nextOf(stage, item.cards)}
+                              next={nextOf(stage, whole)}
                               moving={batchMover.movingId === item.id}
                               canAdd={stage.canMove}
                               onOpen={open}
@@ -447,7 +448,7 @@ export function BoardView({
                                 setDissolving(item.id);
                               }}
                               onEdit={
-                                picks && item.cards.some((card) => card.status === 'PICKING')
+                                picks && whole.some((order) => order.status === 'PICKING')
                                   ? () => setEditingBatch(item.id)
                                   : null
                               }

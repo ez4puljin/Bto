@@ -8,15 +8,15 @@ import { randomUuid } from '@/lib/uuid';
 import { useBatchMutations } from './batches-api';
 import { type SalesStage, useCardMoves } from './pipelines-api';
 import { printOrders } from './print-jobs';
-import { canTakeBack, issuesStock } from './stage-moves';
+import { canTakeBack, issuesStock, type MovingOrder } from './stage-moves';
 import { type MovedOrder, MOVE_TOASTS, unsold } from './use-mover';
 
 export interface BatchMoveRequest {
   id: number;
   /** Those of its orders this screen shows. */
   orders: readonly MovedOrder[];
-  /** How many more it holds (a filter leaves them out): the batch moves whole. */
-  hidden: number;
+  /** Its others, which a filter leaves out: the batch moves whole. */
+  rest: readonly MovingOrder[];
   to: SalesStage;
   /** The stage this screen shows it on (ADR-0399). */
   from: SalesStage;
@@ -26,9 +26,9 @@ export interface BatchMoveRequest {
   oneStep?: boolean;
 }
 
-function questionOf({ orders, to, oneStep }: BatchMoveRequest): 'REASON' | 'SELL' | null {
+function questionOf({ orders, rest, to, oneStep }: BatchMoveRequest): 'REASON' | 'SELL' | null {
   if (to.action === 'CANCEL') return 'REASON';
-  return oneStep && issuesStock(to) && unsold(orders).length > 0 ? 'SELL' : null;
+  return oneStep && issuesStock(to) && unsold([...orders, ...rest]).length > 0 ? 'SELL' : null;
 }
 
 /**
@@ -49,7 +49,7 @@ export function useBatchMover() {
   const keys = useRef(new Map<string, string>());
   const run = (request: BatchMoveRequest, why?: string, takingBack = false) =>
     void action.run(async () => {
-      const { id, orders, to, from, live } = request;
+      const { id, orders, rest, to, from, live } = request;
       const step = `${id}:${from.id}:${to.id}`;
       const key = keys.current.get(step) ?? randomUuid();
       keys.current.set(step, key);
@@ -70,7 +70,8 @@ export function useBatchMover() {
       setPending(null);
       setReason('');
       const reversible =
-        !takingBack && orders.every((order) => canTakeBack(live, from, to, moveAny, order));
+        !takingBack &&
+        [...orders, ...rest].every((order) => canTakeBack(live, from, to, moveAny, order));
       toast.success(t('sales.batch.moved', { id, count: result.orderIds.length, stage: to.name }), {
         group: MOVE_TOASTS,
         ...(reversible

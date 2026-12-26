@@ -433,6 +433,13 @@ export class SalesOrderCardPickDto {
   @ApiProperty({ type: String, nullable: true }) pickerName: string | null;
 }
 
+/** An order of a batch that is not among the cards: how far it is, nothing else of it. */
+@ApiSchema({ name: 'SalesBatchRestOrder' })
+export class SalesBatchRestOrderDto {
+  @ApiProperty({ enum: ORDER_STATUSES }) status: OrderStatus;
+  @ApiProperty({ type: [SalesOrderCardPickDto] }) picks: SalesOrderCardPickDto[];
+}
+
 @ApiSchema({ name: 'SalesOrderCardExcludedLine' })
 export class SalesOrderCardExcludedLineDto {
   @ApiProperty() productName: string;
@@ -520,11 +527,11 @@ export class SalesOrderCardDto {
   })
   batchId: number | null;
   @ApiProperty({
-    type: Number,
-    nullable: true,
-    description: 'The live orders of that batch, also those the filters leave out: it moves whole',
+    type: [SalesBatchRestOrderDto],
+    description:
+      'The live orders of that batch which the filters leave out: it is prepared and moves whole',
   })
-  batchOrders: number | null;
+  batchRest: SalesBatchRestOrderDto[];
 }
 
 /** Someone who entered orders of a pipeline: a choice of its «Захиалга оруулсан» filter. */

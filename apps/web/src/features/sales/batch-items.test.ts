@@ -31,15 +31,16 @@ describe('warehouseProgress', () => {
 });
 
 describe('hiddenOrders', () => {
-  const shown = (batchOrders: number | null, count: number) =>
-    Array.from({ length: count }, () => ({ batchOrders }) as OrderCard);
-
-  it('counts the orders of the batch that a filter leaves out', () => {
-    expect(hiddenOrders(shown(9, 3))).toBe(6);
-    expect(hiddenOrders(shown(3, 3))).toBe(0);
-    // Read a moment apart, one just taken out of the batch: never below nothing.
-    expect(hiddenOrders(shown(2, 3))).toBe(0);
-    expect(hiddenOrders(shown(null, 1))).toBe(0);
+  it('are those of the batch that a filter leaves out, and count in how far it is', () => {
+    const batchRest = [card('PICKING', [part(1, 'OPEN'), part(2, 'OPEN')])];
+    const shown = [{ ...card('PACKED', [part(1, 'DONE')]), batchRest }];
+    expect(hiddenOrders(shown)).toBe(batchRest);
+    const whole = [...shown, ...hiddenOrders(shown)];
+    expect(warehouseProgress(whole).map((row) => [row.warehouseId, row.status])).toEqual([
+      [1, 'PICKING'],
+      [2, 'OPEN'],
+    ]);
+    expect(hiddenOrders([])).toEqual([]);
   });
 });
 

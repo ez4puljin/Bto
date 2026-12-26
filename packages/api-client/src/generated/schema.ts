@@ -29453,6 +29453,11 @@ export interface components {
             /** @description The first 20 */
             lines: components["schemas"]["SalesOrderCardExcludedLine"][];
         };
+        SalesBatchRestOrder: {
+            /** @enum {string} */
+            status: "DRAFT" | "SUBMITTED" | "APPROVAL_PENDING" | "CONFIRMED" | "PICKING" | "PACKED" | "DISPATCHED" | "DELIVERED" | "DELIVERY_FAILED" | "INVOICED" | "CLOSED" | "CANCELLED";
+            picks: components["schemas"]["SalesOrderCardPick"][];
+        };
         SalesOrderCard: {
             id: number;
             number: string | null;
@@ -29508,8 +29513,8 @@ export interface components {
             loading: components["schemas"]["SalesOrderLoading"] | null;
             /** @description «Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in */
             batchId: number | null;
-            /** @description The live orders of that batch, also those the filters leave out: it moves whole */
-            batchOrders: number | null;
+            /** @description The live orders of that batch which the filters leave out: it is prepared and moves whole */
+            batchRest: components["schemas"]["SalesBatchRestOrder"][];
         };
         SalesStageCards: {
             stageId: number;

@@ -290,9 +290,12 @@ export interface OrderCard {
   loading: OrderLoading | null;
   /** «Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in; null alone. */
   batchId: number | null;
-  /** The live orders of that batch, also those the filters leave out: it moves whole. */
-  batchOrders: number | null;
+  /** The live orders of that batch which are not among the cards: it is prepared and moves whole. */
+  batchRest: BatchRestOrder[];
 }
+
+/** An order of a batch the filters leave out: how far it is, nothing else of it. */
+export type BatchRestOrder = Pick<OrderCard, 'status' | 'picks'>;
 
 /** The red block of a card: how many lines were taken off, their sum and the first few. */
 export interface CardExcluded {
@@ -548,7 +551,6 @@ export class SalesOrderQueryService {
       auto_reason: AutoOrderReason | null;
       note: string | null;
       batch_id: string | number | null;
-      batch_orders: string | number | null;
       line_count: string | number;
       picked: boolean;
     }>(sql`
@@ -565,10 +567,6 @@ export class SalesOrderQueryService {
                  ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
                  ${salesOrders.createdAt} AS created_at, ${salesOrders.autoReason} AS auto_reason,
                  ${salesOrders.note} AS note,
-                 CASE WHEN ${salesOrders.batchId} IS NOT NULL
-                      THEN (SELECT count(*) FROM ${salesOrders} b
-                             WHERE b.batch_id = ${salesOrders.batchId} AND b.archived_at IS NULL)
-                 END AS batch_orders,
                  (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count,
                  EXISTS (SELECT 1 FROM ${salesOrderLines} l
                           WHERE l.order_id = ${salesOrders.id} AND l.qty_picked > 0) AS picked
@@ -597,8 +595,24 @@ export class SalesOrderQueryService {
     const names = await this.names.namesOf(
       rows.flatMap((row) => (row.created_by === null ? [] : [int(row.created_by)])),
     );
-    const parts = await this.picks.partsOfOrders(rows.map((row) => int(row.id)));
+    const rest = await this.restOfBatches(
+      rows.flatMap((row) => (row.batch_id === null ? [] : [int(row.batch_id)])),
+      rows.map((row) => int(row.id)),
+    );
+    const parts = await this.picks.partsOfOrders([
+      ...rows.map((row) => int(row.id)),
+      ...rest.map((order) => order.id),
+    ]);
     const visible = access.lineWarehouses;
+    const picksOf = (orderId: number): CardPick[] =>
+      (parts.get(orderId) ?? [])
+        .filter((part) => visible === null || visible.has(part.warehouseId))
+        .map(({ warehouseId, warehouseName, status, pickerName }) => ({
+          warehouseId,
+          warehouseName,
+          status,
+          pickerName,
+        }));
     const excluded = await this.excludedOf(
       rows.map((row) => int(row.id)),
       visible,
@@ -620,6 +634,7 @@ export class SalesOrderQueryService {
           .map((row) => {
             const customerId = int(row.customer_id);
             const createdBy = row.created_by === null ? null : int(row.created_by);
+            const batchId = row.batch_id === null ? null : int(row.batch_id);
             return {
               id: int(row.id),
               number: row.number,
@@ -636,22 +651,17 @@ export class SalesOrderQueryService {
               subtotal: row.subtotal === null ? null : new Decimal(row.subtotal),
               discountTotal: row.discount_total === null ? null : new Decimal(row.discount_total),
               lineCount: int(row.line_count),
-              picks: (parts.get(int(row.id)) ?? [])
-                .filter((part) => visible === null || visible.has(part.warehouseId))
-                .map(({ warehouseId, warehouseName, status, pickerName }) => ({
-                  warehouseId,
-                  warehouseName,
-                  status,
-                  pickerName,
-                })),
+              picks: picksOf(int(row.id)),
               excluded: cardExcluded(excluded.get(int(row.id)) ?? []),
               preparedTotal:
                 row.total === null || !preparedChange.has(int(row.id))
                   ? null
                   : new Decimal(row.total).plus(preparedChange.get(int(row.id)) ?? 0),
               loading: loadings.get(int(row.id)) ?? null,
-              batchId: row.batch_id === null ? null : int(row.batch_id),
-              batchOrders: row.batch_orders === null ? null : int(row.batch_orders),
+              batchId,
+              batchRest: rest
+                .filter((order) => order.batchId === batchId)
+                .map((order) => ({ status: order.status, picks: picksOf(order.id) })),
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
               autoReason: row.auto_reason,
               note: row.note === null || row.note.trim() === '' ? null : row.note,
@@ -668,6 +678,18 @@ export class SalesOrderQueryService {
           }),
       };
     });
+  }
+
+  /** The live orders of these batches that are not among the `shown` ones. */
+  private async restOfBatches(batchIds: readonly number[], shown: readonly number[]) {
+    if (batchIds.length === 0) return [];
+    const orders = await this.db
+      .select({ id: salesOrders.id, batchId: salesOrders.batchId, status: salesOrders.status })
+      .from(salesOrders)
+      .where(and(idIn(salesOrders.batchId, [...new Set(batchIds)]), isNull(salesOrders.archivedAt)))
+      .orderBy(salesOrders.id);
+    const seen = new Set(shown);
+    return orders.filter((order) => !seen.has(order.id));
   }
 
   /** The order list (keyset, newest first) of what the caller sees; the total on the first page. */
