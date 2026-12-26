@@ -23,6 +23,9 @@ interface ReviewJson {
   productId: number;
   reason: string;
   receiptId: number | null;
+  receiptDate: string | null;
+  receiptWarehouses: string[];
+  receivers: string[];
   currentPrice: string | null;
   proposedPrice: string | null;
   purchasePrice: string | null;
@@ -52,6 +55,7 @@ describe('who reviewed a receipt’s prices', () => {
   let categoryId: number;
   let pcsUom: number;
   let warehouseId: number;
+  let adminName: string;
   let sequence = 0;
   const http = () => request(app.getHttpServer());
   const pcs = (product: ProductJson) => unitOf(product, 'PCS').id;
@@ -155,12 +159,15 @@ describe('who reviewed a receipt’s prices', () => {
   beforeAll(async () => {
     app = await createHttpApp();
     sql = await connectAs('app');
-    admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
+    const receiver = await seedUser(app, { roles: ['ADMIN'] });
+    admin = (await login(app, receiver)).accessToken;
+    adminName = 'Орлого Авагч';
     const reviewer = await seedUser(app, { roles: ['ADMIN'] });
     clerk = (await login(app, reviewer)).accessToken;
     clerkName = 'Үнэ Хянагч';
     const owner = await connectAs('admin');
     await owner.query(`UPDATE users SET full_name = $2 WHERE id = $1`, [reviewer.id, clerkName]);
+    await owner.query(`UPDATE users SET full_name = $2 WHERE id = $1`, [receiver.id, adminName]);
     await owner.end();
     // Reading who reviewed needs no pricing right: the receipt's readers see it.
     viewer = (await login(app, await seedUser(app, { roles: [] }))).accessToken;
@@ -194,6 +201,11 @@ describe('who reviewed a receipt’s prices', () => {
     const tea = await product('RPW цай');
     const doc = await receive(plain, tea, '10', '1000');
     expect(await statusOf(doc.id, tea)).toMatchObject({ status: 'WAITING', reviewedBy: null });
+    // The review names the receipt's day, its place and who took the goods in.
+    const row = await waiting(tea);
+    expect(row?.receiptDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(row?.receiptWarehouses).toHaveLength(1);
+    expect(row?.receivers).toEqual([adminName]);
 
     await answer(tea, { action: 'SET', price: '1500' });
     const reviewed = await statusOf(doc.id, tea);

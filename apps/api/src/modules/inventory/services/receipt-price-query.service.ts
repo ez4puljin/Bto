@@ -15,6 +15,23 @@ export interface LastReceivedPrice {
   postedAt: Date;
 }
 
+/** What names a receipt beside its prices: its day, its places and the people who took it in. */
+export interface ReceiptReviewFacts {
+  effectiveDate: string | null;
+  warehouses: string[];
+  /** The keepers who confirmed it or the sellers who scanned it in, else who posted it. */
+  receiverIds: number[];
+}
+
+/** A matched delivery note of a receiving day and the receipt it posted. */
+export interface ReceivingDayReceipt {
+  batchId: number;
+  receivingId: number;
+  receiptId: number;
+  /** The accountant has checked the receipt's prices, so its price review has begun. */
+  checked: boolean;
+}
+
 /** SQL: the receipt still waits for the accountant's price check, so its prices do not count yet. */
 export function awaitsPriceCheck(receiptId: SQLWrapper): SQL {
   return sql`EXISTS (SELECT 1 FROM goods_receipts awaiting
@@ -108,6 +125,56 @@ export class ReceiptPriceQueryService {
     }));
   }
 
+  /**
+   * The day, places and receivers of receipts, for the price review by receipt (owner 2026-12-26
+   * «хэн орлого авсан нь харагддаг байх»). The receivers are those of «Агуулахад буусан бараа»: the
+   * keepers who confirmed the lines, or a supermarket receipt's sellers who scanned the goods in
+   * (not the one who matched them), else who posted it.
+   */
+  async reviewFactsOf(
+    receiptIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, ReceiptReviewFacts>> {
+    if (receiptIds.length === 0) return new Map();
+    const { rows } = await executor.execute<{
+      id: string;
+      effective_date: string | null;
+      warehouses: string[] | null;
+      receiver_ids: string[] | null;
+      posted_by: string | null;
+    }>(sql`
+      SELECT r.id, r.effective_date::text AS effective_date, r.posted_by::text AS posted_by,
+             (SELECT array_agg(DISTINCT w.name ORDER BY w.name)
+                FROM goods_receipt_lines l JOIN warehouses w ON w.id = l.warehouse_id
+               WHERE l.receipt_id = r.id AND l.superseded_at IS NULL AND l.qty_base > 0) AS warehouses,
+             (SELECT array_agg(people.user_id::text ORDER BY people.user_id)
+                FROM (
+                  SELECT c.confirmed_by AS user_id
+                    FROM goods_receipt_confirmations c
+                   WHERE c.receipt_id = r.id AND c.confirmed_by IS NOT NULL
+                  UNION
+                  SELECT line.entered_by
+                    FROM store_receivings receiving
+                    JOIN store_receiving_lines line ON line.receiving_id = receiving.id
+                   WHERE receiving.receipt_id = r.id AND line.entered_by IS NOT NULL
+                ) people) AS receiver_ids
+        FROM goods_receipts r
+       WHERE r.id = ANY(${`{${[...new Set(receiptIds)].join(',')}}`}::bigint[])
+    `);
+    return new Map(
+      rows.map((row) => [
+        Number.parseInt(row.id, 10),
+        {
+          effectiveDate: row.effective_date,
+          warehouses: row.warehouses ?? [],
+          receiverIds: (row.receiver_ids ?? (row.posted_by === null ? [] : [row.posted_by])).map(
+            (id) => Number.parseInt(id, 10),
+          ),
+        },
+      ]),
+    );
+  }
+
   /** Each receipt's supplier (ADR-0307: the price review names who delivered). */
   async suppliersOf(
     receiptIds: readonly number[],
@@ -121,5 +188,32 @@ export class ReceiptPriceQueryService {
     return new Map(
       rows.map((row) => [Number.parseInt(row.id, 10), Number.parseInt(row.supplier_id, 10)]),
     );
+  }
+
+  /** The matched delivery notes of the store's receiving days with their receipts (ADR-0403). */
+  async receiptsOfDays(
+    batchIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<ReceivingDayReceipt[]> {
+    if (batchIds.length === 0) return [];
+    const { rows } = await executor.execute<{
+      batch_id: string;
+      receiving_id: string;
+      receipt_id: string;
+      checked: boolean;
+    }>(sql`
+      SELECT s.batch_id, s.id AS receiving_id, s.receipt_id,
+             NOT ${awaitsPriceCheck(sql`s.receipt_id`)} AS checked
+      FROM store_receivings s
+      WHERE s.batch_id = ANY(${`{${[...new Set(batchIds)].join(',')}}`}::bigint[])
+        AND s.status = 'APPROVED' AND s.receipt_id IS NOT NULL
+      ORDER BY s.id
+    `);
+    return rows.map((row) => ({
+      batchId: Number.parseInt(row.batch_id, 10),
+      receivingId: Number.parseInt(row.receiving_id, 10),
+      receiptId: Number.parseInt(row.receipt_id, 10),
+      checked: row.checked,
+    }));
   }
 }

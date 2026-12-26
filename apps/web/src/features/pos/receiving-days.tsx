@@ -1,6 +1,6 @@
 import { STORE_RECEIVING_BATCH_STATUSES } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
-import { CalendarPlus, PackageCheck } from 'lucide-react';
+import { Archive, ArchiveRestore, CalendarPlus, PackageCheck, UserCheck } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -14,6 +14,8 @@ import {
   ListCard,
   ListTable,
   LoadMore,
+  RowAction,
+  RowActions,
   SkeletonRows,
   SpacerCell,
   SpacerHead,
@@ -45,13 +47,19 @@ import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import {
   type StoreReceivingBatchStatus,
+  useReceivingPriceReviews,
   useStoreReceivingBatches,
   useStoreReceivingBatchMutations,
   useStoreReceivingContext,
   useStoreReceivingStats,
 } from './receivings-api';
+import { HallsDialog } from './receiving-moves';
+import { PriceReviewCell } from './receiving-price-review';
 import { LeaderBadges } from './receiving-staff';
 import { cleanPercent, leaders } from './receiving-work';
+
+/** The status filter's last choice: the archive, which every other choice leaves out (ADR-0403). */
+const ARCHIVE = 'ARCHIVED';
 
 const isBatchStatus = (value: string | null): value is StoreReceivingBatchStatus =>
   STORE_RECEIVING_BATCH_STATUSES.some((entry) => entry === value);
@@ -70,11 +78,13 @@ export function BatchStatusBadge({ status }: { status: StoreReceivingBatchStatus
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'date', kind: 'date', width: 8 },
   { key: 'place', kind: 'text', weight: 2, min: 10 },
-  { key: 'note', kind: 'text', weight: 3, min: 10, drop: 2 },
+  { key: 'note', kind: 'text', weight: 3, min: 10, drop: 1 },
   { key: 'suppliers', kind: 'count', width: 7 },
   { key: 'lines', kind: 'count', drop: 1 },
   { key: 'total', kind: 'money' },
+  { key: 'review', kind: 'text', weight: 2, min: 11, drop: 2 },
   { key: 'status', kind: 'status', width: 8 },
+  { key: 'actions', kind: 'actions', actions: 1 },
   { key: 'spacer', kind: 'spacer' },
   { key: 'chevron', kind: 'chevron' },
 ];
@@ -89,8 +99,22 @@ export function ReceivingDaysTab(props: { mayApprove: boolean }) {
   const setParam = useSetParam();
   const statusParam = params.get('dayStatus');
   const status = isBatchStatus(statusParam) ? statusParam : undefined;
-  const list = useStoreReceivingBatches(status ? { status } : {});
+  const archived = statusParam === ARCHIVE;
+  const list = useStoreReceivingBatches(archived ? { archived } : status ? { status } : {});
   const rows = list.data?.pages.flatMap((page) => page.data) ?? [];
+  const matched = rows.filter((row) => row.matchedCount > 0);
+  const reviews = useReceivingPriceReviews(
+    matched.map((row) => row.id),
+    matched.reduce((sum, row) => sum + row.matchedCount, 0),
+  );
+  const mutations = useStoreReceivingBatchMutations();
+  const action = useAction();
+  const [halls, setHalls] = useState(false);
+  const setArchived = (id: number, next: boolean) =>
+    void action.run(async () => {
+      await mutations.archive.mutateAsync({ id, archived: next });
+      toast.success(t(`pos.receivingDays.archive.${next ? 'putToast' : 'backToast'}`));
+    });
   const creating = params.get('new') === '1';
 
   return (
@@ -99,7 +123,7 @@ export function ReceivingDaysTab(props: { mayApprove: boolean }) {
         <NativeSelect
           variant="filter"
           aria-label={t('pos.receivingDays.fields.status')}
-          value={status ?? ''}
+          value={archived ? ARCHIVE : (status ?? '')}
           onChange={(event) => setParam('dayStatus', event.target.value)}
         >
           <option value="">{t('pos.receivingDays.allStatuses')}</option>
@@ -108,15 +132,23 @@ export function ReceivingDaysTab(props: { mayApprove: boolean }) {
               {t(`pos.receivingDays.statuses.${value}`)}
             </option>
           ))}
+          <option value={ARCHIVE}>{t('pos.receivingDays.archive.filter')}</option>
         </NativeSelect>
         {props.mayApprove ? (
-          <Button className="ml-auto" onClick={() => setParam('new', '1')}>
-            <CalendarPlus />
-            {t('pos.receivingDays.newDay')}
-          </Button>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setHalls(true)}>
+              <UserCheck />
+              {t('pos.receivingDays.halls.open')}
+            </Button>
+            <Button onClick={() => setParam('new', '1')}>
+              <CalendarPlus />
+              {t('pos.receivingDays.newDay')}
+            </Button>
+          </div>
         ) : null}
       </FilterBar>
       <ProblemAlert problem={problemFromError(list.error)} onRetry={list.refetch} />
+      <ProblemAlert problem={action.problem} />
       <ListCard scroll>
         <ListTable columns={COLUMNS}>
           <TableHeader>
@@ -127,13 +159,15 @@ export function ReceivingDaysTab(props: { mayApprove: boolean }) {
               <TableHead className="text-right">{t('pos.receivingDays.fields.matched')}</TableHead>
               <TableHead className="text-right">{t('pos.receivingDays.fields.lines')}</TableHead>
               <TableHead className="text-right">{t('pos.receivingDays.fields.total')}</TableHead>
+              <TableHead>{t('pos.receivingDays.review.column')}</TableHead>
               <TableHead>{t('pos.receivingDays.fields.status')}</TableHead>
+              <TableHead />
               <SpacerHead />
               <ChevronHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {list.isPending ? <SkeletonRows columns={9} /> : null}
+            {list.isPending ? <SkeletonRows columns={11} /> : null}
             {rows.map((row) => {
               const href = `/pos/receivings/days/${row.id}`;
               return (
@@ -157,9 +191,26 @@ export function ReceivingDaysTab(props: { mayApprove: boolean }) {
                   <TableCell className="text-right font-mono">
                     {formatTugrik(row.totalAmount)}
                   </TableCell>
+                  <TableCell className="truncate">
+                    <PriceReviewCell
+                      notes={(reviews.data ?? []).filter((note) => note.batchId === row.id)}
+                    />
+                  </TableCell>
                   <TableCell>
                     <BatchStatusBadge status={row.status} />
                   </TableCell>
+                  <RowActions>
+                    {props.mayApprove && row.status !== 'OPEN' ? (
+                      <RowAction
+                        label={t(
+                          `pos.receivingDays.archive.${row.archivedAt === null ? 'put' : 'back'}`,
+                        )}
+                        icon={row.archivedAt === null ? Archive : ArchiveRestore}
+                        disabled={mutations.archive.isPending}
+                        onClick={() => setArchived(row.id, row.archivedAt === null)}
+                      />
+                    ) : null}
+                  </RowActions>
                   <SpacerCell />
                 </LinkRow>
               );
@@ -169,9 +220,11 @@ export function ReceivingDaysTab(props: { mayApprove: boolean }) {
         {!list.isPending && rows.length === 0 ? (
           <EmptyState
             icon={PackageCheck}
-            title={t('pos.receivingDays.empty')}
+            title={t(archived ? 'pos.receivingDays.archive.empty' : 'pos.receivingDays.empty')}
             action={
-              <p className="text-sm text-muted-foreground">{t('pos.receivingDays.emptyHint')}</p>
+              archived ? null : (
+                <p className="text-sm text-muted-foreground">{t('pos.receivingDays.emptyHint')}</p>
+              )
             }
           />
         ) : null}
@@ -179,6 +232,9 @@ export function ReceivingDaysTab(props: { mayApprove: boolean }) {
       </ListCard>
       <Dialog open={creating} onOpenChange={(open) => setParam('new', open ? '1' : null)}>
         {creating ? <NewDayDialog onClose={() => setParam('new', null)} /> : null}
+      </Dialog>
+      <Dialog open={halls} onOpenChange={setHalls}>
+        {halls ? <HallsDialog onClose={() => setHalls(false)} /> : null}
       </Dialog>
     </div>
   );

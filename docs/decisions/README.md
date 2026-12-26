@@ -380,6 +380,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0400](ADR-0400-positions-paid-outside-the-month.md) | A position whose holders are on no month's payroll run (the liquor till's cashiers settle when they hand over): a switch on the position's pay definition that the open runs follow at once (`payroll_position_kpis.monthly_run`, migration `0249_off_monthly_run`) | Accepted (amends ADR-0235, ADR-0359, ADR-0378) | 2026-12-25 |
 | [ADR-0401](ADR-0401-a-hall-can-be-a-home.md) | A store hall can be a product's home: office receipts go straight into it, nothing orders those goods from a warehouse for the same hall, and the apps count a hall only once it is ticked | Accepted | 2026-12-25 |
 | [ADR-0402](ADR-0402-pay-by-the-turn.md) | The pay of a turn is a payroll run of one person: the whole salary and KPI amount whatever its days, the KPIs judged on those days, the approval waits for the handover stocktake | Accepted | 2026-12-25 |
+| [ADR-0403](ADR-0403-several-delivery-notes-and-moves.md) | A receiving day holds several delivery notes of one supplier; ticked goods or whole suppliers move to another note or day; finished days go to an archive; a hall takes only the sellers of the positions named for it | Accepted (amends ADR-0307 #2) | 2026-12-26 |
 
 ## Template
 

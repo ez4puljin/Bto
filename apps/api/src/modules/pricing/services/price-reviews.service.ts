@@ -34,6 +34,10 @@ export interface PriceReviewItem {
   reason: PriceReviewReason;
   receiptId: number | null;
   receiptNumber: string | null;
+  /** The receipt's day, where its goods went and who took them in; empty without a receipt. */
+  receiptDate: string | null;
+  receiptWarehouses: string[];
+  receivers: string[];
   supplierId: number | null;
   supplierName: string | null;
   createdAt: Date;
@@ -54,6 +58,20 @@ export interface ReceiptPriceReview {
   /** Another status: who last answered an earlier price of this receipt, and when. */
   previousBy: string | null;
   previousAt: Date | null;
+}
+
+/** One matched note of a receiving day: how many of its prices are reviewed and wait. */
+export interface ReceivingPriceReview {
+  batchId: number;
+  receivingId: number;
+  receiptId: number;
+  /** False: the accountant has not checked the receipt's prices yet, so nothing waits. */
+  checked: boolean;
+  reviewed: number;
+  waiting: number;
+  /** The newest reviewer first. */
+  reviewedByNames: string[];
+  lastReviewedAt: Date | null;
 }
 
 export interface PriceReviewAnswer {
@@ -121,9 +139,45 @@ export class PriceReviewsService {
    */
   async ofReceipt(receiptId: number): Promise<ReceiptPriceReview[]> {
     if (await this.receipts.awaitsPriceCheck(receiptId)) return [];
+    return (await this.ofReceipts([receiptId])).get(receiptId) ?? [];
+  }
+
+  /**
+   * How far the price review of each matched note of the store's receiving days is (ADR-0403), for
+   * the days' own pages, closed ones too. Holds no price.
+   */
+  async ofReceivingDays(batchIds: readonly number[]): Promise<ReceivingPriceReview[]> {
+    const notes = await this.receipts.receiptsOfDays(batchIds);
+    const reviews = await this.ofReceipts(
+      notes.flatMap((note) => (note.checked ? [note.receiptId] : [])),
+    );
+    return notes.map((note) => {
+      const lines = reviews.get(note.receiptId) ?? [];
+      const answers = lines
+        .flatMap((line) => {
+          const at = line.reviewedAt ?? line.previousAt;
+          return at === null ? [] : [{ at, by: line.reviewedBy ?? line.previousBy }];
+        })
+        .sort((a, b) => b.at.getTime() - a.at.getTime());
+      return {
+        ...note,
+        reviewed: lines.filter((line) => line.status === 'REVIEWED').length,
+        waiting: lines.filter((line) => line.status === 'WAITING').length,
+        reviewedByNames: [...new Set(answers.flatMap(({ by }) => (by === null ? [] : [by])))],
+        lastReviewedAt: answers[0]?.at ?? null,
+      };
+    });
+  }
+
+  private async ofReceipts(
+    receiptIds: readonly number[],
+  ): Promise<Map<number, ReceiptPriceReview[]>> {
+    const byReceipt = new Map<number, ReceiptPriceReview[]>();
+    if (receiptIds.length === 0) return byReceipt;
     const rows = await this.db
       .select({
         id: basePriceEvents.id,
+        receiptId: basePriceEvents.receiptId,
         productId: basePriceEvents.productId,
         kind: basePriceEvents.kind,
         reason: basePriceEvents.reason,
@@ -134,22 +188,22 @@ export class PriceReviewsService {
       .from(basePriceEvents)
       .leftJoin(basePriceStates, eq(basePriceStates.productId, basePriceEvents.productId))
       .leftJoin(priceReviews, eq(priceReviews.eventId, basePriceEvents.id))
-      .where(eq(basePriceEvents.receiptId, receiptId))
+      .where(inArray(basePriceEvents.receiptId, [...new Set(receiptIds)]))
       .orderBy(desc(basePriceEvents.id));
     const names = await this.userNames.namesOf(
       rows.flatMap((row) => (row.reviewedBy === null ? [] : [row.reviewedBy])),
     );
     const nameOf = (id: number | null) => (id === null ? null : (names.get(id) ?? null));
-    const byProduct = new Map<number, typeof rows>();
+    const byProduct = new Map<string, typeof rows>();
     for (const row of rows) {
-      const list = byProduct.get(row.productId);
+      const key = `${row.receiptId}:${row.productId}`;
+      const list = byProduct.get(key);
       if (list) list.push(row);
-      else byProduct.set(row.productId, [row]);
+      else byProduct.set(key, [row]);
     }
-    const reviews: ReceiptPriceReview[] = [];
-    for (const [productId, events] of byProduct) {
+    for (const events of byProduct.values()) {
       const [latest, ...earlier] = events;
-      if (!latest) continue;
+      if (!latest || latest.receiptId === null) continue;
       const asks = PRICE_REVIEW_REASONS.some((reason) => reason === latest.reason);
       const status: ReceiptPriceStatus | null =
         latest.reviewedAt !== null
@@ -164,8 +218,10 @@ export class PriceReviewsService {
       if (status === null) continue;
       const before =
         status === 'REVIEWED' ? undefined : earlier.find((row) => row.reviewedAt !== null);
+      const reviews = byReceipt.get(latest.receiptId) ?? [];
+      byReceipt.set(latest.receiptId, reviews);
       reviews.push({
-        productId,
+        productId: latest.productId,
         status,
         reviewedBy: nameOf(latest.reviewedBy),
         reviewedAt: latest.reviewedAt,
@@ -173,7 +229,8 @@ export class PriceReviewsService {
         previousAt: before?.reviewedAt ?? null,
       });
     }
-    return reviews.sort((a, b) => a.productId - b.productId);
+    for (const reviews of byReceipt.values()) reviews.sort((a, b) => a.productId - b.productId);
+    return byReceipt;
   }
 
   async list(
@@ -211,6 +268,12 @@ export class PriceReviewsService {
     const receiptSuppliers = await this.pricing.supplierOfReceipts(
       page.flatMap((row) => (row.receiptId === null ? [] : [row.receiptId])),
     );
+    const receiptFacts = await this.receipts.reviewFactsOf(
+      page.flatMap((row) => (row.receiptId === null ? [] : [row.receiptId])),
+    );
+    const people = await this.userNames.namesOf(
+      [...receiptFacts.values()].flatMap((facts) => facts.receiverIds),
+    );
     const supplierIds = new Set<number>();
     for (const row of page) {
       const id =
@@ -228,6 +291,7 @@ export class PriceReviewsService {
         const supplierId =
           supplierIdOf(row.ruleSnapshot) ??
           (row.receiptId === null ? null : (receiptSuppliers.get(row.receiptId) ?? null));
+        const facts = row.receiptId === null ? undefined : receiptFacts.get(row.receiptId);
         return {
           eventId: row.id,
           productId: row.productId,
@@ -237,6 +301,9 @@ export class PriceReviewsService {
           reason: row.reason as PriceReviewReason,
           receiptId: row.receiptId,
           receiptNumber: row.receiptNumber,
+          receiptDate: facts?.effectiveDate ?? null,
+          receiptWarehouses: facts?.warehouses ?? [],
+          receivers: (facts?.receiverIds ?? []).flatMap((id) => people.get(id) ?? []),
           supplierId,
           supplierName: supplierId === null ? null : (supplierNames.get(supplierId) ?? null),
           createdAt: row.createdAt,
