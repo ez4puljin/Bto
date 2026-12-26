@@ -127656,6 +127656,12 @@
             "type": "string",
             "example": "1090.91"
           },
+          "cityTaxRatePct": {
+            "type": "string"
+          },
+          "cityTaxAmount": {
+            "type": "string"
+          },
           "applied": {
             "type": "array",
             "items": {
