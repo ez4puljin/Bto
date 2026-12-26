@@ -32680,6 +32680,16 @@
             }
           },
           {
+            "name": "createdById",
+            "required": false,
+            "in": "query",
+            "description": "Only the orders this user entered (owner 2026-12-26)",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
             "name": "channel",
             "required": false,
             "in": "query",
@@ -32939,6 +32949,16 @@
             "description": "Only the orders the caller entered",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "createdById",
+            "required": false,
+            "in": "query",
+            "description": "Only the orders this user entered (owner 2026-12-26)",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           },
           {
@@ -34579,6 +34599,55 @@
         ]
       }
     },
+    "/api/v1/sales-pipelines/{id}/authors": {
+      "get": {
+        "operationId": "SalesPipelines_authors",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesPipelineAuthor"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who entered its orders, with how many of theirs stand on the board.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-pipelines/{id}/cards": {
       "get": {
         "operationId": "SalesPipelines_cards",
@@ -34627,6 +34696,16 @@
             "description": "Only the orders the caller entered",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "createdById",
+            "required": false,
+            "in": "query",
+            "description": "Only the orders this user entered (owner 2026-12-26)",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           },
           {
@@ -109167,6 +109246,26 @@
           "stages"
         ]
       },
+      "SalesPipelineAuthor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "number",
+            "description": "Theirs standing on the board now, whatever else is filtered"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "orders"
+        ]
+      },
       "SalesOrderCardPick": {
         "type": "object",
         "properties": {
@@ -109399,6 +109498,11 @@
             "type": "number",
             "nullable": true,
             "description": "«Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in"
+          },
+          "batchOrders": {
+            "type": "number",
+            "nullable": true,
+            "description": "The live orders of that batch, also those the filters leave out: it moves whole"
           }
         },
         "required": [
@@ -109427,7 +109531,8 @@
           "excluded",
           "preparedTotal",
           "loading",
-          "batchId"
+          "batchId",
+          "batchOrders"
         ]
       },
       "SalesStageCards": {

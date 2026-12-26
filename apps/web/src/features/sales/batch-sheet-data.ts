@@ -1,4 +1,5 @@
 import { useBatchShelves, useSalesBatch } from './batches-api';
+import { shelfCodeOf } from './batch-items';
 
 /**
  * What a batch's picking sheets are drawn from (ADR-0280): the batch as the server has it now —
@@ -22,10 +23,8 @@ export function useBatchSheetData(id: number | null, warehouseId: number | null)
     orderIds: (current?.orders ?? []).map((order) => order.id),
     warehouses,
     /** The proposed shelf of a product in a warehouse; empty when it has none. */
-    binCodeOf(warehouse: number, productId: number): string {
-      const info = shelves.data?.get(warehouse)?.find((entry) => entry.productId === productId);
-      return info?.bins.find((bin) => bin.id === info.proposedBinId)?.code ?? '';
-    },
+    binCodeOf: (warehouse: number, productId: number): string =>
+      shelfCodeOf(shelves.data?.get(warehouse) ?? [], productId),
   };
 }
 

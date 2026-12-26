@@ -534,7 +534,11 @@ export function BoardView({
         />
       </div>
       <BatchMoveDialogs mover={batchMover} />
-      <BatchEditDialog id={editingBatch} onClose={() => setEditingBatch(null)} />
+      <BatchEditDialog
+        id={editingBatch}
+        kind={pipeline.kind}
+        onClose={() => setEditingBatch(null)}
+      />
       <BatchPickDialog target={picking} onClose={() => setPicking(null)} />
       <ConfirmDialog
         open={dissolving !== null}

@@ -395,6 +395,12 @@ export class SalesOrderFiltersQueryDto {
   @Transform(flag)
   @IsBoolean()
   mine?: boolean;
+  @ApiPropertyOptional({ description: 'Only the orders this user entered (owner 2026-12-26)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  createdById?: number;
   @ApiPropertyOptional({ enum: ORDER_CHANNELS })
   @IsOptional()
   @IsIn(ORDER_CHANNELS)
@@ -513,6 +519,21 @@ export class SalesOrderCardDto {
     description: '«Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in',
   })
   batchId: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'The live orders of that batch, also those the filters leave out: it moves whole',
+  })
+  batchOrders: number | null;
+}
+
+/** Someone who entered orders of a pipeline: a choice of its «Захиалга оруулсан» filter. */
+@ApiSchema({ name: 'SalesPipelineAuthor' })
+export class SalesPipelineAuthorDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+  @ApiProperty({ description: 'Theirs standing on the board now, whatever else is filtered' })
+  orders: number;
 }
 
 @ApiSchema({ name: 'SalesStageCards' })

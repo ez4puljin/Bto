@@ -8898,6 +8898,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-pipelines/{id}/authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who entered its orders, with how many of theirs stand on the board. */
+        get: operations["SalesPipelines_authors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-pipelines/{id}/cards": {
         parameters: {
             query?: never;
@@ -29410,6 +29427,12 @@ export interface components {
             /** @description By position, archived ones included */
             stages: components["schemas"]["SalesStage"][];
         };
+        SalesPipelineAuthor: {
+            id: number;
+            name: string;
+            /** @description Theirs standing on the board now, whatever else is filtered */
+            orders: number;
+        };
         SalesOrderCardPick: {
             warehouseId: number;
             warehouseName: string;
@@ -29485,6 +29508,8 @@ export interface components {
             loading: components["schemas"]["SalesOrderLoading"] | null;
             /** @description «Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in */
             batchId: number | null;
+            /** @description The live orders of that batch, also those the filters leave out: it moves whole */
+            batchOrders: number | null;
         };
         SalesStageCards: {
             stageId: number;
@@ -63608,6 +63633,8 @@ export interface operations {
                 warehouseId?: number;
                 /** @description Only the orders the caller entered */
                 mine?: boolean;
+                /** @description Only the orders this user entered (owner 2026-12-26) */
+                createdById?: number;
                 channel?: "ADMIN" | "CUSTOMER_APP" | "SALES_REP" | "POS" | "PHONE_AI";
                 fulfilment?: "PICKUP" | "DELIVERY";
                 paymentMethod?: "CASH" | "BANK_TRANSFER" | "CREDIT";
@@ -63693,6 +63720,8 @@ export interface operations {
                 warehouseId?: number;
                 /** @description Only the orders the caller entered */
                 mine?: boolean;
+                /** @description Only the orders this user entered (owner 2026-12-26) */
+                createdById?: number;
                 channel?: "ADMIN" | "CUSTOMER_APP" | "SALES_REP" | "POS" | "PHONE_AI";
                 fulfilment?: "PICKUP" | "DELIVERY";
                 paymentMethod?: "CASH" | "BANK_TRANSFER" | "CREDIT";
@@ -64660,6 +64689,36 @@ export interface operations {
             };
         };
     };
+    SalesPipelines_authors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesPipelineAuthor"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     SalesPipelines_cards: {
         parameters: {
             query?: {
@@ -64670,6 +64729,8 @@ export interface operations {
                 warehouseId?: number;
                 /** @description Only the orders the caller entered */
                 mine?: boolean;
+                /** @description Only the orders this user entered (owner 2026-12-26) */
+                createdById?: number;
                 channel?: "ADMIN" | "CUSTOMER_APP" | "SALES_REP" | "POS" | "PHONE_AI";
                 fulfilment?: "PICKUP" | "DELIVERY";
                 paymentMethod?: "CASH" | "BANK_TRANSFER" | "CREDIT";

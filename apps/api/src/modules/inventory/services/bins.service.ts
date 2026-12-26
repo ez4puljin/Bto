@@ -7,6 +7,7 @@ import {
   type BinType,
   binCodeRange,
   isBinCode,
+  NO_SHELF_CODE,
   normalizeBinCode,
   type UserBinType,
 } from '@tugeel/shared/inventory';
@@ -73,8 +74,6 @@ export interface BinRangeResult {
 /** Shelves are made in wholesale warehouses and the store; vehicles and TRANSIT hold only system bins. */
 const SHELF_WAREHOUSE_KINDS: readonly Warehouse['kind'][] = ['WHOLESALE', 'STORE'];
 const RESERVED_CODES: ReadonlySet<string> = new Set(BIN_TYPES);
-/** Code of the shelf opening stock without a shelf goes to (ADR-0036 #5). */
-export const NO_SHELF_CODE = 'NOSHELF';
 
 /**
  * Bins (architecture §5.1, owner 2026-10-11): shelves are numbered like their labels (A-01-03) and

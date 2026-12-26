@@ -15,6 +15,7 @@ import { type AuthContext, CurrentUser, RequirePermission } from '../../identity
 import {
   SalesArchivedDto,
   SalesOrderFiltersQueryDto,
+  SalesPipelineAuthorDto,
   SalesPipelineCopyRequestDto,
   SalesPipelineDto,
   SalesPipelineRequestDto,
@@ -125,6 +126,17 @@ export class SalesPipelinesController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<SalesPipelineDto> {
     return toPipelineDto(await this.pipelines.get(ctx, id));
+  }
+
+  /** Who entered its orders, with how many of theirs stand on the board. */
+  @Get(':id/authors')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: [SalesPipelineAuthorDto] })
+  async authors(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<SalesPipelineAuthorDto[]> {
+    return this.queries.authors(ctx, id);
   }
 
   /** The cards of the pipeline's visible stages, each in its sort, with counts and totals. */
