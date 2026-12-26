@@ -234,6 +234,42 @@ export const orderOf = (card: Schemas['SalesOrderCard']): Schemas['SalesOrderDet
   cancelReason: null,
 });
 
+/** An order's part of a batch's product, still to be prepared. */
+export const batchShare = (
+  orderId: number,
+  lineId: number,
+  qtyBase: string,
+  fields: Partial<Schemas['SalesBatchShare']> = {},
+): Schemas['SalesBatchShare'] => ({
+  orderId,
+  lineId,
+  qtyBase,
+  qtyApproved: qtyBase,
+  qtyPicked: null,
+  qtyPickedBefore: null,
+  qty: qtyBase,
+  unitName: 'ш',
+  freeQtyBase: null,
+  ...fields,
+});
+export const batchProduct = (
+  productId: number,
+  productName: string,
+  shares: Schemas['SalesBatchShare'][],
+): Schemas['SalesBatchProduct'] => {
+  const total = String(shares.reduce((sum, share) => sum + Number(share.qtyBase), 0));
+  return {
+    productId,
+    productSku: `90${productId}`,
+    productName,
+    baseUnitName: 'ш',
+    qtyBase: total,
+    qtyApproved: total,
+    qtyPicked: null,
+    shares,
+  };
+};
+
 export const ROW: Schemas['SalesOrderSummary'] = {
   id: 5,
   number: '20261015_0005',

@@ -246,7 +246,8 @@ function WarehouseEditor({
                 {t('sales.batch.edit.ordered')}
               </th>
               <th className="px-2 py-1.5 text-right font-medium">{t('sales.batch.edit.picked')}</th>
-              <th className="w-px px-2 py-1.5" />
+              {/* Room for the longer of its two words: the counts stay put when it is pressed. */}
+              <th className="w-30 px-2 py-1.5" />
             </tr>
           </thead>
           {rows.map((row, index) => (
@@ -362,7 +363,7 @@ function ProductRows({
             <span className="font-mono text-xs">{formatQty(product.qtyPicked ?? '0')}</span>
           )}
         </td>
-        <td className="py-1 pr-2 text-right">
+        <td className="py-1 pr-2">
           {open.length > 0 ? (
             <Button
               type="button"

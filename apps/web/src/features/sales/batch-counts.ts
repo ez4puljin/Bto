@@ -24,14 +24,12 @@ export interface CountRow {
   parts: Decimal[] | null;
 }
 
+const PLAIN_NUMBER = /^(\d+\.?\d*|\.\d+)$/;
+
 export function parseCount(text: string | undefined): Decimal | null {
-  try {
-    // Commas and spaces only group thousands («1,200» is 1200); the decimal point is «.».
-    const parsed = new Decimal((text ?? '').replace(/[,\s]/g, ''));
-    return parsed.isNeg() || !parsed.isFinite() ? null : parsed;
-  } catch {
-    return null;
-  }
+  // Commas and spaces only group thousands («1,200» is 1200); the decimal point is «.».
+  const plain = (text ?? '').replace(/[,\s]/g, '');
+  return PLAIN_NUMBER.test(plain) ? new Decimal(plain) : null;
 }
 
 /** The count spread over the shares in order: each up to its ordered quantity, the rest to the last. */

@@ -69,6 +69,10 @@ import { WorkPanel } from './work-panel';
 /** The open order's section as the address names it: the first one is not named. */
 const tabParam = (section: PanelTab) => (section === 'overview' ? null : section);
 
+/** The address for another board: the employee chosen on this one is not looked for there. */
+const withoutAuthor = (params: URLSearchParams) =>
+  writeOrderFilters(params, { ...readOrderFilters(params), author: undefined });
+
 /**
  * «Борлуулалт» → «Агуулахын борлуулалт» (ADR-0057 #7, after erxes Deals): the pipelines as tabs
  * with their unfinished orders counted (ADR-0404), or as a list on the left for whoever opens it,
@@ -180,9 +184,8 @@ export function SalesWorkPage() {
   const choose = (id: number) => {
     edit((next) => {
       // The stage and the employee are this pipeline's own.
-      const narrowed = writeOrderFilters(
+      const narrowed = withoutAuthor(
         writeListFilters(next, { ...readListFilters(next), stageId: undefined }),
-        { ...readOrderFilters(next), author: undefined },
       );
       narrowed.set('pipeline', String(id));
       if (narrowed.get('view') === 'overview') narrowed.delete('view');
@@ -235,22 +238,26 @@ export function SalesWorkPage() {
       return cleared;
     });
   };
+  const currentId = current?.id ?? null;
   /** The URL names the open order by its number and shows its pipeline. */
   const shown = useCallback(
     (order: SalesOrder) => {
       if (order.number) setKnown({ number: order.number, id: order.id });
       setParams(
         (previous) => {
-          const next = new URLSearchParams(previous);
+          let next = new URLSearchParams(previous);
           if (next.get('order') === null) return previous;
           if (order.number) next.set('order', order.number);
-          if (order.pipelineId !== null) next.set('pipeline', String(order.pipelineId));
+          if (order.pipelineId !== null) {
+            next.set('pipeline', String(order.pipelineId));
+            if (order.pipelineId !== currentId) next = withoutAuthor(next);
+          }
           return next.toString() === previous.toString() ? previous : next;
         },
         { replace: true },
       );
     },
-    [setParams],
+    [currentId, setParams],
   );
   /** What the board or the list shows, as the API takes it. */
   const exportQuery = (): ListQuery => {

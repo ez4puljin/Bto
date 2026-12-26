@@ -81,10 +81,10 @@ export function shelfCodeOf(infos: readonly BatchPickInfo[], productId: number):
 const SHEET_COLLATOR = new Intl.Collator('en');
 
 /**
- * A warehouse's products as its picking sheet lists them, by shelf and then by name — on paper and
- * in «Бараа засах» alike, where the counts are typed down the sheet (owner 2026-12-26). The common
- * «Тавиургүй» is no place to walk to: goods there stand with those that have no shelf, so stock
- * running out between the print and the typing moves nothing.
+ * A warehouse's products as its picking sheet lists them: shelf by shelf, then those without one,
+ * by name — on paper and in «Бараа засах» alike, where the counts are typed down the sheet (owner
+ * 2026-12-26). The common «Тавиургүй» is no place to walk to: goods there stand with those that
+ * have no shelf, so stock running out between the print and the typing moves nothing.
  */
 export function inSheetOrder<T extends { productId: number; productName: string }>(
   products: readonly T[],
@@ -97,6 +97,7 @@ export function inSheetOrder<T extends { productId: number; productName: string 
   return placed
     .sort(
       (a, b) =>
+        (a.shelf === '' ? 1 : 0) - (b.shelf === '' ? 1 : 0) ||
         SHEET_COLLATOR.compare(a.shelf, b.shelf) ||
         SHEET_COLLATOR.compare(a.product.productName, b.product.productName) ||
         a.product.productId - b.product.productId,

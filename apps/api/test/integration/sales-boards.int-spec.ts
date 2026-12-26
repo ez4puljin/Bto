@@ -851,6 +851,74 @@ describe('sales boards', () => {
       await salesApi(app, admin).cancel(order.id, 'Тест').expect(200);
   });
 
+  it('names who entered a board’s orders and filters by one of them (owner 2026-12-26)', async () => {
+    const lane = (
+      await api(admin)
+        .createPipeline({
+          boardId,
+          name: 'Оруулсан хүнээр',
+          visibility: 'PUBLIC',
+          ownOrdersOnly: true,
+          roles: { VIEW: [], MANAGE: [], ALL_ORDERS: [roleIds.accountant] },
+          stages: [stageBody('Ирсэн', 'NONE')],
+        })
+        .expect(201)
+    ).body as PipelineJson;
+    const draft = (token: string) =>
+      salesApi(app, token).draft(
+        orderBody(shop.id, [{ productUnitId: pcs(water), qty: '1' }], { pipelineId: lane.id }),
+      );
+    const first = await draft(office);
+    const second = await draft(office);
+    const third = await draft(office2);
+    const enteredBy = async (order: OrderJson) =>
+      (
+        await sql.query<{ id: number }>(
+          'SELECT created_by::int AS id FROM sales_orders WHERE id = $1',
+          [order.id],
+        )
+      ).rows[0]?.id ?? 0;
+    const [one, two] = [await enteredBy(first), await enteredBy(third)];
+    const authors = async (token: string) =>
+      (
+        (
+          await http()
+            .get(`/api/v1/sales-pipelines/${lane.id}/authors`)
+            .set(bearer(token))
+            .expect(200)
+        ).body as { id: number; name: string; orders: number }[]
+      ).map((author) => [author.id, author.orders]);
+    expect(await authors(accountant)).toEqual([
+      [one, 2],
+      [two, 1],
+    ]);
+    // Nobody is told of orders they may not see, nor finds them by their author.
+    expect(await authors(office)).toEqual([[one, 2]]);
+    const cardsBy = async (token: string, createdById: number) =>
+      (await api(token).cards(lane.id, { createdById })).flatMap((entry) =>
+        entry.cards.map((card) => card.id),
+      );
+    expect(await cardsBy(accountant, one)).toEqual([second.id, first.id]);
+    expect(await cardsBy(office, two)).toEqual([]);
+    const listed = await api(accountant).list({ pipeline: lane.id, createdById: two });
+    expect(listed.data.map((row) => row.id)).toEqual([third.id]);
+    // With nothing on the board any more they stay a choice for a while: the archive is searched.
+    await salesApi(app, admin).cancel(third.id, 'Тест').expect(200);
+    await http().post(`/api/v1/sales-orders/${third.id}/archive`).set(bearer(admin)).expect(200);
+    expect(await authors(accountant)).toEqual([
+      [one, 2],
+      [two, 0],
+    ]);
+    await sql.query(
+      `UPDATE sales_orders SET created_at = now() - interval '91 days' WHERE id = $1`,
+      [third.id],
+    );
+    expect(await authors(accountant)).toEqual([[one, 2]]);
+    await http().get('/api/v1/sales-pipelines/999999/authors').set(bearer(admin)).expect(404);
+    for (const order of [first, second])
+      await salesApi(app, admin).cancel(order.id, 'Тест').expect(200);
+  });
+
   it('hides a stage from a role, a boards manager too, except the pipeline’s own keepers (ADR-0387)', async () => {
     const own = (
       await api(admin)

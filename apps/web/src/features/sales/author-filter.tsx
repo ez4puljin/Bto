@@ -34,6 +34,10 @@ export function AuthorFilter({
       onChange={(event) => onChange(Number.parseInt(event.target.value, 10) || undefined)}
     >
       <option value="">{t('sales.work.allAuthors')}</option>
+      {/* Not read yet, or none of this board's: the pill still says that it narrows. */}
+      {value !== undefined && !offered.some((author) => author.id === value) ? (
+        <option value={value}>{t('sales.work.author')}</option>
+      ) : null}
       {offered.map((author) => (
         <option key={author.id} value={author.id}>
           {author.orders > 0

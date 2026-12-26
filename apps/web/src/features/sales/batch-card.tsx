@@ -294,7 +294,8 @@ export function BatchCard({
           })}
         </ul>
       ) : null}
-      {total.gt(0) ? (
+      {/* Not the batch's total while some of its orders are not shown. */}
+      {total.gt(0) && hidden === 0 ? (
         <div className="mt-2 flex items-center justify-between text-xs">
           <span className="text-muted-foreground">{t('sales.boards.card.total')}</span>
           <span className="font-mono text-sm font-semibold">{formatTugrik(total.toFixed(0))}</span>

@@ -57,4 +57,14 @@ describe('order filters', () => {
     });
     expect(orderFilterQuery({}, ' ')).toEqual({});
   });
+
+  it('carry who entered the order apart from the filter menu: it stands on the bar itself', () => {
+    const filters = readOrderFilters(new URLSearchParams('pipeline=6&a=8&m=1'));
+    expect(filters).toEqual({ author: 8, mine: true });
+    expect(activeOrderFilters(filters)).toEqual(['mine']);
+    expect(orderFilterQuery(filters, '')).toEqual({ createdById: 8, mine: true });
+    expect(writeOrderFilters(new URLSearchParams('pipeline=6&a=8'), {}).toString()).toBe(
+      'pipeline=6',
+    );
+  });
 });
