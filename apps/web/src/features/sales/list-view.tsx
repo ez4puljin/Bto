@@ -185,7 +185,8 @@ export function ListView({
   columns: ListColumns;
   /** The order open in the panel: its row is tinted. */
   openId?: number | null;
-  onOpen: (orderId: number) => void;
+  /** An order opened, with the orders the list shows: the panel steps through them. */
+  onOpen: (orderId: number, around: readonly number[]) => void;
   onCount?: (count: number | null) => void;
   /** Offered by the empty list while filters narrow it. */
   onClearFilters?: () => void;
@@ -202,6 +203,11 @@ export function ListView({
   const orders = useOrderList(query);
   const rows = orders.data?.pages.flatMap((page) => page.data) ?? [];
   const total = orders.data?.pages[0]?.total ?? null;
+  const open = (orderId: number) =>
+    onOpen(
+      orderId,
+      rows.map((row) => row.id),
+    );
   useEffect(() => {
     onCount?.(total);
   }, [total, onCount]);
@@ -249,13 +255,13 @@ export function ListView({
                 .filter(Boolean)
                 .join(' · ');
               return (
-                <ButtonRow key={row.id} selected={row.id === openId} onOpen={() => onOpen(row.id)}>
+                <ButtonRow key={row.id} selected={row.id === openId} onOpen={() => open(row.id)}>
                   {shown('number') ? (
                     <TableCell className="font-mono">
                       <button
                         type="button"
                         className="font-medium underline-offset-4 hover:underline"
-                        onClick={() => onOpen(row.id)}
+                        onClick={() => open(row.id)}
                       >
                         {title}
                       </button>

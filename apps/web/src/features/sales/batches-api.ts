@@ -16,11 +16,13 @@ export type BatchPickInfo = Schemas['SalesBatchPickInfo'];
 
 const BATCH_KEY = (id: number) => [...SALES_KEYS.all, 'batches', id] as const;
 
-export function useSalesBatch(id: number | null) {
+/** `fresh`: read again as the screen opens, whatever an earlier one kept (a sheet to print). */
+export function useSalesBatch(id: number | null, options: { fresh?: boolean } = {}) {
   const api = useApiClient();
   return useQuery({
     queryKey: BATCH_KEY(id ?? 0),
     enabled: id !== null && id > 0,
+    ...(options.fresh ? { refetchOnMount: 'always' as const } : {}),
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/sales-batches/{id}', {

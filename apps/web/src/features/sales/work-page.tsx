@@ -40,6 +40,7 @@ import {
   readOrderFilters,
   writeOrderFilters,
 } from './order-filters';
+import { MoveDialogs, MoveFailures } from './move-dialogs';
 import { OrderFinder } from './order-finder';
 import { OrderPanel } from './order-panel';
 import { type PanelTab, parsePanelTab } from './order-panel-tabs';
@@ -49,17 +50,25 @@ import {
   useOrderIdByNumber,
   useOrdersExport,
   usePipeline,
+  usePipelineCounts,
+  usePrefetchPipeline,
   useStageCards,
 } from './pipelines-api';
 import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
-import { WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
+import { useMover } from './use-mover';
+import { orderTabOf, WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
 import { pipelinesByKind } from './pipeline-kinds';
+import { PipelineTabs } from './pipeline-tabs';
 import { WorkPanel } from './work-panel';
 
+/** The open order's section as the address names it: the first one is not named. */
+const tabParam = (section: PanelTab) => (section === 'overview' ? null : section);
+
 /**
- * «Борлуулалт» → «Агуулахын борлуулалт» (ADR-0057 #7, after erxes Deals): the boards and their
- * pipelines on the left, the chosen pipeline as a board of stages or as a list, one bar above with
+ * «Борлуулалт» → «Агуулахын борлуулалт» (ADR-0057 #7, after erxes Deals): the pipelines as tabs
+ * with their unfinished orders counted (ADR-0404), or as a list on the left for whoever opens it,
+ * the chosen pipeline as a board of stages or as a list, one bar above with
  * the search, the filters (the list's own pills too), the count and the view. The URL keeps the
  * pipeline (`?pipeline=`), the view (`?view=`) and every filter; the last pipeline, view and panel
  * are remembered per user in this browser. An open order (`?order=&tab=`) and the create dialog
@@ -106,6 +115,8 @@ export function SalesWorkPage() {
     view === 'BOARD' && !showsOverview ? (current?.id ?? null) : null,
     query,
   );
+  const counts = usePipelineCounts();
+  const readAhead = usePrefetchPipeline(query);
   const [listCount, setListCount] = useState<number | null>(null);
   const orderParam = params.get('order') ?? '';
   // Digits: an id (an old link); anything else: the order's number.
@@ -127,6 +138,10 @@ export function SalesWorkPage() {
   const creating = canCreate && params.get('new') === '1';
   const newStage = Number.parseInt(params.get('stage') ?? '', 10) || null;
   const [configuring, setConfiguring] = useState(false);
+  // The orders the open one stood among when it was opened: a moved card keeps its place there.
+  const [around, setAround] = useState<readonly number[]>([]);
+  // One for the board and the open order, whichever pipeline is shown (ADR-0404).
+  const mover = useMover();
 
   /** Rewrites the URL in place (filters, the open order, the dialog): no new history entry. */
   const edit = (change: (next: URLSearchParams) => URLSearchParams | void) =>
@@ -144,8 +159,16 @@ export function SalesWorkPage() {
         else next.set(key, value);
       }
     });
-  const openOrder = (id: number, section: PanelTab | null = null) =>
-    setMany({ order: String(id), tab: section, new: null, stage: null });
+  const openOrder = (id: number, section: PanelTab = prefs.orderTab) =>
+    setMany({ order: String(id), tab: tabParam(section), new: null, stage: null });
+  const openAmong = (id: number, orders: readonly number[]) => {
+    setAround(orders);
+    openOrder(id);
+  };
+  const openAlone = (id: number, section?: PanelTab) => {
+    setAround([]);
+    openOrder(id, section);
+  };
   const choose = (id: number) => {
     edit((next) => {
       const narrowed = writeListFilters(next, { ...readListFilters(next), stageId: undefined });
@@ -236,61 +259,88 @@ export function SalesWorkPage() {
     });
   const count =
     view === 'BOARD' ? (cards.data ?? []).reduce((sum, stage) => sum + stage.count, 0) : listCount;
+  // The list on the left is folded: the pipelines are tabs in its place (ADR-0404), and a select
+  // on a window without room for them.
+  const tabbed = pipelines.length > 0 && (!prefs.panelOpen || showsOverview);
+  // A laptop's width goes to the tabs: the settings keep their mark, and their name for a reader.
+  const settingsLabel = tabbed ? 'xl:max-[112rem]:sr-only' : undefined;
+  const pipelineSelect = (
+    <NativeSelect
+      variant="filter"
+      active={false}
+      aria-label={t('sales.work.choosePipeline')}
+      value={showsOverview ? 'overview' : (current?.id ?? '')}
+      onChange={(event) => {
+        if (event.target.value === 'overview') openOverview();
+        else choose(Number.parseInt(event.target.value, 10));
+      }}
+    >
+      {canOverview ? <option value="overview">{t('sales.overview.title')}</option> : null}
+      {boards.flatMap((entry) =>
+        pipelinesByKind(entry.pipelines).map((group) => (
+          <optgroup
+            key={`${entry.id}-${group.kind}`}
+            label={t('sales.work.kindGroup', {
+              board: entry.name,
+              kind: t(`sales.work.kinds.${group.kind}`),
+            })}
+          >
+            {group.pipelines.map((option) => {
+              const open = counts.get(option.id);
+              return (
+                <option key={option.id} value={option.id}>
+                  {open
+                    ? t('sales.work.pipelineOption', { name: option.name, count: open })
+                    : option.name}
+                </option>
+              );
+            })}
+          </optgroup>
+        )),
+      )}
+    </NativeSelect>
+  );
 
   return (
     <div className="space-y-2">
       <PageHeader
         dense
         title={showsOverview ? t('sales.overview.title') : (current?.name ?? t('sales.work.title'))}
+        switcher={
+          tabbed ? (
+            <>
+              <PipelineTabs
+                className="hidden xl:flex"
+                boards={boards}
+                current={showsOverview ? 'overview' : (current?.id ?? null)}
+                counts={counts}
+                onChoose={choose}
+                onOverview={canOverview ? openOverview : undefined}
+                onNear={readAhead}
+              />
+              <div className="xl:hidden">{pipelineSelect}</div>
+            </>
+          ) : undefined
+        }
         meta={
           pipelines.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               {/* The group, unless it reads as the pipeline already. */}
-              {board && !showsOverview && board.name !== current?.name ? (
-                <span>{board.name}</span>
-              ) : null}
-              {/* Phones, and a desktop whose panel is folded away, switch pipelines here. */}
-              <NativeSelect
-                variant="filter"
-                active={false}
-                className={prefs.panelOpen && !showsOverview ? 'lg:hidden' : undefined}
-                aria-label={t('sales.work.choosePipeline')}
-                value={showsOverview ? 'overview' : (current?.id ?? '')}
-                onChange={(event) => {
-                  if (event.target.value === 'overview') openOverview();
-                  else choose(Number.parseInt(event.target.value, 10));
-                }}
-              >
-                {canOverview ? (
-                  <option value="overview">
-                    {t(showsOverview ? 'sales.overview.choose' : 'sales.overview.title')}
-                  </option>
-                ) : null}
-                {boards.flatMap((entry) =>
-                  pipelinesByKind(entry.pipelines).map((group) => (
-                    <optgroup
-                      key={`${entry.id}-${group.kind}`}
-                      label={t('sales.work.kindGroup', {
-                        board: entry.name,
-                        kind: t(`sales.work.kinds.${group.kind}`),
-                      })}
-                    >
-                      {group.pipelines.map((option) => (
-                        <option key={option.id} value={option.id}>
-                          {option.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )),
-                )}
-              </NativeSelect>
+              {board && board.name !== current?.name ? <span>{board.name}</span> : null}
+              <div className="lg:hidden">{pipelineSelect}</div>
             </div>
           ) : null
         }
         actions={
           <>
             {canOverview && !showsOverview ? (
-              <Button variant="outline" size="sm" onClick={openOverview}>
+              <Button
+                variant="outline"
+                size="sm"
+                // Among the tabs already.
+                className={tabbed ? 'xl:hidden' : undefined}
+                onClick={openOverview}
+              >
                 <Gauge />
                 {t('sales.overview.title')}
               </Button>
@@ -299,15 +349,21 @@ export function SalesWorkPage() {
               <Button asChild variant="outline" size="sm">
                 <Link
                   to={board ? `/sales/boards/settings?board=${board.id}` : '/sales/boards/settings'}
+                  title={t('sales.work.settings')}
                 >
                   <Settings2 />
-                  {t('sales.work.settings')}
+                  <span className={settingsLabel}>{t('sales.work.settings')}</span>
                 </Link>
               </Button>
             ) : pipeline.data?.canManage ? (
-              <Button variant="outline" size="sm" onClick={() => setConfiguring(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                title={t('sales.work.settings')}
+                onClick={() => setConfiguring(true)}
+              >
                 <Settings2 />
-                {t('sales.work.settings')}
+                <span className={settingsLabel}>{t('sales.work.settings')}</span>
               </Button>
             ) : null}
             {canCreate && current ? (
@@ -343,6 +399,8 @@ export function SalesWorkPage() {
               className="hidden lg:block"
               boards={boards}
               pipelineId={current.id}
+              counts={counts}
+              onNear={readAhead}
               onOverview={canOverview ? openOverview : undefined}
               onChoose={choose}
               onHide={() => update({ panelOpen: false })}
@@ -352,13 +410,16 @@ export function SalesWorkPage() {
             <div className="min-w-0 flex-1">
               <BoardOverview
                 onOpenBoard={openBoard}
-                onOpenOrder={(order) =>
+                onOpenOrder={(order) => {
+                  setAround([]);
+                  const section = tabParam(prefs.orderTab);
                   setParams({
                     view: 'board',
                     pipeline: String(order.pipelineId),
                     order: order.number ?? String(order.id),
-                  })
-                }
+                    ...(section ? { tab: section } : {}),
+                  });
+                }}
               />
             </div>
           ) : (
@@ -421,6 +482,8 @@ export function SalesWorkPage() {
                   </Button>
                 ) : null}
                 <SearchField
+                  // A till PC's window keeps the bar on one row.
+                  className="sm:w-60 xl:w-72"
                   aria-label={t('sales.work.search')}
                   placeholder={t('sales.work.search')}
                   value={search}
@@ -429,7 +492,7 @@ export function SalesWorkPage() {
                     setMany({ q: event.target.value.trim() || null });
                   }}
                 />
-                <OrderFinder onOpen={(id) => openOrder(id)} />
+                <OrderFinder onOpen={(id) => openAlone(id)} />
                 <OrderFilterMenu
                   filters={filters}
                   onChange={(next) => edit((previous) => writeOrderFilters(previous, next))}
@@ -442,12 +505,18 @@ export function SalesWorkPage() {
                   />
                 ) : null}
               </FilterBar>
+              {mover.failures.length > 0 ? (
+                <div className="mb-3">
+                  <MoveFailures mover={mover} />
+                </div>
+              ) : null}
               {view === 'BOARD' && pipeline.data ? (
                 <BoardView
                   pipeline={pipeline.data}
                   filters={query}
+                  mover={mover}
                   canCreate={canCreate}
-                  onOpen={(id) => openOrder(id)}
+                  onOpen={openAmong}
                   onNew={(stageId) => setMany({ new: '1', stage: String(stageId) })}
                   onShowStage={showStage}
                 />
@@ -459,7 +528,7 @@ export function SalesWorkPage() {
                   own={listFilters}
                   columns={columns}
                   openId={openId}
-                  onOpen={(id) => openOrder(id)}
+                  onOpen={openAmong}
                   onCount={setListCount}
                   onClearFilters={narrowed ? clearFilters : undefined}
                 />
@@ -470,17 +539,25 @@ export function SalesWorkPage() {
       ) : null}
       <OrderPanel
         orderId={openId}
+        around={around}
+        mover={mover}
         tab={tab}
-        onTab={(next) => setMany({ tab: next === 'overview' ? null : next })}
+        onTab={(next) => {
+          setMany({ tab: tabParam(next) });
+          const section = orderTabOf(next);
+          if (section) update({ orderTab: section });
+        }}
+        onStep={(id) => openOrder(id, tab)}
         onClose={() => setMany({ order: null, tab: null })}
         onShown={shown}
       />
+      <MoveDialogs mover={mover} />
       <OrderCreateDialog
         open={creating}
         pipelineId={current?.id ?? null}
         stageId={newStage}
         onClose={() => setMany({ new: null, stage: null })}
-        onCreated={(id) => openOrder(id, 'products')}
+        onCreated={(id) => openAlone(id, 'products')}
       />
       {configuring && current ? (
         <SheetFor

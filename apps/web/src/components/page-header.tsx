@@ -23,7 +23,7 @@ export interface Crumb {
  * `compact` (the reports' paper pages, whose paper carries the visible title as the page's h1):
  * one row of the breadcrumb with ☆ and the actions; the title only names the tab.
  * `dense` (a document window, whose lines should start high): the breadcrumb, a smaller title, the
- * meta and the actions on one row.
+ * meta and the actions on one row; a `switcher` stands in place of the title.
  */
 export function PageHeader({
   title,
@@ -35,6 +35,7 @@ export function PageHeader({
   crumbs = [],
   compact = false,
   dense = false,
+  switcher,
 }: {
   title: string;
   meta?: ReactNode;
@@ -50,6 +51,12 @@ export function PageHeader({
   compact?: boolean;
   /** The breadcrumb, a smaller title, the meta and the actions on one row. */
   dense?: boolean;
+  /**
+   * With `dense`: the page's own switch between what it shows, naming the one shown, in place of
+   * the title and the meta (the title stays for screen readers). From 1280px it has the whole row
+   * beside the actions, the breadcrumb's too.
+   */
+  switcher?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
@@ -112,7 +119,12 @@ export function PageHeader({
     return (
       <div className="mb-2 flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1">
         {shown.length > 0 ? (
-          <div className="flex min-w-0 items-center gap-1 print:hidden">
+          <div
+            className={cn(
+              'flex min-w-0 items-center gap-1 print:hidden',
+              switcher ? 'xl:hidden' : undefined,
+            )}
+          >
             {linked ? (
               <nav aria-label={t('shell.breadcrumb')}>
                 <ol className={listClass}>{items}</ol>
@@ -126,13 +138,21 @@ export function PageHeader({
             />
           </div>
         ) : null}
-        <h1 className="text-lg leading-tight font-semibold tracking-tight">{title}</h1>
-        {trail?.exact ? <FavoriteToggle path={trail.item.to} /> : null}
-        {meta ? (
-          <div className="ml-1.5 flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground">
-            {meta}
-          </div>
-        ) : null}
+        <h1 className={switcher ? 'sr-only' : 'text-lg leading-tight font-semibold tracking-tight'}>
+          {title}
+        </h1>
+        {switcher ? (
+          <div className="min-w-0 xl:flex-1 print:hidden">{switcher}</div>
+        ) : (
+          <>
+            {trail?.exact ? <FavoriteToggle path={trail.item.to} /> : null}
+            {meta ? (
+              <div className="ml-1.5 flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground">
+                {meta}
+              </div>
+            ) : null}
+          </>
+        )}
         {actions ? (
           <div className="ml-auto flex flex-wrap items-center gap-2 print:hidden">{actions}</div>
         ) : null}

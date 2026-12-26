@@ -19,6 +19,16 @@ import { PICK_TONES } from './pick-tones';
 import { type PickPart, usePickers, useSalesMutations } from './pipelines-api';
 import { usePickerSelf } from './use-picker-self';
 
+/** Enter goes down to the next line's count, and from the last one to «Батлах» (ADR-0404). */
+function toNextCount(field: HTMLElement) {
+  const part = field.closest('[data-slot=list-card]');
+  const counts = [...(part?.querySelectorAll<HTMLElement>('[data-pick-count]') ?? [])];
+  const next = counts[counts.indexOf(field) + 1];
+  if (next) next.focus();
+  // Always in view (the part's header sticks): the lines stay where they are.
+  else part?.querySelector<HTMLElement>('[data-pick-confirm]')?.focus({ preventScroll: true });
+}
+
 /** The picked count and shelf of one line, typed by the keeper confirming that warehouse's part. */
 export function PickDraftCell({ line, drafts }: { line: SalesOrderLine; drafts: PickDrafts }) {
   const { t } = useTranslation();
@@ -27,11 +37,19 @@ export function PickDraftCell({ line, drafts }: { line: SalesOrderLine; drafts: 
     <div className="flex flex-col items-end gap-1">
       <div className="flex items-center gap-1">
         <Input
+          data-pick-count
           aria-label={`${t('sales.pick.qty')}: ${line.productName}`}
           inputMode="decimal"
           className="w-20 text-right font-mono"
           value={draft?.qty ?? ''}
           onChange={(event) => drafts.set(line.id, { qty: event.target.value })}
+          // The count stands filled in: what is typed takes its place.
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            toNextCount(event.currentTarget);
+          }}
         />
         <Button
           type="button"
@@ -89,7 +107,8 @@ export function PickDiff({ line, picked }: { line: SalesOrderLine; picked: strin
 /**
  * A warehouse's part as the products table heads its lines (ADR-0126 #2, the owner's one tab):
  * its tone and status, the picker, and the actions — a keeper takes it, a lead hands it over or
- * opens it again, the picker confirms the counts typed in the rows below.
+ * opens it again, the picker confirms the counts typed in the rows below. A keeper confirms their
+ * own warehouse's part without taking it first (ADR-0404).
  */
 export function PartGroupHeader({
   order,
@@ -113,6 +132,7 @@ export function PartGroupHeader({
   const canTake = canPick && part.status === 'OPEN' && self.writes(part.warehouseId);
   const missing = BINS_SOON ? 0 : lines.filter((line) => !drafts?.drafts[line.id]?.binId).length;
   const tone = PICK_TONES[part.status];
+  const sending = mutations.takePart.isPending || mutations.pickPart.isPending;
   const run = (work: () => Promise<unknown>, done: string) =>
     void action.run(async () => {
       await work();
@@ -121,116 +141,122 @@ export function PartGroupHeader({
   // More than ordered is picked as it is (owner 2026-12-07, 2026-12-08): the ordered quantity
   // stays, the difference shows under the count and the sale bills what was picked.
   const confirm = () => {
+    const place = { orderId: order.id, warehouseId: part.warehouseId };
+    const counts = lines.map((line) => ({
+      lineId: line.id,
+      qty: drafts?.drafts[line.id]?.qty.trim() || '0',
+      // 0: no shelf (a product with no stock has none); the server needs one only for a count.
+      binId: Number.parseInt(drafts?.drafts[line.id]?.binId ?? '', 10) || 0,
+    }));
     run(async () => {
-      await mutations.pickPart.mutateAsync({
-        orderId: order.id,
-        warehouseId: part.warehouseId,
-        key,
-        lines: lines.map((line) => ({
-          lineId: line.id,
-          qty: drafts?.drafts[line.id]?.qty.trim() || '0',
-          // 0: no shelf (a product with no stock has none); the server needs one only for a count.
-          binId: Number.parseInt(drafts?.drafts[line.id]?.binId ?? '', 10) || 0,
-        })),
-      });
+      // Nobody's part becomes theirs first, as the server asks: the order says who prepared it.
+      if (part.status === 'OPEN') await mutations.takePart.mutateAsync(place);
+      await mutations.pickPart.mutateAsync({ ...place, key, lines: counts });
       // The next confirmation (after a reopen) is a new request.
       setKey(randomUuid());
     }, t('sales.pick.done'));
   };
   return (
-    <div className={cn('border-b border-border px-4 py-2', tone.row)} data-part={part.status}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className={cn('size-2.5 shrink-0 rounded-full', tone.dot)} aria-hidden />
-          <h3 className="text-sm font-semibold">{part.warehouseName}</h3>
-          <PickStatusBadge part={part} />
-          <span className="text-[0.8125rem] text-muted-foreground">
-            {t('sales.pick.lineCount', { count: lines.length })}
-          </span>
+    // Stays over its lines while they scroll: «Батлах» is in reach from the last of forty. The
+    // offset is the panel's own padding, as at its foot.
+    <div className="sticky -top-5 z-10 bg-card" data-part={part.status}>
+      <div className={cn('border-b border-border px-4 py-2', tone.row)}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className={cn('size-2.5 shrink-0 rounded-full', tone.dot)} aria-hidden />
+            <h3 className="text-sm font-semibold">{part.warehouseName}</h3>
+            <PickStatusBadge part={part} />
+            <span className="text-[0.8125rem] text-muted-foreground">
+              {t('sales.pick.lineCount', { count: lines.length })}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canTake ? (
+              <Button
+                type="button"
+                size="sm"
+                // «Батлах» beside it does both.
+                variant={drafts === null ? 'default' : 'outline'}
+                disabled={sending}
+                onClick={() =>
+                  run(
+                    () =>
+                      mutations.takePart.mutateAsync({
+                        orderId: order.id,
+                        warehouseId: part.warehouseId,
+                      }),
+                    t('sales.pick.taken'),
+                  )
+                }
+              >
+                {t('sales.pick.take')}
+              </Button>
+            ) : null}
+            {self.lead && part.status !== 'DONE' ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setAssigning((open) => !open)}
+              >
+                {t('sales.pick.assign')}
+              </Button>
+            ) : null}
+            {self.lead && part.status === 'DONE' ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={mutations.reopenPart.isPending}
+                onClick={() =>
+                  run(
+                    () =>
+                      mutations.reopenPart.mutateAsync({
+                        orderId: order.id,
+                        warehouseId: part.warehouseId,
+                      }),
+                    t('sales.pick.reopened'),
+                  )
+                }
+              >
+                {t('sales.pick.reopen')}
+              </Button>
+            ) : null}
+            {drafts !== null ? (
+              <Button
+                type="button"
+                size="sm"
+                data-pick-confirm
+                disabled={!drafts.ready || missing > 0 || sending}
+                onClick={confirm}
+              >
+                {t('sales.pick.confirm')}
+              </Button>
+            ) : null}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canTake ? (
-            <Button
-              type="button"
-              size="sm"
-              disabled={mutations.takePart.isPending}
-              onClick={() =>
-                run(
-                  () =>
-                    mutations.takePart.mutateAsync({
-                      orderId: order.id,
-                      warehouseId: part.warehouseId,
-                    }),
-                  t('sales.pick.taken'),
-                )
-              }
-            >
-              {t('sales.pick.take')}
-            </Button>
-          ) : null}
-          {self.lead && part.status !== 'DONE' ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setAssigning((open) => !open)}
-            >
-              {t('sales.pick.assign')}
-            </Button>
-          ) : null}
-          {self.lead && part.status === 'DONE' ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={mutations.reopenPart.isPending}
-              onClick={() =>
-                run(
-                  () =>
-                    mutations.reopenPart.mutateAsync({
-                      orderId: order.id,
-                      warehouseId: part.warehouseId,
-                    }),
-                  t('sales.pick.reopened'),
-                )
-              }
-            >
-              {t('sales.pick.reopen')}
-            </Button>
-          ) : null}
-          {drafts !== null ? (
-            <Button
-              type="button"
-              size="sm"
-              disabled={!drafts.ready || missing > 0 || mutations.pickPart.isPending}
-              onClick={confirm}
-            >
-              {t('sales.pick.confirm')}
-            </Button>
-          ) : null}
-        </div>
+        {assigning ? (
+          <AssignRow
+            part={part}
+            onAssign={(userId) =>
+              run(async () => {
+                await mutations.assignPart.mutateAsync({
+                  orderId: order.id,
+                  warehouseId: part.warehouseId,
+                  userId,
+                });
+                setAssigning(false);
+              }, t('sales.pick.assigned'))
+            }
+          />
+        ) : null}
+        {drafts?.ready && missing > 0 ? (
+          <p className="mt-1 text-[0.8125rem] text-warning">
+            {t('sales.pick.missingBins', { count: missing })}
+          </p>
+        ) : null}
+        <ProblemAlert problem={action.problem} />
       </div>
-      {assigning ? (
-        <AssignRow
-          part={part}
-          onAssign={(userId) =>
-            run(async () => {
-              await mutations.assignPart.mutateAsync({
-                orderId: order.id,
-                warehouseId: part.warehouseId,
-                userId,
-              });
-              setAssigning(false);
-            }, t('sales.pick.assigned'))
-          }
-        />
-      ) : null}
-      {drafts?.ready && missing > 0 ? (
-        <p className="mt-1 text-[0.8125rem] text-warning">
-          {t('sales.pick.missingBins', { count: missing })}
-        </p>
-      ) : null}
-      <ProblemAlert problem={action.problem} />
     </div>
   );
 }

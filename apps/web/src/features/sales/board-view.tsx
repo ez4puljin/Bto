@@ -4,34 +4,11 @@ import {
   CARD_SORTS,
   LINE_EDIT_STATUSES,
   type CardSort,
-  isFinished,
   PRINT_KINDS,
   type PrintKind,
 } from '@tugeel/shared/sales';
-import {
-  AlertTriangle,
-  ArrowRightLeft,
-  Bot,
-  Layers,
-  CalendarDays,
-  ChevronsRightLeft,
-  Clock,
-  Ellipsis,
-  MessageSquareText,
-  Minus,
-  Pencil,
-  Plus,
-  Printer,
-  Truck,
-} from 'lucide-react';
-import {
-  type DragEvent,
-  type MouseEvent,
-  type RefObject,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { ChevronsRightLeft, Ellipsis, Layers, Plus, Printer } from 'lucide-react';
+import { type DragEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -56,14 +33,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
-import { formatUbMinute, formatUbTime } from '@/lib/dayjs';
-import { businessDate } from '@tugeel/shared/time';
 import { formatTugrik } from '@/lib/money';
 import { usePrintFormat } from '@/lib/print-format';
 import { problemFromError } from '@/lib/problem';
@@ -71,18 +43,14 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { BatchCard, BatchMoveDialogs, BatchPickDialog, BatchProblem } from './batch-card';
+import { BoardCard } from './board-card';
 import { BatchEditDialog } from './batch-edit-dialog';
-import { BATCH_DRAG_TYPE, columnItems } from './batch-items';
+import { columnItems } from './batch-items';
 import { useBatchMover } from './use-batch-mover';
 import { useBatchMutations } from './batches-api';
 import { LineEditDialog } from './line-edit-dialog';
-import { MoveDialogs } from './move-dialogs';
-import { OrderStatusBadge, PaymentLabel, StockLabel } from './order-badges';
-import { PICK_TONES } from './pick-tones';
 import {
-  batchPrintPath,
   type FilterQuery,
-  openPrint,
   type OrderCard,
   type SalesPipeline,
   type SalesStage,
@@ -92,26 +60,27 @@ import {
   useSalesMutations,
   useStageCards,
 } from './pipelines-api';
-import { canMoveTo } from './stage-moves';
+import { printOrders } from './print-jobs';
+import { canMoveTo, nextStages } from './stage-moves';
 import { StageMark } from './stage-mark';
 import { PLAIN_COLUMN, STAGE_TONES } from './stage-tones';
-import { useMover } from './use-mover';
+import { TickedBar } from './ticked-bar';
+import { type Mover, orderOfCard, takesMany } from './use-mover';
 import { useStageFolds } from './use-stage-folds';
+import { useTickedCards } from './use-ticked-cards';
 
 const DRAG_TYPE = 'application/x-tugeel-order';
-/** Space kept under the board, in rem as the page's bottom padding is (`pb-10`). */
-const BELOW_BOARD_REM = 2.5;
+/** Space kept under the board, in rem: the page's bottom padding (`pb-10`) less the `-mb-7` below. */
+const BELOW_BOARD_REM = 0.75;
 /** The least a fitted board takes: a stage's head and about two cards (the floor is 600px high). */
 const MIN_BOARD = 280;
-const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"]';
-/** The orders whose parts are still worked on; afterwards the card drops them. */
-const PICKING_STATUSES: readonly OrderCard['status'][] = ['CONFIRMED', 'PICKING', 'PACKED'];
 /** The orders a batch takes (ADR-0280, `BATCH_STATUSES`): before the main transaction. */
-const BATCH_JOINABLE: readonly OrderCard['status'][] = ['DRAFT', ...PICKING_STATUSES];
+const BATCH_JOINABLE: readonly OrderCard['status'][] = ['DRAFT', 'CONFIRMED', 'PICKING', 'PACKED'];
 
 /**
  * «Самбараар» (ADR-0056 #8, ADR-0057 #7): the pipeline's visible stages as columns in their own
- * sort, the cards dragged (or moved through a menu) from stage to stage; a stage header holds its
+ * sort, the cards sent on with the button at their foot, or dragged (or moved through a menu) from
+ * stage to stage, one by one or the ticked ones together (ADR-0404); a stage header holds its
  * count and total, «+» (a new order in a stage without an action) and the stage's «⋯» menu. The
  * board fits the window (ADR-0066; a tablet too, ADR-0201): each column scrolls its own cards under
  * its header and the sideways scrollbar stays in view. A pipeline has about eleven stages and
@@ -121,6 +90,7 @@ const BATCH_JOINABLE: readonly OrderCard['status'][] = ['DRAFT', ...PICKING_STAT
 export function BoardView({
   pipeline,
   filters,
+  mover,
   canCreate,
   onOpen,
   onNew,
@@ -128,8 +98,11 @@ export function BoardView({
 }: {
   pipeline: SalesPipeline;
   filters: FilterQuery;
+  /** The page's own, so a move goes on and its refusal stays when another pipeline is opened. */
+  mover: Mover;
   canCreate: boolean;
-  onOpen: (orderId: number) => void;
+  /** An order opened, with the orders of its column as they stand: the panel steps through them. */
+  onOpen: (orderId: number, around: readonly number[]) => void;
   /** «+» on a stage: a new order landing there (ADR-0059: the create dialog). */
   onNew: (stageId: number) => void;
   /** «Дахин N карт жагсаалтад»: the list view narrowed to that stage. */
@@ -144,7 +117,6 @@ export function BoardView({
   // Owner 2026-12-07: the warehouse lead edits on any stage, everyone else on a picking stage.
   const editsAnywhere = useHasPermission('sales.orders.pickLead');
   const [editing, setEditing] = useState<number | null>(null);
-  const mover = useMover();
   const stages = pipeline.stages.filter((stage) => stage.archivedAt === null && stage.canView);
   // ADR-0129: neighbours only, unless the user holds the right to jump stages and boards.
   const moveAny = useHasPermission('sales.orders.moveAny');
@@ -157,16 +129,14 @@ export function BoardView({
           .map((entry) => ({ id: entry.id, name: `${board.name} · ${entry.name}` })),
       )
     : [];
-  const allows = (fromStageId: number, to: SalesStage) => {
-    const from = live.find((entry) => entry.id === fromStageId);
-    return from ? canMoveTo(live, from, to, moveAny) : false;
-  };
+  const ticked = useTickedCards(cards.data);
   const [dragging, setDragging] = useState<{
-    orderId: number;
-    stageId: number;
+    cards: readonly OrderCard[];
+    from: SalesStage;
     /** «Ачилтаар бэлдэх» (ADR-0280): a batch dragged as one. */
-    batchId?: number;
+    batchId: number | null;
   } | null>(null);
+  const [printFormat] = usePrintFormat();
   const batchMover = useBatchMover();
   const batchMutations = useBatchMutations();
   const [picking, setPicking] = useState<{
@@ -179,7 +149,7 @@ export function BoardView({
   const [editingBatch, setEditingBatch] = useState<number | null>(null);
   const batchAction = useAction();
   const [elsewhereTarget, setElsewhereTarget] = useState<{
-    orderId: number;
+    card: OrderCard;
     pipelineId: number;
   } | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -192,20 +162,24 @@ export function BoardView({
   const board = useRef<HTMLDivElement>(null);
   const height = useBoardHeight(board);
 
+  /** Whether what is dragged may be dropped on the stage. */
+  const takes = (stage: SalesStage) =>
+    dragging !== null &&
+    canMoveTo(live, dragging.from, stage, moveAny) &&
+    (dragging.batchId !== null || dragging.cards.length === 1 || takesMany(stage));
   const dropOn = (stage: SalesStage) => (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setOver(null);
-    const batchId = Number.parseInt(event.dataTransfer.getData(BATCH_DRAG_TYPE), 10);
-    if (batchId && dragging?.batchId === batchId && allows(dragging.stageId, stage)) {
-      batchMover.start(batchId, stage, dragging.stageId);
-      setDragging(null);
+    setDragging(null);
+    if (!dragging || !takes(stage)) return;
+    const { from, batchId } = dragging;
+    const orders = dragging.cards.map(orderOfCard);
+    if (batchId !== null) {
+      batchMover.start({ id: batchId, orders, to: stage, from, live });
       return;
     }
-    const orderId = Number.parseInt(event.dataTransfer.getData(DRAG_TYPE), 10);
-    if (orderId && dragging?.orderId === orderId && allows(dragging.stageId, stage)) {
-      mover.start(orderId, stage, dragging.stageId);
-    }
-    setDragging(null);
+    // Many dropped together go on as from their bar: one question, one printout.
+    mover.start({ orders, to: stage, from, live, oneStep: orders.length > 1 });
   };
   const sort = (stage: SalesStage, value: CardSort) =>
     void action.run(async () => {
@@ -253,6 +227,11 @@ export function BoardView({
         )
       : stages;
 
+  const tickedStage = live.find((stage) => stage.id === ticked.stageId) ?? null;
+  const targetsOf = (stage: SalesStage) =>
+    stages.filter((target) => canMoveTo(live, stage, target, moveAny));
+  const nextOf = (stage: SalesStage) => nextStages(live, stage, moveAny);
+
   return (
     <>
       {problem ? (
@@ -265,216 +244,288 @@ export function BoardView({
           <BatchProblem problem={batchMover.problem} />
         </div>
       ) : null}
+      {/* The bar of the ticked cards takes its room from the columns, never covers their feet. */}
       <div
         ref={board}
         style={height === null ? undefined : { height }}
-        className="flex gap-3 overflow-x-auto overscroll-x-contain pb-3"
+        className="flex flex-col md:-mb-7"
       >
-        {searching && cards.data && shownStages.length === 0 ? (
-          <p className="px-2 py-6 text-sm text-muted-foreground">{t('sales.work.searchEmpty')}</p>
-        ) : null}
-        {shownStages.map((stage) => {
-          const column = cards.data?.find((entry) => entry.stageId === stage.id);
-          const more = column ? column.count - column.cards.length : 0;
-          // ADR-0129 #3: the columns that hold or move stock are tinted, each action marked.
-          const tone = STAGE_TONES[stage.action];
-          const count = column?.count ?? 0;
-          // Only once the cards have loaded, so the board does not jump while it loads.
-          const empty = Boolean(cards.data) && count === 0;
-          const folded = folds.isFolded(stage.id, empty);
-          const dropRefused =
-            dragging !== null &&
-            dragging.stageId !== stage.id &&
-            !(stage.canMove && allows(dragging.stageId, stage));
-          return (
-            <section
-              key={stage.id}
-              aria-label={stage.name}
-              data-over={over === stage.id ? 'true' : undefined}
-              data-action={stage.action}
-              data-folded={folded ? 'true' : undefined}
-              className={cn(
-                'flex min-h-0 flex-col rounded-xl transition-opacity data-[over=true]:ring-2 data-[over=true]:ring-ring/60',
-                folded ? 'w-11 shrink-0' : 'max-w-96 min-w-62 flex-1 p-2',
-                tone?.column || PLAIN_COLUMN,
-                dropRefused && 'opacity-40',
-              )}
-              onDragOver={(event) => {
-                if (!stage.canMove || !dragging || !allows(dragging.stageId, stage)) return;
-                event.preventDefault();
-                if (over !== stage.id) setOver(stage.id);
-              }}
-              onDragLeave={(event) => {
-                // Moving onto a child of the column is not leaving it.
-                if (
-                  event.relatedTarget instanceof Node &&
-                  event.currentTarget.contains(event.relatedTarget)
-                ) {
-                  return;
-                }
-                setOver((current) => (current === stage.id ? null : current));
-              }}
-              onDrop={stage.canMove ? dropOn(stage) : undefined}
-            >
-              {folded ? (
-                <FoldedStage
-                  stage={stage}
-                  count={count}
-                  onOpen={() => folds.setFolded(stage.id, false, empty)}
-                  onNew={
-                    canCreate && stage.action === 'NONE' && stage.canMove
-                      ? () => onNew(stage.id)
-                      : null
+        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto overscroll-x-contain pb-2">
+          {searching && cards.data && shownStages.length === 0 ? (
+            <p className="px-2 py-6 text-sm text-muted-foreground">{t('sales.work.searchEmpty')}</p>
+          ) : null}
+          {shownStages.map((stage) => {
+            const column = cards.data?.find((entry) => entry.stageId === stage.id);
+            const more = column ? column.count - column.cards.length : 0;
+            // ADR-0129 #3: the columns that hold or move stock are tinted, each action marked.
+            const tone = STAGE_TONES[stage.action];
+            const count = column?.count ?? 0;
+            // Only once the cards have loaded, so the board does not jump while it loads.
+            const empty = Boolean(cards.data) && count === 0;
+            const folded = folds.isFolded(stage.id, empty);
+            const takesDrop = takes(stage);
+            const dropRefused = dragging !== null && dragging.from.id !== stage.id && !takesDrop;
+            const targets = targetsOf(stage);
+            const next = nextOf(stage);
+            const items = columnItems(column?.cards ?? []);
+            const open = (orderId: number) =>
+              onOpen(
+                orderId,
+                items.flatMap((item) =>
+                  item.kind === 'batch' ? item.cards.map((card) => card.id) : [item.card.id],
+                ),
+              );
+            const singles = ticked.singles(stage.id);
+            const tickedHere = ticked.stageId === stage.id ? ticked.cards.length : 0;
+            return (
+              <section
+                key={stage.id}
+                aria-label={stage.name}
+                data-over={over === stage.id ? 'true' : undefined}
+                data-action={stage.action}
+                data-folded={folded ? 'true' : undefined}
+                className={cn(
+                  'flex min-h-0 flex-col rounded-xl transition-opacity data-[over=true]:ring-2 data-[over=true]:ring-ring/60',
+                  folded ? 'w-11 shrink-0' : 'max-w-96 min-w-62 flex-1 p-2',
+                  tone?.column || PLAIN_COLUMN,
+                  dropRefused && 'opacity-40',
+                )}
+                onDragOver={(event) => {
+                  if (!takesDrop) return;
+                  event.preventDefault();
+                  if (over !== stage.id) setOver(stage.id);
+                }}
+                onDragLeave={(event) => {
+                  // Moving onto a child of the column is not leaving it.
+                  if (
+                    event.relatedTarget instanceof Node &&
+                    event.currentTarget.contains(event.relatedTarget)
+                  ) {
+                    return;
                   }
-                />
-              ) : (
-                <>
-                  <header className="shrink-0 px-1.5 pt-0.5 pb-2">
-                    <div className="flex items-start gap-1">
-                      <h2
-                        className={cn(
-                          'line-clamp-2 min-w-0 flex-1 pt-0.5 text-sm leading-snug font-semibold break-words',
-                          tone?.title,
-                        )}
-                        title={stage.name}
-                      >
-                        {stage.name}
-                      </h2>
-                      {canCreate && stage.action === 'NONE' && stage.canMove ? (
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={`${t('sales.work.addHere')}: ${stage.name}`}
-                          title={`${t('sales.work.addHere')}: ${stage.name}`}
-                          onClick={() => onNew(stage.id)}
+                  setOver((current) => (current === stage.id ? null : current));
+                }}
+                onDrop={dropOn(stage)}
+              >
+                {folded ? (
+                  <FoldedStage
+                    stage={stage}
+                    count={count}
+                    onOpen={() => folds.setFolded(stage.id, false, empty)}
+                    onNew={
+                      canCreate && stage.action === 'NONE' && stage.canMove
+                        ? () => onNew(stage.id)
+                        : null
+                    }
+                  />
+                ) : (
+                  <>
+                    <header className="shrink-0 px-1.5 pt-0.5 pb-2">
+                      <div className="flex items-start gap-1">
+                        <h2
+                          className={cn(
+                            'line-clamp-2 min-w-0 flex-1 pt-0.5 text-sm leading-snug font-semibold break-words',
+                            tone?.title,
+                          )}
+                          title={stage.name}
                         >
-                          <Plus className="size-4" />
-                        </Button>
-                      ) : null}
-                      <StageMenu
-                        stage={stage}
-                        onFold={() => folds.setFolded(stage.id, true, empty)}
-                        onBatch={
-                          stage.canMove
-                            ? () => {
-                                batchAction.clear();
-                                setPicking({ stage, cards: singlesOf(stage), batchId: null });
+                          {stage.name}
+                        </h2>
+                        {canCreate && stage.action === 'NONE' && stage.canMove ? (
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`${t('sales.work.addHere')}: ${stage.name}`}
+                            title={`${t('sales.work.addHere')}: ${stage.name}`}
+                            onClick={() => onNew(stage.id)}
+                          >
+                            <Plus className="size-4" />
+                          </Button>
+                        ) : null}
+                        <StageMenu
+                          stage={stage}
+                          onFold={() => folds.setFolded(stage.id, true, empty)}
+                          onBatch={
+                            stage.canMove
+                              ? () => {
+                                  batchAction.clear();
+                                  setPicking({ stage, cards: singlesOf(stage), batchId: null });
+                                }
+                              : null
+                          }
+                          onSort={(value) => sort(stage, value)}
+                          onPrint={() =>
+                            setPrinting({
+                              stage,
+                              column: column ?? {
+                                stageId: stage.id,
+                                count: 0,
+                                total: '0',
+                                cards: [],
+                              },
+                            })
+                          }
+                          onArchiveCards={() => {
+                            action.clear();
+                            setArchiving({ stage, count });
+                          }}
+                        />
+                      </div>
+                      {/* The same second line in every column, so the cards start at one height. */}
+                      <div className="mt-1 flex min-h-5.5 flex-wrap items-center gap-x-1.5 gap-y-1">
+                        {singles > 0 ? (
+                          <label className="-m-1.5 grid size-7 shrink-0 cursor-pointer place-items-center touch:-m-3.5 touch:size-11">
+                            <Checkbox
+                              checked={
+                                tickedHere === 0
+                                  ? false
+                                  : tickedHere === singles
+                                    ? true
+                                    : 'indeterminate'
                               }
-                            : null
+                              aria-label={t('sales.boards.ticked.all', { stage: stage.name })}
+                              title={t('sales.boards.ticked.all', { stage: stage.name })}
+                              onCheckedChange={(value) => ticked.tickAll(stage.id, value === true)}
+                            />
+                          </label>
+                        ) : null}
+                        <StageCount count={count} />
+                        <StageMark action={stage.action} />
+                        {column && new Decimal(column.total).gt(0) ? (
+                          <span className="ml-auto font-mono text-xs font-medium whitespace-nowrap text-muted-foreground">
+                            {formatTugrik(column.total)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </header>
+                    {/* overscroll-y only: shift + wheel chains sideways to the board (ADR-0129 #4). */}
+                    <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
+                      {items.map((item) => {
+                        if (item.kind === 'batch') {
+                          return (
+                            <BatchCard
+                              key={`batch-${item.id}`}
+                              id={item.id}
+                              cards={item.cards}
+                              targets={targets}
+                              next={next}
+                              moving={batchMover.movingId === item.id}
+                              canAdd={stage.canMove}
+                              onOpen={open}
+                              onNext={(target) =>
+                                batchMover.start({
+                                  id: item.id,
+                                  orders: item.cards.map(orderOfCard),
+                                  to: target,
+                                  from: stage,
+                                  live,
+                                  oneStep: true,
+                                })
+                              }
+                              onMove={(target) =>
+                                batchMover.start({
+                                  id: item.id,
+                                  orders: item.cards.map(orderOfCard),
+                                  to: target,
+                                  from: stage,
+                                  live,
+                                })
+                              }
+                              onAdd={() => {
+                                batchAction.clear();
+                                setPicking({ stage, cards: singlesOf(stage), batchId: item.id });
+                              }}
+                              onRemove={(orderId) => removeFromBatch(item.id, orderId)}
+                              onDissolve={() => {
+                                batchAction.clear();
+                                setDissolving(item.id);
+                              }}
+                              onEdit={
+                                picks && item.cards.some((card) => card.status === 'PICKING')
+                                  ? () => setEditingBatch(item.id)
+                                  : null
+                              }
+                              onDragStart={() =>
+                                setDragging({ cards: item.cards, from: stage, batchId: item.id })
+                              }
+                              onDragEnd={() => setDragging(null)}
+                            />
+                          );
                         }
-                        onSort={(value) => sort(stage, value)}
-                        onPrint={() =>
-                          setPrinting({
-                            stage,
-                            column: column ?? {
-                              stageId: stage.id,
-                              count: 0,
-                              total: '0',
-                              cards: [],
-                            },
-                          })
-                        }
-                        onArchiveCards={() => {
-                          action.clear();
-                          setArchiving({ stage, count });
-                        }}
-                      />
-                    </div>
-                    {/* The same second line in every column, so the cards start at one height. */}
-                    <div className="mt-1 flex min-h-5.5 flex-wrap items-center gap-x-1.5 gap-y-1">
-                      <StageCount count={count} />
-                      <StageMark action={stage.action} />
-                      {column && new Decimal(column.total).gt(0) ? (
-                        <span className="ml-auto font-mono text-xs font-medium whitespace-nowrap text-muted-foreground">
-                          {formatTugrik(column.total)}
-                        </span>
-                      ) : null}
-                    </div>
-                  </header>
-                  {/* overscroll-y only: shift + wheel chains sideways to the board (ADR-0129 #4). */}
-                  <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
-                    {columnItems(column?.cards ?? []).map((item) => {
-                      if (item.kind === 'batch') {
+                        const card = item.card;
+                        const move = (target: SalesStage, oneStep: boolean) =>
+                          mover.start({
+                            orders: [orderOfCard(card)],
+                            to: target,
+                            from: stage,
+                            live,
+                            oneStep,
+                          });
                         return (
-                          <BatchCard
-                            key={`batch-${item.id}`}
-                            id={item.id}
-                            cards={item.cards}
-                            targets={stages.filter((target) =>
-                              canMoveTo(live, stage, target, moveAny),
-                            )}
-                            canAdd={stage.canMove}
-                            onOpen={onOpen}
-                            onMove={(target) => batchMover.start(item.id, target)}
-                            onAdd={() => {
-                              batchAction.clear();
-                              setPicking({ stage, cards: singlesOf(stage), batchId: item.id });
-                            }}
-                            onRemove={(orderId) => removeFromBatch(item.id, orderId)}
-                            onDissolve={() => {
-                              batchAction.clear();
-                              setDissolving(item.id);
-                            }}
+                          <BoardCard
+                            key={card.id}
+                            card={card}
+                            next={next}
+                            targets={targets}
+                            elsewhere={elsewhere}
+                            ticked={ticked.has(card.id)}
+                            moving={mover.moving.has(card.id)}
+                            onTick={(on) => ticked.tick(stage.id, card.id, on)}
+                            onOpen={() => open(card.id)}
                             onEdit={
-                              picks && item.cards.some((card) => card.status === 'PICKING')
-                                ? () => setEditingBatch(item.id)
+                              canEditLines &&
+                              LINE_EDIT_STATUSES.includes(card.status) &&
+                              (editsAnywhere || stage.action === 'PICK')
+                                ? () => setEditing(card.id)
                                 : null
                             }
-                            onDragStart={() =>
-                              setDragging({
-                                orderId: item.cards[0]?.id ?? 0,
-                                stageId: stage.id,
-                                batchId: item.id,
-                              })
+                            onNext={(target) => move(target, true)}
+                            onMove={(target) => move(target, false)}
+                            onMoveElsewhere={(pipelineId) =>
+                              setElsewhereTarget({ card, pipelineId })
                             }
+                            onPrint={(kind) => printOrders(kind, [card.id], printFormat)}
+                            onDragStart={(event) => {
+                              event.dataTransfer.setData(DRAG_TYPE, String(card.id));
+                              event.dataTransfer.effectAllowed = 'move';
+                              // One of the ticked cards takes the others with it.
+                              setDragging({
+                                cards: ticked.has(card.id) ? ticked.cards : [card],
+                                from: stage,
+                                batchId: null,
+                              });
+                            }}
                             onDragEnd={() => setDragging(null)}
                           />
                         );
-                      }
-                      const card = item.card;
-                      return (
-                        <Card
-                          key={card.id}
-                          card={card}
-                          targets={stages.filter((target) =>
-                            canMoveTo(live, stage, target, moveAny),
-                          )}
-                          elsewhere={elsewhere}
-                          onOpen={() => onOpen(card.id)}
-                          onEdit={
-                            canEditLines &&
-                            LINE_EDIT_STATUSES.includes(card.status) &&
-                            (editsAnywhere || stage.action === 'PICK')
-                              ? () => setEditing(card.id)
-                              : null
-                          }
-                          onMove={(target) => mover.start(card.id, target, stage.id)}
-                          onMoveElsewhere={(pipelineId) =>
-                            setElsewhereTarget({ orderId: card.id, pipelineId })
-                          }
-                          onDragStart={() => setDragging({ orderId: card.id, stageId: stage.id })}
-                          onDragEnd={() => setDragging(null)}
-                        />
-                      );
-                    })}
-                    {more > 0 ? (
-                      <Button
-                        variant="link"
-                        size="sm"
-                        className="h-7 shrink-0 self-start px-2"
-                        onClick={() => onShowStage(stage.id)}
-                      >
-                        {t('sales.boards.more', { count: more })}
-                      </Button>
-                    ) : null}
-                  </div>
-                </>
-              )}
-            </section>
-          );
-        })}
+                      })}
+                      {more > 0 ? (
+                        <Button
+                          variant="link"
+                          size="sm"
+                          className="h-7 shrink-0 self-start px-2"
+                          onClick={() => onShowStage(stage.id)}
+                        >
+                          {t('sales.boards.more', { count: more })}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </>
+                )}
+              </section>
+            );
+          })}
+        </div>
+        <TickedBar
+          from={tickedStage}
+          live={live}
+          cards={ticked.cards}
+          next={tickedStage ? nextOf(tickedStage) : []}
+          targets={tickedStage ? targetsOf(tickedStage) : []}
+          mover={mover}
+          onClear={ticked.clear}
+        />
       </div>
-      <MoveDialogs mover={mover} />
       <BatchMoveDialogs mover={batchMover} />
       <BatchEditDialog id={editingBatch} onClose={() => setEditingBatch(null)} />
       <BatchPickDialog target={picking} onClose={() => setPicking(null)} />
@@ -496,7 +547,9 @@ export function BoardView({
       <ElsewhereDialog
         target={elsewhereTarget}
         onClose={() => setElsewhereTarget(null)}
-        onMove={(orderId, stage) => mover.start(orderId, stage)}
+        onMove={(card, stage) =>
+          mover.start({ orders: [orderOfCard(card)], to: stage, from: null, live: [] })
+        }
       />
       <StagePrintDialog printing={printing} onClose={() => setPrinting(null)} />
       <ConfirmDialog
@@ -713,400 +766,6 @@ function StageMenu({
   );
 }
 
-/** «2026-12-21 14:33» as «12-21 14:33» within this year: the whole date is on hover. */
-function withoutThisYear(text: string): string {
-  const year = businessDate().slice(0, 5);
-  return text.startsWith(year) ? text.slice(year.length) : text;
-}
-
-/** A plain left click on the card itself, not on its controls or its menu, with no text selected. */
-function opensCard(event: MouseEvent<HTMLElement>): boolean {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-    return false;
-  }
-  if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return false;
-  return !window.getSelection()?.toString();
-}
-
-/**
- * A card: a click anywhere opens the order (its number stays the keyboard's button), the «Зөөх»
- * menu moves it without dragging — to its neighbours, or anywhere for the holder of
- * sales.orders.moveAny, whose menu also lists the other pipelines (ADR-0129).
- */
-function Card({
-  card,
-  targets,
-  elsewhere,
-  onOpen,
-  onEdit,
-  onMove,
-  onMoveElsewhere,
-  onDragStart,
-  onDragEnd,
-}: {
-  card: OrderCard;
-  /** The stages this card may move into. */
-  targets: SalesStage[];
-  /** The other pipelines, for the holder of the right; empty otherwise. */
-  elsewhere: { id: number; name: string }[];
-  onOpen: () => void;
-  /** «Засвар» (ADR-0175); null when the user may not change this order's lines. */
-  onEdit: (() => void) | null;
-  onMove: (stage: SalesStage) => void;
-  onMoveElsewhere: (pipelineId: number) => void;
-  onDragStart: () => void;
-  onDragEnd: () => void;
-}) {
-  const { t } = useTranslation();
-  const title = card.number ?? t('sales.order.draftNo', { id: card.id });
-  const lines = t('sales.boards.card.lines', { count: card.lineCount });
-  // Owner 2026-12-08: a past delivery day is a reminder in orange, never a refusal.
-  const pastDelivery =
-    card.fulfilment === 'DELIVERY' &&
-    card.deliveryDate < businessDate() &&
-    !isFinished(card.status);
-  return (
-    <article
-      draggable={targets.length > 0}
-      aria-label={title}
-      // `relative`: the card's screen-reader-only texts are placed inside it, so the column's and
-      // the board's scrollers hold them; unplaced, they widened the page itself (ADR-0201).
-      className="relative shrink-0 cursor-pointer rounded-lg border border-border bg-card p-2.5 text-sm shadow-card transition-shadow hover:shadow-popover has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring"
-      onClick={(event) => {
-        if (opensCard(event)) onOpen();
-      }}
-      onDragStart={(event) => {
-        event.dataTransfer.setData(DRAG_TYPE, String(card.id));
-        event.dataTransfer.effectAllowed = 'move';
-        onDragStart();
-      }}
-      onDragEnd={onDragEnd}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <button
-          type="button"
-          className="min-w-0 text-left font-medium underline-offset-4 outline-none hover:underline"
-          onClick={onOpen}
-        >
-          {title}
-        </button>
-        <div className="-mt-1 -mr-1 flex shrink-0 items-center">
-          {onEdit ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(
-                'relative h-7 gap-1 px-1.5 text-xs text-muted-foreground',
-                card.excluded.count > 0 && 'text-destructive',
-              )}
-              title={
-                card.excluded.count > 0
-                  ? t('sales.lineEdit.buttonTitleExcluded', { count: card.excluded.count })
-                  : t('sales.lineEdit.buttonTitle')
-              }
-              aria-label={`${t('sales.lineEdit.buttonTitle')}: ${title}`}
-              onClick={onEdit}
-            >
-              <Pencil className="size-3.5" />
-              {t('sales.lineEdit.button')}
-              {card.excluded.count > 0 ? (
-                <span className="rounded-full bg-danger-soft px-1.5 font-semibold text-destructive">
-                  {card.excluded.count}
-                </span>
-              ) : null}
-            </Button>
-          ) : null}
-          {targets.length > 0 || elsewhere.length > 0 ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="-mt-1 -mr-1 size-7 text-muted-foreground"
-                  aria-label={`${t('sales.boards.move')}: ${title}`}
-                  title={`${t('sales.boards.move')}: ${title}`}
-                >
-                  <ArrowRightLeft />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {targets.map((target) => (
-                  <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
-                    {target.name}
-                  </DropdownMenuItem>
-                ))}
-                {elsewhere.length > 0 ? (
-                  <>
-                    {targets.length > 0 ? <DropdownMenuSeparator /> : null}
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger>
-                        {t('sales.boards.moveElsewhere')}
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
-                        {elsewhere.map((entry) => (
-                          <DropdownMenuItem
-                            key={entry.id}
-                            onSelect={() => onMoveElsewhere(entry.id)}
-                          >
-                            {entry.name}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
-      </div>
-      {/* The customer's whole name: it wraps rather than being cut. */}
-      <div className="mt-0.5 flex items-start gap-1">
-        <span className="min-w-0 font-semibold leading-snug break-words">{card.customerName}</span>
-        {card.customerOverdue ? (
-          // ADR-0101: the customer's overdue debt, a red reminder that never blocks.
-          <span
-            role="img"
-            className="mt-0.5 shrink-0 text-destructive"
-            aria-label={t('sales.overdue.amount', {
-              amount: formatTugrik(card.customerOverdue.amount),
-            })}
-            title={t('sales.overdue.amount', {
-              amount: formatTugrik(card.customerOverdue.amount),
-            })}
-          >
-            <AlertTriangle className="size-3.5" aria-hidden />
-          </span>
-        ) : null}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        <PaymentLabel method={card.paymentMethod} />
-        <OrderStatusBadge status={card.status} />
-        {card.status !== 'DRAFT' || card.stock !== 'NONE' ? (
-          <StockLabel stock={card.stock} />
-        ) : null}
-      </div>
-      {card.note ? (
-        // Owner 2026-12-11: the note typed when the order was sent, on the card itself; two lines
-        // at most, the whole text on hover and in the order.
-        <div
-          className="mt-1.5 flex items-start gap-1.5 rounded-sm bg-warning-soft px-1.5 py-1 text-xs text-foreground"
-          title={card.note}
-        >
-          <MessageSquareText className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
-          <span className="sr-only">{t('sales.boards.card.note')}</span>
-          <span className="line-clamp-2 min-w-0 break-words whitespace-pre-line">{card.note}</span>
-        </div>
-      ) : null}
-      {card.excluded.count > 0 ? <ExcludedBlock excluded={card.excluded} /> : null}
-      {PICKING_STATUSES.includes(card.status) && card.picks.length > 0 ? (
-        <PickParts picks={card.picks} />
-      ) : null}
-      <CardMoney card={card} lines={lines} />
-      {/* The delivery day and when the order was sent (owner 2026-12-08), on one line. */}
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 font-mono',
-            pastDelivery && 'font-semibold text-warning',
-          )}
-          title={`${t(pastDelivery ? 'sales.boards.card.pastDelivery' : 'sales.order.deliveryDate')}: ${card.deliveryDate}`}
-        >
-          <CalendarDays className="size-3.5" aria-hidden />
-          <span className="sr-only">{t('sales.order.deliveryDate')}</span>
-          {withoutThisYear(card.deliveryDate)}
-        </span>
-        {card.total === null ? <span>{lines}</span> : null}
-        <span
-          className="inline-flex items-center gap-1"
-          title={`${t('sales.boards.card.sentTitle')}: ${formatUbMinute(card.createdAt)}`}
-        >
-          <Clock className="size-3.5" aria-hidden />
-          {t('sales.boards.card.sent', { at: withoutThisYear(formatUbMinute(card.createdAt)) })}
-        </span>
-      </div>
-      {card.autoReason ? (
-        <div
-          className="mt-1 inline-flex items-center gap-1 rounded-sm bg-info-soft px-1.5 py-0.5 text-xs font-medium text-link"
-          title={t(`sales.boards.card.autoHint.${card.autoReason}`)}
-        >
-          <Bot className="size-3.5" aria-hidden />
-          <span>{t(`sales.boards.card.auto.${card.autoReason}`)}</span>
-        </div>
-      ) : null}
-      <div className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-        {card.createdByName ? (
-          <span className="text-foreground">
-            {t('sales.work.cardCreatedBy', { name: card.createdByName })}
-          </span>
-        ) : null}
-        <span>
-          {card.createdByName ? '· ' : ''}
-          {t(`sales.channels.${card.channel}`)}
-        </span>
-      </div>
-      {card.loading ? (
-        <div
-          className="mt-1 flex items-center gap-1 text-xs font-medium text-success"
-          title={t('sales.boards.card.loadedTitle', {
-            name: card.loading.driverName ?? '',
-            at: formatUbMinute(card.loading.loadedAt),
-          })}
-        >
-          <Truck className="size-3.5" aria-hidden />
-          <span className="truncate">
-            {t('sales.boards.card.loaded', {
-              time: formatUbTime(card.loading.loadedAt),
-              name: card.loading.driverName ?? '',
-            })}
-          </span>
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
-/**
- * The warehouses' parts of the picking (ADR-0126 #2): how many of them are picked, and behind the
- * + button one row per warehouse with its tone and the picker under the name. Each card starts
- * folded, so a column keeps its cards in view (owner, 2026-11-07).
- */
-function PickParts({ picks }: { picks: OrderCard['picks'] }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const done = picks.filter((part) => part.status === 'DONE').length;
-  const toggle = t(open ? 'sales.pick.cardCollapse' : 'sales.pick.cardExpand');
-  return (
-    <section
-      className="mt-2 overflow-hidden rounded-md border border-border/70"
-      aria-label={t('sales.pick.cardParts')}
-    >
-      <button
-        type="button"
-        className="block w-full px-2 pt-1 pb-1 text-left text-xs text-muted-foreground outline-none hover:text-foreground"
-        aria-expanded={open}
-        title={toggle}
-        onClick={() => setOpen((shown) => !shown)}
-      >
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{t('sales.pick.cardParts')}</span>
-          <span className={cn('shrink-0 font-medium', done === picks.length && 'text-success')}>
-            {t('sales.pick.cardProgress', { done, count: picks.length })}
-          </span>
-          {open ? (
-            <Minus className="size-3.5 shrink-0" aria-hidden />
-          ) : (
-            <Plus className="size-3.5 shrink-0" aria-hidden />
-          )}
-          <span className="sr-only">{toggle}</span>
-        </span>
-        <span className="mt-1 block h-1 overflow-hidden rounded-full bg-fill" aria-hidden>
-          <span
-            className="block h-full rounded-full bg-success transition-[width]"
-            style={{
-              width: `${picks.length === 0 ? 0 : Math.round((done / picks.length) * 100)}%`,
-            }}
-          />
-        </span>
-      </button>
-      {open ? (
-        <ul className="divide-y divide-border/60">
-          {picks.map((part) => {
-            const tone = PICK_TONES[part.status];
-            return (
-              <li
-                key={part.warehouseId}
-                className={cn('flex items-center gap-1.5 px-2 py-1 text-xs', tone.row)}
-                title={t(`sales.pick.status.${part.status}`, { name: part.pickerName ?? '' })}
-              >
-                <span className={cn('size-2 shrink-0 rounded-full', tone.dot)} aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{part.warehouseName}</span>
-                  {part.pickerName ? (
-                    <span className="block truncate text-muted-foreground">{part.pickerName}</span>
-                  ) : null}
-                </span>
-                <span className={cn('shrink-0 font-medium', tone.text)}>
-                  {t(`sales.pick.card.${part.status}`)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </section>
-  );
-}
-
-/**
- * The lines taken off the order (ADR-0175 #2), in red under the customer: only their count and
- * sum; the lines themselves are read in «Засвар» (owner 2026-11-10).
- */
-function ExcludedBlock({ excluded }: { excluded: OrderCard['excluded'] }) {
-  const { t } = useTranslation();
-  return (
-    <section
-      className="mt-2 flex items-center justify-between gap-2 rounded-md border-l-[3px] border-destructive bg-danger-soft px-2 py-1 text-xs font-semibold text-destructive"
-      aria-label={t('sales.lineEdit.card.title', { count: excluded.count })}
-    >
-      <span>{t('sales.lineEdit.card.title', { count: excluded.count })}</span>
-      <span className="font-mono">{`−${formatTugrik(excluded.total)}`}</span>
-    </section>
-  );
-}
-
-/**
- * The money of a card: the total in bold; when a discount was taken, the sum before it and the
- * discount above the total, and how many products it is for. A draft without prices shows nothing.
- */
-function CardMoney({ card, lines }: { card: OrderCard; lines: string }) {
-  const { t } = useTranslation();
-  if (card.total === null) return null;
-  const discount = card.discountTotal === null ? null : new Decimal(card.discountTotal);
-  const discounted = discount !== null && discount.gt(0);
-  // Owner 2026-12-10: goods cut (or added) while preparing show by how much the total moved.
-  const change =
-    card.preparedTotal === null ? null : new Decimal(card.preparedTotal).minus(card.total);
-  return (
-    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-      {discounted && card.subtotal !== null ? (
-        <>
-          <dt className="text-muted-foreground">{t('sales.boards.card.subtotal')}</dt>
-          <dd className="text-right font-mono text-muted-foreground">
-            {formatTugrik(card.subtotal)}
-          </dd>
-          <dt className="text-muted-foreground">{t('sales.boards.card.discount')}</dt>
-          <dd className="text-right font-mono text-destructive">{`−${formatTugrik(card.discountTotal ?? '0')}`}</dd>
-        </>
-      ) : null}
-      {change !== null && !change.isZero() ? (
-        <>
-          <dt className="text-muted-foreground">{t('sales.boards.card.ordered')}</dt>
-          <dd className="text-right font-mono text-muted-foreground">{formatTugrik(card.total)}</dd>
-          <dt className={cn('font-semibold', change.lt(0) ? 'text-destructive' : 'text-success')}>
-            {t(change.lt(0) ? 'sales.boards.card.cut' : 'sales.boards.card.added')}
-          </dt>
-          <dd
-            className={cn(
-              'text-right font-mono font-semibold',
-              change.lt(0) ? 'text-destructive' : 'text-success',
-            )}
-          >
-            {`${change.lt(0) ? '−' : '+'}${formatTugrik(change.abs().toFixed(0))}`}
-          </dd>
-        </>
-      ) : null}
-      <dt className="self-end text-muted-foreground">
-        {t('sales.boards.card.total')}
-        <span>{` · ${lines}`}</span>
-      </dt>
-      <dd className="text-right font-mono text-sm font-semibold text-foreground">
-        {formatTugrik(card.preparedTotal ?? card.total)}
-      </dd>
-    </dl>
-  );
-}
-
 /**
  * «Өөр дамжлага руу…» (ADR-0129 #2): the chosen pipeline's live stages the role may move into;
  * one click moves the card there (the stage's action runs as on any move).
@@ -1116,9 +775,9 @@ function ElsewhereDialog({
   onClose,
   onMove,
 }: {
-  target: { orderId: number; pipelineId: number } | null;
+  target: { card: OrderCard; pipelineId: number } | null;
   onClose: () => void;
-  onMove: (orderId: number, stage: SalesStage) => void;
+  onMove: (card: OrderCard, stage: SalesStage) => void;
 }) {
   const { t } = useTranslation();
   const pipeline = usePipeline(target?.pipelineId ?? null);
@@ -1141,7 +800,7 @@ function ElsewhereDialog({
               variant="outline"
               className="justify-start"
               onClick={() => {
-                if (target) onMove(target.orderId, stage);
+                if (target) onMove(target.card, stage);
                 onClose();
               }}
             >
@@ -1263,12 +922,10 @@ function StagePrintForm({
         <Button
           disabled={chosen.length === 0}
           onClick={() => {
-            openPrint(
-              batchPrintPath(
-                kind,
-                chosen.map((card) => card.id),
-                format,
-              ),
+            printOrders(
+              kind,
+              chosen.map((card) => card.id),
+              format,
             );
             onClose();
           }}

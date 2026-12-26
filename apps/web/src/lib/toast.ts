@@ -6,13 +6,27 @@
  */
 export type ToastTone = 'success' | 'info' | 'warning';
 
-export interface ToastItem {
+/** A step taken from the toast itself («Буцаах», ADR-0404); pressing it closes the toast. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
+export interface ToastOptions {
+  action?: ToastAction;
+  /** Messages of one group take each other's place: only the latest of quick repeats shows. */
+  group?: string;
+}
+
+export interface ToastItem extends ToastOptions {
   id: number;
   message: string;
   tone: ToastTone;
 }
 
 const DURATION_MS = 4000;
+/** One with a step to take stays long enough to read it and reach for it. */
+const ACTION_DURATION_MS = 8000;
 const MAX_TOASTS = 3;
 
 let items: readonly ToastItem[] = [];
@@ -30,35 +44,38 @@ function stopTimer(id: number) {
   timers.delete(id);
 }
 
-function startTimer(id: number) {
-  stopTimer(id);
+function startTimer(item: ToastItem) {
+  stopTimer(item.id);
   if (!paused)
     timers.set(
-      id,
-      setTimeout(() => dismissToast(id), DURATION_MS),
+      item.id,
+      setTimeout(() => dismissToast(item.id), item.action ? ACTION_DURATION_MS : DURATION_MS),
     );
 }
 
-function show(message: string, tone: ToastTone): number {
+function show(message: string, tone: ToastTone, options: ToastOptions = {}): number {
   // The same message again restarts its timer instead of stacking a copy (and a second match).
   const same = items.find((item) => item.message === message);
-  if (same) {
-    startTimer(same.id);
+  if (same && !same.action && !options.action) {
+    startTimer(same);
     return same.id;
   }
-  const item: ToastItem = { id: nextId++, message, tone };
-  const kept = [...items, item].slice(-MAX_TOASTS);
+  const item: ToastItem = { id: nextId++, message, tone, ...options };
+  const others = items.filter(
+    (entry) => entry !== same && (!options.group || entry.group !== options.group),
+  );
+  const kept = [...others, item].slice(-MAX_TOASTS);
   for (const dropped of items) if (!kept.includes(dropped)) stopTimer(dropped.id);
   items = kept;
-  startTimer(item.id);
+  startTimer(item);
   emit();
   return item.id;
 }
 
 export const toast = {
-  success: (message: string) => show(message, 'success'),
-  info: (message: string) => show(message, 'info'),
-  warning: (message: string) => show(message, 'warning'),
+  success: (message: string, options?: ToastOptions) => show(message, 'success', options),
+  info: (message: string, options?: ToastOptions) => show(message, 'info', options),
+  warning: (message: string, options?: ToastOptions) => show(message, 'warning', options),
 };
 
 export function dismissToast(id: number) {
@@ -76,7 +93,7 @@ export function pauseToasts() {
 
 export function resumeToasts() {
   paused = false;
-  for (const item of items) startTimer(item.id);
+  for (const item of items) startTimer(item);
 }
 
 /** Tests start clean. */

@@ -381,6 +381,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0401](ADR-0401-a-hall-can-be-a-home.md) | A store hall can be a product's home: office receipts go straight into it, nothing orders those goods from a warehouse for the same hall, and the apps count a hall only once it is ticked | Accepted | 2026-12-25 |
 | [ADR-0402](ADR-0402-pay-by-the-turn.md) | The pay of a turn is a payroll run of one person: the whole salary and KPI amount whatever its days, the KPIs judged on those days, the approval waits for the handover stocktake | Accepted | 2026-12-25 |
 | [ADR-0403](ADR-0403-several-delivery-notes-and-moves.md) | A receiving day holds several delivery notes of one supplier; ticked goods or whole suppliers move to another note or day; finished days go to an archive; a hall takes only the sellers of the positions named for it | Accepted (amends ADR-0307 #2) | 2026-12-26 |
+| [ADR-0404](ADR-0404-one-press-on-the-board.md) | The sales board works in one press: the next stage as a button on the card, many ticked cards at once, «Буцаах», paper printed over the page, the pipelines as tabs with their unfinished orders, the open order steps to the next one, a keeper confirms their own part without starting it | Accepted (amends ADR-0056 #3 #7, ADR-0057 #7, ADR-0126 #2) | 2026-12-26 |
 
 ## Template
 

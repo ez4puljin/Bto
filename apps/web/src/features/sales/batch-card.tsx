@@ -32,28 +32,35 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
-import { batchSheetPath, useBatchMutations } from './batches-api';
+import { useBatchMutations } from './batches-api';
 import { BATCH_DRAG_TYPE, warehouseProgress } from './batch-items';
-
-import type { BatchMover } from './use-batch-mover';
+import { SellDialog } from './move-dialogs';
+import { NextStageButtons } from './next-stage-buttons';
 import { OrderStatusBadge } from './order-badges';
 import { PICK_TONES } from './pick-tones';
-import { openPrint, type OrderCard, type SalesStage } from './pipelines-api';
+import type { OrderCard, SalesStage } from './pipelines-api';
+import { printBatchSheets } from './print-jobs';
+import type { BatchMover } from './use-batch-mover';
+import { asksOrganization } from './use-mover';
 
 const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"]';
 
 /**
  * «Ачилтаар бэлдэх» on the board (ADR-0280): the batch as one solid card — its number, the orders
  * inside it (each opens its own panel, where it is edited as before), each warehouse's progress
- * over all of them and the total. It is dragged or moved through its menu as one; the menu also
- * prints the A4 sheets, adds orders of the stage, and dissolves it.
+ * over all of them and the total. It goes to the next stage with the button at its foot
+ * (ADR-0404), or is dragged or moved through its menu, as one; the menu also prints the A4 sheets,
+ * adds orders of the stage, and dissolves it.
  */
 export function BatchCard({
   id,
   cards,
+  next,
   targets,
+  moving,
   canAdd,
   onOpen,
+  onNext,
   onMove,
   onAdd,
   onRemove,
@@ -64,9 +71,14 @@ export function BatchCard({
 }: {
   id: number;
   cards: OrderCard[];
-  targets: SalesStage[];
+  /** The stage after its own; the two VAT ones side by side; empty where it may not go on. */
+  next: readonly SalesStage[];
+  targets: readonly SalesStage[];
+  /** Its move is on its way. */
+  moving: boolean;
   canAdd: boolean;
   onOpen: (orderId: number) => void;
+  onNext: (stage: SalesStage) => void;
   onMove: (stage: SalesStage) => void;
   onAdd: () => void;
   onRemove: (orderId: number) => void;
@@ -86,9 +98,13 @@ export function BatchCard({
   const parts = warehouseProgress(cards);
   return (
     <article
-      draggable={targets.length > 0}
+      draggable={targets.length > 0 && !moving}
       aria-label={title}
-      className="relative shrink-0 rounded-lg border-2 border-primary/40 bg-card p-3 text-sm shadow-card"
+      aria-busy={moving || undefined}
+      className={cn(
+        'relative shrink-0 rounded-lg border-2 border-primary/40 bg-card p-3 text-sm shadow-card transition-opacity',
+        moving && 'pointer-events-none opacity-55',
+      )}
       onDragStart={(event) => {
         if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
         event.dataTransfer.setData(BATCH_DRAG_TYPE, String(id));
@@ -97,85 +113,86 @@ export function BatchCard({
       }}
       onDragEnd={onDragEnd}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div className="-my-1 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
           <Layers className="size-4 shrink-0 text-primary" aria-hidden />
           <span className="font-semibold">{title}</span>
-          <span className="text-xs text-muted-foreground">
+          <span className="truncate text-xs text-muted-foreground">
             {t('sales.batch.orders', { count: cards.length })}
           </span>
         </div>
-        <div className="-mt-1 -mr-1 flex shrink-0 items-center">
-          {onEdit ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="sm"
-              className="h-7 gap-1 px-1.5 text-xs text-muted-foreground"
-              title={t('sales.batch.edit.open')}
-              aria-label={`${t('sales.batch.edit.open')}: ${title}`}
-              onClick={onEdit}
+              size="icon-sm"
+              className="-mr-1 size-7 text-muted-foreground"
+              aria-label={`${t('sales.batch.menu')}: ${title}`}
+              title={`${t('sales.batch.menu')}: ${title}`}
             >
-              <PencilLine className="size-3.5" />
-              {t('sales.batch.edit.open')}
+              <ArrowRightLeft />
             </Button>
-          ) : null}
-          {/* The batch's picking sheet in sight, not only in the menu (owner 2026-12-07). */}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            {targets.length > 0 ? (
+              <>
+                <DropdownMenuLabel>{t('sales.boards.move')}</DropdownMenuLabel>
+                {targets.map((target) => (
+                  <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
+                    {target.name}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem onSelect={() => printBatchSheets(id, format)}>
+              <Printer />
+              {t('sales.batch.print')}
+            </DropdownMenuItem>
+            {canAdd ? (
+              <DropdownMenuItem onSelect={onAdd}>
+                <Plus />
+                {t('sales.batch.add')}
+              </DropdownMenuItem>
+            ) : null}
+            {canAdd ? (
+              <DropdownMenuItem variant="destructive" onSelect={onDissolve}>
+                <Unlink />
+                {t('sales.batch.dissolve')}
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {/* On their own row: beside the name they lay over it in a narrow column. */}
+      <div className="-mx-1.5 mt-1 flex flex-wrap items-center">
+        {onEdit ? (
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 gap-1 px-1.5 text-xs text-muted-foreground"
-            title={t('sales.batch.printSheet')}
-            aria-label={`${t('sales.batch.printSheet')}: ${title}`}
-            onClick={() => openPrint(batchSheetPath(id, format))}
+            className="h-7 gap-0.5 px-1 text-xs text-muted-foreground"
+            title={t('sales.batch.edit.open')}
+            aria-label={`${t('sales.batch.edit.open')}: ${title}`}
+            onClick={onEdit}
           >
-            <Printer className="size-3.5" />
-            {t('sales.batch.printSheet')}
+            <PencilLine className="size-3.5" />
+            {t('sales.batch.edit.open')}
           </Button>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="size-7 text-muted-foreground"
-                aria-label={`${t('sales.batch.menu')}: ${title}`}
-                title={`${t('sales.batch.menu')}: ${title}`}
-              >
-                <ArrowRightLeft />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              {targets.length > 0 ? (
-                <>
-                  <DropdownMenuLabel>{t('sales.boards.move')}</DropdownMenuLabel>
-                  {targets.map((target) => (
-                    <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
-                      {target.name}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                </>
-              ) : null}
-              <DropdownMenuItem onSelect={() => openPrint(batchSheetPath(id, format))}>
-                <Printer />
-                {t('sales.batch.print')}
-              </DropdownMenuItem>
-              {canAdd ? (
-                <DropdownMenuItem onSelect={onAdd}>
-                  <Plus />
-                  {t('sales.batch.add')}
-                </DropdownMenuItem>
-              ) : null}
-              {canAdd ? (
-                <DropdownMenuItem variant="destructive" onSelect={onDissolve}>
-                  <Unlink />
-                  {t('sales.batch.dissolve')}
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        ) : null}
+        {/* The batch's picking sheet in sight, not only in the menu (owner 2026-12-07). */}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-0.5 px-1 text-xs text-muted-foreground"
+          title={t('sales.batch.printSheet')}
+          aria-label={`${t('sales.batch.printSheet')}: ${title}`}
+          onClick={() => printBatchSheets(id, format)}
+        >
+          <Printer className="size-3.5" />
+          {t('sales.batch.printSheet')}
+        </Button>
       </div>
-      <ul className="mt-2 divide-y divide-border/60 rounded-md border border-border/70">
+      <ul className="mt-1 divide-y divide-border/60 rounded-md border border-border/70">
         {cards.map((card) => (
           <li key={card.id} className="flex items-start gap-1 px-2 py-1.5">
             <button
@@ -252,7 +269,7 @@ export function BatchCard({
                   title={printLabel}
                   onClick={(event: MouseEvent) => {
                     event.stopPropagation();
-                    openPrint(batchSheetPath(id, format, part.warehouseId));
+                    printBatchSheets(id, format, part.warehouseId);
                   }}
                 >
                   <Printer className="size-3.5" />
@@ -268,6 +285,15 @@ export function BatchCard({
           <span className="font-mono text-sm font-semibold">{formatTugrik(total.toFixed(0))}</span>
         </div>
       ) : null}
+      {/* A batch has no one organisation: that VAT stage is not offered (ADR-0302). */}
+      <NextStageButtons
+        className="mt-2"
+        name={title}
+        orders={cards}
+        stages={next.filter((stage) => !asksOrganization(stage))}
+        disabled={moving}
+        onMove={onNext}
+      />
     </article>
   );
 }
@@ -416,29 +442,39 @@ export function BatchProblem({ problem }: { problem: ProblemDetails | null }) {
   );
 }
 
-/** The cancel reason of a batch moved to a CANCEL stage. */
+/** What a batch's move asks: the reason of a CANCEL stage, a yes before a one-press sale. */
 export function BatchMoveDialogs({ mover }: { mover: BatchMover }) {
   const { t } = useTranslation();
+  const { pending, question } = mover;
   return (
-    <ConfirmDialog
-      open={mover.pending !== null}
-      title={t('sales.order.cancelTitle')}
-      description={t('sales.order.cancelDescription')}
-      confirmLabel={t('sales.order.cancel')}
-      disabled={!mover.reason.trim()}
-      pending={mover.busy}
-      problem={mover.problem}
-      onConfirm={() => mover.confirm()}
-      onClose={() => mover.cancel()}
-    >
-      <FormField label={t('sales.order.cancelReason')} htmlFor="batch-cancel-reason">
-        <Textarea
-          id="batch-cancel-reason"
-          rows={2}
-          value={mover.reason}
-          onChange={(event) => mover.setReason(event.target.value)}
-        />
-      </FormField>
-    </ConfirmDialog>
+    <>
+      <SellDialog
+        asked={question === 'SELL' ? pending : null}
+        pending={mover.busy}
+        problem={mover.problem}
+        onConfirm={mover.confirm}
+        onClose={mover.cancel}
+      />
+      <ConfirmDialog
+        open={question === 'REASON'}
+        title={t('sales.order.cancelTitle')}
+        description={t('sales.order.cancelDescription')}
+        confirmLabel={t('sales.order.cancel')}
+        disabled={!mover.reason.trim()}
+        pending={mover.busy}
+        problem={mover.problem}
+        onConfirm={() => mover.confirm()}
+        onClose={() => mover.cancel()}
+      >
+        <FormField label={t('sales.order.cancelReason')} htmlFor="batch-cancel-reason">
+          <Textarea
+            id="batch-cancel-reason"
+            rows={2}
+            value={mover.reason}
+            onChange={(event) => mover.setReason(event.target.value)}
+          />
+        </FormField>
+      </ConfirmDialog>
+    </>
   );
 }

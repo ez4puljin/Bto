@@ -1,17 +1,11 @@
 import { PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
-import { useWarehouses } from '@/features/identity/api';
-import { useWarehouseName } from '@/features/inventory/helpers';
-import { cn } from '@/lib/utils';
-import { type SalesOrder, useSalesOrder, useSalesOrderReprint } from './api';
-import { useDocumentLayouts } from './document-templates-api';
-import { DocumentView } from './document-view';
-import { useMovementStages, useOrderBatch, useReportPickListsPrinted } from './pipelines-api';
-import { useOrderEbarimt } from './order-ebarimt';
-import { atPrepared } from './prepared';
 import { PrintFrame as SharedPrintFrame } from '@/components/print-frame';
-import { useCompany, useCompanyName } from '@/features/company/api';
+import { type SalesOrder, useSalesOrder, useSalesOrderReprint } from './api';
+import { useOrderSheetData } from './order-sheet-data';
+import { OrderSheets } from './order-sheets';
+import { useOrderBatch, useReportPickListsPrinted } from './pipelines-api';
 
 const isKind = (value: string | undefined): value is PrintKind =>
   value !== undefined && (PRINT_KINDS as readonly string[]).includes(value);
@@ -71,9 +65,8 @@ export function SalesBatchPrintPage() {
 }
 
 /**
- * The orders on paper (ADR-0058): the shared frame, ready once the documents, the warehouse names,
- * the company and the templates are in; each order on its own sheet, drawn with its pipeline's
- * template of the kind (ADR-0143).
+ * The orders on paper (ADR-0058): the shared frame, ready once the documents and what their sheets
+ * need are in.
  */
 function PrintFrame({
   kind,
@@ -89,69 +82,30 @@ function PrintFrame({
   title: string;
 }) {
   const { t } = useTranslation();
-  const warehouses = useWarehouses();
-  const warehouseName = useWarehouseName();
-  const company = useCompany();
-  const companyName = useCompanyName();
-  const layouts = useDocumentLayouts((orders ?? []).map((order) => order.pipelineId));
-  const movement = useMovementStages((orders ?? []).map((order) => order.pipelineId));
-  // A sales document carries its order's e-Barimt receipt and waits a little for it (ADR-0352).
-  const ebarimt = useOrderEbarimt(
-    (orders ?? []).flatMap((order) => (order.number ? [order.number] : [])),
-    kind === 'DELIVERY_NOTE' && orders !== undefined,
-  );
-  const ready =
-    (orders?.length ?? 0) > 0 &&
-    !warehouses.isPending &&
-    !company.isPending &&
-    !layouts.isPending &&
-    !movement.isPending &&
-    ebarimt.settled;
+  const data = useOrderSheetData(kind, orders);
   const printedAt = Date.now();
   const reportPrinted = useReportPickListsPrinted();
   return (
     <SharedPrintFrame
-      ready={ready}
+      ready={data.ready}
       error={error}
       title={`${title} · ${t(`sales.printKinds.${kind}`)}`}
       printLabel={t('sales.print.print')}
       onPrint={
         kind === 'PICK_LIST'
-          ? () => reportPrinted((orders ?? []).map((order) => order.id))
+          ? () => void reportPrinted((orders ?? []).map((order) => order.id))
           : undefined
       }
     >
-      {(narrow) =>
-        (orders ?? [])
-          .map((order) => (kind === 'DELIVERY_NOTE' && !reprint ? atPrepared(order) : order))
-          .map((order, index, all) => (
-            <section
-              key={order.id}
-              className={
-                index < all.length - 1
-                  ? cn('break-after-page print:mb-0', narrow ? 'mb-6' : 'mb-10')
-                  : undefined
-              }
-            >
-              <DocumentView
-                kind={kind}
-                reprint={reprint}
-                doorCode={order.stageId !== null && movement.stageIds.has(order.stageId)}
-                order={order}
-                layout={layouts.layoutOf(kind, order.pipelineId)}
-                narrow={narrow}
-                company={{
-                  name: companyName,
-                  tin: company.data?.tin ?? null,
-                  registerNo: company.data?.registerNo ?? null,
-                }}
-                printedAt={printedAt}
-                warehouseName={warehouseName}
-                {...(kind === 'DELIVERY_NOTE' ? { ebarimt: ebarimt.of(order.number) } : {})}
-              />
-            </section>
-          ))
-      }
+      {(narrow) => (
+        <OrderSheets
+          kind={kind}
+          reprint={reprint}
+          data={data}
+          narrow={narrow}
+          printedAt={printedAt}
+        />
+      )}
     </SharedPrintFrame>
   );
 }

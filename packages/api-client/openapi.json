@@ -34075,6 +34075,46 @@
         ]
       }
     },
+    "/api/v1/sales-boards/counts": {
+      "get": {
+        "operationId": "SalesBoards_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesPipelineCount"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The unfinished orders of every pipeline the caller sees: the number beside its name (ADR-0404).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-boards/overview": {
       "get": {
         "operationId": "SalesBoards_overview",
@@ -108269,6 +108309,22 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "SalesPipelineCount": {
+        "type": "object",
+        "properties": {
+          "pipelineId": {
+            "type": "number"
+          },
+          "open": {
+            "type": "number",
+            "description": "Orders not sold, moved or cancelled yet, archived ones left out"
+          }
+        },
+        "required": [
+          "pipelineId",
+          "open"
         ]
       },
       "SalesOverviewWarehouse": {

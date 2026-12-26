@@ -8,6 +8,13 @@ import {
   type PipelineKind,
 } from '@tugeel/shared/sales';
 
+@ApiSchema({ name: 'SalesPipelineCount' })
+export class SalesPipelineCountDto {
+  @ApiProperty() pipelineId: number;
+  @ApiProperty({ description: 'Orders not sold, moved or cancelled yet, archived ones left out' })
+  open: number;
+}
+
 @ApiSchema({ name: 'SalesOverviewWarehouse' })
 export class SalesOverviewWarehouseDto {
   @ApiProperty() warehouseId: number;

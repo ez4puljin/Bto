@@ -8764,6 +8764,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-boards/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The unfinished orders of every pipeline the caller sees: the number beside its name (ADR-0404). */
+        get: operations["SalesBoards_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-boards/overview": {
         parameters: {
             query?: never;
@@ -29138,6 +29155,11 @@ export interface components {
         };
         SalesOrderCancelRequest: {
             reason: string;
+        };
+        SalesPipelineCount: {
+            pipelineId: number;
+            /** @description Orders not sold, moved or cancelled yet, archived ones left out */
+            open: number;
         };
         SalesOverviewWarehouse: {
             warehouseId: number;
@@ -64217,6 +64239,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalesOrderDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesBoards_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesPipelineCount"][];
                 };
             };
             /** @description RFC 9457 problem details */

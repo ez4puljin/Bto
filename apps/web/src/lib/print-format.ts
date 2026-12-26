@@ -50,6 +50,12 @@ export const PAGE_RULES: Record<PrintFormat, string> = {
   MM80: `@page { margin: 0; }\n${THERMAL_INK}`,
 };
 
+/** The sheet of each paper: an A4 page or an 80 mm strip on the screen, the bare paper in print. */
+export const SHEET_CLASSES: Record<PrintFormat, string> = {
+  A4: 'mx-auto max-w-3xl bg-background p-6 text-sm print:max-w-none print:p-0',
+  MM80: 'mx-auto w-[80mm] max-w-full bg-background px-[4mm] py-[3mm] text-xs leading-snug shadow-card print:mx-0 print:w-full print:max-w-[80mm] print:shadow-none',
+};
+
 /** The format a `?format=` value names (`a4`, `80mm`); null for anything else. */
 export function parsePrintFormat(value: string | null | undefined): PrintFormat | null {
   return PRINT_FORMATS.find((format) => PARAMS[format] === value) ?? null;
