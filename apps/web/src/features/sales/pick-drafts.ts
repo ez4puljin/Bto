@@ -11,6 +11,9 @@ export interface PickDraft {
   binId: string;
 }
 
+/** The count a line starts with: the one confirmed before its part was opened again, else ordered. */
+const startingQty = (line: SalesOrderLine) => plainDecimal(line.qtyPickedBefore ?? line.qtyBase);
+
 type PickInfoLine = NonNullable<ReturnType<typeof usePickInfo>['data']>[number];
 
 export interface PickDrafts {
@@ -42,7 +45,7 @@ export function usePickDrafts(order: SalesOrder, enabled: boolean): PickDrafts {
         next = {
           ...next,
           [line.id]: {
-            qty: plainDecimal(line.qtyPickedBefore ?? line.qtyBase),
+            qty: startingQty(line),
             binId: String(own?.proposedBinId ?? ''),
           },
         };
@@ -64,6 +67,12 @@ export function usePickDrafts(order: SalesOrder, enabled: boolean): PickDrafts {
       })),
     binsOf: (lineId) => info.data?.find((entry) => entry.lineId === lineId)?.bins ?? [],
   };
+}
+
+/** Whether the keeper typed another count than the one the line started with. */
+export function isTyped(line: SalesOrderLine, drafts: PickDrafts): boolean {
+  const draft = drafts.drafts[line.id];
+  return draft !== undefined && draft.qty.trim() !== startingQty(line);
 }
 
 /**

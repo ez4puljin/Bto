@@ -511,6 +511,11 @@ export function useCardMoves() {
         }),
       );
       keys.current.delete(step);
+      // Open in its panel: it stands on the new stage at once, and its button names the next one.
+      queryClient.setQueryData<MoveResult['order']>(
+        [...SALES_KEYS.orders, orderId],
+        (open) => open && result.order,
+      );
       return result;
     },
     place(move: Omit<CardMove, 'sort'> & { pipelineId: number | null }) {

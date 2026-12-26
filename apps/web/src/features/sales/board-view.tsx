@@ -101,7 +101,8 @@ export function BoardView({
   /** The page's own, so a move goes on and its refusal stays when another pipeline is opened. */
   mover: Mover;
   canCreate: boolean;
-  onOpen: (orderId: number) => void;
+  /** An order opened, with the orders of its column as they stand: the panel steps through them. */
+  onOpen: (orderId: number, around: readonly number[]) => void;
   /** «+» on a stage: a new order landing there (ADR-0059: the create dialog). */
   onNew: (stageId: number) => void;
   /** «Дахин N карт жагсаалтад»: the list view narrowed to that stage. */
@@ -266,6 +267,14 @@ export function BoardView({
             const dropRefused = dragging !== null && dragging.from.id !== stage.id && !takesDrop;
             const targets = targetsOf(stage);
             const next = nextOf(stage);
+            const items = columnItems(column?.cards ?? []);
+            const open = (orderId: number) =>
+              onOpen(
+                orderId,
+                items.flatMap((item) =>
+                  item.kind === 'batch' ? item.cards.map((card) => card.id) : [item.card.id],
+                ),
+              );
             const singles = ticked.singles(stage.id);
             const tickedHere = ticked.stageId === stage.id ? ticked.cards.length : 0;
             return (
@@ -391,7 +400,7 @@ export function BoardView({
                     </header>
                     {/* overscroll-y only: shift + wheel chains sideways to the board (ADR-0129 #4). */}
                     <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
-                      {columnItems(column?.cards ?? []).map((item) => {
+                      {items.map((item) => {
                         if (item.kind === 'batch') {
                           return (
                             <BatchCard
@@ -402,7 +411,7 @@ export function BoardView({
                               next={next}
                               moving={batchMover.movingId === item.id}
                               canAdd={stage.canMove}
-                              onOpen={onOpen}
+                              onOpen={open}
                               onNext={(target) =>
                                 batchMover.start({
                                   id: item.id,
@@ -462,7 +471,7 @@ export function BoardView({
                             ticked={ticked.has(card.id)}
                             moving={mover.moving.has(card.id)}
                             onTick={(on) => ticked.tick(stage.id, card.id, on)}
-                            onOpen={() => onOpen(card.id)}
+                            onOpen={() => open(card.id)}
                             onEdit={
                               canEditLines &&
                               LINE_EDIT_STATUSES.includes(card.status) &&

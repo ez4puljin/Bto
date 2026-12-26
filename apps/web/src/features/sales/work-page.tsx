@@ -57,10 +57,13 @@ import {
 import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
 import { useMover } from './use-mover';
-import { WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
+import { orderTabOf, WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
 import { pipelinesByKind } from './pipeline-kinds';
 import { PipelineTabs } from './pipeline-tabs';
 import { WorkPanel } from './work-panel';
+
+/** The open order's section as the address names it: the first one is not named. */
+const tabParam = (section: PanelTab) => (section === 'overview' ? null : section);
 
 /**
  * «Борлуулалт» → «Агуулахын борлуулалт» (ADR-0057 #7, after erxes Deals): the pipelines as tabs
@@ -135,6 +138,8 @@ export function SalesWorkPage() {
   const creating = canCreate && params.get('new') === '1';
   const newStage = Number.parseInt(params.get('stage') ?? '', 10) || null;
   const [configuring, setConfiguring] = useState(false);
+  // The orders the open one stood among when it was opened: a moved card keeps its place there.
+  const [around, setAround] = useState<readonly number[]>([]);
   // One for the board and the open order, whichever pipeline is shown (ADR-0404).
   const mover = useMover();
 
@@ -154,8 +159,16 @@ export function SalesWorkPage() {
         else next.set(key, value);
       }
     });
-  const openOrder = (id: number, section: PanelTab | null = null) =>
-    setMany({ order: String(id), tab: section, new: null, stage: null });
+  const openOrder = (id: number, section: PanelTab = prefs.orderTab) =>
+    setMany({ order: String(id), tab: tabParam(section), new: null, stage: null });
+  const openAmong = (id: number, orders: readonly number[]) => {
+    setAround(orders);
+    openOrder(id);
+  };
+  const openAlone = (id: number, section?: PanelTab) => {
+    setAround([]);
+    openOrder(id, section);
+  };
   const choose = (id: number) => {
     edit((next) => {
       const narrowed = writeListFilters(next, { ...readListFilters(next), stageId: undefined });
@@ -397,13 +410,16 @@ export function SalesWorkPage() {
             <div className="min-w-0 flex-1">
               <BoardOverview
                 onOpenBoard={openBoard}
-                onOpenOrder={(order) =>
+                onOpenOrder={(order) => {
+                  setAround([]);
+                  const section = tabParam(prefs.orderTab);
                   setParams({
                     view: 'board',
                     pipeline: String(order.pipelineId),
                     order: order.number ?? String(order.id),
-                  })
-                }
+                    ...(section ? { tab: section } : {}),
+                  });
+                }}
               />
             </div>
           ) : (
@@ -476,7 +492,7 @@ export function SalesWorkPage() {
                     setMany({ q: event.target.value.trim() || null });
                   }}
                 />
-                <OrderFinder onOpen={(id) => openOrder(id)} />
+                <OrderFinder onOpen={(id) => openAlone(id)} />
                 <OrderFilterMenu
                   filters={filters}
                   onChange={(next) => edit((previous) => writeOrderFilters(previous, next))}
@@ -500,7 +516,7 @@ export function SalesWorkPage() {
                   filters={query}
                   mover={mover}
                   canCreate={canCreate}
-                  onOpen={(id) => openOrder(id)}
+                  onOpen={openAmong}
                   onNew={(stageId) => setMany({ new: '1', stage: String(stageId) })}
                   onShowStage={showStage}
                 />
@@ -512,7 +528,7 @@ export function SalesWorkPage() {
                   own={listFilters}
                   columns={columns}
                   openId={openId}
-                  onOpen={(id) => openOrder(id)}
+                  onOpen={openAmong}
                   onCount={setListCount}
                   onClearFilters={narrowed ? clearFilters : undefined}
                 />
@@ -523,9 +539,15 @@ export function SalesWorkPage() {
       ) : null}
       <OrderPanel
         orderId={openId}
+        around={around}
         mover={mover}
         tab={tab}
-        onTab={(next) => setMany({ tab: next === 'overview' ? null : next })}
+        onTab={(next) => {
+          setMany({ tab: tabParam(next) });
+          const section = orderTabOf(next);
+          if (section) update({ orderTab: section });
+        }}
+        onStep={(id) => openOrder(id, tab)}
         onClose={() => setMany({ order: null, tab: null })}
         onShown={shown}
       />
@@ -535,7 +557,7 @@ export function SalesWorkPage() {
         pipelineId={current?.id ?? null}
         stageId={newStage}
         onClose={() => setMany({ new: null, stage: null })}
-        onCreated={(id) => openOrder(id, 'products')}
+        onCreated={(id) => openAlone(id, 'products')}
       />
       {configuring && current ? (
         <SheetFor

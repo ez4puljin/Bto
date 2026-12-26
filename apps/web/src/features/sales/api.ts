@@ -6,7 +6,9 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { type components, idempotencyKey } from '@tugeel/api-client';
+import { useCallback } from 'react';
 import { useApiClient } from '@/app/api-client-context';
+import type { ApiClient } from '@/lib/api';
 import { problemFromError, unwrap } from '@/lib/problem';
 
 type Schemas = components['schemas'];
@@ -55,17 +57,33 @@ export function useSalesOrders(filter: SalesOrderFilter) {
   });
 }
 
+const orderQuery = (api: ApiClient, id: number) => ({
+  queryKey: [...KEYS.orders, id],
+  queryFn: async ({ signal }: { signal: AbortSignal }) =>
+    unwrap(await api.GET('/api/v1/sales-orders/{id}', { params: { path: { id } }, signal })),
+});
+
 export function useSalesOrder(id: number, options: { enabled?: boolean } = {}) {
   const api = useApiClient();
   return useQuery({
-    queryKey: [...KEYS.orders, id],
+    ...orderQuery(api, id),
     enabled: options.enabled ?? true,
     // The open panel follows the other warehouses' picking and the office's edits.
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
-    queryFn: async ({ signal }) =>
-      unwrap(await api.GET('/api/v1/sales-orders/{id}', { params: { path: { id } }, signal })),
   });
+}
+
+/** Reads orders ahead (ADR-0404): the one the user is about to step to opens at once. */
+export function usePrefetchOrders() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useCallback(
+    (ids: readonly number[]) => {
+      for (const id of ids) void queryClient.prefetchQuery(orderQuery(api, id));
+    },
+    [api, queryClient],
+  );
 }
 
 /**

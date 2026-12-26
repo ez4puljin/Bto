@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useAuthState } from '@/app/auth-context';
+import type { PanelTab } from './order-panel-tabs';
 
 export const WORK_VIEWS = ['BOARD', 'LIST'] as const;
 export type WorkView = (typeof WORK_VIEWS)[number];
@@ -13,9 +14,22 @@ export interface WorkPrefs {
    * tabs on top then, and its width is one more column of cards.
    */
   panelOpen: boolean;
+  /** The section an order opens on: the one of these the user looked at last (ADR-0404). */
+  orderTab: OrderTab;
 }
 
-const DEFAULTS: WorkPrefs = { pipelineId: null, view: 'BOARD', panelOpen: false };
+/** The sections an order is worked on in; «Түүх» is looked up once and never opened by itself. */
+const ORDER_TABS = ['overview', 'products'] as const satisfies readonly PanelTab[];
+export type OrderTab = (typeof ORDER_TABS)[number];
+export const orderTabOf = (value: unknown): OrderTab | undefined =>
+  ORDER_TABS.find((tab) => tab === value);
+
+const DEFAULTS: WorkPrefs = {
+  pipelineId: null,
+  view: 'BOARD',
+  panelOpen: false,
+  orderTab: 'overview',
+};
 
 function read(key: string): WorkPrefs {
   try {
@@ -26,6 +40,7 @@ function read(key: string): WorkPrefs {
       pipelineId: typeof value.pipelineId === 'number' ? value.pipelineId : null,
       view: WORK_VIEWS.find((view) => view === value.view) ?? 'BOARD',
       panelOpen: value.panelOpen === true,
+      orderTab: orderTabOf(value.orderTab) ?? 'overview',
     };
   } catch {
     // Storage blocked or not JSON: the defaults.
@@ -41,7 +56,7 @@ function write(key: string, prefs: WorkPrefs): void {
   }
 }
 
-/** The signed-in user's last pipeline, view and panel state (`tugeel.salesWork.v1:<userId>`). */
+/** The signed-in user's last pipeline, view, panel and order section (`tugeel.salesWork.v1:<userId>`). */
 export function useWorkPrefs() {
   const auth = useAuthState();
   const userId = auth.status === 'authenticated' ? auth.me.id : 0;

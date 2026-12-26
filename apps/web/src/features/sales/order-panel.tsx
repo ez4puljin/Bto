@@ -44,6 +44,7 @@ import { OrderOverview } from './order-overview';
 import { PANEL_TABS, type PanelTab } from './order-panel-tabs';
 import { OrderProducts } from './order-products';
 import { OrderProperties } from './order-properties';
+import { OrderNeighbours, OrderNextStage } from './order-steps';
 import { placeName, usePipeline, useSalesMutations } from './pipelines-api';
 import { printOrders, reprintOrder } from './print-jobs';
 import { usePrintFormat } from '@/lib/print-format';
@@ -53,36 +54,50 @@ import type { Mover } from './use-mover';
 const MANAGE = 'sales.orders.manage';
 const REPRINT = 'sales.orders.reprint';
 
+/** Nothing typed that the sections have not saved. */
+const CLEAN = { properties: false, products: false, counts: false };
+
 /**
  * The order (ADR-0059, erxes's deal view): a wide panel from the right with the order's number,
- * badges, printing and actions on top, and its sections on the left — «Ерөнхий», «Мэдээлэл»,
- * «Бараа», «Бэлтгэх» for pickers, «Түүх». The editing sections stay mounted (`forceMount`, hidden
- * while another is open), so edits survive a change of section; closing with edits unsaved asks.
+ * badges, printing and actions on top, its next stage and the orders beside it one press away
+ * (ADR-0404), and its sections on the left — «Ерөнхий», «Мэдээлэл», «Бараа», «Бэлтгэх» for
+ * pickers, «Түүх». The editing sections stay mounted (`forceMount`, hidden while another is open),
+ * so edits survive a change of section; closing or stepping on with edits unsaved asks.
  */
 export function OrderPanel({
   orderId,
+  around = [],
   mover,
   tab,
   onTab,
+  onStep,
   onClose,
   onShown,
 }: {
   orderId: number | null;
+  /** The orders of the column or the list it was opened from; without them there is no stepping. */
+  around?: readonly number[];
   /** The page's, which holds its `MoveDialogs`: a move goes on when the panel is closed. */
   mover: Mover;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
+  /** Another of `around` is opened in its place. */
+  onStep?: (orderId: number) => void;
   onClose: () => void;
   /** The order is loaded: the page names it in the URL. */
   onShown?: (order: SalesOrder) => void;
 }) {
   const { t } = useTranslation();
-  const [dirty, setDirty] = useState({ properties: false, products: false });
-  const [leaving, setLeaving] = useState(false);
+  const [dirty, setDirty] = useState(CLEAN);
+  // Edits hold the order's stage until they are saved; a keeper's typed counts, confirmed with
+  // their own button, are only asked about before they would be lost.
   const unsaved = dirty.properties || dirty.products;
-  const close = () => {
-    if (unsaved) setLeaving(true);
-    else onClose();
+  // Asked before leaving: for the order `to`, or (null) to close the panel.
+  const [leaving, setLeaving] = useState<{ to: number | null } | null>(null);
+  const go = (to: number | null) => (to === null ? onClose() : onStep?.(to));
+  const leave = (to: number | null) => {
+    if (unsaved || dirty.counts) setLeaving({ to });
+    else go(to);
   };
   const onDirtyProperties = useCallback(
     (value: boolean) => setDirty((current) => ({ ...current, properties: value })),
@@ -92,10 +107,14 @@ export function OrderPanel({
     (value: boolean) => setDirty((current) => ({ ...current, products: value })),
     [],
   );
+  const onTypedCounts = useCallback(
+    (value: boolean) => setDirty((current) => ({ ...current, counts: value })),
+    [],
+  );
 
   return (
     <>
-      <Sheet open={orderId !== null} onOpenChange={(open) => (open ? undefined : close())}>
+      <Sheet open={orderId !== null} onOpenChange={(open) => (open ? undefined : leave(null))}>
         <SheetContent
           closeLabel={t('common.close')}
           className="gap-0 overflow-hidden p-0 sm:max-w-[min(80rem,94vw)]"
@@ -109,30 +128,34 @@ export function OrderPanel({
         >
           {orderId !== null ? (
             <PanelBody
-              key={orderId}
               orderId={orderId}
+              around={around}
               mover={mover}
               tab={tab}
               onTab={onTab}
+              onStep={leave}
               unsaved={unsaved}
               onDirtyProperties={onDirtyProperties}
               onDirtyProducts={onDirtyProducts}
+              onTypedCounts={onTypedCounts}
               onShown={onShown}
             />
           ) : null}
         </SheetContent>
       </Sheet>
       <ConfirmDialog
-        open={leaving}
+        open={leaving !== null}
         title={t('sales.panel.leaveTitle')}
-        description={t('sales.panel.leaveDescription')}
-        confirmLabel={t('sales.panel.leave')}
+        description={t(
+          leaving?.to ? 'sales.panel.neighbours.leaveDescription' : 'sales.panel.leaveDescription',
+        )}
+        confirmLabel={t(leaving?.to ? 'sales.panel.neighbours.leave' : 'sales.panel.leave')}
         onConfirm={() => {
-          setLeaving(false);
-          setDirty({ properties: false, products: false });
-          onClose();
+          setLeaving(null);
+          setDirty(CLEAN);
+          go(leaving?.to ?? null);
         }}
-        onClose={() => setLeaving(false)}
+        onClose={() => setLeaving(null)}
       />
     </>
   );
@@ -186,21 +209,27 @@ function OrderPlace({ order, unsaved }: { order: SalesOrder; unsaved: boolean })
 
 function PanelBody({
   orderId,
+  around,
   mover,
   tab,
   onTab,
+  onStep,
   unsaved,
   onDirtyProperties,
   onDirtyProducts,
+  onTypedCounts,
   onShown,
 }: {
   orderId: number;
+  around: readonly number[];
   mover: Mover;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
+  onStep: (orderId: number) => void;
   unsaved: boolean;
   onDirtyProperties: (dirty: boolean) => void;
   onDirtyProducts: (dirty: boolean) => void;
+  onTypedCounts: (typed: boolean) => void;
   onShown?: (order: SalesOrder) => void;
 }) {
   const { t } = useTranslation();
@@ -219,8 +248,12 @@ function PanelBody({
     // width, not the window's.
     <div className="@container/panel flex h-full min-h-0 flex-col">
       <SheetHeader className="gap-2 border-b border-border px-5 py-3 pr-14">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+        {/*
+          The next stage and the neighbours take the room beside the order's name; the documents
+          stand above them, or in a panel under 72rem wide in a row of their own.
+        */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2">
+          <div className="min-w-0 @[72rem]/panel:row-span-2">
             {/* The badges on the number's line: a row less above the lines (ADR-0201). */}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <SheetTitle className="text-lg">{title}</SheetTitle>
@@ -242,7 +275,23 @@ function PanelBody({
             <SheetDescription>{detail?.customerName ?? ''}</SheetDescription>
             {detail ? <OrderPlace order={detail} unsaved={unsaved} /> : null}
           </div>
-          {detail ? <PanelActions order={detail} /> : null}
+          <div className="flex flex-col items-end gap-1.5 touch:gap-3.5 @[72rem]/panel:col-start-2 @[72rem]/panel:row-start-2 @[72rem]/panel:flex-row @[72rem]/panel:items-center @[72rem]/panel:justify-self-end">
+            {/* Not in the order's own part of the panel: a press on it keeps the focus. */}
+            <OrderNeighbours orderId={orderId} around={around} onStep={onStep} />
+            {detail ? (
+              <OrderNextStage
+                order={detail}
+                pipeline={pipeline.data}
+                mover={mover}
+                blocked={unsaved}
+              />
+            ) : null}
+          </div>
+          {detail ? (
+            <div className="col-span-2 @[72rem]/panel:col-span-1 @[72rem]/panel:col-start-2 @[72rem]/panel:row-start-1 @[72rem]/panel:justify-self-end">
+              <PanelActions key={detail.id} order={detail} />
+            </div>
+          ) : null}
         </div>
       </SheetHeader>
       <ProblemAlert problem={problemFromError(order.error)} onRetry={order.refetch} />
@@ -251,6 +300,8 @@ function PanelBody({
         // narrower (a till PC's 57rem, a tablet) they are a row on top and the lines get the width
         // (ADR-0201).
         <Tabs
+          // Another order starts its sections anew: their edits and typed counts are its own.
+          key={detail.id}
           value={current}
           onValueChange={(value) => onTab(tabs.find((entry) => entry === value) ?? 'overview')}
           orientation="vertical"
@@ -270,7 +321,8 @@ function PanelBody({
               </TabsTrigger>
             ))}
           </TabsList>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {/* A field reached with Tab or Enter stops clear of the sticky part header and footer. */}
+          <div className="min-h-0 flex-1 scroll-pt-16 scroll-pb-20 overflow-y-auto p-5">
             <TabsContent value="overview" forceMount hidden={current !== 'overview'}>
               <OrderOverview
                 order={detail}
@@ -282,7 +334,11 @@ function PanelBody({
               />
             </TabsContent>
             <TabsContent value="products" forceMount hidden={current !== 'products'}>
-              <OrderProducts order={detail} onDirty={onDirtyProducts} />
+              <OrderProducts
+                order={detail}
+                onDirty={onDirtyProducts}
+                onTypedCounts={onTypedCounts}
+              />
             </TabsContent>
             <TabsContent value="activity">
               <OrderActivity order={detail} />
@@ -401,9 +457,11 @@ function PanelActions({ order }: { order: SalesOrder }) {
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      <div className="basis-full">
-        <ProblemAlert problem={cancelling ? null : action.problem} />
-      </div>
+      {action.problem && !cancelling ? (
+        <div className="basis-full">
+          <ProblemAlert problem={action.problem} />
+        </div>
+      ) : null}
       <ConfirmDialog
         open={cancelling}
         title={t('sales.order.cancelTitle')}

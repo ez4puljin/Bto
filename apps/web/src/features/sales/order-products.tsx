@@ -38,7 +38,7 @@ import {
 } from './api';
 import { PartGroupHeader, PickDiff, PickDraftCell } from './order-pick';
 import { orderRequestOf } from './order-request';
-import { bonusSplitOf, shortOf, usePickDrafts } from './pick-drafts';
+import { bonusSplitOf, isTyped, shortOf, usePickDrafts } from './pick-drafts';
 import { atPrepared, lineAtPrepared } from './prepared';
 import { RehomeNotice } from './rehome-notice';
 import { usePickerSelf } from './use-picker-self';
@@ -136,9 +136,12 @@ const UNIT_FIELD =
 export function OrderProducts({
   order,
   onDirty,
+  onTypedCounts,
 }: {
   order: SalesOrder;
   onDirty: (dirty: boolean) => void;
+  /** The keeper has typed counts that are not confirmed yet. */
+  onTypedCounts: (typed: boolean) => void;
 }) {
   const { t } = useTranslation();
   const warehouseName = useWarehouseName();
@@ -151,19 +154,26 @@ export function OrderProducts({
     (isEditable(order.status) || (admin && MANAGER_EDITABLE_STATUSES.includes(order.status)));
   const picking = order.status === 'PICKING' || order.status === 'PACKED';
   // The warehouses' parts head their lines (ADR-0126 #2, one tab since 2026-10-31); the signed-in
-  // keeper confirms their own PICKING part (a lead any), typing the counts in the rows.
+  // keeper confirms their own PICKING part (a lead any), typing the counts in the rows, and in
+  // their own warehouse one nobody has started (ADR-0404): they prepare from the paper and come
+  // here once, to say it is done.
   const self = usePickerSelf();
   const canPick = useHasPermission('sales.orders.pick');
-  const parts = order.picks;
+  // A keeper's own warehouse first, as «Засвар» shows it (ADR-0404).
+  const parts = [
+    ...order.picks.filter((part) => self.keeps(part.warehouseId)),
+    ...order.picks.filter((part) => !self.keeps(part.warehouseId)),
+  ];
   const grouped = parts.length > 0 && (order.status === 'CONFIRMED' || picking);
   const confirming = new Set(
     canPick
       ? parts
           .filter(
             (part) =>
-              part.status === 'PICKING' &&
-              (part.pickerId === self.id || self.lead) &&
-              self.writes(part.warehouseId),
+              self.writes(part.warehouseId) &&
+              (part.status === 'PICKING'
+                ? part.pickerId === self.id || self.lead
+                : part.status === 'OPEN' && self.keeps(part.warehouseId)),
           )
           .map((part) => part.warehouseId)
       : [],
@@ -180,6 +190,11 @@ export function OrderProducts({
   const dirty = edits !== null;
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
+  const typed = order.lines.some(
+    (line) => confirming.has(line.warehouseId) && isTyped(line, drafts),
+  );
+  useEffect(() => onTypedCounts(typed), [typed, onTypedCounts]);
+  useEffect(() => () => onTypedCounts(false), [onTypedCounts]);
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
   const [warehouse, setWarehouse] = useState<number | null>(null);
@@ -440,7 +455,8 @@ export function OrderProducts({
         />
       ) : null}
       {sections.map((section) => (
-        <ListCard key={section.part?.warehouseId ?? 'rest'}>
+        // Clipped, not a scroller of its own: the part's header stays in view over its lines.
+        <ListCard key={section.part?.warehouseId ?? 'rest'} className="overflow-clip">
           {section.part ? (
             <PartGroupHeader
               order={order}
