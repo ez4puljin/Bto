@@ -605,6 +605,11 @@ function ApproveDialog({ detail, onDone }: { detail: StockCountDetail; onDone: (
                 : t('inventory.counts.balanceDate.none')}
             </span>
             {t('inventory.counts.approveText', { count: detail.different })}
+            {detail.balanceDate ? (
+              <span className="mt-1 block font-medium text-foreground">
+                {t('inventory.counts.balanceDate.postsOn', { date: detail.balanceDate })}
+              </span>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
         <ProblemAlert problem={action.problem ?? problemFromError(accounts.error)} />

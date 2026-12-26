@@ -351,6 +351,24 @@ function EventText({ event }: { event: StockCountHistoryEvent }) {
       return <>{t('inventory.counts.history.kinds.SENT_FOR', { name: event.ref ?? '' })}</>;
     case 'BALANCE_DATE':
       return <>{t('inventory.counts.history.kinds.BALANCE_DATE', { date: event.to ?? '' })}</>;
+    case 'POSTED_DATE':
+      return (
+        <>
+          {t('inventory.counts.history.kinds.POSTED_DATE', {
+            from: event.from ?? '',
+            to: event.to ?? '',
+          })}
+        </>
+      );
+    case 'EARLIER_COUNT':
+      return (
+        <>
+          {t('inventory.counts.history.kinds.EARLIER_COUNT', {
+            number: event.ref ?? '',
+            count: Number(event.to ?? 0),
+          })}
+        </>
+      );
     case 'APPROVED':
       return <>{t('inventory.counts.history.kinds.APPROVED', { number: event.ref ?? '' })}</>;
     case 'REFRESHED':

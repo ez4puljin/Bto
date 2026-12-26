@@ -355,10 +355,11 @@ const notTakenByRefresh = sql`NOT EXISTS (
 
 /**
  * A ledger row `g` that came after what line `l` of count `s` is compared with: after its first
- * count, or after the closing balance of the count's day (ADR-0405).
+ * count, or after the closing balance of the count's day (ADR-0405). The day alone tells there: a
+ * count posted later than other documents may be dated before them (ADR-0407).
  */
-const afterExpected = sql`g.id > l.ledger_mark
-  AND (s.balance_date IS NULL OR g.effective_date > s.balance_date)`;
+const afterExpected = sql`CASE WHEN s.balance_date IS NULL THEN g.id > l.ledger_mark
+  ELSE g.effective_date > s.balance_date END`;
 
 /** The number of the document of a ledger row `g`, as `number`. */
 const docNumberSql = sql`CASE g.doc_type
@@ -412,6 +413,11 @@ export class StockPostingService implements OnModuleInit {
       docs: readonly AnyPostingDoc[];
       movements: readonly Movement[];
       reservationConsume?: ReservationConsume;
+      /**
+       * The business day the movements, the document and the books carry when it is not today: a
+       * count's day (ADR-0407). Quantities, cost layers and averages move as of now all the same.
+       */
+      effectiveDate?: string;
     },
   ): Promise<PostingResult> {
     const docs = [...input.docs].sort(
@@ -432,7 +438,9 @@ export class StockPostingService implements OnModuleInit {
     for (const doc of internal) await this.lockDoc(tx, doc);
 
     const postedAt = await transactionTime(tx);
-    const effectiveDate = businessDate(postedAt);
+    const today = businessDate(postedAt);
+    const effectiveDate = input.effectiveDate ?? today;
+    if (effectiveDate > today) throw new Error(`a posting cannot be dated ahead: ${effectiveDate}`);
     const unitCosts = new Map<string, Decimal>();
     const movements = [...input.movements];
     // The ledger rows written, with their ids: the books value each document from them (F4).
@@ -984,8 +992,8 @@ export class StockPostingService implements OnModuleInit {
 
   /**
    * What a warehouse held of each product when a business day closed, by the ledger, and the newest
-   * row inside it (ADR-0405). A row's day is the day it was posted, so a past day's balance no
-   * longer changes.
+   * row inside it (ADR-0405). A row's day is the day it was posted, so a past day's balance changes
+   * only when a count of that day or an earlier one is posted (ADR-0407, `carryIntoLaterCounts`).
    */
   async closingBalances(
     executor: Db | Tx,
