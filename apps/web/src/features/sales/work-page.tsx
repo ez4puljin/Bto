@@ -21,12 +21,15 @@ import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { cn } from '@/lib/utils';
+import { AuthorFilter } from './author-filter';
 import { BoardOverview } from './board-overview';
 import { BoardView } from './board-view';
 import {
   DEFAULT_LIST_FILTERS,
   type ListFilters,
   listFiltersActive,
+  listKind,
   readListFilters,
   useListColumns,
   writeListFilters,
@@ -37,6 +40,7 @@ import { OrderFilterMenu } from './order-filter-menu';
 import {
   activeOrderFilters,
   orderFilterQuery,
+  type OrderFilters,
   readOrderFilters,
   writeOrderFilters,
 } from './order-filters';
@@ -106,7 +110,10 @@ export function SalesWorkPage() {
   const view: WorkView =
     viewParam === 'list' ? 'LIST' : viewParam === 'board' ? 'BOARD' : prefs.view;
   const showsOverview = canOverview && (viewParam === 'overview' || params.size === 0);
-  const filters = readOrderFilters(params);
+  // The transfer boards alone name their orders by who entered them, and are filtered by it.
+  const transfers = current?.kind === 'TRANSFER';
+  const { author, ...shared } = readOrderFilters(params);
+  const filters: OrderFilters = transfers && author ? { ...shared, author } : shared;
   const listFilters = readListFilters(params);
   const [search, setSearch] = useState(params.get('q') ?? '');
   const q = useDeferredValue(search.trim());
@@ -116,7 +123,8 @@ export function SalesWorkPage() {
     query,
   );
   const counts = usePipelineCounts();
-  const readAhead = usePrefetchPipeline(query);
+  // Another board opens without this one's employee (`choose`).
+  const readAhead = usePrefetchPipeline(orderFilterQuery(shared, q));
   const [listCount, setListCount] = useState<number | null>(null);
   const orderParam = params.get('order') ?? '';
   // Digits: an id (an old link); anything else: the order's number.
@@ -171,7 +179,11 @@ export function SalesWorkPage() {
   };
   const choose = (id: number) => {
     edit((next) => {
-      const narrowed = writeListFilters(next, { ...readListFilters(next), stageId: undefined });
+      // The stage and the employee are this pipeline's own.
+      const narrowed = writeOrderFilters(
+        writeListFilters(next, { ...readListFilters(next), stageId: undefined }),
+        { ...readOrderFilters(next), author: undefined },
+      );
       narrowed.set('pipeline', String(id));
       if (narrowed.get('view') === 'overview') narrowed.delete('view');
       return narrowed;
@@ -194,6 +206,7 @@ export function SalesWorkPage() {
     setMany({ view: next === 'LIST' ? 'list' : 'board' });
     update({ view: next });
   };
+  const setFilters = (next: OrderFilters) => edit((previous) => writeOrderFilters(previous, next));
   const setListFilters = (next: ListFilters) =>
     edit((previous) => writeListFilters(previous, next));
   /** «Дахин N карт жагсаалтад»: the stage's orders as a list. */
@@ -210,7 +223,10 @@ export function SalesWorkPage() {
     update({ view: 'LIST' });
   };
   const narrowed =
-    q !== '' || activeOrderFilters(filters).length > 0 || listFiltersActive(listFilters);
+    q !== '' ||
+    filters.author !== undefined ||
+    activeOrderFilters(filters).length > 0 ||
+    listFiltersActive(listFilters);
   const clearFilters = () => {
     setSearch('');
     edit((next) => {
@@ -259,6 +275,10 @@ export function SalesWorkPage() {
     });
   const count =
     view === 'BOARD' ? (cards.data ?? []).reduce((sum, stage) => sum + stage.count, 0) : listCount;
+  const searchLabel = transfers ? 'sales.work.searchNumber' : 'sales.work.search';
+  // One pill more than a sales board has: a till PC's bar stays on its row without the count, which
+  // the pill and the pipeline's name say, and with the file's mark alone.
+  const crowded = transfers && view === 'BOARD';
   // The list on the left is folded: the pipelines are tabs in its place (ADR-0404), and a select
   // on a window without room for them.
   const tabbed = pipelines.length > 0 && (!prefs.panelOpen || showsOverview);
@@ -428,7 +448,12 @@ export function SalesWorkPage() {
                 end={
                   <>
                     {count !== null ? (
-                      <span className="text-[0.8125rem] whitespace-nowrap text-muted-foreground">
+                      <span
+                        className={cn(
+                          'text-[0.8125rem] whitespace-nowrap text-muted-foreground',
+                          crowded && 'max-xl:hidden',
+                        )}
+                      >
                         {t('sales.work.count', { count })}
                       </span>
                     ) : null}
@@ -436,12 +461,20 @@ export function SalesWorkPage() {
                       variant="outline"
                       size="sm"
                       disabled={exportOrders.isPending}
+                      title={t('sales.work.export')}
                       onClick={downloadExcel}
                     >
                       <Download />
-                      {t('sales.work.export')}
+                      <span className={crowded ? 'max-xl:sr-only' : undefined}>
+                        {t('sales.work.export')}
+                      </span>
                     </Button>
-                    {view === 'LIST' ? <ListColumnChooser columns={columns} /> : null}
+                    {view === 'LIST' ? (
+                      <ListColumnChooser
+                        columns={columns}
+                        kind={listKind(listFilters, pipeline.data ?? null)}
+                      />
+                    ) : null}
                     <DropdownMenu modal={false}>
                       <DropdownMenuTrigger asChild>
                         <Button variant="outline" size="sm">
@@ -484,8 +517,8 @@ export function SalesWorkPage() {
                 <SearchField
                   // A till PC's window keeps the bar on one row.
                   className="sm:w-60 xl:w-72"
-                  aria-label={t('sales.work.search')}
-                  placeholder={t('sales.work.search')}
+                  aria-label={t(searchLabel)}
+                  placeholder={t(searchLabel)}
                   value={search}
                   onChange={(event) => {
                     setSearch(event.target.value);
@@ -493,10 +526,16 @@ export function SalesWorkPage() {
                   }}
                 />
                 <OrderFinder onOpen={(id) => openAlone(id)} />
-                <OrderFilterMenu
-                  filters={filters}
-                  onChange={(next) => edit((previous) => writeOrderFilters(previous, next))}
-                />
+                {transfers ? (
+                  <AuthorFilter
+                    key={current.id}
+                    pipelineId={current.id}
+                    value={filters.author}
+                    everyone={view === 'LIST'}
+                    onChange={(next) => setFilters({ ...filters, author: next })}
+                  />
+                ) : null}
+                <OrderFilterMenu filters={filters} onChange={setFilters} />
                 {view === 'LIST' ? (
                   <ListFilterPills
                     pipeline={pipeline.data ?? null}

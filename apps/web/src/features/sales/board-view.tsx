@@ -45,10 +45,11 @@ import { cn } from '@/lib/utils';
 import { BatchCard, BatchMoveDialogs, BatchPickDialog, BatchProblem } from './batch-card';
 import { BoardCard } from './board-card';
 import { BatchEditDialog } from './batch-edit-dialog';
-import { columnItems } from './batch-items';
+import { columnItems, hiddenOrders } from './batch-items';
 import { useBatchMover } from './use-batch-mover';
 import { useBatchMutations } from './batches-api';
 import { LineEditDialog } from './line-edit-dialog';
+import { ordererOf } from './orderer';
 import {
   type FilterQuery,
   type OrderCard,
@@ -109,6 +110,7 @@ export function BoardView({
   onShowStage: (stageId: number) => void;
 }) {
   const { t } = useTranslation();
+  const { kind } = pipeline;
   const cards = useStageCards(pipeline.id, filters);
   // The «Засвар» of a card (ADR-0175): a keeper's own warehouse's lines, the office every line.
   const picks = useHasPermission('sales.orders.pick');
@@ -130,6 +132,7 @@ export function BoardView({
       )
     : [];
   const ticked = useTickedCards(cards.data);
+  const moved = (card: OrderCard) => orderOfCard(card, kind);
   const [dragging, setDragging] = useState<{
     cards: readonly OrderCard[];
     from: SalesStage;
@@ -173,9 +176,10 @@ export function BoardView({
     setDragging(null);
     if (!dragging || !takes(stage)) return;
     const { from, batchId } = dragging;
-    const orders = dragging.cards.map(orderOfCard);
+    const orders = dragging.cards.map(moved);
     if (batchId !== null) {
-      batchMover.start({ id: batchId, orders, to: stage, from, live });
+      const hidden = hiddenOrders(dragging.cards);
+      batchMover.start({ id: batchId, orders, hidden, to: stage, from, live });
       return;
     }
     // Many dropped together go on as from their bar: one question, one printout.
@@ -407,36 +411,32 @@ export function BoardView({
                     <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
                       {items.map((item) => {
                         if (item.kind === 'batch') {
+                          const hidden = hiddenOrders(item.cards);
+                          const move = (target: SalesStage, oneStep: boolean) =>
+                            batchMover.start({
+                              id: item.id,
+                              orders: item.cards.map(moved),
+                              hidden,
+                              to: target,
+                              from: stage,
+                              live,
+                              oneStep,
+                            });
                           return (
                             <BatchCard
                               key={`batch-${item.id}`}
                               id={item.id}
+                              kind={kind}
                               cards={item.cards}
+                              hidden={hidden}
                               stage={stage}
                               targets={targets}
                               next={nextOf(stage, item.cards)}
                               moving={batchMover.movingId === item.id}
                               canAdd={stage.canMove}
                               onOpen={open}
-                              onNext={(target) =>
-                                batchMover.start({
-                                  id: item.id,
-                                  orders: item.cards.map(orderOfCard),
-                                  to: target,
-                                  from: stage,
-                                  live,
-                                  oneStep: true,
-                                })
-                              }
-                              onMove={(target) =>
-                                batchMover.start({
-                                  id: item.id,
-                                  orders: item.cards.map(orderOfCard),
-                                  to: target,
-                                  from: stage,
-                                  live,
-                                })
-                              }
+                              onNext={(target) => move(target, true)}
+                              onMove={(target) => move(target, false)}
                               onAdd={() => {
                                 batchAction.clear();
                                 setPicking({ stage, cards: singlesOf(stage), batchId: item.id });
@@ -461,7 +461,7 @@ export function BoardView({
                         const card = item.card;
                         const move = (target: SalesStage, oneStep: boolean) =>
                           mover.start({
-                            orders: [orderOfCard(card)],
+                            orders: [moved(card)],
                             to: target,
                             from: stage,
                             live,
@@ -471,6 +471,7 @@ export function BoardView({
                           <BoardCard
                             key={card.id}
                             card={card}
+                            kind={kind}
                             stage={stage}
                             next={nextOf(stage, [card])}
                             targets={targets}
@@ -524,6 +525,7 @@ export function BoardView({
           })}
         </div>
         <TickedBar
+          kind={kind}
           from={tickedStage}
           live={live}
           cards={ticked.cards}
@@ -534,12 +536,8 @@ export function BoardView({
         />
       </div>
       <BatchMoveDialogs mover={batchMover} />
-      <BatchEditDialog
-        id={editingBatch}
-        kind={pipeline.kind}
-        onClose={() => setEditingBatch(null)}
-      />
-      <BatchPickDialog target={picking} onClose={() => setPicking(null)} />
+      <BatchEditDialog id={editingBatch} kind={kind} onClose={() => setEditingBatch(null)} />
+      <BatchPickDialog target={picking} kind={kind} onClose={() => setPicking(null)} />
       <ConfirmDialog
         open={dissolving !== null}
         title={t('sales.batch.dissolveTitle', { id: dissolving ?? 0 })}
@@ -554,15 +552,19 @@ export function BoardView({
           batchAction.clear();
         }}
       />
-      <LineEditDialog orderId={editing} onClose={() => setEditing(null)} />
+      <LineEditDialog orderId={editing} kind={kind} onClose={() => setEditing(null)} />
       <ElsewhereDialog
         target={elsewhereTarget}
         onClose={() => setElsewhereTarget(null)}
         onMove={(card, stage) =>
-          mover.start({ orders: [orderOfCard(card)], to: stage, from: null, live: [] })
+          mover.start({ orders: [moved(card)], to: stage, from: null, live: [] })
         }
       />
-      <StagePrintDialog printing={printing} onClose={() => setPrinting(null)} />
+      <StagePrintDialog
+        printing={printing}
+        orderer={(card) => ordererOf(card, kind)}
+        onClose={() => setPrinting(null)}
+      />
       <ConfirmDialog
         open={archiving !== null}
         title={t('sales.work.archiveAllTitle', { name: archiving?.stage.name ?? '' })}
@@ -833,16 +835,24 @@ function ElsewhereDialog({
  */
 function StagePrintDialog({
   printing,
+  orderer,
   onClose,
 }: {
   printing: { stage: SalesStage; column: StageCards } | null;
+  /** Whose order a card is, as the board names it. */
+  orderer: (card: OrderCard) => string;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <Dialog open={printing !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       {printing ? (
-        <StagePrintForm key={printing.stage.id} printing={printing} onClose={onClose} />
+        <StagePrintForm
+          key={printing.stage.id}
+          printing={printing}
+          orderer={orderer}
+          onClose={onClose}
+        />
       ) : (
         <DialogContent closeLabel={t('common.close')} />
       )}
@@ -852,9 +862,11 @@ function StagePrintDialog({
 
 function StagePrintForm({
   printing,
+  orderer,
   onClose,
 }: {
   printing: { stage: SalesStage; column: StageCards };
+  orderer: (card: OrderCard) => string;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -923,7 +935,7 @@ function StagePrintForm({
               />
               <Label htmlFor={id} className="min-w-0 font-normal">
                 <span className="font-mono">{title}</span>
-                <span className="truncate text-muted-foreground"> · {card.customerName}</span>
+                <span className="truncate text-muted-foreground"> · {orderer(card)}</span>
               </Label>
             </div>
           );

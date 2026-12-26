@@ -81,7 +81,7 @@ export function MoveFailures({ mover }: { mover: Mover }) {
             <li key={order.id}>
               <span className="font-semibold">
                 {order.number ?? t('sales.order.draftNo', { id: order.id })}
-                {` · ${order.customerName}: `}
+                {` · ${order.orderer}: `}
               </span>
               <ProblemText problem={problem} />
             </li>
@@ -172,8 +172,16 @@ export function SellDialog({
   onConfirm,
   onClose,
 }: {
-  /** The orders and the SALE or TRANSFER stage they go to; null: nothing is asked. */
-  asked: { orders: readonly MovedOrder[]; to: SalesStage; staying?: number } | null;
+  /**
+   * The orders and the SALE or TRANSFER stage they go to; null: nothing is asked. `hidden`: how
+   * many more go with them that this screen does not show (a batch under a filter).
+   */
+  asked: {
+    orders: readonly MovedOrder[];
+    to: SalesStage;
+    staying?: number;
+    hidden?: number;
+  } | null;
   pending: boolean;
   problem: ProblemDetails | null;
   onConfirm: () => void;
@@ -186,6 +194,8 @@ export function SellDialog({
   if (asked && asked !== shown) setShown(asked);
   const orders = unsold(shown?.orders ?? []);
   const [first] = orders;
+  const hidden = shown?.hidden ?? 0;
+  const count = orders.length + hidden;
   const total = orders.reduce((sum, order) => sum.plus(order.amount ?? 0), new Decimal(0));
   const prints = shown !== null && printsOnArrival(shown.to);
   const texts =
@@ -204,21 +214,25 @@ export function SellDialog({
     >
       <div className="flex items-baseline justify-between gap-3 rounded-lg bg-fill/60 px-3 py-2.5 text-sm">
         <span className="min-w-0">
-          {first && orders.length === 1 ? (
+          {first && count === 1 ? (
             <>
-              <span className="font-semibold break-words">{first.customerName}</span>
+              <span className="font-semibold break-words">{first.orderer}</span>
               <span className="block text-xs text-muted-foreground">
                 {first.number ?? t('sales.order.draftNo', { id: first.id })}
               </span>
             </>
           ) : (
-            <span className="font-semibold">{t('sales.work.count', { count: orders.length })}</span>
+            <span className="font-semibold">{t('sales.work.count', { count })}</span>
           )}
         </span>
-        <span className="shrink-0 font-mono text-base font-semibold">
-          {formatTugrik(total.toFixed(0))}
-        </span>
+        {/* The sum of those in sight would read as the sum of all. */}
+        {hidden === 0 ? (
+          <span className="shrink-0 font-mono text-base font-semibold">
+            {formatTugrik(total.toFixed(0))}
+          </span>
+        ) : null}
       </div>
+      <HiddenOrders count={hidden} />
       {shown?.staying ? (
         <p className="text-sm text-warning">
           {t('sales.boards.sell.staying', { count: shown.staying })}
@@ -234,6 +248,14 @@ export function SellDialog({
       ) : null}
     </ConfirmDialog>
   );
+}
+
+/** Orders that go along without being on the screen; nothing when there are none. */
+export function HiddenOrders({ count }: { count: number }) {
+  const { t } = useTranslation();
+  return count > 0 ? (
+    <p className="text-sm text-warning">{t('sales.batch.hiddenToo', { count })}</p>
+  ) : null;
 }
 
 /** What the stage prints, offered after a drag: one press, or Enter, prints it over the board. */

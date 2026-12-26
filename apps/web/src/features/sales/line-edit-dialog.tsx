@@ -1,5 +1,5 @@
 import { Decimal } from '@tugeel/shared/money';
-import { LINE_EDIT_STATUSES } from '@tugeel/shared/sales';
+import { LINE_EDIT_STATUSES, type PipelineKind } from '@tugeel/shared/sales';
 import { ArrowRight, Lock, Minus, Plus, RotateCcw } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,6 +32,7 @@ import {
   useSalesOrder,
   useSalesOrderMutations,
 } from './api';
+import { ordererOf } from './orderer';
 import { RehomeNotice } from './rehome-notice';
 import { usePickerSelf } from './use-picker-self';
 
@@ -42,14 +43,19 @@ import { usePickerSelf } from './use-picker-self';
  */
 export function LineEditDialog({
   orderId,
+  kind,
   onClose,
 }: {
   orderId: number | null;
+  /** The board's it was opened on. */
+  kind: PipelineKind;
   onClose: () => void;
 }) {
   return (
     <Dialog open={orderId !== null} onOpenChange={(open) => (open ? null : onClose())}>
-      {orderId !== null ? <LineEditBody key={orderId} orderId={orderId} onClose={onClose} /> : null}
+      {orderId !== null ? (
+        <LineEditBody key={orderId} orderId={orderId} kind={kind} onClose={onClose} />
+      ) : null}
     </Dialog>
   );
 }
@@ -90,7 +96,15 @@ interface Row {
   added?: AddedLine;
 }
 
-function LineEditBody({ orderId, onClose }: { orderId: number; onClose: () => void }) {
+function LineEditBody({
+  orderId,
+  kind,
+  onClose,
+}: {
+  orderId: number;
+  kind: PipelineKind;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const query = useSalesOrder(orderId);
   const order = query.data;
@@ -102,7 +116,7 @@ function LineEditBody({ orderId, onClose }: { orderId: number; onClose: () => vo
       dirty={false}
     >
       {order ? (
-        <Editor order={order} onClose={onClose} />
+        <Editor order={order} kind={kind} onClose={onClose} />
       ) : (
         <>
           <DialogHeader>
@@ -116,7 +130,15 @@ function LineEditBody({ orderId, onClose }: { orderId: number; onClose: () => vo
   );
 }
 
-function Editor({ order, onClose }: { order: SalesOrder; onClose: () => void }) {
+function Editor({
+  order,
+  kind,
+  onClose,
+}: {
+  order: SalesOrder;
+  kind: PipelineKind;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const warehouseName = useWarehouseName();
   const self = usePickerSelf();
@@ -461,7 +483,7 @@ function Editor({ order, onClose }: { order: SalesOrder; onClose: () => void }) 
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
           {t('sales.lineEdit.description', {
-            customer: order.customerName,
+            customer: ordererOf(order, kind),
             stage: order.stageName ?? '',
             count: order.lines.length,
           })}

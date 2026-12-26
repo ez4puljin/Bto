@@ -19,6 +19,11 @@ export interface OrderFilters {
   deliveryFrom?: string;
   deliveryTo?: string;
   mine?: boolean;
+  /**
+   * Only the orders this employee entered (owner 2026-12-26): a pill of its own on the transfer
+   * boards, not a field of «Шүүлтүүр».
+   */
+  author?: number;
   channel?: OrderChannel;
   fulfilment?: Fulfilment;
   payment?: PaymentMethod;
@@ -41,6 +46,7 @@ const KEYS = {
   deliveryFrom: 'df',
   deliveryTo: 'dt',
   mine: 'm',
+  author: 'a',
   channel: 'ch',
   fulfilment: 'f',
   payment: 'p',
@@ -60,6 +66,8 @@ export function readOrderFilters(params: URLSearchParams): OrderFilters {
   if (from && isIsoDate(from)) filters.deliveryFrom = from;
   if (to && isIsoDate(to)) filters.deliveryTo = to;
   if (params.get(KEYS.mine) === '1') filters.mine = true;
+  const author = Number.parseInt(params.get(KEYS.author) ?? '', 10);
+  if (author > 0) filters.author = author;
   const channel = oneOf(ORDER_CHANNELS, params.get(KEYS.channel));
   if (channel) filters.channel = channel;
   const fulfilment = oneOf(FULFILMENTS, params.get(KEYS.fulfilment));
@@ -78,6 +86,7 @@ export function writeOrderFilters(params: URLSearchParams, filters: OrderFilters
   if (filters.deliveryFrom) next.set(KEYS.deliveryFrom, filters.deliveryFrom);
   if (filters.deliveryTo) next.set(KEYS.deliveryTo, filters.deliveryTo);
   if (filters.mine) next.set(KEYS.mine, '1');
+  if (filters.author) next.set(KEYS.author, String(filters.author));
   if (filters.channel) next.set(KEYS.channel, filters.channel);
   if (filters.fulfilment) next.set(KEYS.fulfilment, filters.fulfilment);
   if (filters.payment) next.set(KEYS.payment, filters.payment);
@@ -141,6 +150,7 @@ export function orderFilterQuery(filters: OrderFilters, q: string) {
     ...(filters.customer ? { customerId: filters.customer } : {}),
     ...(filters.warehouse ? { warehouseId: filters.warehouse } : {}),
     ...(filters.mine ? { mine: true } : {}),
+    ...(filters.author ? { createdById: filters.author } : {}),
     ...(filters.channel ? { channel: filters.channel } : {}),
     ...(filters.fulfilment ? { fulfilment: filters.fulfilment } : {}),
     ...(filters.payment ? { paymentMethod: filters.payment } : {}),

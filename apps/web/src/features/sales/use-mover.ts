@@ -1,5 +1,5 @@
 import type { ProblemDetails } from '@tugeel/api-client';
-import { isFinished, type PrintKind, SOLD_STATUSES } from '@tugeel/shared/sales';
+import { isFinished, type PipelineKind, type PrintKind, SOLD_STATUSES } from '@tugeel/shared/sales';
 import { businessDate } from '@tugeel/shared/time';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { usePrintFormat } from '@/lib/print-format';
 import { problemFromError, problemOf, unwrap } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import type { SalesOrder } from './api';
+import { ordererOf } from './orderer';
 import {
   type EbarimtBuyerFound,
   type MoveResult,
@@ -25,20 +26,23 @@ import { canTakeBack, issuesStock, isVatSale, type MovingOrder } from './stage-m
 export interface MovedOrder extends MovingOrder {
   id: number;
   number: string | null;
-  customerName: string;
+  /** Whose it is, as its board names it. */
+  orderer: string;
   /** What the sale would bill now; null for a draft without prices. */
   amount: string | null;
 }
 
-/** A card, as a move takes it. */
-export const orderOfCard = (card: OrderCard): MovedOrder => ({
+/** A card, as a move takes it off a board of that kind. */
+export const orderOfCard = (card: OrderCard, kind: PipelineKind): MovedOrder => ({
   ...card,
+  orderer: ordererOf(card, kind),
   amount: card.preparedTotal ?? card.total,
 });
 
 /** The order open in its panel, as a move takes it. */
-export const orderOfDetail = (order: SalesOrder): MovedOrder => ({
+export const orderOfDetail = (order: SalesOrder, kind: PipelineKind): MovedOrder => ({
   ...order,
+  orderer: ordererOf(order, kind),
   amount: atPrepared(order).total,
 });
 

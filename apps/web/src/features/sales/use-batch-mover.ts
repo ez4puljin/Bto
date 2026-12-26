@@ -13,7 +13,10 @@ import { type MovedOrder, MOVE_TOASTS, unsold } from './use-mover';
 
 export interface BatchMoveRequest {
   id: number;
+  /** Those of its orders this screen shows. */
   orders: readonly MovedOrder[];
+  /** How many more it holds (a filter leaves them out): the batch moves whole. */
+  hidden: number;
   to: SalesStage;
   /** The stage this screen shows it on (ADR-0399). */
   from: SalesStage;

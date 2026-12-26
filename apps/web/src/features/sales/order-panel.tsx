@@ -40,6 +40,7 @@ import { type SalesOrder, useSalesOrder, useSalesOrderMutations } from './api';
 import { MoveFailures } from './move-dialogs';
 import { OrderActivity } from './order-activity';
 import { OrderStatusBadge, PaymentLabel } from './order-badges';
+import { ordererOf } from './orderer';
 import { OrderOverview } from './order-overview';
 import { PANEL_TABS, type PanelTab } from './order-panel-tabs';
 import { OrderProducts } from './order-products';
@@ -242,6 +243,8 @@ function PanelBody({
   const tabs = PANEL_TABS;
   const current = tabs.includes(tab) ? tab : 'overview';
   const title = detail ? (detail.number ?? t('sales.order.draftNo', { id: detail.id })) : '';
+  // Named as on its board's card, once that is known; an order of no board as a sale's.
+  const named = detail && (detail.pipelineId === null || !pipeline.isPending);
 
   return (
     // `@container/panel`: the sections' tabs (and the lines' unit field) stand by the panel's own
@@ -272,7 +275,9 @@ function PanelBody({
                 </>
               ) : null}
             </div>
-            <SheetDescription>{detail?.customerName ?? ''}</SheetDescription>
+            <SheetDescription>
+              {named ? ordererOf(detail, pipeline.data?.kind ?? 'SALES') : ''}
+            </SheetDescription>
             {detail ? <OrderPlace order={detail} unsaved={unsaved} /> : null}
           </div>
           <div className="flex flex-col items-end gap-1.5 touch:gap-3.5 @[72rem]/panel:col-start-2 @[72rem]/panel:row-start-2 @[72rem]/panel:flex-row @[72rem]/panel:items-center @[72rem]/panel:justify-self-end">

@@ -1,5 +1,6 @@
 import type { ProblemDetails } from '@tugeel/api-client';
 import { Decimal } from '@tugeel/shared/money';
+import type { PipelineKind } from '@tugeel/shared/sales';
 import { ArrowRightLeft, Layers, PencilLine, Printer, Plus, Unlink, X } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,9 +35,9 @@ import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
 import { useBatchMutations } from './batches-api';
 import { BATCH_DRAG_TYPE, warehouseProgress } from './batch-items';
-import { SellDialog } from './move-dialogs';
+import { HiddenOrders, SellDialog } from './move-dialogs';
 import { NextStageButtons } from './next-stage-buttons';
-import { OrderStatusBadge } from './order-badges';
+import { OrdererNames, OrderStatusBadge } from './order-badges';
 import { PICK_TONES } from './pick-tones';
 import type { OrderCard, SalesStage } from './pipelines-api';
 import { printBatchSheets } from './print-jobs';
@@ -50,11 +51,14 @@ const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"
  * inside it (each opens its own panel, where it is edited as before), each warehouse's progress
  * over all of them and the total. It goes to the next stage with the button at its foot
  * (ADR-0404), or is dragged or moved through its menu, as one; the menu also prints the A4 sheets,
- * adds orders of the stage, and dissolves it.
+ * adds orders of the stage, and dissolves it. Under a filter it lists the orders found and says how
+ * many others go with them.
  */
 export function BatchCard({
   id,
+  kind,
   cards,
+  hidden,
   stage,
   next,
   targets,
@@ -71,7 +75,12 @@ export function BatchCard({
   onDragEnd,
 }: {
   id: number;
+  /** The board's. */
+  kind: PipelineKind;
+  /** Those of its orders the board shows. */
   cards: OrderCard[];
+  /** How many more it holds. */
+  hidden: number;
   /** The stage it stands on. */
   stage: SalesStage;
   /** The stage after its own; the two VAT ones side by side; empty where it may not go on. */
@@ -121,7 +130,7 @@ export function BatchCard({
           <Layers className="size-4 shrink-0 text-primary" aria-hidden />
           <span className="font-semibold">{title}</span>
           <span className="truncate text-xs text-muted-foreground">
-            {t('sales.batch.orders', { count: cards.length })}
+            {t('sales.batch.orders', { count: cards.length + hidden })}
           </span>
         </div>
         <DropdownMenu modal={false}>
@@ -230,13 +239,15 @@ export function BatchCard({
               <span className="mr-1 inline-block align-middle *:data-[slot=badge]:h-4.5 *:data-[slot=badge]:px-1.5">
                 <OrderStatusBadge status={card.status} />
               </span>
-              <span className="font-medium">{card.customerName}</span>
-              {card.createdByName ? (
-                <span className="text-muted-foreground">{` · ${card.createdByName}`}</span>
-              ) : null}
+              <OrdererNames order={card} kind={kind} />
             </p>
           </li>
         ))}
+        {hidden > 0 ? (
+          <li className="px-2 py-1 text-xs text-muted-foreground">
+            {t('sales.batch.hidden', { count: hidden })}
+          </li>
+        ) : null}
       </ul>
       {parts.length > 0 ? (
         <ul className="mt-2 divide-y divide-border/60 overflow-hidden rounded-md border border-border/70">
@@ -309,9 +320,12 @@ export function BatchCard({
  */
 export function BatchPickDialog({
   target,
+  kind,
   onClose,
 }: {
   target: { stage: SalesStage; cards: OrderCard[]; batchId: number | null } | null;
+  /** The board's. */
+  kind: PipelineKind;
   onClose: () => void;
 }) {
   return (
@@ -320,6 +334,7 @@ export function BatchPickDialog({
         <BatchPickForm
           key={`${target.stage.id}:${target.batchId}`}
           target={target}
+          kind={kind}
           onClose={onClose}
         />
       ) : null}
@@ -329,9 +344,11 @@ export function BatchPickDialog({
 
 function BatchPickForm({
   target,
+  kind,
   onClose,
 }: {
   target: { stage: SalesStage; cards: OrderCard[]; batchId: number | null };
+  kind: PipelineKind;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -398,10 +415,7 @@ function BatchPickForm({
                 {card.number ?? t('sales.order.draftNo', { id: card.id })}
               </span>
               <span className="min-w-0 flex-1 truncate">
-                {card.customerName}
-                {card.createdByName ? (
-                  <span className="text-muted-foreground">{` · ${card.createdByName}`}</span>
-                ) : null}
+                <OrdererNames order={card} kind={kind} />
               </span>
               {card.total !== null ? (
                 <span className="shrink-0 font-mono text-xs">{formatTugrik(card.total)}</span>
@@ -471,6 +485,7 @@ export function BatchMoveDialogs({ mover }: { mover: BatchMover }) {
         onConfirm={() => mover.confirm()}
         onClose={() => mover.cancel()}
       >
+        <HiddenOrders count={pending?.hidden ?? 0} />
         <FormField label={t('sales.order.cancelReason')} htmlFor="batch-cancel-reason">
           <Textarea
             id="batch-cancel-reason"

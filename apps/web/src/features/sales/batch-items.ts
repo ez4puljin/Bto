@@ -30,6 +30,10 @@ export function columnItems(cards: readonly OrderCard[]): ColumnItem[] {
   return items;
 }
 
+/** How many of a batch's orders the board does not show, a filter leaving them out. */
+export const hiddenOrders = (shown: readonly OrderCard[]) =>
+  Math.max(0, (shown[0]?.batchOrders ?? 0) - shown.length);
+
 /**
  * A warehouse's progress over the batch's orders: done when every order's part there is. The rows
  * stay once the goods were moved or sold: the warehouses' sheets are printed there too (owner

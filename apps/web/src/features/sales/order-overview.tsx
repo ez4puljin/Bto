@@ -240,7 +240,7 @@ function StageProgress({
   const move = (stage: SalesStage) => {
     if (stage.id === order.stageId) return;
     mover.start({
-      orders: [orderOfDetail(order)],
+      orders: [orderOfDetail(order, pipeline.kind)],
       to: stage,
       from: pipeline.stages.find((entry) => entry.id === order.stageId) ?? null,
       live,
