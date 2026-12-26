@@ -10950,6 +10950,8 @@
         "removed": "Хасагдсан",
         "priceFixes": "Үнийн засвар",
         "time": "Цаг",
+        "summary": "{{lines}} бараа · {{qty}} ширхэг",
+        "fixesOpen": "Засварыг харах",
         "timeRange": "{{from}}–{{to}}",
         "percent": "{{value}}%",
         "mostLines": "Хамгийн олон авсан: {{name}} ({{count}} мөр)",
