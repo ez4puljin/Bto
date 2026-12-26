@@ -255,6 +255,16 @@ describe('profit board', () => {
         expect.objectContaining({ ...doc, ...incoming, balanceQty: '112', value: null }),
       ]),
     });
+    // The product, the balance over every movement and when each was done head the printed report.
+    const report = lines.body as {
+      sku: string;
+      openingQty: string;
+      closingQty: string;
+      rows: { docType: string; docId: number; doneAt: string; balanceQty: string }[];
+    };
+    expect(report).toMatchObject({ sku: expect.any(String), openingQty: '0' });
+    expect(report.closingQty).toBe(report.rows.at(-1)?.balanceQty);
+    for (const row of report.rows) expect(businessDate(new Date(row.doneAt))).toBe(today);
     const documents = await get(viewer, '/stock-documents', { ...query, docTypes: ['GR'] }).expect(
       200,
     );

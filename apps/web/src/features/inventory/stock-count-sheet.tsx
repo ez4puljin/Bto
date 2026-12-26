@@ -52,6 +52,13 @@ import {
   useStockCountSheet,
 } from './counts-api';
 import { useWarehouseOptions } from './helpers';
+import {
+  doneAnotherDay,
+  doneTime,
+  movementsPrintHref,
+  movementSums,
+  movementTypes,
+} from './product-movements';
 import { WarehouseSelect } from './shared';
 import {
   countersLine,
@@ -864,7 +871,8 @@ function ReasonInput({ countId, row }: { countId: number; row: StockCountSheetRo
 const time = (value: string) => formatUbDateTime(Date.parse(value));
 
 /**
- * One product: its stock report for the chosen place and period, and who counted it. `steer`: the
+ * One product: its stock report for the chosen place, period and kind of
+ * movement, and who counted it. Its paper carries the movements alone. `steer`: the
  * place and the period, chosen where they show; the sheet keeps them from product to product.
  */
 function ProductReportDialog(props: {
@@ -889,8 +897,23 @@ function ProductReportDialog(props: {
   const entries = useStockCountLineEntries(props.countId, row.lineId);
   // The entry whose clip plays under its row (ADR-0282).
   const [playing, setPlaying] = useState<number | null>(null);
-  const lines = report.data?.rows ?? [];
-  const closing = lines.at(-1)?.balanceQty ?? report.data?.openingQty ?? null;
+  const [type, setType] = useState('');
+  const all = report.data?.rows ?? [];
+  const types = movementTypes(all);
+  const lines = type === '' ? all : all.filter((line) => line.docType === type);
+  const sums = movementSums(lines);
+  const typeName = (code: string) => t(`reports.books.docTypes.${code}`, { defaultValue: code });
+  const printHref = (pdf: boolean) =>
+    movementsPrintHref(
+      {
+        productId: row.productId,
+        from: props.from,
+        to: props.to,
+        warehouseId: props.warehouseId,
+        type,
+      },
+      pdf,
+    );
   return (
     // Nothing here is work to lose: the place and the period are the sheet's, kept as chosen.
     <DialogContent closeLabel={t('common.close')} size="xl" guard={false}>
@@ -908,13 +931,33 @@ function ProductReportDialog(props: {
         <ProblemAlert problem={problemFromError(report.error) ?? problemFromError(entries.error)} />
         <section className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="mr-auto text-sm font-medium">{t('inventory.counts.line.report')}</h3>
+            <h3 className="w-full text-sm font-medium">{t('inventory.counts.line.report')}</h3>
+            <NativeSelect
+              variant="filter"
+              aria-label={t('inventory.counts.sheet.movements.type')}
+              value={type}
+              onChange={(event) => setType(event.target.value)}
+            >
+              <option value="">{t('inventory.counts.sheet.movements.allTypes')}</option>
+              {(type === '' || types.some((entry) => entry.type === type)
+                ? types
+                : [...types, { type, count: 0 }]
+              ).map((entry) => (
+                <option key={entry.type} value={entry.type}>
+                  {t('inventory.counts.sheet.movements.typeCount', {
+                    type: typeName(entry.type),
+                    count: entry.count,
+                  })}
+                </option>
+              ))}
+            </NativeSelect>
             {props.steer}
           </div>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>{t('inventory.date')}</TableHead>
+                <TableHead>{t('inventory.counts.sheet.movements.time')}</TableHead>
                 <TableHead>{t('inventory.counts.line.document')}</TableHead>
                 <TableHead className="text-right">{t('inventory.counts.sheet.in')}</TableHead>
                 <TableHead className="text-right">{t('inventory.counts.sheet.out')}</TableHead>
@@ -923,7 +966,7 @@ function ProductReportDialog(props: {
             </TableHeader>
             <TableBody>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableCell colSpan={4} className="font-medium">
+                <TableCell colSpan={5} className="font-medium">
                   {t('inventory.counts.sheet.opening', { date: props.from })}
                 </TableCell>
                 <TableCell className={NUM}>
@@ -932,13 +975,14 @@ function ProductReportDialog(props: {
               </TableRow>
               {lines.map((line, index) => {
                 const href = stockDocHref(line.docType, line.docId);
-                const label = `${t(`reports.books.docTypes.${line.docType}`, {
-                  defaultValue: line.docType,
-                })} ${line.docNumber ?? ''}`.trim();
+                const label = `${typeName(line.docType)} ${line.docNumber ?? ''}`.trim();
                 return (
                   <Fragment key={`${line.docType}:${line.docId}:${index}`}>
                     <TableRow>
                       <TableCell className="font-mono">{line.date}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground">
+                        {doneTime(line)}
+                      </TableCell>
                       <TableCell>
                         {href ? (
                           <Link
@@ -964,18 +1008,42 @@ function ProductReportDialog(props: {
                       </TableCell>
                       <TableCell className={NUM}>{formatQty(line.balanceQty)}</TableCell>
                     </TableRow>
-                    <ReceiptBonusRow freeInQty={line.freeInQty} quantityColumn={3} columns={5} />
+                    <ReceiptBonusRow freeInQty={line.freeInQty} quantityColumn={4} columns={6} />
                   </Fragment>
                 );
               })}
+              {lines.length > 0 ? (
+                <TableRow className="font-medium hover:bg-transparent">
+                  <TableCell colSpan={3}>
+                    {type === ''
+                      ? t('inventory.counts.sheet.movements.total')
+                      : t('inventory.counts.sheet.movements.totalOf', { type: typeName(type) })}
+                  </TableCell>
+                  <TableCell className={NUM}>{formatQty(sums.inQty)}</TableCell>
+                  <TableCell className={NUM}>{formatQty(sums.outQty)}</TableCell>
+                  <TableCell />
+                </TableRow>
+              ) : null}
               <TableRow className="bg-muted/40 font-medium hover:bg-muted/40">
-                <TableCell colSpan={4}>
+                <TableCell colSpan={5}>
                   {t('inventory.counts.sheet.closing', { date: props.to })}
                 </TableCell>
-                <TableCell className={NUM}>{closing === null ? '' : formatQty(closing)}</TableCell>
+                <TableCell className={NUM}>
+                  {report.data ? formatQty(report.data.closingQty) : ''}
+                </TableCell>
               </TableRow>
             </TableBody>
           </Table>
+          {report.data && lines.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {t('inventory.counts.sheet.movements.none')}
+            </p>
+          ) : null}
+          {lines.some(doneAnotherDay) ? (
+            <p className="text-[0.8125rem] text-muted-foreground">
+              {t('inventory.counts.sheet.movements.otherDay')}
+            </p>
+          ) : null}
           {report.isPending ? (
             <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
           ) : null}
@@ -1062,6 +1130,18 @@ function ProductReportDialog(props: {
         </section>
       </div>
       <DialogFooter>
+        <Button variant="outline" asChild>
+          <a href={printHref(true)} target="_blank" rel="noreferrer">
+            <FileDown />
+            {t('inventory.counts.sheet.pdf')}
+          </a>
+        </Button>
+        <Button variant="outline" asChild>
+          <a href={printHref(false)} target="_blank" rel="noreferrer">
+            <Printer />
+            {t('inventory.counts.sheet.print')}
+          </a>
+        </Button>
         <Button onClick={props.onClose}>{t('common.close')}</Button>
       </DialogFooter>
     </DialogContent>

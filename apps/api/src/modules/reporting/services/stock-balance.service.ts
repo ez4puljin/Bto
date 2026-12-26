@@ -65,7 +65,10 @@ export interface StockBalanceReport extends DateRange {
 
 /** One document's movement of a product in a warehouse. */
 export interface StockBalanceLine {
+  /** The business day it counts on. */
   date: string;
+  /** When it was really done: the till's sale time, else the first posting (ISO). */
+  doneAt: string;
   docType: string;
   docId: number;
   docNumber: string | null;
@@ -82,7 +85,12 @@ export interface StockBalanceLine {
 }
 
 export interface StockBalanceLines extends DateRange {
+  sku: string;
+  name: string;
+  unit: string | null;
   openingQty: string;
+  /** The balance at the end of `to`, right also when the lines are cut short. */
+  closingQty: string;
   rows: StockBalanceLine[];
   truncated: boolean;
 }
@@ -199,8 +207,14 @@ export class StockBalanceService {
     ]);
     const [opening] = await rowsOf(
       this.db,
-      sql`SELECT coalesce(sum(l.qty_base), 0) AS qty FROM public.stock_ledger l
-           WHERE ${where} AND l.effective_date < ${range.from}::date`,
+      sql`SELECT p.sku, p.name, u.name AS unit, s.opening, s.closing
+            FROM (SELECT coalesce(sum(l.qty_base) FILTER (WHERE l.effective_date < ${range.from}::date), 0) AS opening,
+                         coalesce(sum(l.qty_base), 0) AS closing
+                    FROM public.stock_ledger l
+                   WHERE ${where} AND l.effective_date <= ${range.to}::date) s
+            LEFT JOIN public.products p ON p.id = ${filter.productId}
+            LEFT JOIN public.product_units pu ON pu.product_id = p.id AND pu.is_base AND pu.superseded_by IS NULL
+            LEFT JOIN public.uoms u ON u.id = pu.uom_id`,
     );
     const rows = await rowsOf(
       this.db,
@@ -210,22 +224,29 @@ export class StockBalanceService {
                    sum(l.qty_base) FILTER (WHERE l.qty_base > 0) AS in_qty,
                    sum(l.qty_base) FILTER (WHERE ${freeReceipt('l')}) AS free_in_qty,
                    sum(-l.qty_base) FILTER (WHERE l.qty_base < 0) AS out_qty,
-                   sum(l.qty_base * l.unit_cost) AS value, min(l.id) AS first_id
+                   sum(l.qty_base * l.unit_cost) AS value, min(l.id) AS first_id,
+                   min(l.posted_at) AS posted_at
               FROM public.stock_ledger l
               JOIN public.warehouses w ON w.id = l.warehouse_id
              WHERE ${where} AND l.effective_date BETWEEN ${range.from}::date AND ${range.to}::date
              GROUP BY l.effective_date, l.doc_type, l.doc_id, l.warehouse_id, w.name
              ORDER BY l.effective_date, first_id
              LIMIT ${MAX_LINES + 1})
-          SELECT d.*, h.party_name
+          SELECT d.*, h.party_name,
+                 coalesce((SELECT ps.sold_at FROM public.pos_sales ps
+                            WHERE d.doc_type = 'POS' AND ps.id = d.doc_id), d.posted_at) AS done_at
             FROM d LEFT JOIN LATERAL (${headerSql}) h ON TRUE
            ORDER BY d.day, d.first_id`,
     );
-    let balance = dec(opening?.qty);
+    let balance = dec(opening?.opening);
     const openingQty = balance.toFixed();
     return {
       ...range,
+      sku: textOrNull(opening?.sku) ?? '',
+      name: textOrNull(opening?.name) ?? '',
+      unit: textOrNull(opening?.unit),
       openingQty,
+      closingQty: dec(opening?.closing).toFixed(),
       truncated: rows.length > MAX_LINES,
       rows: rows.slice(0, MAX_LINES).map((row) => {
         const inQty = dec(row.in_qty);
@@ -233,6 +254,7 @@ export class StockBalanceService {
         balance = balance.plus(inQty).minus(outQty);
         return {
           date: dateText(row.day) ?? '',
+          doneAt: new Date(row.done_at as string | Date).toISOString(),
           docType: textOrNull(row.doc_type) ?? '',
           docId: int(row.doc_id),
           docNumber: textOrNull(row.doc_number),

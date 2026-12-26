@@ -37469,7 +37469,10 @@ export interface components {
             truncated: boolean;
         };
         StockBalanceLine: {
+            /** @description The business day it counts on */
             date: string;
+            /** @description When it was done: the till's sale time, else the first posting */
+            doneAt: string;
             /** @example GR */
             docType: string;
             docId: number;
@@ -37488,7 +37491,12 @@ export interface components {
         StockBalanceLines: {
             from: string;
             to: string;
+            sku: string;
+            name: string;
+            unit: string | null;
             openingQty: string;
+            /** @description At the end of `to`, over every movement */
+            closingQty: string;
             rows: components["schemas"]["StockBalanceLine"][];
             truncated: boolean;
         };

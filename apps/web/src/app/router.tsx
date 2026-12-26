@@ -32,6 +32,7 @@ import { ExpiryPrintPage } from '@/features/expiry/expiry-print-page';
 import { StockProblemSheetPage } from '@/features/stock-problems/sheet-page';
 import { StockProblemSheetPrintPage } from '@/features/stock-problems/sheet-print-page';
 import { StockProblemsPage } from '@/features/stock-problems/stock-problems-page';
+import { ProductMovementsPrintPage } from '@/features/inventory/product-movements-print-page';
 import { StockCountPrintPage } from '@/features/inventory/stock-count-print-page';
 import { LowStockPage } from '@/features/inventory/low-stock-page';
 import { StockOutsPage } from '@/features/inventory/stock-outs-page';
@@ -399,6 +400,18 @@ export const routes: RouteObject[] = [
       <RequireAuth>
         <RequirePermission permission="problems.read">
           <StockProblemSheetPrintPage />
+        </RequirePermission>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // A product's movements as the count's «Барааны тайлан» shows them, on paper or as a PDF.
+    path: '/inventory/product-movements/print',
+    element: (
+      <RequireAuth>
+        <RequirePermission permission="reports.view">
+          <ProductMovementsPrintPage />
         </RequirePermission>
       </RequireAuth>
     ),

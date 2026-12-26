@@ -137409,7 +137409,12 @@
         "type": "object",
         "properties": {
           "date": {
-            "type": "string"
+            "type": "string",
+            "description": "The business day it counts on"
+          },
+          "doneAt": {
+            "type": "string",
+            "description": "When it was done: the till's sale time, else the first posting"
           },
           "docType": {
             "type": "string",
@@ -137453,6 +137458,7 @@
         },
         "required": [
           "date",
+          "doneAt",
           "docType",
           "docId",
           "docNumber",
@@ -137475,8 +137481,22 @@
           "to": {
             "type": "string"
           },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
           "openingQty": {
             "type": "string"
+          },
+          "closingQty": {
+            "type": "string",
+            "description": "At the end of `to`, over every movement"
           },
           "rows": {
             "type": "array",
@@ -137491,7 +137511,11 @@
         "required": [
           "from",
           "to",
+          "sku",
+          "name",
+          "unit",
           "openingQty",
+          "closingQty",
           "rows",
           "truncated"
         ]
