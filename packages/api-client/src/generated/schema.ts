@@ -42083,6 +42083,19 @@ export interface components {
             total: components["schemas"]["SalesProgressTotal"] | null;
             entries: components["schemas"]["SalesProgressEntry"][];
         };
+        SalesProgressCashier: {
+            userId: number;
+            name: string;
+            /** @description «Ахлах касс»: holds `pos.approval.codes` */
+            senior: boolean;
+            /** @description The caller */
+            mine: boolean;
+            /**
+             * @description Money as text
+             * @example 300000.00
+             */
+            net: string;
+        };
         SalesProgressTill: {
             tillId: number;
             name: string;
@@ -42093,6 +42106,8 @@ export interface components {
             net: string;
             /** @description Net sales by point */
             nets: string[];
+            /** @description Whoever sold there in the period, the most first */
+            cashiers: components["schemas"]["SalesProgressCashier"][];
         };
         SalesProgress: {
             /** Format: date-time */

@@ -11,6 +11,7 @@ export type SalesProgress = Schemas['SalesProgress'];
 export type SalesProgressPlace = Schemas['SalesProgressPlace'];
 export type SalesProgressEntry = Schemas['SalesProgressEntry'];
 export type SalesProgressProduct = Schemas['SalesProgressProduct'];
+export type SalesProgressTill = Schemas['SalesProgressTill'];
 
 const REFRESH = { refetchInterval: 120_000, placeholderData: keepPreviousData } as const;
 

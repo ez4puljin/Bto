@@ -154427,6 +154427,37 @@
           "entries"
         ]
       },
+      "SalesProgressCashier": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "senior": {
+            "type": "boolean",
+            "description": "«Ахлах касс»: holds `pos.approval.codes`"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller"
+          },
+          "net": {
+            "type": "string",
+            "description": "Money as text",
+            "example": "300000.00"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "senior",
+          "mine",
+          "net"
+        ]
+      },
       "SalesProgressTill": {
         "type": "object",
         "properties": {
@@ -154447,13 +154478,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "cashiers": {
+            "description": "Whoever sold there in the period, the most first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesProgressCashier"
+            }
           }
         },
         "required": [
           "tillId",
           "name",
           "net",
-          "nets"
+          "nets",
+          "cashiers"
         ]
       },
       "SalesProgress": {

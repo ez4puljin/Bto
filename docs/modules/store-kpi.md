@@ -36,7 +36,7 @@
 
 | Route | Answer |
 |---|---|
-| `GET /?period=TODAY\|WEEK\|MONTH\|LAST_MONTH` → `SalesProgress` | the plans' progress and each till's sales by hour or day |
+| `GET /?period=TODAY\|WEEK\|MONTH\|LAST_MONTH` → `SalesProgress` | the plans' progress, each till's sales by hour or day and its cashiers by what they sold (`senior`: holds `pos.approval.codes`) |
 | `GET /products?period=&tillId=` → `{ byAmount, byQty }` | the twenty best sellers by money and by count |
 | `GET /status` → `{ concerned }` (not gated) | whether a plan concerns the caller: the staff app's menu entry |
 

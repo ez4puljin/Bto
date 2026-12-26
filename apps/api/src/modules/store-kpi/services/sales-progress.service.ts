@@ -8,9 +8,14 @@ import {
   type SalesProgressState,
 } from '@tugeel/shared/pos';
 import { addDays, businessDate, businessDateTime } from '@tugeel/shared/time';
-import { type AuthContext } from '../../identity';
+import { type AuthContext, UserNamesService } from '../../identity';
 import { WorkforceService } from '../../hr';
-import { PosSalesFiguresService, PosTillsService, type TillProductSales } from '../../pos';
+import {
+  PosSalesFiguresService,
+  PosTillsService,
+  type TillDaySales,
+  type TillProductSales,
+} from '../../pos';
 import { expectedByNow, progressRange, progressState, salesByDay } from '../plan-figures';
 import { type SalesPlanEntry, SalesPlansService } from './sales-plans.service';
 
@@ -47,6 +52,25 @@ export interface SalesProgressPlace {
   entries: SalesProgressEntry[];
 }
 
+/** What one cashier sold at a till over the period. */
+export interface SalesProgressCashier {
+  userId: number;
+  name: string;
+  /** «Ахлах касс» (ADR-0294), as «Кассчид» marks them. */
+  senior: boolean;
+  mine: boolean;
+  net: string;
+}
+
+export interface SalesProgressTill {
+  tillId: number;
+  name: string;
+  net: string;
+  nets: string[];
+  /** Whoever sold there, the most first. */
+  cashiers: SalesProgressCashier[];
+}
+
 export interface SalesProgress {
   /** When it was read. */
   at: Date;
@@ -59,7 +83,7 @@ export interface SalesProgress {
   /** The chart's columns: hours `00`–`23` for TODAY, else days. */
   points: string[];
   /** Each till that is planned or sold something, its net sales in all and by point. */
-  tills: { tillId: number; name: string; net: string; nets: string[] }[];
+  tills: SalesProgressTill[];
 }
 
 export interface SalesProgressProducts {
@@ -81,6 +105,7 @@ export class SalesProgressService {
     private readonly tills: PosTillsService,
     private readonly figures: PosSalesFiguresService,
     private readonly workforce: WorkforceService,
+    private readonly names: UserNamesService,
   ) {}
 
   /** Whether a till's plan concerns this person: their KPI, their own plan, or they keep the plans. */
@@ -106,6 +131,7 @@ export class SalesProgressService {
       this.figures.byDay({ ...range, tillIds }),
       period === 'TODAY' ? this.figures.byHour({ day: today, tillIds }) : null,
     ]);
+    const cashiers = await this.cashiersByTill(ctx, days);
 
     const entryOf = (tillId: number, entry: SalesPlanEntry): SalesProgressEntry => {
       const actual = new Decimal(entry.actual);
@@ -202,6 +228,7 @@ export class SalesProgressService {
             name: till.name,
             net: net.toFixed(2),
             nets: points.map((point) => (nets.get(point) ?? new Decimal(0)).toFixed(2)),
+            cashiers: cashiers.get(till.id) ?? [],
           },
         ];
       }),
@@ -221,6 +248,38 @@ export class SalesProgressService {
       ...range,
       ...(await this.figures.topProducts({ ...range, tillIds, limit: SALES_PROGRESS_TOP })),
     };
+  }
+
+  /** Each till's cashiers by what they sold, the most first; the seniors as «Кассчид» marks them. */
+  private async cashiersByTill(
+    ctx: AuthContext,
+    days: readonly TillDaySales[],
+  ): Promise<Map<number, SalesProgressCashier[]>> {
+    const sums = new Map<number, Map<number, Decimal>>();
+    for (const row of days) {
+      const till = sums.get(row.tillId) ?? new Map<number, Decimal>();
+      till.set(row.cashierUserId, (till.get(row.cashierUserId) ?? new Decimal(0)).plus(row.net));
+      sums.set(row.tillId, till);
+    }
+    const userIds = [...new Set(days.map((row) => row.cashierUserId))];
+    const [names, seniors] = await Promise.all([
+      this.names.namesOf(userIds),
+      this.names.holdersOf('pos.approval.codes', userIds),
+    ]);
+    return new Map(
+      [...sums].map(([tillId, till]) => [
+        tillId,
+        [...till]
+          .sort(([a, netA], [b, netB]) => netB.comparedTo(netA) || a - b)
+          .map(([userId, net]) => ({
+            userId,
+            name: names.get(userId) ?? String(userId),
+            senior: seniors.has(userId),
+            mine: userId === ctx.userId,
+            net: net.toFixed(2),
+          })),
+      ]),
+    );
   }
 
   private async positionOf(userId: number): Promise<number | null> {
