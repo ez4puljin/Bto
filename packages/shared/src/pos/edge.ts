@@ -573,6 +573,12 @@ export interface CreditCheckResponseWire {
   exposure: string;
   limit: string | null;
   excess: string;
+  /**
+   * What the customer may still take on credit before this amount (ADR-0408): the limit less the
+   * balance on 120101 and what the edge has not replayed; below zero when the limit is passed
+   * already, null without a limit. Absent from an older centre.
+   */
+  available?: string | null;
 }
 
 /** `GET /api/v1/pos/snapshot?since=`: the whole snapshot, or only its version when unchanged. */
@@ -1169,7 +1175,7 @@ export interface EdgeSaleRequest {
   receiptType?: ReceiptType;
   /** The registered customer a CREDIT tender charges (required with one). */
   customerId?: number | null;
-  /** The cashier went on after the offline warning that the customer's limit is passed. */
+  /** @deprecated Ignored since ADR-0408: a passed limit is refused offline too. */
   acceptOverLimit?: boolean;
   /**
    * The coupons and partner vouchers scanned, in order (ADR-0110). The edge derives the vouchers'
@@ -1212,8 +1218,13 @@ export interface EdgeCustomer {
   phone: string | null;
   creditHold: boolean;
   creditLimit: string | null;
-  /** What is left of the limit as this edge knows it; null without a limit. */
+  /**
+   * What may still be taken on credit (ADR-0408): the limit less the balance on 120101 and this
+   * edge's credit not counted there yet; below zero when it is passed, null without a limit.
+   */
   available: string | null;
+  /** `GET /customers/:id`: the centre answered just now; false: from the last feed (offline). */
+  live?: boolean;
 }
 
 /**

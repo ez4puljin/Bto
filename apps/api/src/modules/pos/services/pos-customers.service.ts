@@ -11,7 +11,6 @@ import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { CreditControlService } from '../../finance';
 import { CustomersService, type LockedCustomer } from '../../partners';
-import { SalesOrderQueryService } from '../../sales';
 
 /** The centre's credit decision for a till's credit part (never a refusal of an accepted sale). */
 export interface PosCreditDecision {
@@ -24,10 +23,11 @@ export interface PosCreditDecision {
 
 /**
  * The supermarket's customers for credit sales (ADR-0109): the feed every edge pulls beside its
- * snapshot (the ACTIVE customers, their terms and exposure), and the credit check — the same
- * no-tolerance rule as a wholesale order (ADR-0060 #2): under the customer's lock, its net
- * receivable, its confirmed orders not yet invoiced and the amount asked; a customer on hold is
- * refused, one with a limit is refused past it.
+ * snapshot (the ACTIVE customers, their terms and what they owe), and the credit check: what is
+ * left for the till is the limit less the customer's balance on 120101 (owner 2026-12-26,
+ * ADR-0408), under the customer's lock and with no tolerance. Orders the warehouse has not sold
+ * yet are not counted; they reach 120101 when they are. A customer on hold is refused; one
+ * without a limit never is.
  */
 @Injectable()
 export class PosCustomersService {
@@ -35,16 +35,11 @@ export class PosCustomersService {
     @Inject(DB) private readonly db: Db,
     private readonly customers: CustomersService,
     private readonly credit: CreditControlService,
-    private readonly orders: SalesOrderQueryService,
   ) {}
 
   async feed(): Promise<PosCustomerFeed> {
     const rows = await this.customers.activeForTill();
-    const ids = rows.map((row) => row.id);
-    const [receivables, open] = await Promise.all([
-      this.credit.netReceivables(ids),
-      this.orders.openExposures(ids),
-    ]);
+    const receivables = await this.credit.netReceivables(rows.map((row) => row.id));
     const customers: PosCustomerStanding[] = rows.map((row) => ({
       id: row.id,
       code: row.code,
@@ -54,15 +49,16 @@ export class PosCustomersService {
       phone: row.phone,
       creditHold: row.creditHold,
       creditLimit: row.creditLimit?.toFixed(2) ?? null,
-      exposure: (receivables.get(row.id) ?? new Decimal(0))
-        .plus(open.get(row.id) ?? new Decimal(0))
-        .toFixed(2),
+      exposure: (receivables.get(row.id) ?? new Decimal(0)).toFixed(2),
     }));
     const version = createHash('sha256').update(JSON.stringify(customers)).digest('hex');
     return { version: version.slice(0, 20), generatedAt: new Date().toISOString(), customers };
   }
 
-  /** The edge's question before a credit sale; it writes nothing. */
+  /**
+   * The edge's question before a credit sale, or (with a zero amount) what a customer may still
+   * take on credit; it writes nothing.
+   */
   async check(
     customerId: number,
     amount: Decimal,
@@ -78,42 +74,26 @@ export class PosCustomersService {
       exposure: decision.exposure.toFixed(2),
       limit: decision.limit?.toFixed(2) ?? null,
       excess: decision.excess.toFixed(2),
+      available: decision.limit?.minus(decision.exposure).plus(amount).toFixed(2) ?? null,
     };
   }
 
   /** The customer row is locked by the caller (lock order: the customer, then its party). */
   async decideInTx(tx: Tx, customer: LockedCustomer, amount: Decimal): Promise<PosCreditDecision> {
-    const openOrders = await this.orders.openExposureInTx(tx, customer.id);
     const decision = await this.credit.check(tx, {
       customer,
       orderId: null,
       amount,
-      openOrders,
+      openOrders: new Decimal(0),
     });
+    const { exposure } = decision;
+    const limit = customer.creditLimit;
     if (customer.status !== 'ACTIVE') {
-      return {
-        ok: false,
-        reason: 'INACTIVE',
-        exposure: decision.ok ? new Decimal(0) : decision.exposure,
-        limit: customer.creditLimit,
-        excess: new Decimal(0),
-      };
+      return { ok: false, reason: 'INACTIVE', exposure, limit, excess: new Decimal(0) };
     }
     if (decision.ok) {
-      return {
-        ok: true,
-        reason: null,
-        exposure: new Decimal(0),
-        limit: customer.creditLimit,
-        excess: new Decimal(0),
-      };
+      return { ok: true, reason: null, exposure, limit, excess: new Decimal(0) };
     }
-    return {
-      ok: false,
-      reason: decision.reason,
-      exposure: decision.exposure,
-      limit: decision.limit,
-      excess: decision.excess,
-    };
+    return { ok: false, reason: decision.reason, exposure, limit, excess: decision.excess };
   }
 }

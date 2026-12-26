@@ -65,12 +65,14 @@ import {
   lookupOnTerminal,
   recordOutcome,
 } from '../card-charge';
+import { excessOf, leftOf } from '../credit';
 import { edgeProblemOf } from '../edge-client';
 import { useKiosk } from '../kiosk-context';
 import { keepFocus, typeDigits } from '../keys';
 import { useProblemText } from '../messages';
-import { useCardTerminalStatus, useSession } from '../queries';
+import { useCardTerminalStatus, useCreditStanding, useSession } from '../queries';
 import { CardWaiting, UnansweredPanel, UnusedPanel } from './card-panels';
+import { CreditStanding } from './credit-standing';
 import { KioskAlert } from './layout';
 import { QpayDialog, type QpayRequest, QpayUnusedPanel } from './qpay-panel';
 
@@ -87,6 +89,8 @@ export interface PaymentAttempt {
   voucherApproval?: EdgeApproval | null;
   /** ADR-0112: the bonus card member found by phone; points are spent with the member's PIN. */
   member?: EdgeMember | null;
+  /** ADR-0408: the credit customer goods were taken off the cart for: the payment opens on them. */
+  creditCustomer?: EdgeCustomer | null;
 }
 
 /** A way to pay as the till lists it; an edge older than ADR-0111 has kinds only (no id). */
@@ -161,6 +165,8 @@ export function PaymentDialog(props: {
   attempt: PaymentAttempt | null;
   onClose: () => void;
   onPaid: (receipt: EdgePrintableReceipt) => void;
+  /** ADR-0408: back to the cart to take goods off until this customer's credit covers it. */
+  onReduce: (customer: EdgeCustomer) => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const { t } = useTranslation();
@@ -195,6 +201,7 @@ export function PaymentDialog(props: {
             attempt={attempt}
             onCancel={props.onClose}
             onPaid={props.onPaid}
+            onReduce={props.onReduce}
             onBusy={setLocked}
             onHold={setHeld}
           />
@@ -262,6 +269,7 @@ function PaymentForm(props: {
   attempt: PaymentAttempt;
   onCancel: () => void;
   onPaid: (receipt: EdgePrintableReceipt) => void;
+  onReduce: (customer: EdgeCustomer) => void;
   /** ADR-0208: the terminal is waiting for a card; the dialog stays open. */
   onBusy: (busy: boolean) => void;
   /** ADR-0290: a QPay row is paid; the payment closes only through «Болих» and a confirmation. */
@@ -285,7 +293,9 @@ function PaymentForm(props: {
   const [pin, setPin] = useState('');
   const [rows, setRows] = useState<PayRow[]>(() => {
     const first =
-      types.find((type) => type.kind === 'CASH') ?? types.find((type) => type.kind === 'CARD');
+      (props.attempt.creditCustomer ? types.find((type) => type.kind === 'CREDIT') : undefined) ??
+      types.find((type) => type.kind === 'CASH') ??
+      types.find((type) => type.kind === 'CARD');
     const due = new Decimal(props.attempt.total);
     return first && due.gt(0) ? [{ key: 1, type: first, amount: fieldMoney(due) }] : [];
   });
@@ -293,20 +303,16 @@ function PaymentForm(props: {
   const [step, setStep] = useState<'rows' | 'receipt'>('rows');
   const [receiptType, setReceiptType] = useState<ReceiptType>('B2C');
   const [buyer, setBuyer] = useState<EdgeTaxpayer | null>(null);
-  const [customer, setCustomer] = useState<EdgeCustomer | null>(null);
-  // The offline warning on a passed limit (ADR-0109 #7): the cashier goes on or not.
-  const [overLimit, setOverLimit] = useState<string | null>(null);
+  const [customer, setCustomer] = useState<EdgeCustomer | null>(
+    rows.some((row) => row.type.kind === 'CREDIT') ? (props.attempt.creditCustomer ?? null) : null,
+  );
+  // ADR-0408: the limit less the balance on 120101, as the centre answers while they are shown.
+  const standing = useCreditStanding(customer);
   // A barcode scanned into an amount never becomes the amount, nor presses Enter (pays).
   const guard = useScanGuard(ignoreScan);
   const sale = useMutation({
     mutationFn: (body: EdgeSaleRequest) => client.sale(body),
     onSuccess: props.onPaid,
-    onError: (error) => {
-      const problem = edgeProblemOf(error);
-      if (problem.code === 'POS_CREDIT_OFFLINE_OVER_LIMIT') {
-        setOverLimit(textParam(problem.params?.excess));
-      }
-    },
   });
 
   // ADR-0208: the card terminal on this till PC, the charges it approved for this payment
@@ -385,7 +391,16 @@ function PaymentForm(props: {
   // A row left without an amount pays nothing and asks nothing: credit only with an amount needs
   // its customer and drops the VAT receipt, points only with an amount need the PIN.
   const creditOn = creditRow !== null && creditAmount.gt(0);
-  const creditReady = !creditOn || customer !== null;
+  const creditExcess = creditOn ? excessOf(standing, creditAmount) : null;
+  const creditHeld = standing?.creditHold === true;
+  // On a till PC's low window the customer's figures and the way out stand below the fold.
+  const creditBox = useRef<HTMLDivElement>(null);
+  const creditOver = creditExcess !== null;
+  const chosenId = customer?.id;
+  useEffect(() => {
+    if (chosenId !== undefined) creditBox.current?.scrollIntoView?.({ block: 'center' });
+  }, [chosenId, creditOver]);
+  const creditReady = !creditOn || (customer !== null && creditExcess === null && !creditHeld);
   const pointsRow = rows.find((row) => row.type.kind === 'POINTS') ?? null;
   const pointsAmount = sumOf((row) => row.type.kind === 'POINTS');
   // Whole points, at most the card's balance, with the member's four-digit PIN.
@@ -445,6 +460,8 @@ function PaymentForm(props: {
     }
     if (creditOn && customer === null)
       return { tone: 'todo', text: t('posKiosk.pay.status.customer') };
+    // The credit row says why itself, beside the way out.
+    if (creditExcess || (creditOn && creditHeld)) return null;
     if (pointsOn && pointsBad) return { tone: 'todo', text: t('posKiosk.pay.status.points') };
     if (pointsOn && !pinOk) return { tone: 'todo', text: t('posKiosk.pay.status.pin') };
     if (toCharge && !canCharge) return { tone: 'todo', text: t('posKiosk.pay.status.terminal') };
@@ -492,7 +509,6 @@ function PaymentForm(props: {
       };
       setRows((current) => [...current, added]);
       setNextKey((key) => key + 1);
-      setOverLimit(null);
       return added;
     }
     // Cash, credit and QPay are not added twice: the row of that type takes what is left.
@@ -521,14 +537,12 @@ function PaymentForm(props: {
       const swapped = { key: nextKey, type, amount: amount.gt(0) ? fieldMoney(amount) : '' };
       setRows([swapped]);
       setNextKey((key) => key + 1);
-      setOverLimit(null);
       return swapped;
     }
     const prefill = type.kind === 'POINTS' ? Decimal.min(remaining.floor(), balance) : remaining;
     const added = { key: nextKey, type, amount: prefill.gt(0) ? fieldMoney(prefill) : '' };
     setRows((current) => [...current, added]);
     setNextKey((key) => key + 1);
-    setOverLimit(null);
     return added;
   };
   // Check the allocation before requesting money. The sale still verifies it again
@@ -669,7 +683,6 @@ function PaymentForm(props: {
             : row,
         );
     });
-    setOverLimit(null);
   };
 
   const tenders = (charged: Record<number, EdgeCardAttempt>): EdgeTenderInput[] => {
@@ -777,12 +790,11 @@ function PaymentForm(props: {
     setCard({ phase: 'idle' });
     return done;
   };
-  const pay = async (type: ReceiptType, acceptOverLimit = false) => {
+  const pay = async (type: ReceiptType) => {
     if (!ready || busy || working.current) return;
     working.current = true;
     let charged: Record<number, EdgeCardAttempt> | null;
     try {
-      setOverLimit(null);
       charged = await chargeRows(creditOn ? 'B2C' : type);
     } finally {
       working.current = false;
@@ -796,7 +808,6 @@ function PaymentForm(props: {
       receiptType: creditOn ? 'B2C' : type,
       buyer: !creditOn && type === 'B2B' && buyer ? { tin: buyer.tin } : null,
       customerId: creditOn ? (customer?.id ?? null) : null,
-      ...(acceptOverLimit ? { acceptOverLimit: true } : {}),
       ...(member ? { member: { id: member.id, pin: pointsOn ? pin : null } } : {}),
       ...(props.attempt.codes?.length
         ? {
@@ -1196,18 +1207,49 @@ function PaymentForm(props: {
                       </div>
                     ) : null}
                     {row.type.kind === 'CREDIT' ? (
-                      <>
+                      <div ref={creditBox} className="space-y-3">
                         <CustomerSection
                           customer={customer}
-                          onChange={setCustomer}
+                          standing={standing}
+                          onChange={(next) => {
+                            setCustomer(next);
+                            sale.reset();
+                          }}
                           browse={creditOn}
                         />
+                        {customer && creditExcess ? (
+                          <div
+                            role="alert"
+                            className="space-y-2 rounded-xl bg-danger-soft p-3 text-destructive"
+                          >
+                            <p className="flex items-center gap-2 text-[0.9375rem] font-semibold">
+                              <TriangleAlert aria-hidden className="size-5 shrink-0" />
+                              {t('posKiosk.pay.credit.overTitle', {
+                                excess: formatTugrik(creditExcess.toFixed(2)),
+                              })}
+                            </p>
+                            <p className="text-sm">{t('posKiosk.pay.credit.overText')}</p>
+                            {/* Money taken already stays with this payment: the cart is not
+                                changed under it. */}
+                            {chargedTotal.isZero() && !qpayHeld ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="h-11"
+                                disabled={busy}
+                                onClick={() => props.onReduce(customer)}
+                              >
+                                {t('posKiosk.pay.credit.reduce')}
+                              </Button>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {creditOn ? (
                           <p className="text-[0.8125rem] font-medium text-warning">
                             {t('posKiosk.pay.receiptChoice.noVat')}
                           </p>
                         ) : null}
-                      </>
+                      </div>
                     ) : null}
                     {row.type.kind === 'POINTS' ? (
                       <div className="flex items-center gap-3">
@@ -1355,28 +1397,7 @@ function PaymentForm(props: {
           </>
         )}
 
-        {overLimit !== null ? (
-          <div role="alert" className="space-y-2 rounded-xl bg-warning-soft p-3 text-warning">
-            <p className="flex items-center gap-2 text-[0.9375rem] font-semibold">
-              <TriangleAlert aria-hidden className="size-5" />
-              {t('posKiosk.pay.credit.overLimitTitle')}
-            </p>
-            <p className="text-sm">
-              {t('posKiosk.pay.credit.overLimitText', { excess: overLimit })}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11"
-              disabled={busy}
-              onClick={() => void pay('B2C', true)}
-            >
-              {t('posKiosk.pay.credit.overLimitConfirm')}
-            </Button>
-          </div>
-        ) : sale.isError ? (
-          <KioskAlert>{saleProblem(sale.error)}</KioskAlert>
-        ) : null}
+        {sale.isError ? <KioskAlert>{saleProblem(sale.error)}</KioskAlert> : null}
 
         {confirmCancel && qpayHeld ? (
           <p role="alert" className="rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning">
@@ -1474,6 +1495,8 @@ function Figure(props: {
  */
 function CustomerSection(props: {
   customer: EdgeCustomer | null;
+  /** The chosen customer as the centre last answered (ADR-0408). */
+  standing: EdgeCustomer | null;
   onChange: (customer: EdgeCustomer | null) => void;
   /**
    * The row has a credit amount: the customers show before anything is typed (owner
@@ -1495,33 +1518,39 @@ function CustomerSection(props: {
   const available = (customer: EdgeCustomer) =>
     customer.available === null
       ? t('posKiosk.pay.credit.unlimited')
-      : t('posKiosk.pay.credit.available', { amount: formatTugrik(customer.available) });
+      : t('posKiosk.pay.credit.available', { amount: formatTugrik(leftOf(customer.available)) });
   return (
     <section aria-labelledby="pay-customer-title" className="space-y-2">
       <h3
         id="pay-customer-title"
-        className="flex items-center gap-2 text-[0.8125rem] font-semibold text-muted-foreground"
+        className={cn(
+          'flex items-center gap-2 text-[0.8125rem] font-semibold text-muted-foreground',
+          props.customer ? 'sr-only' : null,
+        )}
       >
         <User aria-hidden className="size-4 text-primary" />
         {t('posKiosk.pay.credit.title')}
       </h3>
       {props.customer ? (
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0">
-            <span className="block truncate font-semibold">{props.customer.name}</span>
-            <span className="block font-mono text-sm text-muted-foreground">
-              {`${props.customer.code} · ${available(props.customer)}`}
-            </span>
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-11"
-            onClick={() => props.onChange(null)}
-          >
-            {t('posKiosk.pay.credit.change')}
-          </Button>
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0">
+              <span className="block truncate font-semibold">{props.customer.name}</span>
+              <span className="block font-mono text-sm text-muted-foreground">
+                {props.customer.code}
+              </span>
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11"
+              onClick={() => props.onChange(null)}
+            >
+              {t('posKiosk.pay.credit.change')}
+            </Button>
+          </div>
+          <CreditStanding customer={props.standing ?? props.customer} />
+        </>
       ) : (
         <>
           <div className="flex gap-2">

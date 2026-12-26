@@ -181,21 +181,34 @@ export type FinPartyControl = 'RECEIVABLE' | 'PAYABLE';
 const owedSide = (control: FinPartyControl): 'DEBIT' | 'CREDIT' =>
   control === 'PAYABLE' ? 'CREDIT' : 'DEBIT';
 
+/** Narrows a read to the account a posting key's rule points to today; nothing without a key. */
+const onKeyAccount = (scope: CompanyScope, key: string | undefined, column: SQL): SQL =>
+  key === undefined
+    ? sql``
+    : sql`AND ${column} = (SELECT r.account_id FROM fin.posting_rules r
+                            WHERE r.company_id = ${scope.companyId} AND r.posting_key = ${key}
+                              AND r.effective_from <= current_date
+                            ORDER BY r.effective_from DESC, r.id DESC LIMIT 1)`;
+
 @Injectable()
 export class FinReader {
   constructor(@Inject(FIN_DB) private readonly db: FinDb) {}
 
-  /** The credit check's numbers (ADR-0073 #4), the party locked FOR NO KEY UPDATE (§10). */
+  /**
+   * The credit check's numbers (ADR-0073 #4), the party locked FOR NO KEY UPDATE (§10); with
+   * `postingKey` only on the account that key's rule points to today (ADR-0408: the receivable
+   * 120101, never a personal loan or an advance).
+   */
   async exposureInTx(
     tx: FinTx,
     ctx: FinCallContext,
-    query: { company: string; party: FinPartyKey },
+    query: { company: string; party: FinPartyKey; postingKey?: string },
   ): Promise<ExposureV1> {
     const scope = await this.scope(tx, ctx, query.company);
     const partyId = await this.partyOfKey(tx, scope, query.party);
     if (partyId === null) return zeroExposure();
     await lockPartiesInTx(tx, scope.companyId, [partyId]);
-    return this.exposureOf(tx, scope, partyId);
+    return this.exposureOf(tx, scope, partyId, query.postingKey);
   }
 
   /** The same numbers without the lock (screens, the customer app). */
@@ -222,6 +235,8 @@ export class FinReader {
       company: string;
       control?: FinPartyControl;
       partyIds?: readonly number[];
+      /** Only the account this posting key's rule points to today (ADR-0408). */
+      postingKey?: string;
       overdueOnly?: boolean;
       after?: { net: string; partyId: number };
       limit: number;
@@ -271,10 +286,12 @@ export class FinReader {
                   JOIN fin.accounts ia ON ia.company_id = i.company_id AND ia.id = i.account_id
                  WHERE i.company_id = ${scope.companyId} AND i.party_id = pb.party_id
                    AND ia.control = ${control} AND i.side = ${side} AND i.open_amount > 0
+                   ${onKeyAccount(scope, query.postingKey, sql`i.account_id`)}
                    AND i.due_date < ${today}::date) AS overdue
           FROM fin.party_balances pb
           JOIN fin.accounts a ON a.company_id = pb.company_id AND a.id = pb.account_id
          WHERE pb.company_id = ${scope.companyId} AND a.control = ${control}
+               ${onKeyAccount(scope, query.postingKey, sql`pb.account_id`)}
          GROUP BY pb.party_id)
       SELECT * FROM b WHERE ${sql.join(filters, sql` AND `)}
        ORDER BY b.net DESC, b.party_id
@@ -753,6 +770,7 @@ export class FinReader {
     executor: FinExecutor,
     scope: CompanyScope,
     partyId: number,
+    postingKey?: string,
   ): Promise<ExposureV1> {
     const today = await this.today(executor, scope);
     const result = await executor.execute<Row>(sql`
@@ -763,7 +781,8 @@ export class FinReader {
         FROM fin.open_items i
         JOIN fin.accounts a ON a.company_id = i.company_id AND a.id = i.account_id
        WHERE i.company_id = ${scope.companyId} AND i.party_id = ${partyId}
-         AND a.control = 'RECEIVABLE' AND i.open_amount > 0`);
+         AND a.control = 'RECEIVABLE' AND i.open_amount > 0
+         ${onKeyAccount(scope, postingKey, sql`i.account_id`)}`);
     const row = result.rows[0] ?? {};
     const receivable = dec(row.receivable);
     const credits = dec(row.credits);

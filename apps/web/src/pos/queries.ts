@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type { EdgeCartLine, EdgeDayCountRequest } from '@tugeel/shared/pos';
+import type { EdgeCartLine, EdgeCustomer, EdgeDayCountRequest } from '@tugeel/shared/pos';
 import { EdgeError } from './edge-client';
 import { type TerminalInfo, TerminalUnavailable } from './khan-terminal';
 import { useCredentials, useKiosk } from './kiosk-context';
@@ -50,6 +50,7 @@ export const kioskKeys = {
   quickButtons: (epoch: number) => ['kiosk', epoch, 'quick-buttons'] as const,
   supervisors: (epoch: number) => ['kiosk', epoch, 'supervisors'] as const,
   parked: (epoch: number) => ['kiosk', epoch, 'parked'] as const,
+  creditStanding: (epoch: number, id: number) => ['kiosk', epoch, 'credit-standing', id] as const,
   ebarimt: (epoch: number) => ['kiosk', epoch, 'ebarimt'] as const,
   search: (epoch: number, q: string) => ['kiosk', epoch, 'search', q] as const,
   quote: (epoch: number, lines: readonly EdgeCartLine[], codes: readonly string[] = []) =>
@@ -87,6 +88,29 @@ export function useNextSaleNumber(enabled: boolean) {
     enabled,
     staleTime: 0,
   });
+}
+
+/** How often the till asks again what a customer may still take on credit while it is shown. */
+const CREDIT_POLL_MS = 15_000;
+
+/**
+ * ADR-0408: what the customer may still take on credit, asked of the centre when they are chosen
+ * and again while they are shown; until it answers, what the customers' list said.
+ */
+export function useCreditStanding(customer: EdgeCustomer | null): EdgeCustomer | null {
+  const { client } = useKiosk();
+  const { epoch } = useCredentials();
+  const id = customer?.id ?? 0;
+  const live = useQuery({
+    queryKey: kioskKeys.creditStanding(epoch, id),
+    queryFn: ({ signal }) => client.customer(id, signal),
+    enabled: customer !== null,
+    refetchInterval: CREDIT_POLL_MS,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  return customer === null ? null : (live.data ?? customer);
 }
 
 export function useHealth() {
