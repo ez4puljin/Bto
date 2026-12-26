@@ -36,7 +36,7 @@ function questionOf({ orders, to, oneStep }: BatchMoveRequest): 'REASON' | 'SELL
 export function useBatchMover() {
   const { t } = useTranslation();
   const mutations = useBatchMutations();
-  const { place } = useCardMoves();
+  const cards = useCardMoves();
   const moveAny = useHasPermission('sales.orders.moveAny');
   const action = useAction();
   const [format] = usePrintFormat();
@@ -58,7 +58,7 @@ export function useBatchMover() {
         reason: why,
       });
       keys.current.delete(step);
-      place({
+      cards.place({
         orderIds: result.orderIds,
         pipelineId: to.pipelineId,
         stageId: to.id,
@@ -99,10 +99,10 @@ export function useBatchMover() {
       else setPending(request);
     },
     /** The question is answered. */
-    confirm() {
+    confirm: () => {
       if (pending) run(pending, reason.trim() || undefined);
     },
-    cancel() {
+    cancel: () => {
       setPending(null);
       setReason('');
       action.clear();

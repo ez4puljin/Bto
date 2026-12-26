@@ -329,7 +329,7 @@ export function useMover() {
     /** How far a press for many cards has come; null: none is running. */
     progress,
     /** Those not on their way yet stay where they are. */
-    stop() {
+    stop: () => {
       stopped.current = true;
     },
     /** ADR-0302: the organisation asked for by the stage, typed, checked and found. */
@@ -370,7 +370,7 @@ export function useMover() {
       setPending(request);
     },
     /** The question is answered. */
-    confirm() {
+    confirm: () => {
       if (!pending) return;
       switch (questionOf(pending)) {
         case 'ORGANIZATION':
@@ -383,7 +383,7 @@ export function useMover() {
           void run(pending);
       }
     },
-    cancel() {
+    cancel: () => {
       if (pending) forget(pending.orders);
       setPending(null);
       clearAnswers();

@@ -1,252 +1,53 @@
 import { cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
-import { SYSTEM_ROLE_PERMISSIONS } from '@tugeel/shared/auth';
 import { ORDER_STATUSES } from '@tugeel/shared/sales';
 import mn from '@tugeel/shared/i18n/mn.json';
-import { describe, expect, it, vi } from 'vitest';
-import { bodyOf, calls, list, UUID, warehouses } from '@/test/inventory-fixtures';
-import { ADMIN_ME, findSidebar, json, type Me, renderApp, signedIn } from '@/test/render-app';
+import { describe, expect, it } from 'vitest';
+import { bodyOf, calls, list, UUID } from '@/test/inventory-fixtures';
+import { stubPrinter } from '@/test/printer';
+import { findSidebar, json, renderApp, signedIn } from '@/test/render-app';
+import {
+  boardRoutes,
+  CARDS,
+  liveBoard,
+  OFFICE_ME,
+  ORDER,
+  PIPELINE,
+  STAMP,
+} from '@/test/sales-fixtures';
 
 type Schemas = components['schemas'];
-const STAMP = '2026-10-15T02:00:00.000Z';
 const PAPER_KEY = 'tugeel.printFormat.v1';
 
-const OFFICE_ME: Me = {
-  ...ADMIN_ME,
-  id: 3,
-  username: 'office',
-  fullName: 'Оффис Сараа',
-  permissions: [...SYSTEM_ROLE_PERMISSIONS.OFFICE],
-  roles: [{ id: 2, code: 'OFFICE', name: null, isSystem: true }],
-};
-
-const summary = (id: number, name: string): Schemas['SalesPipelineSummary'] => ({
-  id,
-  boardId: 1,
-  name,
-  position: id,
-  visibility: 'PUBLIC',
-  ownOrdersOnly: false,
-  kind: 'SALES',
-  archivedAt: null,
-  createdAt: STAMP,
-  createdByName: 'Админ',
-  canManage: false,
-});
-const TREE: Schemas['SalesBoard'][] = [
-  {
-    id: 1,
-    name: 'Хөвсгөл',
-    branchId: null,
-    position: 0,
-    archivedAt: null,
-    pipelines: [summary(10, 'Бөөний борлуулалт'), summary(11, 'Орон нутаг')],
-  },
-];
-const stage = (
-  id: number,
-  name: string,
-  fields: Partial<Schemas['SalesStage']> = {},
-): Schemas['SalesStage'] => ({
-  id,
-  pipelineId: 10,
-  name,
-  position: id,
-  action: 'NONE',
-  printPickList: false,
-  printDeliveryNote: false,
-  ebarimt: false,
-  ebarimtBuyer: 'CUSTOMER',
-  cardSort: 'NEWEST',
-  archivedAt: null,
-  roles: { VIEW: [], EDIT: [], MOVE: [] },
-  canView: true,
-  canEdit: true,
-  canMove: true,
-  ...fields,
-});
-const PIPELINE: Schemas['SalesPipeline'] = {
-  id: 10,
-  boardId: 1,
-  name: 'Бөөний борлуулалт',
-  position: 0,
-  visibility: 'PUBLIC',
-  ownOrdersOnly: false,
-  transferWarehouseId: null,
-  pickListTemplateId: null,
-  deliveryNoteTemplateId: null,
-  loadedStageId: null,
-  printedStageId: null,
-  pickingStageId: null,
-  preparedStageId: null,
-  keeperWarehouseId: null,
-  kind: 'SALES',
-  archivedAt: null,
-  createdAt: STAMP,
-  roles: { VIEW: [], MANAGE: [], ALL_ORDERS: [] },
-  canManage: false,
-  seesAll: true,
-  stages: [
-    stage(1, 'ХТ Захиалга'),
-    stage(2, 'Нярав Хяналт', { action: 'CONFIRM', printPickList: true }),
-    stage(3, 'Бэлдэх', { action: 'PICK', canMove: false }),
-    stage(4, 'Цуцалсан', { action: 'CANCEL' }),
-  ],
-};
-const CARD: Schemas['SalesOrderCard'] = {
-  id: 5,
-  number: '20261015_0005',
-  status: 'DRAFT',
-  channel: 'ADMIN',
-  customerId: 9,
-  customerCode: '1001',
-  customerName: 'Номин дэлгүүр',
-  customerOverdue: null,
-  fulfilment: 'DELIVERY',
-  paymentMethod: 'CREDIT',
-  deliveryDate: '2026-10-16',
-  total: null,
-  subtotal: null,
-  discountTotal: null,
-  lineCount: 1,
-  createdByName: 'Оффис Сараа',
-  note: null,
-  autoReason: null,
-  createdAt: STAMP,
-  stageEnteredAt: STAMP,
-  stock: 'RESERVED',
-  picks: [],
-  excluded: { count: 0, total: '0', lines: [] },
-  loading: null,
-  batchId: null,
-  preparedTotal: null,
-};
-const CARDS: Schemas['SalesStageCards'][] = [
-  { stageId: 1, count: 1, total: '0', cards: [CARD] },
-  {
-    stageId: 2,
-    count: 1,
-    total: '72000',
-    cards: [
-      {
-        ...CARD,
-        id: 6,
-        number: '20261015_0006',
-        status: 'CONFIRMED',
-        paymentMethod: 'CASH',
-        total: '72000',
-      },
-    ],
-  },
-  { stageId: 3, count: 0, total: '0', cards: [] },
-  {
-    stageId: 4,
-    count: 1,
-    total: '0',
-    cards: [{ ...CARD, id: 7, number: '20261015_0007', status: 'CANCELLED' }],
-  },
-];
-const ORDER: Schemas['SalesOrderDetail'] = {
-  id: 7,
-  number: '20261015_0007',
-  channel: 'ADMIN',
-  status: 'CANCELLED',
-  customerId: 9,
-  customerCode: '1001',
-  customerName: 'Номин дэлгүүр',
-  customerOverdue: null,
-  fulfilment: 'DELIVERY',
-  deliveryDate: '2026-10-16',
-  addressId: 50,
-  addressText: 'Мөрөн, 3-р баг',
-  addressLat: null,
-  addressLng: null,
-  contactName: null,
-  contactPhone: null,
-  paymentMethod: 'CASH',
-  note: null,
-  priceDate: null,
-  subtotal: null,
-  discountTotal: null,
-  total: null,
-  submittedAt: null,
-  confirmedAt: null,
-  cancelledAt: STAMP,
-  cancelReason: 'Татгалзсан',
-  boardId: 1,
-  boardName: 'Хөвсгөл',
-  pipelineId: 10,
-  pipelineName: 'Бөөний борлуулалт',
-  stageId: 4,
-  stageName: 'Цуцалсан',
-  stageEnteredAt: STAMP,
-  pickedAt: null,
-  deliveredAt: null,
-  archivedAt: null,
-  createdByName: 'Оффис Сараа',
-  canEdit: true,
-  createdAt: STAMP,
-  updatedAt: STAMP,
-  lines: [],
-  events: [],
-  picks: [],
-  changes: [],
-  excludedLines: [],
-  loading: null,
-  batchId: null,
-  moves: [],
-};
-const ROW: Schemas['SalesOrderSummary'] = {
-  id: 5,
-  number: '20261015_0005',
-  status: 'DRAFT',
-  channel: 'ADMIN',
-  customerId: 9,
-  customerCode: '1001',
-  customerName: 'Номин дэлгүүр',
-  customerOverdue: null,
-  fulfilment: 'DELIVERY',
-  paymentMethod: 'CREDIT',
-  deliveryDate: '2026-10-16',
-  total: null,
-  lineCount: 1,
-  pipelineId: 10,
-  pipelineName: 'Бөөний борлуулалт',
-  stageId: 1,
-  stageName: 'ХТ Захиалга',
-  archivedAt: null,
-  createdByName: 'Оффис Сараа',
-  createdAt: STAMP,
-};
-
-const routes = (
-  extra: Record<string, (request: Request) => Response | Promise<Response>> = {},
-) => ({
-  'GET /api/v1/warehouses': warehouses,
-  'GET /api/v1/sales-boards': () => json(TREE),
-  'GET /api/v1/sales-pipelines/10': () => json(PIPELINE),
-  'GET /api/v1/sales-pipelines/10/cards': () => json(CARDS),
-  'GET /api/v1/sales-orders/7': () => json(ORDER),
-  'GET /api/v1/sales-orders': () => json({ data: [ROW], nextCursor: null, total: 1 }),
-  ...extra,
-});
+const unfinished = (count: number) => mn.sales.work.unfinished.replace('{{count}}', String(count));
 const queryOf = (request: Request | undefined) =>
   Object.fromEntries(new URL(request?.url ?? 'http://x/').searchParams);
 
+/** The pipeline with its second stage called «Хоосон», printing nothing. */
+const withEmptyStage: Schemas['SalesPipeline'] = {
+  ...PIPELINE,
+  stages: PIPELINE.stages.map((entry) =>
+    entry.id === 2 ? { ...entry, name: 'Хоосон', printPickList: false } : entry,
+  ),
+};
+const unfoldEmpty = `${mn.sales.work.unfoldStage.replace('{{name}}', 'Хоосон')} (0)`;
+
 describe('warehouse sales page', () => {
-  it('shows the boards and pipelines, the stage totals, cards and «+» where it may', async () => {
-    renderApp('/sales/boards', signedIn(OFFICE_ME, routes()));
+  it('shows the pipelines as tabs, the stage totals, cards and «+» where it may', async () => {
+    renderApp('/sales/boards', signedIn(OFFICE_ME, boardRoutes()));
     expect(
       within(await findSidebar()).getByRole('link', { name: mn.nav.salesWarehouse }),
     ).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Бөөний борлуулалт' })).toBeInTheDocument();
     await screen.findByRole('region', { name: 'Нярав Хяналт' });
-    const panel = screen.getByRole('navigation', { name: mn.sales.work.panel });
-    expect(within(panel).getByRole('button', { name: 'Бөөний борлуулалт' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    // Each with its unfinished orders, nothing beside one that has none (ADR-0404).
+    const tabs = screen.getByRole('navigation', { name: mn.sales.work.boards });
+    const [shown, other] = within(tabs).getAllByRole('button');
+    expect(shown).toHaveAttribute('aria-current', 'page');
+    await waitFor(() => expect(shown).toHaveTextContent(`Бөөний борлуулалт2${unfinished(2)}`));
+    expect(other).not.toHaveAttribute('aria-current');
+    expect(other).toHaveTextContent(/^Орон нутаг$/);
     const confirmed = screen.getByRole('region', { name: 'Нярав Хяналт' });
     expect(await within(confirmed).findAllByText('72,000₮')).toHaveLength(2);
     expect(within(confirmed).getByText('20261015_0006')).toBeInTheDocument();
@@ -273,33 +74,44 @@ describe('warehouse sales page', () => {
     expect(within(first).getByText(mn.sales.paymentMethods.CREDIT)).toBeInTheDocument();
     expect(within(confirmed).getByText(mn.sales.paymentMethods.CASH)).toBeInTheDocument();
     expect(
-      within(first).getByText(mn.sales.work.cardCreatedBy.replace('{{name}}', 'Оффис Сараа')),
+      within(first).getByTitle(
+        `${mn.sales.work.cardCreatedBy.replace('{{name}}', 'Оффис Сараа')} · ${mn.sales.channels.ADMIN}`,
+      ),
     ).toBeInTheDocument();
   });
 
-  it('folds a stage without orders, takes a card dropped on it and remembers what was opened', async () => {
-    const pipeline: Schemas['SalesPipeline'] = {
-      ...PIPELINE,
-      stages: PIPELINE.stages.map((entry) =>
-        entry.id === 2 ? { ...entry, name: 'Хоосон' } : entry,
-      ),
-    };
-    const cards = CARDS.map((entry) =>
-      entry.stageId === 2 ? { stageId: 2, count: 0, total: '0', cards: [] } : entry,
-    );
-    const fetchMock = signedIn(
-      OFFICE_ME,
-      routes({
-        'GET /api/v1/sales-pipelines/10': () => json(pipeline),
-        'GET /api/v1/sales-pipelines/10/cards': () => json(cards),
-        'POST /api/v1/sales-orders/5/move': () =>
-          json({ order: { ...ORDER, id: 5, status: 'CONFIRMED', stageId: 2 }, print: [] }),
-      }),
-    );
-    renderApp('/sales/boards', fetchMock);
+  it('opens the boards as a list on the left in place of the tabs, and remembers it', async () => {
+    const fetchMock = signedIn(OFFICE_ME, boardRoutes());
+    const { router } = renderApp('/sales/boards', fetchMock);
     const user = userEvent.setup();
-    const unfold = `${mn.sales.work.unfoldStage.replace('{{name}}', 'Хоосон')} (0)`;
-    const strip = await screen.findByRole('button', { name: unfold });
+    await screen.findByRole('navigation', { name: mn.sales.work.boards });
+    await user.click(screen.getByRole('button', { name: mn.sales.work.showPanel }));
+    const panel = screen.getByRole('navigation', { name: mn.sales.work.panel });
+    expect(screen.queryByRole('navigation', { name: mn.sales.work.boards })).toBeNull();
+    expect(
+      await within(panel).findByRole('button', { name: /^Бөөний борлуулалт.*2 захиалга$/ }),
+    ).toHaveAttribute('aria-current', 'page');
+    await user.click(within(panel).getByRole('button', { name: 'Орон нутаг' }));
+    await waitFor(() => expect(router.state.location.search).toContain('pipeline=11'));
+    cleanup();
+    renderApp('/sales/boards', fetchMock);
+    const kept = await screen.findByRole('navigation', { name: mn.sales.work.panel });
+    expect(within(kept).getByRole('button', { name: 'Орон нутаг' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('folds a stage without orders and opens it with the card dropped on it', async () => {
+    const pipeline = withEmptyStage;
+    const board = liveBoard(pipeline, [
+      CARDS[0]!,
+      { stageId: 2, count: 0, total: '0', cards: [] },
+      ...CARDS.slice(2),
+    ]);
+    const fetchMock = signedIn(OFFICE_ME, boardRoutes(board.routes));
+    renderApp('/sales/boards', fetchMock);
+    await screen.findByRole('button', { name: unfoldEmpty });
     const region = screen.getByRole('region', { name: 'Хоосон' });
     expect(region).toHaveAttribute('data-folded', 'true');
     expect(screen.getByRole('region', { name: 'ХТ Захиалга' })).not.toHaveAttribute('data-folded');
@@ -314,26 +126,40 @@ describe('warehouse sales page', () => {
     fireEvent(region, over);
     expect(over.defaultPrevented).toBe(true);
     fireEvent.drop(region, { dataTransfer });
-    await waitFor(() =>
-      expect(calls(fetchMock, 'POST', '/api/v1/sales-orders/5/move')).toHaveLength(1),
-    );
-    // Opened by hand it stays open, on the next visit too, until its menu folds it.
-    await user.click(strip);
+    expect(
+      await within(region).findByRole('article', { name: '20261015_0005' }),
+    ).toBeInTheDocument();
     expect(region).not.toHaveAttribute('data-folded');
+    expect(calls(fetchMock, 'POST', '/api/v1/sales-orders/5/move')).toHaveLength(1);
+  });
+
+  it('remembers a stage opened by hand until its menu folds it', async () => {
+    const fetchMock = signedIn(
+      OFFICE_ME,
+      boardRoutes({
+        'GET /api/v1/sales-pipelines/10': () => json(withEmptyStage),
+        'GET /api/v1/sales-pipelines/10/cards': () =>
+          json([CARDS[0], { stageId: 2, count: 0, total: '0', cards: [] }, ...CARDS.slice(2)]),
+      }),
+    );
+    renderApp('/sales/boards', fetchMock);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: unfoldEmpty }));
+    expect(screen.getByRole('region', { name: 'Хоосон' })).not.toHaveAttribute('data-folded');
     cleanup();
     renderApp('/sales/boards', fetchMock);
     const menuName = mn.sales.work.stageMenu.replace('{{name}}', 'Хоосон');
     await screen.findByRole('article', { name: '20261015_0005' });
     await user.click(screen.getByRole('button', { name: menuName }));
     await user.click(await screen.findByRole('menuitem', { name: mn.sales.work.foldStage }));
-    expect(await screen.findByRole('button', { name: unfold })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: unfoldEmpty })).toBeInTheDocument();
   });
 
   it('moves a card through its menu with a key and offers the stage’s documents', async () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const printer = stubPrinter();
     const fetchMock = signedIn(
       OFFICE_ME,
-      routes({
+      boardRoutes({
         'POST /api/v1/sales-orders/5/move': () =>
           json({
             order: { ...ORDER, id: 5, status: 'CONFIRMED', stageId: 2 },
@@ -364,21 +190,25 @@ describe('warehouse sales page', () => {
     );
     await user.click(within(paper).getByRole('tab', { name: mn.sales.print.formats.MM80 }));
     await user.click(within(dialog).getByRole('button', { name: mn.sales.printKinds.PICK_LIST }));
-    expect(open).toHaveBeenCalledWith(
-      '/sales/orders/5/print/PICK_LIST?format=80mm',
-      '_blank',
-      'noopener',
-    );
     expect(localStorage.getItem(PAPER_KEY)).toBe('80mm');
-    open.mockRestore();
+    // Its only document: the dialog is done, the paper prints over the board (ADR-0404).
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+    expect(dialog).not.toBeInTheDocument();
+    expect(printer.printed[0]).toMatchObject({
+      title: `20261015_0005 · ${mn.sales.printKinds.PICK_LIST}`,
+      format: 'MM80',
+    });
+    const printed = calls(fetchMock, 'POST', '/api/v1/sales-orders/pick-lists-printed');
+    expect(await bodyOf(printed[0])).toEqual({ orderIds: [5] });
+    printer.restore();
   });
 
   it('sorts a stage, prints its cards and archives the finished ones from its menu', async () => {
     localStorage.setItem(PAPER_KEY, '80mm');
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const printer = stubPrinter();
     const fetchMock = signedIn(
       OFFICE_ME,
-      routes({
+      boardRoutes({
         'PUT /api/v1/sales-stages/1/sort': () => json(PIPELINE),
         'POST /api/v1/sales-stages/4/archive-cards': () => json({ archived: 1 }),
       }),
@@ -416,17 +246,17 @@ describe('warehouse sales page', () => {
     await user.click(
       within(printing).getByRole('tab', { name: mn.sales.printKinds.DELIVERY_NOTE }),
     );
-    await user.click(
-      within(printing).getByRole('button', { name: mn.sales.work.print.replace('{{count}}', '1') }),
-    );
     expect(
       within(printing).getByRole('tab', { name: mn.sales.print.formats.MM80 }),
     ).toHaveAttribute('aria-selected', 'true');
-    expect(open).toHaveBeenCalledWith(
-      '/sales/print/DELIVERY_NOTE?ids=6&format=80mm',
-      '_blank',
-      'noopener',
+    await user.click(
+      within(printing).getByRole('button', { name: mn.sales.work.print.replace('{{count}}', '1') }),
     );
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+    expect(printer.printed[0]).toMatchObject({
+      title: `20261015_0006 · ${mn.sales.printKinds.DELIVERY_NOTE}`,
+      format: 'MM80',
+    });
     // Archive the orders of «Цуцалсан» after a question; the stage itself only in the settings.
     const menu = await stageMenu('Цуцалсан');
     expect(within(menu).queryByRole('menuitem', { name: mn.sales.work.archiveStage })).toBeNull();
@@ -441,14 +271,14 @@ describe('warehouse sales page', () => {
     expect(
       await screen.findByText(mn.sales.work.archivedCards.replace('{{count}}', '1')),
     ).toBeInTheDocument();
-    open.mockRestore();
+    printer.restore();
   });
 
   it('opens an order in its panel, prints on this computer’s paper and archives it', async () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const printer = stubPrinter();
     const fetchMock = signedIn(
       OFFICE_ME,
-      routes({
+      boardRoutes({
         'POST /api/v1/sales-orders/7/archive': () => json({ ...ORDER, archivedAt: STAMP }),
       }),
     );
@@ -471,17 +301,14 @@ describe('warehouse sales page', () => {
     // «Мэдээлэл» stands in «Ерөнхий» since the owner's request of 2026-12-08.
     expect(within(panel).getByText('Мөрөн, 3-р баг')).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: mn.sales.printKinds.PICK_LIST }));
-    expect(open).toHaveBeenCalledWith(
-      '/sales/orders/7/print/PICK_LIST?format=a4',
-      '_blank',
-      'noopener',
-    );
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+    expect(printer.printed[0]?.format).toBe('A4');
     await user.click(within(panel).getByRole('button', { name: mn.sales.panel.more }));
     await user.click(await screen.findByRole('menuitem', { name: mn.sales.work.archive }));
     await waitFor(() =>
       expect(calls(fetchMock, 'POST', '/api/v1/sales-orders/7/archive')).toHaveLength(1),
     );
-    open.mockRestore();
+    printer.restore();
   });
 
   it('creates an order in a stage from its «+» and opens it on its products', async () => {
@@ -498,7 +325,7 @@ describe('warehouse sales page', () => {
     };
     const fetchMock = signedIn(
       OFFICE_ME,
-      routes({
+      boardRoutes({
         'GET /api/v1/customers': () =>
           list([
             {
@@ -549,7 +376,7 @@ describe('warehouse sales page', () => {
   });
 
   it('filters the cards and shows the list view, remembered for the user', async () => {
-    const fetchMock = signedIn(OFFICE_ME, routes());
+    const fetchMock = signedIn(OFFICE_ME, boardRoutes());
     renderApp('/sales/boards', fetchMock);
     const user = userEvent.setup();
     await screen.findByRole('region', { name: 'ХТ Захиалга' });
@@ -581,7 +408,7 @@ describe('warehouse sales page', () => {
   });
 
   it('opens the list view for the old orders address', async () => {
-    renderApp('/sales/orders', signedIn(OFFICE_ME, routes()));
+    renderApp('/sales/orders', signedIn(OFFICE_ME, boardRoutes()));
     expect(await screen.findByRole('button', { name: '20261015_0005' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: mn.sales.work.scope })).toHaveValue('PIPELINE');
   });
@@ -589,7 +416,7 @@ describe('warehouse sales page', () => {
   it('keeps the list’s filters in the URL, offers every status and opens a row on a click', async () => {
     const fetchMock = signedIn(
       OFFICE_ME,
-      routes({
+      boardRoutes({
         'GET /api/v1/sales-orders/5': () =>
           json({ ...ORDER, id: 5, number: '20261015_0005', status: 'DRAFT' }),
       }),
@@ -617,7 +444,7 @@ describe('warehouse sales page', () => {
   it('opens a stage’s other cards as the list narrowed to that stage', async () => {
     const fetchMock = signedIn(
       OFFICE_ME,
-      routes({
+      boardRoutes({
         'GET /api/v1/sales-pipelines/10/cards': () =>
           json([{ ...CARDS[0]!, count: 3 }, ...CARDS.slice(1)]),
       }),
@@ -642,7 +469,7 @@ describe('warehouse sales page', () => {
   });
 
   it('opens a card on a click anywhere on it', async () => {
-    renderApp('/sales/boards', signedIn(OFFICE_ME, routes()));
+    renderApp('/sales/boards', signedIn(OFFICE_ME, boardRoutes()));
     const user = userEvent.setup();
     const cancelled = await screen.findByRole('region', { name: 'Цуцалсан' });
     await user.click(await within(cancelled).findByText('Номин дэлгүүр'));
@@ -652,7 +479,7 @@ describe('warehouse sales page', () => {
   it('shows a reader the empty state when no pipeline is open to them', async () => {
     renderApp(
       '/sales/boards',
-      signedIn(OFFICE_ME, { ...routes(), 'GET /api/v1/sales-boards': () => json([]) }),
+      signedIn(OFFICE_ME, { ...boardRoutes(), 'GET /api/v1/sales-boards': () => json([]) }),
     );
     expect(await screen.findByText(mn.sales.work.empty)).toBeInTheDocument();
   });
