@@ -510,14 +510,15 @@ const shortageOf = (header: HeaderRow): CountSettlement =>
 const NO_SETTLEMENT: CountSettlement = { accountCode: null, party: null, charged: false };
 
 /**
- * A line's difference against the stock held now: counted less expected, or all of it for an
- * uncounted line taken to zero; never more than is held, as what left since cannot go twice.
+ * What a line posts: counted less expected, whatever was sold since, or the stock held now taken
+ * to zero for an uncounted line. A shortage above what is held leaves the balance below zero
+ * (ADR-0341), as the sales after the count did.
  */
-const deltaOf = (line: LineRow, now: Decimal): Decimal => {
-  const raw =
-    line.countedQty !== null ? line.countedQty.minus(line.expectedQty ?? ZERO) : now.negated();
-  return raw.lt(now.negated()) ? now.negated() : raw;
-};
+const deltaOf = (line: LineRow, now: Decimal): Decimal =>
+  line.countedQty !== null ? line.countedQty.minus(line.expectedQty ?? ZERO) : now.negated();
+
+/** A shelf count row's quantities are never below zero; the ledger carries the real difference. */
+const floored = (qty: Decimal): Decimal => (qty.lt(0) ? ZERO : qty);
 
 /** ADR-0369: one to fifty distinct employees whose percents add up to exactly 100. */
 function assertShares(shares: readonly CountShareInput[]): void {
@@ -2184,8 +2185,8 @@ export class StockCountsService implements OnModuleInit {
           binId: part.binId,
           productId: plan.line.productId,
           lotId: part.lotId,
-          expectedQty: part.expected,
-          countedQty: part.expected.plus(part.qty),
+          expectedQty: floored(part.expected),
+          countedQty: floored(floored(part.expected).plus(part.qty)),
           countedAt: sql`now()`,
         })),
       );
@@ -2459,62 +2460,65 @@ export class StockCountsService implements OnModuleInit {
     wanted: readonly LineRow[],
     held: Map<number, HeldRow[]>,
   ): Promise<Planned[]> {
-    const plans: Planned[] = [];
-    const surplus: { line: LineRow; delta: Decimal }[] = [];
-    for (const line of wanted) {
+    const deltas = wanted.flatMap((line) => {
       const rows = held.get(line.productId) ?? [];
-      const now = rows.reduce((sum, row) => sum.plus(row.onHand), ZERO);
-      const delta = deltaOf(line, now);
-      if (delta.isZero()) continue;
-      if (delta.gt(0)) {
-        surplus.push({ line, delta });
-        continue;
-      }
-      let left = delta.abs();
-      const parts: Planned['parts'] = [];
-      const ordered = [...rows].sort(
-        (a, b) =>
-          (a.sellable === b.sellable ? 0 : a.sellable ? -1 : 1) ||
-          b.onHand.comparedTo(a.onHand) ||
-          a.binId - b.binId,
+      const delta = deltaOf(
+        line,
+        rows.reduce((sum, row) => sum.plus(row.onHand), ZERO),
       );
-      for (const row of ordered) {
-        if (left.isZero()) break;
-        const take = Decimal.min(left, row.onHand);
-        parts.push({
-          binId: row.binId,
-          lotId: row.lotId,
-          expected: row.onHand,
-          qty: take.negated(),
-        });
-        left = left.minus(take);
+      return delta.isZero() ? [] : [{ line, rows, delta }];
+    });
+    if (deltas.length === 0) return [];
+    const fixed = await this.locations.defaultBinOf(
+      header.warehouseId,
+      deltas.map((item) => item.line.productId),
+      tx,
+    );
+    let receiving: number | null = null;
+    // The product's own shelf, else the one that holds the most, else the receiving bin.
+    const usualBin = async (productId: number, rows: readonly HeldRow[]): Promise<number> => {
+      const shelf = rows
+        .filter((row) => row.sellable && row.active)
+        .sort((a, b) => b.onHand.comparedTo(a.onHand) || a.binId - b.binId)[0];
+      const binId = fixed.get(productId) ?? shelf?.binId;
+      if (binId !== undefined) return binId;
+      receiving ??= (await this.binsService.systemBin(header.warehouseId, 'RECEIVING', tx)).id;
+      return receiving;
+    };
+    const plans: Planned[] = [];
+    for (const { line, rows, delta } of deltas) {
+      const parts: Planned['parts'] = [];
+      const add = (binId: number, lotId: number | null, qty: Decimal): void => {
+        const part = parts.find((one) => one.binId === binId && one.lotId === lotId);
+        if (part) {
+          part.qty = part.qty.plus(qty);
+          return;
+        }
+        const there = rows.find((row) => row.binId === binId && row.lotId === lotId);
+        parts.push({ binId, lotId, expected: there?.onHand ?? ZERO, qty });
+      };
+      if (delta.gt(0)) {
+        add(await usualBin(line.productId, rows), null, delta);
+      } else {
+        let left = delta.abs();
+        const stocked = rows
+          .filter((row) => row.onHand.gt(0))
+          .sort(
+            (a, b) =>
+              (a.sellable === b.sellable ? 0 : a.sellable ? -1 : 1) ||
+              b.onHand.comparedTo(a.onHand) ||
+              a.binId - b.binId,
+          );
+        for (const row of stocked) {
+          if (left.isZero()) break;
+          const take = Decimal.min(left, row.onHand);
+          add(row.binId, row.lotId, take.negated());
+          left = left.minus(take);
+        }
+        // What the shelves lack leaves the usual one, below zero (ADR-0341).
+        if (left.gt(0)) add(await usualBin(line.productId, rows), null, left.negated());
       }
       plans.push({ line, delta, parts });
-    }
-    if (surplus.length > 0) {
-      const fixed = await this.locations.defaultBinOf(
-        header.warehouseId,
-        surplus.map((item) => item.line.productId),
-        tx,
-      );
-      let receiving: number | null = null;
-      for (const { line, delta } of surplus) {
-        const rows = held.get(line.productId) ?? [];
-        const shelf = [...rows]
-          .filter((row) => row.sellable && row.active)
-          .sort((a, b) => b.onHand.comparedTo(a.onHand) || a.binId - b.binId)[0];
-        let binId = fixed.get(line.productId) ?? shelf?.binId ?? null;
-        if (binId === null) {
-          receiving ??= (await this.binsService.systemBin(header.warehouseId, 'RECEIVING', tx)).id;
-          binId = receiving;
-        }
-        const there = rows.find((row) => row.binId === binId && row.lotId === null);
-        plans.push({
-          line,
-          delta,
-          parts: [{ binId, lotId: null, expected: there?.onHand ?? ZERO, qty: delta }],
-        });
-      }
     }
     return plans.sort((a, b) => a.line.productId - b.line.productId);
   }
