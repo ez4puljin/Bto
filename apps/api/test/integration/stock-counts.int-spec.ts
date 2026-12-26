@@ -1436,6 +1436,92 @@ describe('stock counts', () => {
         await act(admin, late, 'cancel').expect(200);
       });
 
+      it('counts products a posted count left out as none, and posts them on its day', async () => {
+        const catalog = catalogApi(app, admin);
+        const categoryId = await catalog.category('Орхисон ТО');
+        const baseUomId = await catalog.uomId('PCS');
+        const pricing = pricingApi(app, admin);
+        const profile = await pricing.profile('Тооллого ТО3');
+        const made: ProductJson[] = [];
+        for (const [sku, name] of [
+          ['8931', 'Алим ТО'],
+          ['8932', 'Чавга ТО'],
+          ['8933', 'Лийр ТО'],
+        ] as const) {
+          const product = await catalog.product({ sku, name, categoryId, baseUomId });
+          await inventoryApi(app, admin).setHome(product.id, wh.id);
+          await pricing.terms(product.id, '300', profile, null);
+          await receive(product, '10', '1000');
+          made.push(product);
+        }
+        const [apple, plum, pear] = made as [ProductJson, ProductJson, ProductJson];
+        await sell(pear, '12');
+        const owner = await connectAs('admin');
+        try {
+          await owner.query(
+            'ALTER TABLE stock_ledger DISABLE TRIGGER stock_ledger_no_update_delete',
+          );
+          await owner.query(
+            'UPDATE stock_ledger SET effective_date = $1 WHERE product_id = ANY($2)',
+            [dayBefore, made.map((product) => product.id)],
+          );
+          await owner.query(
+            'ALTER TABLE stock_ledger ENABLE TRIGGER stock_ledger_no_update_delete',
+          );
+        } finally {
+          await owner.end();
+        }
+        await receive(apple, '5', '500');
+        const later = await counted(apple, '1', yesterday);
+        expect(await lineOf(later, apple)).toMatchObject({ expectedQty: '10' });
+
+        const posted = await create({ scopeMode: 'ALL', balanceDate: dayBefore });
+        await start(counter1, posted.id).expect(200);
+        await count(counter1, posted.id, plum, 'PCS', '9').expect(201);
+        await send(counter1, posted.id).expect(200);
+        await act(keeper, posted.id, 'close').expect(200);
+        await act(admin, posted.id, 'approve', {
+          uncounted: 'LEAVE',
+          payrollMonth: '2025-10',
+          shares: [{ userId: staffId, percent: '100' }],
+        }).expect(200);
+        expect(await onHand(apple.id)).toBe('15.000');
+
+        const lineIds = [
+          (await lineOf(posted.id, apple, admin)).id,
+          (await lineOf(posted.id, pear, admin)).id,
+        ];
+        const zero = (token = admin) =>
+          http().put(`${base}/${posted.id}/zero-uncounted`).set(bearer(token)).send({ lineIds });
+        await zero(keeper).expect(403);
+        expect((await zero().expect(200)).body).toEqual({ changed: 2 });
+        // The day's ten apples go, today's five stay; the pears were two below zero.
+        expect(await onHand(apple.id)).toBe('5.000');
+        expect(await onHand(pear.id)).toBe('0.000');
+        expect(await days(posted.id)).toEqual(onDay(dayBefore));
+        expect(await lineOf(posted.id, apple, admin)).toMatchObject({
+          expectedQty: '10',
+          countedQty: '0',
+          differenceQty: '-10',
+        });
+        expect(await lineOf(posted.id, pear, admin)).toMatchObject({ differenceQty: '2' });
+        // Eleven short less two over at 300: the employee's share follows from 300 to 2,700.
+        const after = (await detail(posted.id, admin)) as DetailJson & {
+          shares: { net: string; people: { amount: string }[] };
+        };
+        expect(after.shares).toMatchObject({ net: '2700.00', people: [{ amount: '2700.00' }] });
+        // The later open count expects them no more.
+        expect(await lineOf(later, apple)).toMatchObject({ expectedQty: '0', differenceQty: '1' });
+        const history = (
+          await http().get(`${base}/${posted.id}/history`).set(bearer(keeper)).expect(200)
+        ).body as { events: { kind: string; to: string | null }[] };
+        expect(history.events[0]).toMatchObject({ kind: 'ZEROED', to: '2' });
+        // Pressed twice, nothing more is posted.
+        expect((await zero().expect(200)).body).toEqual({ changed: 0 });
+        expect(await onHand(apple.id)).toBe('5.000');
+        await act(admin, later, 'cancel').expect(200);
+      });
+
       it('moves a count posted before the decision to its day (migration 0254)', async () => {
         const id = await counted(soap, '3', dayBefore);
         const open = await counted(soap, '8', yesterday);

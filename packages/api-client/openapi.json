@@ -89627,6 +89627,7 @@
               "BALANCE_DATE",
               "POSTED_DATE",
               "EARLIER_COUNT",
+              "ZEROED",
               "OTHER"
             ],
             "type": "string"

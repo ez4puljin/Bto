@@ -81,6 +81,7 @@ import { BinsService } from './bins.service';
 import { carryIntoLaterCounts } from './count-carry';
 import { ProductLocationsService } from './product-locations.service';
 import { StockCountParticipantsService } from './stock-count-participants.service';
+import { StockCountRefreshService } from './stock-count-refresh.service';
 import {
   type CountMovedDocument,
   MAX_MOVEMENTS_PER_POST,
@@ -595,6 +596,7 @@ export class StockCountsService implements OnModuleInit {
     private readonly posting: StockPostingService,
     private readonly productQuery: ProductQueryService,
     private readonly productSuppliers: ProductSuppliersService,
+    private readonly refreshes: StockCountRefreshService,
     private readonly scope: ScopeService,
     private readonly stock: StockQueryService,
     private readonly storage: StorageService,
@@ -1258,12 +1260,13 @@ export class StockCountsService implements OnModuleInit {
   /**
    * «0 болгох»: the chosen products nobody has counted are counted as none, all at once. One that
    * has a count by now, sent or still on a counter's phone, keeps it. Returns how many were set.
+   * On a posted count their differences are posted at once, under its number and day.
    */
   async zeroUncounted(ctx: AuthContext, id: number, lineIds: readonly number[]): Promise<number> {
     return inTransaction(this.db, async (tx) => {
-      const header = await this.lockCount(tx, id, 'share');
+      const header = await this.lockCount(tx, id, 'update');
       this.scope.assertCanWriteWarehouse(ctx, header.warehouseId);
-      assertState(header, 'COUNTING', 'REVIEW');
+      assertState(header, 'COUNTING', 'REVIEW', 'APPROVED');
       const lines = await tx
         .select()
         .from(stockCountLines)
@@ -1286,8 +1289,40 @@ export class StockCountsService implements OnModuleInit {
       );
       const sessionId = await this.correctionSession(tx, ctx, id);
       for (const line of wanted) await this.correctInTx(tx, ctx, header, line, ZERO, sessionId);
+      if (header.status === 'APPROVED') await this.postZeroed(tx, ctx, header, wanted);
       return wanted.length;
     });
+  }
+
+  /**
+   * The zeroed lines of a posted count: to the accounts its other differences went to, but no new
+   * charge to a party; employees' shares are split again by the refresh (ADR-0372).
+   */
+  private async postZeroed(
+    tx: Tx,
+    ctx: AuthContext,
+    header: HeaderRow,
+    lines: readonly LineRow[],
+  ): Promise<void> {
+    const ids = lines.map((line) => line.id);
+    if (header.shareMonth === null) {
+      const now = await tx.select().from(stockCountLines).where(inArray(stockCountLines.id, ids));
+      for (const line of now) {
+        const delta = deltaOf(line, ZERO);
+        if (delta.isZero() || line.settleOwn) continue;
+        const { accountCode, party } = delta.lt(0) ? shortageOf(header) : surplusOf(header);
+        await tx
+          .update(stockCountLines)
+          .set({
+            accountCode,
+            partyKind: party?.kind ?? null,
+            partyId: party?.id ?? null,
+            partyName: party?.name ?? null,
+          })
+          .where(eq(stockCountLines.id, line.id));
+      }
+    }
+    await this.refreshes.postZeroed(tx, ctx, header, ids);
   }
 
   /** A sent session of the one who corrects: the correcting entries hang on it. */

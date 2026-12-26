@@ -227,7 +227,11 @@ export function StockCountPage() {
           has its first rows in a 640px window (ADR-0201).
         */}
         {counting ? <SessionsCard detail={detail} mayForce={manages} /> : null}
-        <CountSheet detail={detail} mayEdit={(counting || review) && approves} />
+        <CountSheet
+          detail={detail}
+          mayEdit={(counting || review) && approves}
+          mayZero={(counting || review || detail.status === 'APPROVED') && approves}
+        />
         <Dialog open={sharesOpen} onOpenChange={setSharesOpen}>
           {sharesOpen && detail.shares ? (
             <DialogContent closeLabel={t('common.close')} size="md">
