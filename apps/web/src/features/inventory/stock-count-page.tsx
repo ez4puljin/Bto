@@ -481,7 +481,12 @@ function ApproveDialog({ detail, onDone }: { detail: StockCountDetail; onDone: (
   const [uncounted, setUncounted] = useState<StockCountUncounted>('LEAVE');
   // ADR-0369: by default the employees bear the difference by percent; the accounts are automatic.
   const [bearer, setBearer] = useState<Bearer>('STAFF');
-  const [shares, setShares] = useState<ShareRow[]>(() => [newShareRow('100')]);
+  // The employee already named on the count's shortage is offered for all of it.
+  const [shares, setShares] = useState<ShareRow[]>(() => {
+    const party = detail.shortage.party;
+    const row = newShareRow('100');
+    return [party?.kind === 'USER' ? { ...row, userId: party.id, name: party.name } : row];
+  });
   // ADR-0359 #7: an employee's charged shortage comes off that month's pay by default.
   const [fromPay, setFromPay] = useState(true);
   const [payrollMonth, setPayrollMonth] = useState(() => businessDate().slice(0, 7));
