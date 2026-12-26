@@ -78,6 +78,7 @@ import {
   warehouseStock,
 } from '../schema';
 import { BinsService } from './bins.service';
+import { carryIntoLaterCounts } from './count-carry';
 import { ProductLocationsService } from './product-locations.service';
 import { StockCountParticipantsService } from './stock-count-participants.service';
 import {
@@ -1014,7 +1015,8 @@ export class StockCountsService implements OnModuleInit {
         row.name,
       ]),
     );
-    const priceDate = header.effectiveDate ?? businessDate();
+    // The day it was posted, whose prices the approval took; not the count's own day (ADR-0407).
+    const priceDate = businessDate(header.postedAt ?? new Date());
     const prices = new Map<number, Decimal>();
     if (this.salePrices && productIds.length > 0) {
       const reader = this.salePrices;
@@ -2448,7 +2450,17 @@ export class StockCountsService implements OnModuleInit {
       const result = await this.posting.post(tx, ctx, {
         docs: [{ docType: 'ST', docId: id, expectedStatus: 'REVIEW', nextStatus: 'APPROVED' }],
         movements,
+        // ADR-0407: the difference belongs to the day the count is compared with.
+        ...(header.balanceDate === null ? {} : { effectiveDate: header.balanceDate }),
       });
+      await carryIntoLaterCounts(
+        tx,
+        ctx,
+        this.audit,
+        header,
+        result.numbers.get(id) ?? '',
+        new Map(plans.map((plan) => [plan.line.productId, plan.delta])),
+      );
 
       for (const plan of plans) {
         const row = firstRow.get(plan.line.id);

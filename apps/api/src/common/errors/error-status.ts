@@ -249,6 +249,7 @@ export const ERROR_HTTP_STATUS = {
   // The staff app's own: a code read without the server that the server does not know (ADR-0366).
   COUNT_OFFLINE_CODE_UNKNOWN: 404,
   COUNT_VIDEO_REQUIRED: 409,
+  COUNT_LATER_POSTED: 409,
   PICK_TAKEN: 409,
   LINE_EDIT_PART_DONE: 409,
   LINE_EDIT_STAGE: 409,

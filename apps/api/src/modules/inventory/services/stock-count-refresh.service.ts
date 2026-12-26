@@ -41,6 +41,7 @@ import {
   stocktakes,
 } from '../schema';
 import { BinsService } from './bins.service';
+import { carryIntoLaterCounts } from './count-carry';
 import { ProductLocationsService } from './product-locations.service';
 import {
   type CountRefreshCandidate,
@@ -139,6 +140,8 @@ export const COUNT_HISTORY_KINDS = [
   'CANCELLED',
   'REFRESHED',
   'BALANCE_DATE',
+  'POSTED_DATE',
+  'EARLIER_COUNT',
   'OTHER',
 ] as const;
 export type CountHistoryKind = (typeof COUNT_HISTORY_KINDS)[number];
@@ -151,10 +154,10 @@ export interface CountHistoryEvent {
   kind: CountHistoryKind;
   productId: number | null;
   productName: string | null;
-  /** STATUS, BALANCE_DATE, COUNTED: the old and new value; REASON: the new text. */
+  /** STATUS, BALANCE_DATE, POSTED_DATE, COUNTED: the old and new value; REASON: the new text. */
   from: string | null;
   to: string | null;
-  /** APPROVED: the number; REFRESHED: the refresh's id; SENT_FOR: the counter's name. */
+  /** APPROVED: the number; REFRESHED: the refresh's id; EARLIER_COUNT: its number; SENT_FOR: the counter's name. */
   ref: string | null;
 }
 
@@ -560,7 +563,16 @@ export class StockCountRefreshService implements OnModuleInit {
         },
       ],
       movements,
+      ...(header.balanceDate === null ? {} : { effectiveDate: header.balanceDate }),
     });
+    await carryIntoLaterCounts(
+      tx,
+      ctx,
+      this.audit,
+      header,
+      header.number ?? '',
+      new Map(corrections.map((item) => [item.line.productId, item.delta])),
+    );
     return result.numbers.get(header.id) ?? header.number;
   }
 
@@ -961,6 +973,23 @@ export function eventOf(row: AuditLike & { id: number; occurredAt: Date }): Coun
       kind: 'BALANCE_DATE',
       from: text(field(before, 'balanceDate')),
       to: text(field(after, 'balanceDate')),
+    };
+  }
+  // ADR-0407: a count posted before that decision moved to its own day.
+  if (field(after, 'effectiveDate') !== undefined) {
+    return {
+      ...base,
+      kind: 'POSTED_DATE',
+      from: text(field(before, 'effectiveDate')),
+      to: text(field(after, 'effectiveDate')),
+    };
+  }
+  if (field(after, 'earlierCount') !== undefined) {
+    return {
+      ...base,
+      kind: 'EARLIER_COUNT',
+      ref: text(field(after, 'earlierCount')),
+      to: text(field(after, 'products')),
     };
   }
   if (field(after, 'surplus') !== undefined) return { ...base, kind: 'DEFAULTS' };
