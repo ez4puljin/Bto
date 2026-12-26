@@ -1,0 +1,8 @@
+{
+  "id": "20261226T082122671Z-gate-d8ff8b",
+  "from": "gate",
+  "to": "brain",
+  "at": "2026-12-26T08:21:22.671Z",
+  "text": "inbox gate: in/pos-receipt-checks @ e213bdc3: WAITING for the brain: the automatic review could not finish (the reviewer hit a usage limit), so the brain on the owner's PC reviews it by hand. Nothing to do now.",
+  "slug": "pos-receipt-checks"
+}
