@@ -846,6 +846,9 @@ export {
 /** At most this many employees share one count's difference. */
 export const MAX_COUNT_SHARES = 50;
 
+/** At most this many uncounted products are counted as none in one request. */
+export const MAX_ZERO_LINES = 1000;
+
 /** A share's percent as typed: 0.01 … 100, at most two decimals. */
 export const COUNT_SHARE_PERCENT = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 

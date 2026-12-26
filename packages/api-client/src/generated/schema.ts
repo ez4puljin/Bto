@@ -3856,6 +3856,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-counts/{id}/zero-uncounted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Counts the chosen uncounted products as none, together. */
+        put: operations["StockCounts_zeroUncounted"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-counts/{id}/lines/{lineId}/entries": {
         parameters: {
             query?: never;
@@ -23444,6 +23461,7 @@ export interface components {
             /** @description The main supplier */
             supplierId: number | null;
             supplierName: string | null;
+            /** @description Of an uncounted product: the stock its count will be compared with */
             expectedQty: string | null;
             countedQty: string | null;
             pendingQty: string;
@@ -23482,6 +23500,14 @@ export interface components {
              * @example 12
              */
             qty: string;
+        };
+        StockCountZeroRequest: {
+            /** @description Uncounted lines to count as none */
+            lineIds: number[];
+        };
+        StockCountZeroResult: {
+            /** @description Lines set; one counted meanwhile is left as it is */
+            changed: number;
         };
         StockCountEntry: {
             id: number;
@@ -52540,6 +52566,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCounts_zeroUncounted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountZeroRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountZeroResult"];
+                };
             };
             /** @description RFC 9457 problem details */
             default: {

@@ -14866,6 +14866,62 @@
         ]
       }
     },
+    "/api/v1/stock-counts/{id}/zero-uncounted": {
+      "put": {
+        "operationId": "StockCounts_zeroUncounted",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountZeroRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountZeroResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Counts the chosen uncounted products as none, together.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/stock-counts/{id}/lines/{lineId}/entries": {
       "get": {
         "operationId": "StockCounts_lineEntries",
@@ -88893,7 +88949,8 @@
           },
           "expectedQty": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Of an uncounted product: the stock its count will be compared with"
           },
           "countedQty": {
             "type": "string",
@@ -89027,6 +89084,35 @@
         },
         "required": [
           "qty"
+        ]
+      },
+      "StockCountZeroRequest": {
+        "type": "object",
+        "properties": {
+          "lineIds": {
+            "minItems": 1,
+            "description": "Uncounted lines to count as none",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "lineIds"
+        ]
+      },
+      "StockCountZeroResult": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "number",
+            "description": "Lines set; one counted meanwhile is left as it is"
+          }
+        },
+        "required": [
+          "changed"
         ]
       },
       "StockCountEntry": {

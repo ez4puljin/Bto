@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { type components, idempotencyKey } from '@tugeel/api-client';
+import { MAX_ZERO_LINES } from '@tugeel/shared/inventory';
 import { useApiClient } from '@/app/api-client-context';
 import { ATTENTION_KEY } from '@/features/home/api';
 import { unwrap } from '@/lib/problem';
@@ -390,6 +391,23 @@ export function useStockCountMutations() {
           }),
         ),
       onSuccess: changed,
+    }),
+    /** «0 болгох»: the ticked uncounted products counted as none. */
+    zero: useMutation({
+      mutationFn: async ({ id, lineIds }: { id: number; lineIds: number[] }) => {
+        let done = 0;
+        for (let at = 0; at < lineIds.length; at += MAX_ZERO_LINES) {
+          const result = unwrap(
+            await api.PUT('/api/v1/stock-counts/{id}/zero-uncounted', {
+              params: { path: { id } },
+              body: { lineIds: lineIds.slice(at, at + MAX_ZERO_LINES) },
+            }),
+          );
+          done += result.changed;
+        }
+        return done;
+      },
+      onSettled: changed,
     }),
     participants: useMutation({
       mutationFn: async ({ id, userIds }: { id: number; userIds: number[] }) =>
