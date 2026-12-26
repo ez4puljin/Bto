@@ -297,6 +297,11 @@ export function CountSheet({
                 <TableHead>{t('inventory.counts.sheet.name')}</TableHead>
                 <TableHead className="w-24 text-right max-xl:w-20">
                   {t('inventory.counts.expected')}
+                  {detail.balanceDate ? (
+                    <span className="block text-xs font-normal text-muted-foreground tabular-nums">
+                      {detail.balanceDate}
+                    </span>
+                  ) : null}
                 </TableHead>
                 <TableHead className="w-24 text-right">{t('inventory.counts.counted')}</TableHead>
                 <TableHead className="w-20 text-right">

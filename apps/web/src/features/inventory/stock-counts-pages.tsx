@@ -70,14 +70,15 @@ const SCOPES: readonly StockCountScope[] = ['ALL', 'SCANNED', 'SEGMENT', 'SUPPLI
 const MAX_SCOPE_IDS = 50;
 
 /**
- * 53.25rem: a till PC (about 55.5) holds it whole. A tablet upright (about 40.5) lets what the
- * count's own page says go: which products it calls up (46.25), then when it started (35.25;
- * ADR-0201).
+ * 60.5rem. A till PC (about 55.5) lets which products it calls up go (53.5), which the count's own
+ * page says; a tablet upright (about 40.5) also when it started (42.5) and the day it is compared
+ * with (35.25; ADR-0201).
  */
 const LIST_COLUMNS: readonly ColumnSpec[] = [
   { key: 'number', kind: 'number' },
   { key: 'warehouse', kind: 'text', weight: 1 },
   { key: 'scope', kind: 'text', weight: 1, drop: 1 },
+  { key: 'balance-date', kind: 'date', drop: 3 },
   { key: 'progress', kind: 'count', width: 7 },
   { key: 'status', kind: 'status' },
   { key: 'date', kind: 'datetime', drop: 2 },
@@ -158,6 +159,7 @@ export function StockCountsPage() {
               <TableHead>{t('inventory.number')}</TableHead>
               <TableHead>{t('inventory.warehouse')}</TableHead>
               <TableHead>{t('inventory.counts.scope')}</TableHead>
+              <TableHead>{t('inventory.counts.balanceDate.column')}</TableHead>
               <TableHead className="text-right">{t('inventory.counts.progressHead')}</TableHead>
               <TableHead>{t('inventory.status')}</TableHead>
               <TableHead>{t('inventory.date')}</TableHead>
@@ -165,7 +167,7 @@ export function StockCountsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {counts.isPending ? <SkeletonRows columns={7} /> : null}
+            {counts.isPending ? <SkeletonRows columns={8} /> : null}
             {rows.map((row) => (
               <LinkRow key={row.id} to={`/inventory/counts/${row.id}`}>
                 <TableCell className="font-mono">
@@ -185,6 +187,7 @@ export function StockCountsPage() {
                       })
                     : t(`inventory.counts.scopes.${row.scopeMode}`)}
                 </TableCell>
+                <TableCell className="font-mono">{row.balanceDate ?? ''}</TableCell>
                 <TableCell className="text-right font-mono">
                   {t('inventory.counts.progress', { counted: row.counted, lines: row.lines })}
                 </TableCell>

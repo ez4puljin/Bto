@@ -191,6 +191,28 @@ describe('the day a count is compared with (ADR-0405)', () => {
       }),
     );
     expect(await screen.findByText(day.fact.replace('{{date}}', '2026-06-09'))).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: day.open })).toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(`^${day.open}`) })).toBeNull();
+  });
+
+  it('shows in the list', async () => {
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/stock-counts': () =>
+        json({ data: [{ ...COUNT, balanceDate: '2026-06-09' }], nextCursor: null }),
+    });
+    renderApp('/inventory/counts', fetchMock);
+    expect(await screen.findByRole('columnheader', { name: day.column })).toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: '2026-06-09' })).toBeInTheDocument();
+  });
+
+  it('shows on the button of an open count', async () => {
+    renderApp(
+      '/inventory/counts/5',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/stock-counts/5': () => json({ ...COUNT, balanceDate: '2026-06-09' }),
+      }),
+    );
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`^${day.open}\\s*2026-06-09$`) }),
+    ).toBeInTheDocument();
   });
 });
