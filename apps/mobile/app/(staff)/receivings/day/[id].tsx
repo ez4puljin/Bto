@@ -256,9 +256,16 @@ export default function ReceivingDayScreen() {
                     </View>
                     <Text style={[type.secondary, tabular]} numberOfLines={1}>
                       {[
+                        // A supplier with several delivery notes in the day (ADR-0403).
+                        item.noteNo === null
+                          ? null
+                          : t('pos.receivingDays.notes.nth', { no: item.noteNo }),
+                        item.supplierDocNo ? `№${item.supplierDocNo}` : null,
                         t('mobile.receivings.lineCount', { n: item.lineCount }),
                         `${formatMnt(item.totalAmount)}₮`,
-                      ].join(' · ')}
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </Text>
                     {item.enteredByNames.length > 0 ? (
                       <Text style={type.secondary} numberOfLines={1}>

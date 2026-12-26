@@ -15,7 +15,6 @@ import {
   type AuthContext,
   AuditService,
   OrgService,
-  ScopeService,
   StorageService,
   UserNamesService,
 } from '../../identity';
@@ -35,6 +34,7 @@ import {
   storeReceivings,
 } from '../schema';
 import { ReceiptsService } from './receipts.service';
+import { StoreReceivingHallsService } from './store-receiving-halls.service';
 import { optionalText } from './support';
 
 export type StoreReceivingStatus = (typeof STORE_RECEIVING_STATUSES)[number];
@@ -189,7 +189,7 @@ export class StoreReceivingsService implements OnModuleInit {
     private readonly barcodes: BarcodeService,
     private readonly units: UnitConversionService,
     private readonly org: OrgService,
-    private readonly scope: ScopeService,
+    private readonly halls: StoreReceivingHallsService,
     private readonly storage: StorageService,
     private readonly suppliers: SuppliersService,
     private readonly productSuppliers: ProductSuppliersService,
@@ -213,9 +213,11 @@ export class StoreReceivingsService implements OnModuleInit {
     const mayApprove = ctx.permissions.has(APPROVE);
     const stores =
       mayManage || mayApprove
-        ? (await this.org.listWarehouses({ kind: 'STORE' })).filter(
-            (warehouse) =>
-              warehouse.status === 'ACTIVE' && this.scope.canWriteWarehouse(ctx, warehouse.id),
+        ? await this.halls.enterable(
+            ctx,
+            (await this.org.listWarehouses({ kind: 'STORE' })).filter(
+              (warehouse) => warehouse.status === 'ACTIVE',
+            ),
           )
         : [];
     return {
@@ -228,8 +230,7 @@ export class StoreReceivingsService implements OnModuleInit {
 
   /** The organizer's warning and the sellers' returned notes (ADR-0272). */
   async counts(ctx: AuthContext): Promise<StoreReceivingCounts> {
-    const visible = this.visibleWarehouses(ctx);
-    const scoped = visible === null ? undefined : await visible;
+    const scoped = (await this.halls.visible(ctx)) ?? undefined;
     if (scoped && scoped.length === 0) return { submitted: 0, returned: 0 };
     const where = and(
       isNull(storeReceivings.batchId),
@@ -255,9 +256,8 @@ export class StoreReceivingsService implements OnModuleInit {
   ): Promise<{ data: StoreReceivingSummary[]; nextCursor: string | null }> {
     const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
     const filters: SQL[] = [];
-    const visible = this.visibleWarehouses(ctx);
-    if (visible !== null) {
-      const ids = await visible;
+    const ids = await this.halls.visible(ctx);
+    if (ids !== null) {
       if (ids.length === 0) return { data: [], nextCursor: null };
       filters.push(inArray(storeReceivings.warehouseId, ids));
     }
@@ -289,7 +289,7 @@ export class StoreReceivingsService implements OnModuleInit {
   ): Promise<StoreReceivingDetail> {
     const [row] = await executor.select().from(storeReceivings).where(eq(storeReceivings.id, id));
     if (!row) throw notFound('store receiving', id);
-    this.assertVisible(ctx, row);
+    await this.halls.assertMayRead(ctx, row.warehouseId);
     const [summary] = await this.summaries(executor, [row]);
     if (!summary) throw notFound('store receiving', id);
     const lines = await this.describeLines(executor, row, await this.linesOf(executor, id), ctx);
@@ -523,7 +523,7 @@ export class StoreReceivingsService implements OnModuleInit {
     return inTransaction(this.db, async (tx) => {
       const row = await this.lock(tx, id);
       assertStatus(row, ['OPEN']);
-      this.assertMayWrite(ctx, row);
+      await this.assertMayWrite(tx, ctx, row);
       if (row.batchId !== null) {
         // A batch's supplier goes straight to the organizer's matching (ADR-0307).
         throw new AppError('STORE_RECEIVING_STATUS', `receiving ${id} is matched, not submitted`, {
@@ -565,7 +565,7 @@ export class StoreReceivingsService implements OnModuleInit {
     return inTransaction(this.db, async (tx) => {
       const row = await this.lock(tx, id);
       assertStatus(row, ['SUBMITTED']);
-      this.assertMayApprove(ctx, row);
+      await this.assertMayApprove(tx, ctx, row);
       await tx
         .update(storeReceivings)
         .set({ status: 'OPEN', returnNote, submittedAt: null, updatedAt: sql`now()` })
@@ -586,8 +586,8 @@ export class StoreReceivingsService implements OnModuleInit {
     return inTransaction(this.db, async (tx) => {
       const row = await this.lock(tx, id);
       assertStatus(row, ['OPEN', 'SUBMITTED']);
-      if (row.status === 'SUBMITTED') this.assertMayApprove(ctx, row);
-      else this.assertMayWrite(ctx, row);
+      if (row.status === 'SUBMITTED') await this.assertMayApprove(tx, ctx, row);
+      else await this.assertMayWrite(tx, ctx, row);
       await tx
         .update(storeReceivings)
         .set({ status: 'CANCELLED', updatedAt: sql`now()` })
@@ -612,7 +612,7 @@ export class StoreReceivingsService implements OnModuleInit {
       const row = await this.lock(tx, id);
       // A batch's supplier is matched straight from OPEN (ADR-0307); a seller's note is reviewed.
       assertStatus(row, row.batchId === null ? ['SUBMITTED'] : ['OPEN', 'SUBMITTED']);
-      this.assertMayApprove(ctx, row);
+      await this.assertMayApprove(tx, ctx, row);
       if (row.batchId !== null) await this.assertBatchOpen(tx, row.batchId);
       const lines = await this.linesOf(tx, id);
       if (lines.length === 0) throw invalid('lines', 'empty', 'a receiving needs a product');
@@ -683,65 +683,45 @@ export class StoreReceivingsService implements OnModuleInit {
   async notePhoto(ctx: AuthContext, id: number) {
     const [row] = await this.db.select().from(storeReceivings).where(eq(storeReceivings.id, id));
     if (!row) throw notFound('store receiving', id);
-    this.assertVisible(ctx, row);
+    await this.halls.assertMayRead(ctx, row.warehouseId);
     if (row.notePhotoFileId === null) throw notFound('delivery note photo', id);
     return this.storage.openPrivate(row.notePhotoFileId, NOTE_PHOTO);
   }
 
   // ------------------------------------------------------------------------------------------
 
-  /**
-   * The STORE warehouses a caller with a warehouse scope may see; null: every one (no scope, or
-   * the price-alert and cost holders, who read every store's receivings).
-   */
-  private visibleWarehouses(ctx: AuthContext): Promise<number[]> | null {
-    if (ctx.permissions.has(PRICE_ALERTS) || ctx.permissions.has(COSTS)) return null;
-    return this.org
-      .listWarehouses({ kind: 'STORE' })
-      .then((stores) =>
-        stores
-          .filter((warehouse) => this.scope.canWriteWarehouse(ctx, warehouse.id))
-          .map((warehouse) => warehouse.id),
-      );
-  }
-
-  private assertVisible(ctx: AuthContext, row: ReceivingRow): void {
-    if (ctx.permissions.has(PRICE_ALERTS) || ctx.permissions.has(COSTS)) return;
-    this.scope.assertCanWriteWarehouse(ctx, row.warehouseId);
-  }
-
   private async assertStore(tx: Tx, ctx: AuthContext, warehouseId: number): Promise<void> {
     const warehouse = await this.org.getWarehouse(warehouseId, tx);
     if (warehouse.kind !== 'STORE' || warehouse.status !== 'ACTIVE') {
       throw invalid('warehouseId', 'store', 'goods are received here only into a store warehouse');
     }
-    this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+    await this.halls.assertMayEnter(ctx, warehouseId, tx);
   }
 
-  private assertMayWrite(ctx: AuthContext, row: ReceivingRow): void {
+  private async assertMayWrite(tx: Tx, ctx: AuthContext, row: ReceivingRow): Promise<void> {
     if (!ctx.permissions.has(MANAGE) && !ctx.permissions.has(APPROVE)) {
       throw new AppError('FORBIDDEN', 'store receivings are the sellers’ and organizers’', {
         permission: MANAGE,
       });
     }
-    this.scope.assertCanWriteWarehouse(ctx, row.warehouseId);
+    await this.halls.assertMayEnter(ctx, row.warehouseId, tx);
   }
 
-  private assertMayApprove(ctx: AuthContext, row: ReceivingRow): void {
+  private async assertMayApprove(tx: Tx, ctx: AuthContext, row: ReceivingRow): Promise<void> {
     if (!ctx.permissions.has(APPROVE)) {
       throw new AppError('FORBIDDEN', 'only the floor organizer reviews a receiving', {
         permission: APPROVE,
       });
     }
-    this.scope.assertCanWriteWarehouse(ctx, row.warehouseId);
+    await this.halls.assertMayEnter(ctx, row.warehouseId, tx);
   }
 
   /** OPEN: the sellers and organizers; SUBMITTED: the organizers, who may fix it while reviewing. */
   private async lockEditable(tx: Tx, ctx: AuthContext, id: number): Promise<ReceivingRow> {
     const row = await this.lock(tx, id);
     assertStatus(row, ['OPEN', 'SUBMITTED']);
-    if (row.status === 'SUBMITTED') this.assertMayApprove(ctx, row);
-    else this.assertMayWrite(ctx, row);
+    if (row.status === 'SUBMITTED') await this.assertMayApprove(tx, ctx, row);
+    else await this.assertMayWrite(tx, ctx, row);
     return row;
   }
 
@@ -826,7 +806,7 @@ export class StoreReceivingsService implements OnModuleInit {
         lines: sql<number>`count(DISTINCT ${storeReceivingLineCorrections.lineId})::int`,
       })
       .from(storeReceivingLineCorrections)
-      .where(eq(storeReceivingLineCorrections.receivingId, id))
+      .where(eq(correctionReceivingId, id))
       .groupBy(storeReceivingLineCorrections.enteredBy);
     for (const row of corrected) {
       if (row.enteredBy === null) continue;
@@ -996,7 +976,10 @@ export class StoreReceivingsService implements OnModuleInit {
       .from(storeReceivingLineCorrections)
       .where(
         and(
-          eq(storeReceivingLineCorrections.receivingId, row.id),
+          inArray(
+            storeReceivingLineCorrections.lineId,
+            lines.map((line) => line.id),
+          ),
           eq(storeReceivingLineCorrections.kind, 'CHANGE'),
         ),
       )
@@ -1061,6 +1044,15 @@ function maySeePrices(ctx: AuthContext): boolean {
     ctx.permissions.has(APPROVE) || ctx.permissions.has(PRICE_ALERTS) || ctx.permissions.has(COSTS)
   );
 }
+
+/**
+ * SQL: the receiving a correction counts in — where its line stands now, since a line moves between
+ * notes (ADR-0403), and for a deleted line the one it was deleted from.
+ */
+export const correctionReceivingId = sql<number>`coalesce(
+  (SELECT moved.receiving_id FROM store_receiving_lines moved
+    WHERE moved.id = ${storeReceivingLineCorrections.lineId}),
+  ${storeReceivingLineCorrections.receivingId})`;
 
 /** The receiving's reference on its goods receipt. */
 export function referenceOf(id: number): string {

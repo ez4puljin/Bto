@@ -5,6 +5,7 @@ import {
 } from '@tugeel/shared/inventory';
 import {
   ArrowRightLeft,
+  FilePlus2,
   ImageIcon,
   PackageCheck,
   Pencil,
@@ -36,6 +37,7 @@ import { NativeSelect } from '@/components/native-select';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { FactChips, PanelSection, RecordSheet } from '@/components/record-sheet';
+import { SelectionBar } from '@/components/selection-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -63,17 +65,24 @@ import { problemFromError } from '@/lib/problem';
 import { hrefWithParam, useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { randomUuid } from '@/lib/uuid';
+import { PriceReviewLine } from '@/features/inventory/receipt-price-reviews';
+import { reviewProgress, useReviewsOfReceipt } from '@/features/inventory/receipt-price-status';
 import { type PickedSupplier, SupplierPicker } from '@/features/partners/supplier-picker';
 import {
   type StoreReceivingDetail,
   type StoreReceivingLine,
   type StoreReceivingStatus,
   useStoreReceiving,
+  useStoreReceivingBatch,
+  useStoreReceivingBatchMutations,
   useStoreReceivingContext,
   useStoreReceivingMutations,
   useStoreReceivings,
 } from './receivings-api';
 import { AddLineDialog } from './receiving-add-line';
+import { DocNoDialog, MoveLinesDialog, NewNoteDialog, TickCell, TickHead } from './receiving-moves';
+import { shownNotes, useNoteLabel, useTicks } from './receiving-notes';
 import { ReceivingDaysTab, ReceivingWorkTab } from './receiving-days';
 
 const isStatus = (value: string | null): value is StoreReceivingStatus =>
@@ -267,6 +276,8 @@ export function ReceivingPanel(props: {
   mayApprove: boolean;
   mayManage: boolean;
   onClose: () => void;
+  /** Opens another note of the day in the panel (ADR-0403). */
+  onOpen?: (receivingId: number) => void;
 }) {
   const { t } = useTranslation();
   const entry = useStoreReceiving(props.receivingId);
@@ -291,10 +302,12 @@ export function ReceivingPanel(props: {
       <ProblemAlert problem={problemFromError(entry.error)} onRetry={entry.refetch} />
       {detail ? (
         <ReceivingBody
+          key={detail.id}
           detail={detail}
           mayApprove={props.mayApprove}
           mayManage={props.mayManage}
           onClose={props.onClose}
+          {...(props.onOpen ? { onOpen: props.onOpen } : {})}
         />
       ) : null}
     </RecordSheet>
@@ -306,6 +319,8 @@ function ReceivingBody(props: {
   mayApprove: boolean;
   mayManage: boolean;
   onClose: () => void;
+  /** Opens another note of the day in the panel (ADR-0403). */
+  onOpen?: (receivingId: number) => void;
 }) {
   const { detail } = props;
   const { t } = useTranslation();
@@ -329,6 +344,36 @@ function ReceivingBody(props: {
   const mayAdd = inBatch && detail.status === 'OPEN' && props.mayApprove && !unassigned;
   const priceUps = detail.lines.filter(isPriceUp).length;
   const maySeeChanges = useHasPermission('pricing.labels.followup');
+  const batchId = detail.batchId;
+  const day = useStoreReceivingBatch(batchId);
+  const batchMutations = useStoreReceivingBatchMutations();
+  const noteLabel = useNoteLabel();
+  const siblings = unassigned
+    ? []
+    : shownNotes(day.data?.suppliers ?? []).filter((row) => row.supplierId === detail.supplierId);
+  // The organizer ticks goods to split them over notes or send them elsewhere (ADR-0403).
+  const maySplit = inBatch && detail.status === 'OPEN' && props.mayApprove;
+  const ticks = useTicks(detail.lines.map((line) => line.id));
+  const [splitKey, setSplitKey] = useState(() => randomUuid());
+  const [movingTicked, setMovingTicked] = useState(false);
+  const [addingNote, setAddingNote] = useState(false);
+  const [editingDocNo, setEditingDocNo] = useState(false);
+  const reviews = useReviewsOfReceipt(detail.receiptId);
+  const reviewOf = new Map((reviews.data ?? []).map((row) => [row.productId, row]));
+  const progress = reviewProgress(reviews.data);
+  const split = () =>
+    void action.run(async () => {
+      if (batchId === null) return;
+      const count = ticks.ids.length;
+      await batchMutations.moveLines.mutateAsync({
+        id: batchId,
+        key: splitKey,
+        lineIds: ticks.ids,
+      });
+      setSplitKey(randomUuid());
+      ticks.clear();
+      toast.success(t('pos.receivingDays.move.split', { count }));
+    });
   const mayMove = inBatch && detail.status === 'OPEN' && (props.mayManage || props.mayApprove);
 
   const viewPhoto = () =>
@@ -370,8 +415,25 @@ function ReceivingBody(props: {
     { label: t('pos.receivings.fields.store'), value: detail.warehouseName },
     { label: t('pos.receivings.fields.createdBy'), value: detail.createdByName ?? '' },
     { label: t('pos.receivings.fields.total'), value: formatTugrik(detail.totalAmount) },
-    ...(detail.supplierDocNo
-      ? [{ label: t('pos.receivings.fields.docNo'), value: detail.supplierDocNo }]
+    ...(detail.supplierDocNo || maySplit
+      ? [
+          {
+            label: t('pos.receivings.fields.docNo'),
+            value: maySplit ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 text-link underline-offset-2 hover:underline touch:min-h-11"
+                aria-label={t('pos.receivingDays.notes.editDocNo')}
+                onClick={() => setEditingDocNo(true)}
+              >
+                {detail.supplierDocNo ?? t('common.none')}
+                <Pencil aria-hidden className="size-3.5" />
+              </button>
+            ) : (
+              detail.supplierDocNo
+            ),
+          },
+        ]
       : []),
     ...(detail.receiptId !== null
       ? [
@@ -391,10 +453,38 @@ function ReceivingBody(props: {
     ...(detail.approvedByName
       ? [{ label: t('pos.receivings.fields.approvedBy'), value: detail.approvedByName }]
       : []),
+    ...(progress
+      ? [
+          {
+            label: t('inventory.receipt.priceReview.progress'),
+            value: t('inventory.receipt.priceReview.progressOf', progress),
+          },
+        ]
+      : []),
   ];
 
   return (
     <div className="flex flex-col gap-5">
+      {siblings.length > 1 && props.onOpen ? (
+        <nav
+          aria-label={t('pos.receivingDays.notes.strip')}
+          className="flex flex-wrap items-center gap-2"
+        >
+          {siblings.map((row) => (
+            <Button
+              key={row.receivingId}
+              size="sm"
+              variant={row.receivingId === detail.id ? 'secondary' : 'outline'}
+              aria-current={row.receivingId === detail.id ? 'true' : undefined}
+              onClick={() => props.onOpen?.(row.receivingId)}
+            >
+              {row.status === 'APPROVED' ? <PackageCheck className="text-success" /> : null}
+              {noteLabel(row)}
+              <span className="font-mono text-muted-foreground">{formatCount(row.lineCount)}</span>
+            </Button>
+          ))}
+        </nav>
+      ) : null}
       <FactChips
         facts={[
           ...facts,
@@ -461,6 +551,12 @@ function ReceivingBody(props: {
             {t('pos.receivingDays.addLine')}
           </Button>
         ) : null}
+        {mayAdd ? (
+          <Button variant="outline" onClick={() => setAddingNote(true)}>
+            <FilePlus2 />
+            {t('pos.receivingDays.notes.add')}
+          </Button>
+        ) : null}
         {editable ? (
           <Button variant="ghost" onClick={() => setAsking('cancel')}>
             {t('pos.receivings.cancel')}
@@ -474,10 +570,20 @@ function ReceivingBody(props: {
       ) : null}
       <ProblemAlert problem={asking === null ? action.problem : null} />
       <PanelSection title={t('pos.receivings.fields.lines')}>
+        {maySplit && detail.lines.length > 0 ? (
+          <p className="mb-2 text-sm text-muted-foreground">{t('pos.receivingDays.move.hint')}</p>
+        ) : null}
         <div className="overflow-x-auto rounded-lg border border-border">
           <Table>
             <TableHeader>
               <TableRow>
+                {maySplit ? (
+                  <TickHead
+                    label={t('pos.receivingDays.move.tickAll')}
+                    ticks={ticks}
+                    disabled={detail.lines.length === 0}
+                  />
+                ) : null}
                 <TableHead className="w-full">{t('pos.receivings.fields.product')}</TableHead>
                 <TableHead className="text-right">{t('pos.receivings.fields.qty')}</TableHead>
                 <TableHead>{t('pos.receivings.fields.unit')}</TableHead>
@@ -496,10 +602,25 @@ function ReceivingBody(props: {
             </TableHeader>
             <TableBody>
               {detail.lines.map((line) => (
-                <TableRow key={line.id} className={line.priceChanged ? 'bg-warning-soft' : ''}>
+                <TableRow
+                  key={line.id}
+                  data-state={maySplit && ticks.has(line.id) ? 'selected' : undefined}
+                  className={line.priceChanged ? 'bg-warning-soft' : ''}
+                >
+                  {maySplit ? (
+                    <TickCell
+                      label={t('pos.receivingDays.move.tickLine', { product: line.productName })}
+                      id={line.id}
+                      ticks={ticks}
+                    />
+                  ) : null}
                   <TableCell className="min-w-48 whitespace-normal">
                     <span className="font-mono text-muted-foreground">{line.productSku}</span>{' '}
                     {line.productName}
+                    <PriceReviewLine
+                      review={reviewOf.get(line.productId)}
+                      receiptNumber={detail.receiptNumber}
+                    />
                   </TableCell>
                   <TableCell className="text-right font-mono">
                     {formatQty(line.enteredQty)}
@@ -597,6 +718,25 @@ function ReceivingBody(props: {
             </TableBody>
           </Table>
         </div>
+        {maySplit ? (
+          <SelectionBar count={ticks.ids.length} onClear={ticks.clear}>
+            {unassigned ? null : (
+              <Button
+                size="sm"
+                // Every line on a new note is the same note again.
+                disabled={ticks.all || batchMutations.moveLines.isPending}
+                onClick={split}
+              >
+                <FilePlus2 />
+                {t('pos.receivingDays.move.toNew')}
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => setMovingTicked(true)}>
+              <ArrowRightLeft />
+              {t('pos.receivingDays.move.open')}
+            </Button>
+          </SelectionBar>
+        ) : null}
       </PanelSection>
       <ConfirmDialog
         open={asking !== null}
@@ -651,6 +791,38 @@ function ReceivingBody(props: {
           />
         ) : null}
       </ConfirmDialog>
+      <Dialog open={movingTicked} onOpenChange={setMovingTicked}>
+        {movingTicked && batchId !== null ? (
+          <MoveLinesDialog
+            detail={detail}
+            batchId={batchId}
+            lineIds={ticks.ids}
+            onClose={(moved) => {
+              setMovingTicked(false);
+              if (!moved) return;
+              if (ticks.all) props.onClose();
+              else ticks.clear();
+            }}
+          />
+        ) : null}
+      </Dialog>
+      <Dialog open={addingNote} onOpenChange={setAddingNote}>
+        {addingNote && batchId !== null && detail.supplierId !== null ? (
+          <NewNoteDialog
+            batchId={batchId}
+            supplier={{ id: detail.supplierId, name: detail.supplierName }}
+            onClose={(receivingId) => {
+              setAddingNote(false);
+              if (receivingId !== null) props.onOpen?.(receivingId);
+            }}
+          />
+        ) : null}
+      </Dialog>
+      <Dialog open={editingDocNo} onOpenChange={setEditingDocNo}>
+        {editingDocNo ? (
+          <DocNoDialog detail={detail} onClose={() => setEditingDocNo(false)} />
+        ) : null}
+      </Dialog>
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         {editing ? (
           <LineEditDialog receivingId={detail.id} line={editing} onClose={() => setEditing(null)} />

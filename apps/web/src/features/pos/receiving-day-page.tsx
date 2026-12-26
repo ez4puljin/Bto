@@ -1,4 +1,4 @@
-import { Truck } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRightLeft, Plus, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -7,8 +7,10 @@ import { EmptyState, LinkRow, ListCard } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { FactChips } from '@/components/record-sheet';
+import { SelectionBar } from '@/components/selection-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 import {
   Table,
   TableBody,
@@ -24,10 +26,14 @@ import { hrefWithParam, useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { BatchStatusBadge } from './receiving-days';
+import { MoveNotesDialog, NewNoteDialog, TickCell, TickHead } from './receiving-moves';
+import { shownNotes, useNoteLabel, useTicks } from './receiving-notes';
+import { PriceReviewCell } from './receiving-price-review';
 import { DayStaffSection } from './receiving-staff';
 import { ReceivingPanel } from './receivings-page';
 import {
   type StoreReceivingBatchSupplier,
+  useReceivingPriceReviews,
   useStoreReceivingBatch,
   useStoreReceivingBatchMutations,
   useStoreReceivingContext,
@@ -47,6 +53,7 @@ const SUPPLIER_BADGE: Record<
  * One day's receiving (ADR-0307): its suppliers with the sellers' combined goods; the floor
  * organizer opens a supplier (`?receiving=`), checks the totals against the delivery note, fixes a
  * line if needed and marks it «Тулгасан» (the receipt is posted at once), then closes the day.
+ * Ticked suppliers move to another day; one supplier may have several delivery notes (ADR-0403).
  */
 export function ReceivingDayPage() {
   const { t } = useTranslation();
@@ -62,10 +69,23 @@ export function ReceivingDayPage() {
   const action = useAction();
   const [asking, setAsking] = useState<'close' | 'cancel' | null>(null);
   const day = batch.data;
-  const suppliers = (day?.suppliers ?? []).filter(
-    // An empty OPEN group (its goods moved away) is not shown.
-    (row) => (row.status !== 'CANCELLED' && row.status !== 'OPEN') || row.lineCount > 0,
+  const suppliers = shownNotes(day?.suppliers ?? []);
+  const noteLabel = useNoteLabel();
+  const reviews = useReceivingPriceReviews(
+    day && day.matchedCount > 0 ? [day.id] : [],
+    day?.matchedCount ?? 0,
   );
+  const mayMove = mayApprove && day?.status === 'OPEN';
+  // A matched supplier is booked and stays; the rest can be ticked.
+  const tickable = suppliers.filter((row) => row.status === 'OPEN').map((row) => row.receivingId);
+  const ticks = useTicks(tickable);
+  const [moving, setMoving] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const setArchived = (archived: boolean) =>
+    void action.run(async () => {
+      await mutations.archive.mutateAsync({ id, archived });
+      toast.success(t(`pos.receivingDays.archive.${archived ? 'putToast' : 'backToast'}`));
+    });
 
   const confirm = async () => {
     if (!asking) return;
@@ -84,19 +104,42 @@ export function ReceivingDayPage() {
         title={day ? t('pos.receivingDays.dayTitle', { date: day.businessDate }) : ''}
         crumbs={[{ label: t('pos.receivings.title'), to: '/pos/receivings' }]}
         description={day ? [day.warehouseName, day.note].filter(Boolean).join(' · ') : undefined}
-        meta={day ? <BatchStatusBadge status={day.status} /> : undefined}
+        meta={
+          day ? (
+            <>
+              <BatchStatusBadge status={day.status} />
+              {day.archivedAt === null ? null : (
+                <Badge variant="outline">{t('pos.receivingDays.archive.badge')}</Badge>
+              )}
+            </>
+          ) : undefined
+        }
         actions={
           day?.status === 'OPEN' && mayApprove ? (
             <>
               <Button variant="ghost" onClick={() => setAsking('cancel')}>
                 {t('pos.receivingDays.cancelDay')}
               </Button>
+              <Button variant="outline" onClick={() => setAdding(true)}>
+                <Plus />
+                {t('pos.receivingDays.notes.addSupplier')}
+              </Button>
               <Button onClick={() => setAsking('close')}>{t('pos.receivingDays.close')}</Button>
             </>
+          ) : day && mayApprove ? (
+            <Button
+              variant="outline"
+              disabled={mutations.archive.isPending}
+              onClick={() => setArchived(day.archivedAt === null)}
+            >
+              {day.archivedAt === null ? <Archive /> : <ArchiveRestore />}
+              {t(`pos.receivingDays.archive.${day.archivedAt === null ? 'put' : 'back'}`)}
+            </Button>
           ) : undefined
         }
       />
       <ProblemAlert problem={problemFromError(batch.error)} onRetry={batch.refetch} />
+      <ProblemAlert problem={asking === null ? action.problem : null} />
       {day ? (
         <div className="mb-4">
           <FactChips
@@ -120,6 +163,13 @@ export function ReceivingDayPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              {mayMove ? (
+                <TickHead
+                  label={t('pos.receivingDays.moveNotes.tickAll')}
+                  ticks={ticks}
+                  disabled={tickable.length === 0}
+                />
+              ) : null}
               <TableHead className="w-full">{t('pos.receivingDays.fields.suppliers')}</TableHead>
               <TableHead className="text-right">{t('pos.receivingDays.fields.lines')}</TableHead>
               <TableHead className="text-right">{t('pos.receivingDays.fields.qty')}</TableHead>
@@ -129,20 +179,41 @@ export function ReceivingDayPage() {
                 {t('pos.receivingDays.fields.corrections')}
               </TableHead>
               <TableHead>{t('pos.receivingDays.fields.receipt')}</TableHead>
+              {reviews.data?.length ? (
+                <TableHead>{t('pos.receivingDays.review.column')}</TableHead>
+              ) : null}
               <TableHead>{t('pos.receivingDays.fields.status')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {suppliers.map((row) => {
               const href = hrefWithParam(params, 'receiving', String(row.receivingId));
+              const name =
+                row.supplierId === null ? t('pos.receivingDays.unassigned') : row.supplierName;
+              const label = noteLabel(row);
               return (
-                <LinkRow key={row.receivingId} to={href}>
+                <LinkRow
+                  key={row.receivingId}
+                  to={href}
+                  selected={mayMove && ticks.has(row.receivingId)}
+                >
+                  {mayMove ? (
+                    <TickCell
+                      label={t('pos.receivingDays.moveNotes.tick', {
+                        supplier: [name, label].filter(Boolean).join(' · '),
+                      })}
+                      id={row.receivingId}
+                      ticks={ticks}
+                      tickable={row.status === 'OPEN'}
+                    />
+                  ) : null}
                   <TableCell className="min-w-48 whitespace-normal">
                     <Link to={href} className="font-medium underline-offset-4 hover:underline">
-                      {row.supplierId === null
-                        ? t('pos.receivingDays.unassigned')
-                        : row.supplierName}
+                      {name}
                     </Link>
+                    {label ? (
+                      <span className="block text-[0.8125rem] text-muted-foreground">{label}</span>
+                    ) : null}
                     {row.approvedAt ? (
                       <span className="block text-xs text-muted-foreground">
                         {[row.approvedByName, formatUbDateTime(Date.parse(row.approvedAt))]
@@ -177,6 +248,13 @@ export function ReceivingDayPage() {
                       </Link>
                     ) : null}
                   </TableCell>
+                  {reviews.data?.length ? (
+                    <TableCell className="min-w-36">
+                      <PriceReviewCell
+                        notes={reviews.data.filter((note) => note.receivingId === row.receivingId)}
+                      />
+                    </TableCell>
+                  ) : null}
                   <TableCell>
                     <Badge variant={SUPPLIER_BADGE[row.status]}>
                       {t(`pos.receivingDays.supplierStatuses.${row.status}`)}
@@ -199,6 +277,12 @@ export function ReceivingDayPage() {
           />
         ) : null}
       </ListCard>
+      <SelectionBar count={ticks.ids.length} onClear={ticks.clear}>
+        <Button size="sm" onClick={() => setMoving(true)}>
+          <ArrowRightLeft />
+          {t('pos.receivingDays.moveNotes.open')}
+        </Button>
+      </SelectionBar>
       {day && (mayApprove || (context.data?.maySeePrices ?? false)) ? (
         <DayStaffSection batchId={day.id} />
       ) : null}
@@ -207,7 +291,31 @@ export function ReceivingDayPage() {
         mayApprove={mayApprove}
         mayManage={context.data?.mayManage ?? false}
         onClose={() => setParam('receiving', null)}
+        onOpen={(receivingId) => setParam('receiving', String(receivingId))}
       />
+      <Dialog open={moving} onOpenChange={setMoving}>
+        {moving && day ? (
+          <MoveNotesDialog
+            day={day}
+            receivingIds={ticks.ids}
+            onClose={(movedTo) => {
+              setMoving(false);
+              if (movedTo !== null) ticks.clear();
+            }}
+          />
+        ) : null}
+      </Dialog>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        {adding && day ? (
+          <NewNoteDialog
+            batchId={day.id}
+            onClose={(receivingId) => {
+              setAdding(false);
+              if (receivingId !== null) setParam('receiving', String(receivingId));
+            }}
+          />
+        ) : null}
+      </Dialog>
       <ConfirmDialog
         open={asking !== null}
         title={

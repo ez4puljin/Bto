@@ -16,6 +16,7 @@ import { partnersApi } from '../harness/partners';
 interface BatchJson {
   id: number;
   status: string;
+  archivedAt?: string | null;
   supplierCount: number;
   matchedCount: number;
   lineCount: number;
@@ -30,6 +31,8 @@ interface BatchJson {
     enteredByNames: string[];
     corrections: number;
     receiptNumber: string | null;
+    supplierDocNo: string | null;
+    noteNo: number | null;
   }[];
   lines?: { lineId: number; productId: number }[];
 }
@@ -762,5 +765,292 @@ describe('store receiving batches', () => {
       .post(`/api/v1/store-receiving-batches/${made.id}/cancel`)
       .set(bearer(organizer))
       .expect(200);
+  });
+
+  describe('several notes, moves, the archive and the halls (ADR-0403)', () => {
+    let hall: WarehouseJson;
+    const newDay = async (warehouseId: number) =>
+      (
+        await http()
+          .post('/api/v1/store-receiving-batches')
+          .set(bearer(organizer))
+          .set(idempotency())
+          .send({ warehouseId, businessDate: '2026-12-26' })
+          .expect(201)
+      ).body as BatchJson;
+    const move = (token: string, id: number, what: 'lines' | 'notes', body: object) =>
+      http()
+        .post(`/api/v1/store-receiving-batches/${id}/move-${what}`)
+        .set(bearer(token))
+        .set(idempotency())
+        .send(body);
+    const lineOf = async (batchId: number, product: ProductJson) =>
+      (await batchGet(batchId)).lines?.find((line) => line.productId === product.id)?.lineId ?? 0;
+    const listed = async (token: string, query = {}) =>
+      (
+        (
+          await http()
+            .get('/api/v1/store-receiving-batches')
+            .query({ limit: 100, ...query })
+            .set(bearer(token))
+            .expect(200)
+        ).body as { data: BatchJson[] }
+      ).data.map((row) => row.id);
+    const setRoles = (token: string, warehouseId: number, roleIds: number[]) =>
+      http()
+        .put(`/api/v1/store-receiving-batches/halls/${warehouseId}`)
+        .set(bearer(token))
+        .send({ roleIds });
+
+    beforeAll(async () => {
+      hall = await inventoryApi(app, admin).warehouse('SRC', 'STORE');
+      await sql.query(`INSERT INTO user_scopes (user_id, warehouse_id) VALUES ($1, $3), ($2, $3)`, [
+        organizerId,
+        sellerBId,
+        hall.id,
+      ]);
+    });
+
+    it('checked goods split onto another note of the supplier, each matched by itself', async () => {
+      const day = await newDay(store.id);
+      const first = await openSupplier(sellerA, day.id, plain);
+      for (const product of [cola, water, juice]) {
+        await putLine(sellerA, first, {
+          productUnitId: pcs(product),
+          qty: '2',
+          unitPrice: '100',
+        }).expect(200);
+      }
+      const water1 = await lineOf(day.id, water);
+      const juice1 = await lineOf(day.id, juice);
+      await move(sellerA, day.id, 'lines', { lineIds: [water1] }).expect(403);
+      await move(organizer, day.id, 'lines', { lineIds: [] }).expect(422);
+      const { receivingId: second } = (
+        await move(organizer, day.id, 'lines', {
+          lineIds: [water1, juice1],
+          supplierDocNo: 'П-2',
+        }).expect(200)
+      ).body as { receivingId: number };
+      let detail = await batchGet(day.id);
+      expect(
+        detail.suppliers.map((row) => [
+          row.receivingId,
+          row.supplierId,
+          row.noteNo,
+          row.supplierDocNo,
+          row.lineCount,
+        ]),
+      ).toEqual([
+        [first, plain, 1, null, 1],
+        [second, plain, 2, 'П-2', 2],
+      ]);
+      expect(detail.supplierCount).toBe(2);
+
+      // Back to the first note; the same product twice on one note is refused by name.
+      await move(organizer, day.id, 'lines', { lineIds: [juice1], toReceivingId: first }).expect(
+        200,
+      );
+      await putLine(organizer, second, {
+        productUnitId: pcs(cola),
+        qty: '1',
+        unitPrice: '100',
+      }).expect(200);
+      const cola2 = (await batchGet(day.id)).lines?.filter((line) => line.productId === cola.id);
+      expect(cola2).toHaveLength(2);
+      const refused = await move(organizer, day.id, 'lines', {
+        lineIds: [cola2?.[1]?.lineId],
+        toReceivingId: first,
+      }).expect(409);
+      expect(refused.body).toMatchObject({
+        code: 'STORE_RECEIVING_PRODUCT_TAKEN',
+        params: { count: 1, products: 'Кола SRB' },
+      });
+
+      // An extra empty note does not stop the closing; each note posts its own receipt.
+      await http()
+        .post(`/api/v1/store-receiving-batches/${day.id}/suppliers`)
+        .set(bearer(sellerA))
+        .send({ supplierId: plain, separate: true })
+        .expect(403);
+      await http()
+        .post(`/api/v1/store-receiving-batches/${day.id}/suppliers`)
+        .set(bearer(organizer))
+        .send({ supplierId: plain, separate: true, supplierDocNo: 'П-3' })
+        .expect(200);
+      const before = await onHand(cola.id);
+      for (const id of [first, second]) {
+        await http()
+          .post(`/api/v1/store-receivings/${id}/approve`)
+          .set(bearer(organizer))
+          .set(idempotency())
+          .expect(200);
+      }
+      expect(Number(await onHand(cola.id)) - Number(before)).toBe(3);
+      const archive = (id: number, verb = 'archive') =>
+        http().post(`/api/v1/store-receiving-batches/${id}/${verb}`).set(bearer(organizer));
+      await archive(day.id).expect(409);
+      detail = (
+        await http()
+          .post(`/api/v1/store-receiving-batches/${day.id}/close`)
+          .set(bearer(organizer))
+          .expect(200)
+      ).body as BatchJson;
+      expect(detail).toMatchObject({ status: 'CLOSED', supplierCount: 2, matchedCount: 2 });
+      expect(new Set(detail.suppliers.map((row) => row.receiptNumber)).size).toBeGreaterThan(1);
+
+      // The price review of a closed day: nothing before the accountant's check, then who and how many.
+      const progress = async () =>
+        (
+          (
+            await http()
+              .get('/api/v1/pricing/reviews/receiving-days')
+              .query({ batchIds: `${day.id}` })
+              .set(bearer(organizer))
+              .expect(200)
+          ).body as { receivingId: number; checked: boolean; reviewed: number; waiting: number }[]
+        ).map((row) => [row.receivingId, row.checked, row.reviewed, row.waiting]);
+      expect(await progress()).toEqual([
+        [first, false, 0, 0],
+        [second, false, 0, 0],
+      ]);
+      await checkPrices(plain);
+      const waiting = (await progress()).reduce((sum, row) => sum + Number(row[3]), 0);
+      expect(waiting).toBe(3);
+      const review = (await reviews()).find((row) => row.productId === water.id);
+      await http()
+        .post(`/api/v1/pricing/reviews/${review?.eventId}`)
+        .set(bearer(admin))
+        .send({ action: 'KEPT' })
+        .expect(204);
+      expect((await progress())[1]?.[2]).toBe(1);
+      await http()
+        .get('/api/v1/pricing/reviews/receiving-days')
+        .query({ batchIds: 'x' })
+        .set(bearer(organizer))
+        .expect(422);
+
+      // The archive: out of the everyday list, in its own, and back.
+      await archive(day.id).expect(200);
+      expect(await listed(organizer)).not.toContain(day.id);
+      expect(await listed(organizer, { archived: true })).toContain(day.id);
+      expect((await batchGet(day.id)).archivedAt).not.toBeNull();
+      await archive(day.id, 'unarchive').expect(200);
+      expect(await listed(organizer)).toContain(day.id);
+    });
+
+    it('whole suppliers move to another hall’s day; the hall takes the stock', async () => {
+      const wrong = await newDay(store.id);
+      const right = await newDay(hall.id);
+      const mine = await openSupplier(sellerA, wrong.id, plain);
+      await putLine(sellerA, mine, {
+        productUnitId: pcs(cola),
+        qty: '4',
+        unitPrice: '100',
+      }).expect(200);
+      const stays = await openSupplier(sellerA, wrong.id, ruled);
+      await putLine(sellerA, stays, {
+        productUnitId: pcs(water),
+        qty: '1',
+        unitPrice: '100',
+      }).expect(200);
+      await move(sellerA, wrong.id, 'notes', {
+        receivingIds: [mine],
+        toBatchId: right.id,
+      }).expect(403);
+      await move(organizer, wrong.id, 'notes', { receivingIds: [mine] }).expect(422);
+      await move(organizer, wrong.id, 'notes', {
+        receivingIds: [mine],
+        toBatchId: right.id,
+      }).expect(200);
+      expect((await batchGet(wrong.id)).suppliers.map((row) => row.receivingId)).toEqual([stays]);
+      expect((await batchGet(right.id)).suppliers).toMatchObject([
+        { receivingId: mine, supplierId: plain, lineCount: 1 },
+      ]);
+      // Matched in its new day, the goods are the new hall's; a matched note no longer moves.
+      const before = await onHand(cola.id);
+      await http()
+        .post(`/api/v1/store-receivings/${mine}/approve`)
+        .set(bearer(organizer))
+        .set(idempotency())
+        .expect(200);
+      expect(await onHand(cola.id)).toBe(before);
+      const { rows } = await sql.query<{ on_hand: string }>(
+        `SELECT on_hand::int::text AS on_hand FROM warehouse_stock
+          WHERE warehouse_id = $1 AND product_id = $2`,
+        [hall.id, cola.id],
+      );
+      expect(rows).toEqual([{ on_hand: '4' }]);
+      await move(organizer, right.id, 'notes', {
+        receivingIds: [mine],
+        toBatchId: wrong.id,
+      }).expect(409);
+      // To a day opened for it.
+      const { batchId } = (
+        await move(organizer, wrong.id, 'notes', {
+          receivingIds: [stays],
+          newBatch: { warehouseId: hall.id, businessDate: '2026-12-25' },
+        }).expect(200)
+      ).body as { batchId: number };
+      expect((await batchGet(batchId)).suppliers.map((row) => row.receivingId)).toEqual([stays]);
+      for (const id of [wrong.id, batchId]) {
+        await http()
+          .post(`/api/v1/store-receiving-batches/${id}/cancel`)
+          .set(bearer(organizer))
+          .expect(200);
+      }
+    });
+
+    it('a hall given to a position takes only its people; organizers pass everywhere', async () => {
+      const day = await newDay(hall.id);
+      expect(await listed(sellerB)).toContain(day.id);
+      const role = (
+        await http()
+          .post('/api/v1/roles')
+          .set(bearer(admin))
+          .send({ name: 'Архины касс SRC', permissions: ['inventory.store_receivings.manage'] })
+          .expect(201)
+      ).body as { id: number };
+      await setRoles(sellerB, hall.id, [role.id]).expect(403);
+      await setRoles(organizer, hall.id, [999_999]).expect(422);
+      const halls = (await setRoles(organizer, hall.id, [role.id]).expect(200)).body as {
+        halls: { warehouseId: number; roleIds: number[] }[];
+        roles: { id: number }[];
+      };
+      expect(halls.halls.find((row) => row.warehouseId === hall.id)?.roleIds).toEqual([role.id]);
+      expect(halls.roles.map((row) => row.id)).toContain(role.id);
+
+      expect(await listed(sellerB)).not.toContain(day.id);
+      const refused = await http()
+        .get(`/api/v1/store-receiving-batches/${day.id}`)
+        .set(bearer(sellerB))
+        .expect(403);
+      expect((refused.body as { code: string }).code).toBe('STORE_RECEIVING_OTHER_HALL');
+      const scan = (token: string) =>
+        http()
+          .post(`/api/v1/store-receiving-batches/${day.id}/lines`)
+          .set(bearer(token))
+          .send({ productUnitId: pcs(cola), qty: '1', unitPrice: '100' });
+      await scan(sellerB).expect(403);
+      await batchGet(day.id, organizer);
+      const context = (
+        await http().get('/api/v1/store-receivings/context').set(bearer(sellerB)).expect(200)
+      ).body as { storeWarehouses: { id: number }[] };
+      expect(context.storeWarehouses.map((row) => row.id)).toEqual([store.id]);
+
+      const drinks = await seedUser(app, {});
+      await http()
+        .patch(`/api/v1/users/${drinks.id}`)
+        .set(bearer(admin))
+        .send({ roleIds: [role.id] })
+        .expect(200);
+      await scan((await login(app, drinks)).accessToken).expect(200);
+
+      await setRoles(organizer, hall.id, []).expect(200);
+      expect(await listed(sellerB)).toContain(day.id);
+      await http()
+        .post(`/api/v1/store-receiving-batches/${day.id}/cancel`)
+        .set(bearer(organizer))
+        .expect(200);
+    });
   });
 });

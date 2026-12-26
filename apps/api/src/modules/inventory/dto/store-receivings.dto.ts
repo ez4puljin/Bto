@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -11,6 +14,7 @@ import {
   Min,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
 import { STORE_RECEIVING_BATCH_STATUSES, STORE_RECEIVING_STATUSES } from '../schema';
@@ -240,6 +244,13 @@ export class StoreReceivingBatchListQueryDto extends PageQueryDto {
   @IsIn(STORE_RECEIVING_BATCH_STATUSES)
   status?: StoreReceivingBatchStatus;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) warehouseId?: number;
+  @ApiPropertyOptional({
+    description: 'Only the archive; without it the archived days are left out',
+  })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  archived?: boolean;
 }
 
 export class CreateStoreReceivingBatchDto {
@@ -259,6 +270,116 @@ export class CreateStoreReceivingBatchDto {
 
 export class OpenBatchSupplierDto {
   @ApiProperty() @IsInt() @Min(1) supplierId: number;
+  @ApiPropertyOptional({
+    description: 'One more delivery note of the supplier beside its others (organizers)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  separate?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'The new note’s number' })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(50)
+  supplierDocNo?: string | null;
+}
+
+export class MoveStoreReceivingLinesDto {
+  @ApiProperty({ type: [Number], description: 'Lines of one OPEN delivery note of the day' })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  lineIds: number[];
+  @ApiPropertyOptional({ description: 'The OPEN note they go to; without it a new note is made' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  toReceivingId?: number;
+  @ApiPropertyOptional({ description: 'The open day of the new note; this day when absent' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  toBatchId?: number;
+  @ApiPropertyOptional({ description: 'The new note’s supplier; the lines’ own when absent' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  supplierId?: number;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'The new note’s number' })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(50)
+  supplierDocNo?: string | null;
+}
+
+@ApiSchema({ name: 'StoreReceivingLinesMoved' })
+export class StoreReceivingLinesMovedDto {
+  @ApiProperty({ description: 'The day they are in now' }) batchId: number;
+  @ApiProperty({ description: 'The note they are on now' }) receivingId: number;
+}
+
+export class MoveStoreReceivingNotesDto {
+  @ApiProperty({ type: [Number], description: 'OPEN delivery notes of the day' })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  receivingIds: number[];
+  @ApiPropertyOptional({ description: 'The open day they go to' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  toBatchId?: number;
+  @ApiPropertyOptional({
+    type: CreateStoreReceivingBatchDto,
+    description: 'Or a day opened for them',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CreateStoreReceivingBatchDto)
+  newBatch?: CreateStoreReceivingBatchDto;
+}
+
+@ApiSchema({ name: 'StoreReceivingNotesMoved' })
+export class StoreReceivingNotesMovedDto {
+  @ApiProperty({ description: 'The day they are in now' }) batchId: number;
+}
+
+export class StoreReceivingHallRolesDto {
+  @ApiProperty({ type: [Number], description: 'The positions that receive here; empty: every one' })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  roleIds: number[];
+}
+
+@ApiSchema({ name: 'StoreReceivingHall' })
+export class StoreReceivingHallDto {
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty({ type: [Number], description: 'Empty: every seller receives here' })
+  roleIds: number[];
+}
+
+@ApiSchema({ name: 'StoreReceivingHallRole' })
+export class StoreReceivingHallRoleDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ type: String, nullable: true }) code: string | null;
+  @ApiProperty({ type: String, nullable: true }) name: string | null;
+}
+
+@ApiSchema({ name: 'StoreReceivingHalls' })
+export class StoreReceivingHallsDto {
+  @ApiProperty({ type: [StoreReceivingHallDto] }) halls: StoreReceivingHallDto[];
+  @ApiProperty({ type: [StoreReceivingHallRoleDto], description: 'Positions that receive goods' })
+  roles: StoreReceivingHallRoleDto[];
 }
 
 @ApiSchema({ name: 'StoreReceivingBatchOpened' })
@@ -285,6 +406,8 @@ export class StoreReceivingBatchSummaryDto {
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) closedAt: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true, description: 'In the archive' })
+  archivedAt: string | null;
   @ApiProperty() supplierCount: number;
   @ApiProperty() matchedCount: number;
   @ApiProperty() lineCount: number;
@@ -299,6 +422,12 @@ export class StoreReceivingBatchSupplierDto {
   @ApiProperty() supplierName: string;
   @ApiProperty({ enum: STORE_RECEIVING_STATUSES }) status: StoreReceivingStatus;
   @ApiProperty({ type: String, nullable: true }) supplierDocNo: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Its place among the supplier’s notes of the day; null when it is the only one',
+  })
+  noteNo: number | null;
   @ApiProperty() lineCount: number;
   @ApiProperty() totalQtyBase: string;
   @ApiProperty() totalAmount: string;

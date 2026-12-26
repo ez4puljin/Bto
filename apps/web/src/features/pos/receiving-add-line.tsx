@@ -11,6 +11,7 @@ import { ProductSearch } from '@/features/inventory/shared';
 import { formatQty } from '@/lib/money';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { useNoteLabel } from './receiving-notes';
 import {
   type StoreReceivingDetail,
   useStoreReceivingBatch,
@@ -81,6 +82,7 @@ function AddLineForm(props: {
   const elsewhere = (day.data?.lines ?? []).find(
     (line) => line.productId === props.product.id && line.receivingId !== detail.id,
   );
+  const noteLabel = useNoteLabel();
   const elsewhereSupplier = elsewhere
     ? day.data?.suppliers.find((row) => row.receivingId === elsewhere.receivingId)
     : undefined;
@@ -126,7 +128,9 @@ function AddLineForm(props: {
           {t('pos.receivingDays.addElsewhere', {
             supplier:
               elsewhereSupplier && elsewhereSupplier.supplierId !== null
-                ? elsewhereSupplier.supplierName
+                ? [elsewhereSupplier.supplierName, noteLabel(elsewhereSupplier)]
+                    .filter(Boolean)
+                    .join(' · ')
                 : t('pos.receivingDays.unassigned'),
             qty: formatQty(elsewhere.enteredQty),
             unit: elsewhere.unitName,

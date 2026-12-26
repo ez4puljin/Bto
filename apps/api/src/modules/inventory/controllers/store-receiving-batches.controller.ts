@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { AppError } from '../../../common/errors/app-error';
@@ -12,6 +22,8 @@ import {
 import {
   CreateStoreReceivingBatchDto,
   MoveStoreReceivingLineDto,
+  MoveStoreReceivingLinesDto,
+  MoveStoreReceivingNotesDto,
   OpenBatchSupplierDto,
   PutStoreReceivingLineDto,
   StoreReceivingBatchDetailDto,
@@ -21,6 +33,10 @@ import {
   StoreReceivingBatchScanDto,
   type StoreReceivingBatchSummaryDto,
   StoreReceivingDayWorkDto,
+  StoreReceivingHallRolesDto,
+  StoreReceivingHallsDto,
+  StoreReceivingLinesMovedDto,
+  StoreReceivingNotesMovedDto,
   StoreReceivingStatsDto,
   StoreReceivingStatsQueryDto,
 } from '../dto/store-receivings.dto';
@@ -29,6 +45,7 @@ import {
   StoreReceivingBatchesService,
   type StoreReceivingBatchSummary,
 } from '../services/store-receiving-batches.service';
+import { StoreReceivingHallsService } from '../services/store-receiving-halls.service';
 
 const MANAGE = 'inventory.store_receivings.manage';
 const APPROVE = 'inventory.store_receivings.approve';
@@ -52,7 +69,10 @@ function assertAny(ctx: AuthContext, permissions: readonly string[]): void {
 @ApiTags('inventory')
 @Controller('store-receiving-batches')
 export class StoreReceivingBatchesController {
-  constructor(private readonly batches: StoreReceivingBatchesService) {}
+  constructor(
+    private readonly batches: StoreReceivingBatchesService,
+    private readonly halls: StoreReceivingHallsService,
+  ) {}
 
   @Get()
   @Authenticated()
@@ -84,6 +104,25 @@ export class StoreReceivingBatchesController {
       })),
       days: stats.days.map((row) => ({ ...row, amountMatched: row.amountMatched.toFixed(2) })),
     };
+  }
+
+  /** Which positions receive at each supermarket place (ADR-0403). */
+  @Get('halls')
+  @RequirePermission(APPROVE)
+  @ApiOkResponse({ type: StoreReceivingHallsDto })
+  listHalls(): Promise<StoreReceivingHallsDto> {
+    return this.halls.list();
+  }
+
+  @Put('halls/:warehouseId')
+  @RequirePermission(APPROVE)
+  @ApiOkResponse({ type: StoreReceivingHallsDto })
+  setHallRoles(
+    @CurrentUser() ctx: AuthContext,
+    @Param('warehouseId', ParseIntPipe) warehouseId: number,
+    @Body() body: StoreReceivingHallRolesDto,
+  ): Promise<StoreReceivingHallsDto> {
+    return this.halls.setRoles(ctx, warehouseId, body.roleIds);
   }
 
   @Get(':id')
@@ -148,7 +187,10 @@ export class StoreReceivingBatchesController {
     @Body() body: OpenBatchSupplierDto,
   ): Promise<StoreReceivingBatchOpenedDto> {
     assertAny(ctx, [MANAGE, APPROVE]);
-    return this.batches.openSupplier(ctx, id, body.supplierId);
+    return this.batches.openSupplier(ctx, id, body.supplierId, {
+      separate: body.separate,
+      supplierDocNo: body.supplierDocNo,
+    });
   }
 
   /**
@@ -187,6 +229,56 @@ export class StoreReceivingBatchesController {
     return this.batches.moveLine(ctx, id, lineId, body.supplierId);
   }
 
+  /** Moves checked lines of one note to another note, or to a new one (ADR-0403). */
+  @Post(':id/move-lines')
+  @HttpCode(200)
+  @RequirePermission(APPROVE)
+  @Idempotent()
+  @ApiOkResponse({ type: StoreReceivingLinesMovedDto })
+  moveLines(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: MoveStoreReceivingLinesDto,
+  ): Promise<StoreReceivingLinesMovedDto> {
+    return this.batches.moveLines(ctx, id, body);
+  }
+
+  /** Moves whole OPEN notes to another open day, or to one opened for them (ADR-0403). */
+  @Post(':id/move-notes')
+  @HttpCode(200)
+  @RequirePermission(APPROVE)
+  @Idempotent()
+  @ApiOkResponse({ type: StoreReceivingNotesMovedDto })
+  moveNotes(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: MoveStoreReceivingNotesDto,
+  ): Promise<StoreReceivingNotesMovedDto> {
+    return this.batches.moveNotes(ctx, id, body);
+  }
+
+  @Post(':id/archive')
+  @HttpCode(200)
+  @RequirePermission(APPROVE)
+  @ApiOkResponse({ type: StoreReceivingBatchDetailDto })
+  async archive(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<StoreReceivingBatchDetailDto> {
+    return toDetailDto(await this.batches.setArchived(ctx, id, true));
+  }
+
+  @Post(':id/unarchive')
+  @HttpCode(200)
+  @RequirePermission(APPROVE)
+  @ApiOkResponse({ type: StoreReceivingBatchDetailDto })
+  async unarchive(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<StoreReceivingBatchDetailDto> {
+    return toDetailDto(await this.batches.setArchived(ctx, id, false));
+  }
+
   @Post(':id/close')
   @HttpCode(200)
   @RequirePermission(APPROVE)
@@ -221,6 +313,7 @@ function toSummaryDto(summary: StoreReceivingBatchSummary): StoreReceivingBatchS
     createdByName: summary.createdByName,
     createdAt: summary.createdAt.toISOString(),
     closedAt: summary.closedAt?.toISOString() ?? null,
+    archivedAt: summary.archivedAt?.toISOString() ?? null,
     supplierCount: summary.supplierCount,
     matchedCount: summary.matchedCount,
     lineCount: summary.lineCount,
@@ -237,6 +330,7 @@ function toDetailDto(detail: StoreReceivingBatchDetail): StoreReceivingBatchDeta
       supplierName: row.supplierName,
       status: row.status,
       supplierDocNo: row.supplierDocNo,
+      noteNo: row.noteNo,
       lineCount: row.lineCount,
       totalQtyBase: row.totalQtyBase.toFixed(),
       totalAmount: row.totalAmount.toFixed(2),
