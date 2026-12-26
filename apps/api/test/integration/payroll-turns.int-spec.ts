@@ -186,14 +186,14 @@ describe('payroll: the pay of one turn', () => {
           .expect(201)
       ).body as { id: number }
     ).id;
-  const shortage = (key: string, amount: string, month: string) =>
+  const shortage = (key: string, amount: string, month: string, userId = dorj.id) =>
     inTransaction(db, (tx) =>
       sources.recordInTx(tx, actor, {
         sourceKind: 'STOCK_COUNT',
         sourceKey: key,
         sourceReference: key.toUpperCase(),
         requestedMonth: month,
-        allocations: [{ userId: dorj.id, amount }],
+        allocations: [{ userId, amount }],
       }),
     );
 
@@ -525,6 +525,49 @@ describe('payroll: the pay of one turn', () => {
     expect(itemOf(moved, planItem)).toMatchObject({ scorePercent: '0' });
     // Both advances are open again: the first turn's own, and the one typed since.
     expect(lineOf(moved)).toMatchObject({ advance: '110000.00', deductionsCount: '40000.00' });
+  });
+
+  it('takes a shortage larger than the pay over the turns that follow', async () => {
+    const debtor = await staff('Debt', liquorPosition);
+    // The month's own run is approved by now, so the salary is in force from the month before.
+    await db.execute(
+      sql`INSERT INTO payroll_salaries (user_id, effective_month, base_salary, kpi_amount)
+          VALUES (${debtor.id}, '2025-07', 1000000, 500000)`,
+    );
+    const turn = async (from: string, to: string): Promise<RunJson> => {
+      const run = (await open({ userId: debtor.id, from, to })).body as RunJson;
+      await score(run, planItem, '100');
+      await score(run, orderItem, '100');
+      return getRun(run.id);
+    };
+    const settle = async (run: RunJson): Promise<RunJson> => {
+      await act(run.id, 'submit');
+      return (await act(run.id, 'approve')).body as RunJson;
+    };
+    let one = await turn('2025-08-05', '2025-08-06');
+    const room = Number(lineOf(one).net);
+    expect(room).toBeGreaterThan(0);
+    // Six times what the turn pays, charged by shares when the handover count is posted.
+    await shortage('turns:count:9:shares', '7000000', MONTH, debtor.id);
+    const left = 7000000 - room;
+    one = await getRun(one.id);
+    expect(Number(lineOf(one).deductionsCount)).toBeCloseTo(room, 2);
+    expect(Number(lineOf(one).carried)).toBeCloseTo(left, 2);
+    expect(lineOf(one).net).toBe('0.00');
+    one = await settle(one);
+
+    // The next turn of the same month takes what is left, up to its own pay.
+    let two = await turn('2025-08-20', '2025-08-21');
+    const second = Number(lineOf(two).deductionsCount);
+    expect(second).toBeGreaterThan(0);
+    expect(lineOf(two).net).toBe('0.00');
+    expect(Number(lineOf(two).carried)).toBeCloseTo(left - second, 2);
+    two = await settle(two);
+    // What the later turn took holds the earlier one closed.
+    await act(one.id, 'reopen', 409, { reason: 'Буцаах' });
+    await act(two.id, 'reopen', 200, { reason: 'Буцаах' });
+    await act(one.id, 'reopen', 200, { reason: 'Буцаах' });
+    expect(Number(lineOf(await getRun(one.id)).carried)).toBeCloseTo(left, 2);
   });
 
   it('suggests the turns the punches show, and lets a draft opened by mistake go', async () => {
