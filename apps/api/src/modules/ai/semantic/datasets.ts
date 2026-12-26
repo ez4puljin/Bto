@@ -143,7 +143,7 @@ export const AI_DATASETS: readonly AiDataset[] = [
   {
     name: 'stock_movements',
     description:
-      'The stock ledger: every movement, one row per leg; quantity signed (+ in, − out). Bin moves and transfers have an out leg and an in leg, so they cancel out in company totals: count received goods with RECEIPT. Customer orders (doc_type SO) pick goods to STAGING (PICK_OUT, PICK_IN) and issue them at the sale (DELIVERY_ISSUE).',
+      'The stock ledger: every movement, one row per leg; quantity signed (+ in, − out). Bin moves and transfers have an out leg and an in leg, so they cancel out in company totals: count received goods with RECEIPT and RECEIPT_REVERSAL together (an edited receipt brings its new line in and takes the replaced one out), summing the signed qty_base. Customer orders (doc_type SO) pick goods to STAGING (PICK_OUT, PICK_IN) and issue them at the sale (DELIVERY_ISSUE).',
     columns: [
       col('id', 'bigint'),
       col('posted_at', 'timestamptz', 'when it was recorded'),
@@ -164,7 +164,7 @@ export const AI_DATASETS: readonly AiDataset[] = [
       col(
         'movement_type',
         'text',
-        'RECEIPT (from a supplier), BIN_MOVE_OUT / BIN_MOVE_IN (between shelves), TRANSFER_OUT / TRANSFER_IN (between warehouses), ADJUSTMENT (damage, expiry, shortage, surplus, opening stock), COUNT_CORRECTION (stocktake difference), GOODS_ISSUE (a goods issue: internal use, bonus, write-off, return to a supplier)',
+        'RECEIPT (from a supplier), RECEIPT_REVERSAL (a line an edit of the receipt replaced goes out again), BIN_MOVE_OUT / BIN_MOVE_IN (between shelves), TRANSFER_OUT / TRANSFER_IN (between warehouses), ADJUSTMENT (damage, expiry, shortage, surplus, opening stock), COUNT_CORRECTION (stocktake difference), GOODS_ISSUE (a goods issue: internal use, bonus, write-off, return to a supplier), GOODS_ISSUE_REVERSAL (an issue taken back, or a line an edit of it replaced)',
       ),
       col(
         'doc_type',
@@ -222,7 +222,7 @@ export const AI_DATASETS: readonly AiDataset[] = [
   {
     name: 'receipt_lines',
     description:
-      "Lines of goods receipts from suppliers, with the supplier's cost once the accountant entered it.",
+      "Lines of goods receipts from suppliers, with the supplier's cost once the accountant entered it. An edited receipt shows only the lines that stand now.",
     columns: [
       col('receipt_id', 'bigint'),
       col('receipt_number', 'text'),
