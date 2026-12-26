@@ -51,6 +51,19 @@ describe('the receipt discount of each payable entry (ADR-0234)', () => {
     expect(texts(entryDiscounts(entries, costing))).toEqual({ 100: '500.00', 101: '-50.00' });
   });
 
+  it('counts a line an edit replaced or took out no more (ADR-0336)', () => {
+    const costing = [
+      row(5, 50, 1, '300'),
+      row(5, 51, 1, '200'),
+      row(5, 52, 1, '100'),
+      // The edit replaced line 50 with 53 at another price and took line 52 out.
+      row(5, 51, 2, '200'),
+      row(5, 53, 2, '280'),
+    ];
+    const entries = [entry(500, 'GOODS_RECEIPT', '5'), entry(501, 'RECEIPT_RECOST', '5:2')];
+    expect(texts(entryDiscounts(entries, costing))).toEqual({ 500: '600.00', 501: '-120.00' });
+  });
+
   it('folds a version booked without a payable into the next one booked', () => {
     const costing = [row(2, 20, 1, '100'), row(2, 20, 2, '120'), row(2, 20, 3, '150')];
     // Version 2 moved only the stock: no payable entry.

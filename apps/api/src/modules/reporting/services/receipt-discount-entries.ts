@@ -74,10 +74,10 @@ export async function receiptDiscountEntries(
   const costing = await rowsOf(
     db,
     sql`SELECT s.doc_id, s.doc_line_id, s.version, s.discount_amount, s.free_goods, s.amount, s.doc_amount,
-               g.vat_rate_pct
+               g.vat_rate_pct, ${branch} AS in_branch
           FROM public.stock_valuation_adjustments s
           JOIN public.goods_receipts g ON g.id = s.doc_id
-         WHERE s.doc_type = 'GR' AND s.doc_id = ANY(${`{${ids.join(',')}}`}::bigint[]) AND ${branch}`,
+         WHERE s.doc_type = 'GR' AND s.doc_id = ANY(${`{${ids.join(',')}}`}::bigint[])`,
   );
   const discounts = entryDiscounts(
     entries.map((row) => ({
@@ -92,18 +92,22 @@ export async function receiptDiscountEntries(
         receiptId: int(row.doc_id),
         lineId: int(row.doc_line_id),
         version: int(row.version),
+        // Another branch's line carries none here, but its version is still read: an edit may
+        // have moved the branch's line there.
         discount:
-          options.measure === 'note'
-            ? decOrNull(row.discount_amount)
-            : discountIncome(
-                {
-                  amount: dec(row.amount),
-                  docAmount: decOrNull(row.doc_amount),
-                  discountAmount: decOrNull(row.discount_amount),
-                  freeGoods,
-                },
-                dec(row.vat_rate_pct),
-              ),
+          row.in_branch !== true
+            ? null
+            : options.measure === 'note'
+              ? decOrNull(row.discount_amount)
+              : discountIncome(
+                  {
+                    amount: dec(row.amount),
+                    docAmount: decOrNull(row.doc_amount),
+                    discountAmount: decOrNull(row.discount_amount),
+                    freeGoods,
+                  },
+                  dec(row.vat_rate_pct),
+                ),
         freeGoods,
       };
     }),

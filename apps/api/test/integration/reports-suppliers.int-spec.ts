@@ -86,6 +86,34 @@ describe('supplier report: discount view', () => {
     return draft.id;
   };
 
+  /** The journal lines of a receipt's bill and re-costings on the payable and on the discounts. */
+  const booked = async (receiptId: number) => {
+    const sql = await connectAs('app');
+    try {
+      const { rows } = await sql.query<{
+        doc: string;
+        code: string;
+        debit: string;
+        credit: string;
+      }>(
+        `SELECT d.source_doc_type || '/' || d.source_doc_id AS doc, a.code,
+                l.debit::text, l.credit::text
+           FROM fin.documents d
+           JOIN fin.journal_entries e ON e.company_id = d.company_id AND e.document_id = d.id
+           JOIN fin.journal_lines l ON l.company_id = e.company_id AND l.entry_id = e.id
+           JOIN fin.accounts a ON a.company_id = l.company_id AND a.id = l.account_id
+          WHERE a.code IN ('310101', '520202')
+            AND ((d.source_doc_type = 'GOODS_RECEIPT' AND d.source_doc_id = $1)
+              OR (d.source_doc_type = 'RECEIPT_RECOST' AND d.source_doc_id LIKE $2))
+          ORDER BY e.id, l.line_no`,
+        [String(receiptId), `${receiptId}:%`],
+      );
+      return rows;
+    } finally {
+      await sql.end();
+    }
+  };
+
   beforeAll(async () => {
     app = await createHttpApp();
     admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
@@ -193,36 +221,13 @@ describe('supplier report: discount view', () => {
     // The bill credits the payable with 16,500 and debits it with the 1,650 discount, and the
     // re-costing takes 650 of the discount back: neither debit nor credit is a payment or a bill
     // of its own in the report above, and 520202 holds the discount without its VAT.
-    const sql = await connectAs('app');
-    try {
-      const { rows } = await sql.query<{
-        doc: string;
-        code: string;
-        debit: string;
-        credit: string;
-      }>(
-        `SELECT d.source_doc_type || '/' || d.source_doc_id AS doc, a.code,
-                l.debit::text, l.credit::text
-           FROM fin.documents d
-           JOIN fin.journal_entries e ON e.company_id = d.company_id AND e.document_id = d.id
-           JOIN fin.journal_lines l ON l.company_id = e.company_id AND l.entry_id = e.id
-           JOIN fin.accounts a ON a.company_id = l.company_id AND a.id = l.account_id
-          WHERE a.code IN ('310101', '520202')
-            AND ((d.source_doc_type = 'GOODS_RECEIPT' AND d.source_doc_id = $1)
-              OR (d.source_doc_type = 'RECEIPT_RECOST' AND d.source_doc_id LIKE $2))
-          ORDER BY e.id, l.line_no`,
-        [String(discounted), `${discounted}:%`],
-      );
-      expect(rows).toEqual([
-        { doc: `GOODS_RECEIPT/${discounted}`, code: '310101', debit: '0.00', credit: '16500.00' },
-        { doc: `GOODS_RECEIPT/${discounted}`, code: '310101', debit: '1650.00', credit: '0.00' },
-        { doc: `GOODS_RECEIPT/${discounted}`, code: '520202', debit: '0.00', credit: '1500.00' },
-        { doc: `RECEIPT_RECOST/${discounted}:2`, code: '310101', debit: '0.00', credit: '650.00' },
-        { doc: `RECEIPT_RECOST/${discounted}:2`, code: '520202', debit: '590.91', credit: '0.00' },
-      ]);
-    } finally {
-      await sql.end();
-    }
+    expect(await booked(discounted)).toEqual([
+      { doc: `GOODS_RECEIPT/${discounted}`, code: '310101', debit: '0.00', credit: '16500.00' },
+      { doc: `GOODS_RECEIPT/${discounted}`, code: '310101', debit: '1650.00', credit: '0.00' },
+      { doc: `GOODS_RECEIPT/${discounted}`, code: '520202', debit: '0.00', credit: '1500.00' },
+      { doc: `RECEIPT_RECOST/${discounted}:2`, code: '310101', debit: '0.00', credit: '650.00' },
+      { doc: `RECEIPT_RECOST/${discounted}:2`, code: '520202', debit: '590.91', credit: '0.00' },
+    ]);
   });
 
   it('splits the discounts out with the same balance, entry by entry and in Excel', async () => {
@@ -289,5 +294,35 @@ describe('supplier report: discount view', () => {
     expect(values[0]).toBe(18700);
     expect(values[3]).toBe(1000);
     expect(values[5]).toBe(12700);
+  });
+
+  it('keeps the discount as it was when an edit replaces a line (ADR-0336)', async () => {
+    // The water at 1,210 instead of 1,100: 1,100 more owed, still 1,000 off the note.
+    const { lines } = (
+      await http().get(`/api/v1/receipts/${discounted}`).set(bearer(admin)).expect(200)
+    ).body as { lines: { id: number; productId: number; enteredQty: string }[] };
+    await http()
+      .post(`/api/v1/receipts/${discounted}/revise`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        lines: lines.map((line) => ({
+          lineId: line.id,
+          productUnitId: unitOf(line.productId === water.id ? water : juice, 'PCS').id,
+          enteredQty: line.enteredQty,
+          ...(line.productId === water.id ? { unitPrice: '1210' } : {}),
+        })),
+      })
+      .expect(200);
+    const doc = `RECEIPT_RECOST/${discounted}:3`;
+    expect((await booked(discounted)).filter((line) => line.doc === doc)).toEqual([
+      { doc, code: '310101', debit: '0.00', credit: '1100.00' },
+    ]);
+    const row = (await report(true)).rows.find((entry) => entry.supplierId === supplierId);
+    expect(row).toMatchObject({
+      purchases: '19800.00',
+      discounts: '1000.00',
+      balance: '13800.00',
+    });
   });
 });
