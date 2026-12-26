@@ -46,6 +46,8 @@ import {
   StockCountSharePreviewQueryDto,
   StockCountVariancePageDto,
   StockCountVarianceQueryDto,
+  StockCountZeroDto,
+  StockCountZeroResultDto,
   StockCountHistoryDto,
   StockCountRefreshDto,
   StockCountRefreshPreviewDto,
@@ -288,6 +290,18 @@ export class StockCountsController {
     @Body() dto: StockCountLineCountedDto,
   ): Promise<void> {
     await this.counts.correctLine(ctx, id, lineId, new Decimal(dto.qty));
+  }
+
+  /** Counts the chosen uncounted products as none, together. */
+  @Put(':id/zero-uncounted')
+  @RequirePermission(APPROVE)
+  @ApiOkResponse({ type: StockCountZeroResultDto })
+  async zeroUncounted(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: StockCountZeroDto,
+  ): Promise<StockCountZeroResultDto> {
+    return { changed: await this.counts.zeroUncounted(ctx, id, dto.lineIds) };
   }
 
   /** Who counted a product, entry by entry. */

@@ -3,10 +3,12 @@ import {
   COUNT_SHARE_PERCENT,
   MAX_COUNT_PARTICIPANTS,
   MAX_COUNT_SHARES,
+  MAX_ZERO_LINES,
 } from '@tugeel/shared/inventory';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -255,7 +257,12 @@ export class StockCountSheetRowDto {
   @ApiProperty({ type: Number, nullable: true, description: 'The main supplier' })
   supplierId: number | null;
   @ApiProperty({ type: String, nullable: true }) supplierName: string | null;
-  @ApiProperty({ type: String, nullable: true }) expectedQty: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Of an uncounted product: the stock its count will be compared with',
+  })
+  expectedQty: string | null;
   @ApiProperty({ type: String, nullable: true }) countedQty: string | null;
   @ApiProperty() pendingQty: string;
   @ApiProperty({ type: String, nullable: true }) differenceQty: string | null;
@@ -523,6 +530,23 @@ export class StockCountLineCountedDto {
   @IsString()
   @Matches(QTY)
   qty: string;
+}
+
+@ApiSchema({ name: 'StockCountZeroRequest' })
+export class StockCountZeroDto {
+  @ApiProperty({ type: [Number], description: 'Uncounted lines to count as none' })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_ZERO_LINES)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  lineIds: number[];
+}
+
+@ApiSchema({ name: 'StockCountZeroResult' })
+export class StockCountZeroResultDto {
+  @ApiProperty({ description: 'Lines set; one counted meanwhile is left as it is' })
+  changed: number;
 }
 
 export class StockCountVarianceQueryDto extends PageQueryDto {

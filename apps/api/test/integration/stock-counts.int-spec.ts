@@ -657,6 +657,8 @@ describe('stock counts', () => {
       http().put(`${base}/${fifth.id}/lines/${line.lineId}/counted`).set(bearer(who)).send({ qty });
     await correct(keeper, '68').expect(403);
     await correct(admin, '-1').expect(422);
+    await correct(admin, '0').expect(204);
+    expect(await rowOf()).toMatchObject({ countedQty: '0', corrected: true, differenceQty: '-70' });
     await correct(admin, '68').expect(204);
     expect(await rowOf()).toMatchObject({ countedQty: '68', corrected: true, differenceQty: '-2' });
     // The counter's entry stays, struck out; the correction is an entry of its own.
@@ -668,6 +670,7 @@ describe('stock counts', () => {
     ).body as { qtyBase: string; voided: boolean; correction: boolean }[];
     expect(entries.map((entry) => [entry.qtyBase, entry.voided, entry.correction])).toEqual([
       ['68', false, true],
+      ['0', true, true],
       ['5', true, false],
     ]);
     // What a counter sends afterwards is added to the corrected quantity.
@@ -1313,6 +1316,52 @@ describe('stock counts', () => {
       expect(await onHand(salt.id)).toBe('5.000');
       expect(await onHand(beer.id)).toBe('17.000');
       expect(await onHand(cola.id)).toBe(colaNow);
+    });
+
+    it('shows what an uncounted product held that day, and counts ticked ones as none', async () => {
+      const counted = await create({ scopeMode: 'ALL', balanceDate: yesterday });
+      await start(counter1, counted.id).expect(200);
+      await count(counter1, counted.id, beer, 'PCS', '10').expect(201);
+      const rowOf = async (product: ProductJson) => {
+        const sheet = (
+          await http().get(`${base}/${counted.id}/sheet`).set(bearer(admin)).expect(200)
+        ).body as { rows: { lineId: number; productId: number; [key: string]: unknown }[] };
+        const row = sheet.rows.find((line) => line.productId === product.id);
+        if (!row) throw new Error(`no row for ${product.sku}`);
+        return row;
+      };
+      // Yesterday's balance, not today's; no difference until it is counted.
+      const saltLine = await rowOf(salt);
+      expect(saltLine).toMatchObject({ expectedQty: '4', countedQty: null, differenceQty: null });
+      const juiceLine = await rowOf(juice);
+      expect(juiceLine).toMatchObject({ expectedQty: '-3', countedQty: null });
+      const teaLine = await rowOf(tea);
+      const beerLine = await rowOf(beer);
+      const zero = (lineIds: number[], token = admin) =>
+        http().put(`${base}/${counted.id}/zero-uncounted`).set(bearer(token)).send({ lineIds });
+      const ids = [saltLine, juiceLine, beerLine].map((line) => line.lineId);
+      await zero(ids, keeper).expect(403);
+      await zero([]).expect(422);
+      // The beer waits on a counter's phone: it keeps its count.
+      expect((await zero(ids).expect(200)).body).toEqual({ changed: 2 });
+      expect(await rowOf(salt)).toMatchObject({
+        expectedQty: '4',
+        countedQty: '0',
+        differenceQty: '-4',
+        corrected: true,
+      });
+      expect(await rowOf(juice)).toMatchObject({
+        countedQty: '0',
+        differenceQty: '3',
+      });
+      expect(await rowOf(tea)).toMatchObject({ countedQty: null });
+      await send(counter1, counted.id).expect(200);
+      expect(await rowOf(beer)).toMatchObject({ countedQty: '10' });
+      expect((await zero([teaLine.lineId, saltLine.lineId]).expect(200)).body).toEqual({
+        changed: 1,
+      });
+      await act(keeper, counted.id, 'cancel').expect(200);
+      await zero([teaLine.lineId]).expect(409);
     });
   });
 });

@@ -216,3 +216,79 @@ describe('the day a count is compared with (ADR-0405)', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('the products nobody has counted', () => {
+  const text = mn.inventory.counts.sheet;
+  const row = (lineId: number, name: string, pendingQty = '0') => ({
+    lineId,
+    productId: lineId,
+    sku: `10${lineId}`,
+    name,
+    unitName: 'ш',
+    listed: true,
+    supplierId: null,
+    supplierName: null,
+    expectedQty: '7',
+    countedQty: null,
+    pendingQty,
+    differenceQty: null,
+    salePrice: '1000.00',
+    differenceAmount: null,
+    reason: null,
+    corrected: false,
+    movedDuring: '0',
+    movedAfter: '0',
+    counters: [],
+    belongs: true,
+    homeWarehouseName: null,
+  });
+
+  it('are ticked and counted as none together, but not one waiting on a phone', async () => {
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/stock-counts/5': () => json({ ...COUNT, uncountedLines: 3 }),
+      'GET /api/v1/stock-counts/5/sheet': () =>
+        json({
+          totals: {
+            lines: 3,
+            counted: 0,
+            uncounted: 3,
+            matched: 0,
+            different: 0,
+            unlisted: 0,
+            foreign: 0,
+            surplusLines: 0,
+            surplusQty: '0',
+            surplusAmount: '0.00',
+            shortageLines: 0,
+            shortageQty: '0',
+            shortageAmount: '0.00',
+            netQty: '0',
+            netAmount: '0.00',
+            unpriced: 0,
+          },
+          suppliers: [],
+          rows: [row(31, 'Архи'), row(32, 'Пиво'), row(33, 'Дарс', '2')],
+          truncated: false,
+        }),
+      'PUT /api/v1/stock-counts/5/zero-uncounted': () => json({ changed: 2 }),
+    });
+    renderApp('/inventory/counts/5', fetchMock);
+    const user = userEvent.setup();
+    const tickOf = (name: string) => text.zero.tick.replace('{{name}}', name);
+    await user.click(
+      await screen.findByRole('tab', { name: new RegExp(`^${text.views.UNCOUNTED}`) }),
+    );
+    expect(await screen.findByRole('checkbox', { name: tickOf('Дарс') })).toBeDisabled();
+    expect(screen.getAllByRole('cell', { name: '7' })).toHaveLength(3);
+    await user.click(screen.getByRole('checkbox', { name: mn.common.selectAll }));
+    await user.click(
+      screen.getByRole('button', { name: text.zero.button.replace('{{count}}', '2') }),
+    );
+    const sent = () => calls(fetchMock, 'PUT', '/api/v1/stock-counts/5/zero-uncounted');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(sent()).toHaveLength(0);
+    await user.click(dialog.getByRole('button', { name: text.zero.confirm }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(await bodyOf(sent()[0])).toEqual({ lineIds: [31, 32] });
+  });
+});

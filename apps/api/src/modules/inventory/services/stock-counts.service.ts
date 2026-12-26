@@ -1026,6 +1026,7 @@ export class StockCountsService implements OnModuleInit {
         }
       });
     }
+    const stock = await this.sheetStock(header, lineRows);
     const pending = await this.pendingOf(id);
     const moved = await this.posting.countMovedSince(id);
     const counters = await this.countersOf(id, null);
@@ -1063,7 +1064,7 @@ export class StockCountsService implements OnModuleInit {
         listed: row.listed,
         supplierId,
         supplierName: supplierId === null ? null : (supplierNames.get(supplierId) ?? null),
-        expectedQty: row.expectedQty,
+        expectedQty: row.expectedQty ?? stock.get(row.productId) ?? null,
         countedQty: row.countedQty,
         pendingQty: pending.get(row.productId) ?? ZERO,
         differenceQty: difference,
@@ -1134,9 +1135,53 @@ export class StockCountsService implements OnModuleInit {
     };
   }
 
+  /**
+   * What the sheet shows as the stock of a product nobody has counted yet: what its first count
+   * would freeze, the closing balance of the count's day (ADR-0405) or what is held now. A finished
+   * count without a day has nothing to show: its stock has moved on.
+   */
+  private async sheetStock(
+    header: HeaderRow,
+    lines: readonly LineRow[],
+  ): Promise<Map<number, Decimal>> {
+    const productIds = lines
+      .filter((line) => line.expectedQty === null)
+      .map((row) => row.productId);
+    if (productIds.length === 0) return new Map();
+    if (header.balanceDate !== null) {
+      const closing = await this.posting.closingBalances(
+        this.db,
+        header.warehouseId,
+        productIds,
+        header.balanceDate,
+      );
+      return new Map([...closing].map(([productId, { qty }]) => [productId, qty]));
+    }
+    if (header.status !== 'COUNTING' && header.status !== 'REVIEW') return new Map();
+    const held = new Map<number, Decimal>(productIds.map((productId) => [productId, ZERO]));
+    for (const part of chunksOf(productIds)) {
+      const rows = await this.db
+        .select({ productId: warehouseStock.productId, onHand: warehouseStock.onHand })
+        .from(warehouseStock)
+        .where(
+          and(
+            eq(warehouseStock.warehouseId, header.warehouseId),
+            inArray(warehouseStock.productId, part),
+          ),
+        );
+      for (const row of rows) {
+        held.set(row.productId, (held.get(row.productId) ?? ZERO).plus(row.onHand));
+      }
+    }
+    return held;
+  }
+
   /** Each product's unsent quantity: counted on a phone, not in the window yet. */
-  private async pendingOf(stocktakeId: number): Promise<Map<number, Decimal>> {
-    const rows = await this.db
+  private async pendingOf(
+    stocktakeId: number,
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, Decimal>> {
+    const rows = await executor
       .select({
         productId: stockCountEntries.productId,
         qty: sql<string>`sum(${stockCountEntries.qtyBase})::text`,
@@ -1204,58 +1249,116 @@ export class StockCountsService implements OnModuleInit {
         .for('update');
       if (!line) throw notFound('stock count line', lineId);
       if (line.countedQty !== null && line.countedQty.eq(qty)) return;
-      const unit = (await this.units.baseUnits([line.productId], tx)).get(line.productId);
-      if (!unit) throw new Error(`product ${line.productId} has no base unit`);
-      const converted = await this.units.toBase(unit.unitId, qty, tx);
-      if (line.firstCountedAt === null) {
-        await this.stock.lockWarehouseBalances(tx, header.warehouseId, [line.productId]);
-        const expected = await this.expectedAtFirstCount(tx, header, line.productId);
-        await tx
-          .update(stockCountLines)
-          .set({
-            ...expected,
-            firstCountedAt: sql`now()`,
-          })
-          .where(eq(stockCountLines.id, line.id));
-      }
-      await tx.execute(sql`
+      await this.correctInTx(tx, ctx, header, line, qty, await this.correctionSession(tx, ctx, id));
+    });
+  }
+
+  /**
+   * «0 болгох»: the chosen products nobody has counted are counted as none, all at once. One that
+   * has a count by now, sent or still on a counter's phone, keeps it. Returns how many were set.
+   */
+  async zeroUncounted(ctx: AuthContext, id: number, lineIds: readonly number[]): Promise<number> {
+    return inTransaction(this.db, async (tx) => {
+      const header = await this.lockCount(tx, id, 'share');
+      this.scope.assertCanWriteWarehouse(ctx, header.warehouseId);
+      assertState(header, 'COUNTING', 'REVIEW');
+      const lines = await tx
+        .select()
+        .from(stockCountLines)
+        .where(
+          and(
+            eq(stockCountLines.stocktakeId, id),
+            inArray(stockCountLines.id, [...lineIds]),
+            isNull(stockCountLines.countedQty),
+          ),
+        )
+        .orderBy(asc(stockCountLines.productId))
+        .for('update');
+      const waiting = await this.pendingOf(id, tx);
+      const wanted = lines.filter((line) => !waiting.has(line.productId));
+      if (wanted.length === 0) return 0;
+      await this.stock.lockWarehouseBalances(
+        tx,
+        header.warehouseId,
+        wanted.map((line) => line.productId),
+      );
+      const sessionId = await this.correctionSession(tx, ctx, id);
+      for (const line of wanted) await this.correctInTx(tx, ctx, header, line, ZERO, sessionId);
+      return wanted.length;
+    });
+  }
+
+  /** A sent session of the one who corrects: the correcting entries hang on it. */
+  private async correctionSession(tx: Tx, ctx: AuthContext, id: number): Promise<number> {
+    const [session] = await tx
+      .insert(stockCountSessions)
+      .values({ stocktakeId: id, userId: ctx.userId, sentAt: sql`now()`, sentBy: ctx.userId })
+      .returning({ id: stockCountSessions.id });
+    if (!session) throw new Error('stock count session was not created');
+    return session.id;
+  }
+
+  private async correctInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    header: HeaderRow,
+    line: LineRow,
+    qty: Decimal,
+    sessionId: number,
+  ): Promise<void> {
+    const unit = (await this.units.baseUnits([line.productId], tx)).get(line.productId);
+    if (!unit) throw new Error(`product ${line.productId} has no base unit`);
+    // Nothing on the shelf is a count too; `toBase` takes a quantity above zero only.
+    const converted = qty.isZero()
+      ? { unitId: unit.unitId, factorSnapshot: new Decimal(1), qtyBase: ZERO }
+      : await this.units.toBase(unit.unitId, qty, tx);
+    if (line.firstCountedAt === null) {
+      await this.stock.lockWarehouseBalances(tx, header.warehouseId, [line.productId]);
+      const expected = await this.expectedAtFirstCount(tx, header, line.productId);
+      await tx
+        .update(stockCountLines)
+        .set({
+          ...expected,
+          firstCountedAt: sql`now()`,
+        })
+        .where(eq(stockCountLines.id, line.id));
+    }
+    await tx.execute(sql`
         UPDATE stock_count_entries e
            SET voided_at = now()
           FROM stock_count_sessions s
          WHERE s.id = e.session_id AND s.sent_at IS NOT NULL
-           AND e.stocktake_id = ${id} AND e.product_id = ${line.productId}
+           AND e.stocktake_id = ${header.id} AND e.product_id = ${line.productId}
            AND e.voided_at IS NULL`);
-      const [session] = await tx
-        .insert(stockCountSessions)
-        .values({ stocktakeId: id, userId: ctx.userId, sentAt: sql`now()`, sentBy: ctx.userId })
-        .returning({ id: stockCountSessions.id });
-      if (!session) throw new Error('stock count session was not created');
-      await tx.insert(stockCountEntries).values({
-        sessionId: session.id,
-        stocktakeId: id,
+    await tx.insert(stockCountEntries).values({
+      sessionId,
+      stocktakeId: header.id,
+      productId: line.productId,
+      userId: ctx.userId,
+      productUnitId: converted.unitId,
+      enteredQty: qty,
+      factorSnapshot: converted.factorSnapshot,
+      qtyBase: converted.qtyBase,
+      correction: true,
+    });
+    await tx
+      .update(stockCountLines)
+      .set({ countedQty: converted.qtyBase, updatedAt: sql`now()` })
+      .where(eq(stockCountLines.id, line.id));
+    await this.audit.record(tx, ctx, {
+      action: 'UPDATE',
+      entity: 'stocktakes',
+      entityId: header.id,
+      before: {
+        lineId: line.id,
         productId: line.productId,
-        userId: ctx.userId,
-        productUnitId: converted.unitId,
-        enteredQty: qty,
-        factorSnapshot: converted.factorSnapshot,
-        qtyBase: converted.qtyBase,
-        correction: true,
-      });
-      await tx
-        .update(stockCountLines)
-        .set({ countedQty: converted.qtyBase, updatedAt: sql`now()` })
-        .where(eq(stockCountLines.id, line.id));
-      await this.audit.record(tx, ctx, {
-        action: 'UPDATE',
-        entity: 'stocktakes',
-        entityId: id,
-        before: {
-          lineId,
-          productId: line.productId,
-          countedQty: line.countedQty?.toFixed() ?? null,
-        },
-        after: { lineId, productId: line.productId, countedQty: converted.qtyBase.toFixed() },
-      });
+        countedQty: line.countedQty?.toFixed() ?? null,
+      },
+      after: {
+        lineId: line.id,
+        productId: line.productId,
+        countedQty: converted.qtyBase.toFixed(),
+      },
     });
   }
 

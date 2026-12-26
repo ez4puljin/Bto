@@ -4,10 +4,12 @@ import { Fragment, type ReactNode, useDeferredValue, useEffect, useMemo, useStat
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { EmptyState, FilterBar, ListCard, SearchField, SegmentedControl } from '@/components/list';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -36,6 +38,7 @@ import { useSegments } from '@/features/segments/api';
 import { formatUbDateTime } from '@/lib/dayjs';
 import { formatMnt, formatQty } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
+import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import {
   SHEET_FILTERS,
@@ -73,6 +76,7 @@ const tone = (value: string | null) =>
     : value.startsWith('-')
       ? 'text-destructive'
       : 'text-success';
+const canZero = (row: StockCountSheetRow) => row.countedQty === null && isZero(row.pendingQty);
 const NUM = 'text-right font-mono tabular-nums';
 
 /** The count of each view, from the tiles: «Тааараагүй 207». */
@@ -144,6 +148,22 @@ export function CountSheet({
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const groups = useMemo(() => groupSheet(rows, grouping), [rows, grouping]);
   const shown = useMemo(() => sumsOf(rows), [rows]);
+  // «0 болгох»: only what nobody has counted, neither sent nor still on a counter's phone.
+  const mutations = useStockCountMutations();
+  const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
+  const [zeroing, setZeroing] = useState(false);
+  const picking = mayEdit && filter === 'UNCOUNTED';
+  const pickable = picking ? rows.filter(canZero) : [];
+  const chosen = pickable.filter((row) => ticked.has(row.lineId)).map((row) => row.lineId);
+  const tick = (lineIds: readonly number[], on: boolean) =>
+    setTicked((before) => {
+      const next = new Set(before);
+      for (const lineId of lineIds) {
+        if (on) next.add(lineId);
+        else next.delete(lineId);
+      }
+      return next;
+    });
   // Numbered in the order the blocks show them, whatever they are grouped by.
   const numbers = useMemo(
     () =>
@@ -227,7 +247,16 @@ export function CountSheet({
             onChange={setGrouping}
           />
         </FilterBar>
-        <FilterBar className="mb-0">
+        <FilterBar
+          className="mb-0"
+          end={
+            picking ? (
+              <Button size="sm" disabled={chosen.length === 0} onClick={() => setZeroing(true)}>
+                {t('inventory.counts.sheet.zero.button', { count: chosen.length })}
+              </Button>
+            ) : undefined
+          }
+        >
           <SearchField
             className="sm:w-56 xl:w-72"
             aria-label={t('common.search')}
@@ -290,7 +319,32 @@ export function CountSheet({
           <Table className="max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
             <TableHeader className="sticky top-0 z-10 bg-card">
               <TableRow>
-                <TableHead className="w-12 text-right">{t('inventory.counts.sheet.no')}</TableHead>
+                <TableHead className={cn('text-right', picking ? 'w-20' : 'w-12')}>
+                  {picking ? (
+                    <span className="flex items-center justify-between gap-2">
+                      <Checkbox
+                        aria-label={t('common.selectAll')}
+                        checked={
+                          chosen.length === 0
+                            ? false
+                            : chosen.length === pickable.length
+                              ? true
+                              : 'indeterminate'
+                        }
+                        disabled={pickable.length === 0}
+                        onCheckedChange={(checked) =>
+                          tick(
+                            pickable.map((row) => row.lineId),
+                            checked === true,
+                          )
+                        }
+                      />
+                      {t('inventory.counts.sheet.no')}
+                    </span>
+                  ) : (
+                    t('inventory.counts.sheet.no')
+                  )}
+                </TableHead>
                 <TableHead className="w-28 max-xl:w-20">
                   {t('inventory.counts.sheet.code')}
                 </TableHead>
@@ -359,6 +413,12 @@ export function CountSheet({
                       countId={detail.id}
                       mayEdit={mayEdit}
                       onOpen={() => setOpened(row)}
+                      {...(picking
+                        ? {
+                            ticked: ticked.has(row.lineId),
+                            onTick: (on: boolean) => tick([row.lineId], on),
+                          }
+                        : {})}
                     />
                   ))}
                 </Fragment>
@@ -403,6 +463,33 @@ export function CountSheet({
           ) : null}
         </ListCard>
       </div>
+
+      <ConfirmDialog
+        open={zeroing}
+        variant="default"
+        title={t('inventory.counts.sheet.zero.title', { count: chosen.length })}
+        description={t('inventory.counts.sheet.zero.text')}
+        confirmLabel={t('inventory.counts.sheet.zero.confirm')}
+        pending={mutations.zero.isPending}
+        disabled={chosen.length === 0}
+        problem={problemFromError(mutations.zero.error)}
+        onClose={() => {
+          setZeroing(false);
+          mutations.zero.reset();
+        }}
+        onConfirm={() =>
+          mutations.zero.mutate(
+            { id: detail.id, lineIds: chosen },
+            {
+              onSuccess: (count) => {
+                setZeroing(false);
+                setTicked(new Set());
+                toast.success(t('inventory.counts.sheet.zero.done', { count }));
+              },
+            },
+          )
+        }
+      />
 
       <Dialog open={opened !== null} onOpenChange={(open) => (open ? undefined : setOpened(null))}>
         {opened ? (
@@ -571,6 +658,9 @@ function SheetRow(props: {
   countId: number;
   mayEdit: boolean;
   onOpen: () => void;
+  /** «0 болгох» in the uncounted view: whether the row is ticked, and its tick. */
+  ticked?: boolean;
+  onTick?: (on: boolean) => void;
 }) {
   const { t } = useTranslation();
   const { row } = props;
@@ -585,9 +675,23 @@ function SheetRow(props: {
         if (event.key === 'Enter' && event.target === event.currentTarget) props.onOpen();
       }}
     >
-      <TableCell {...open} className={cn(open.className, 'text-right text-muted-foreground')}>
-        {props.index}
-      </TableCell>
+      {props.onTick ? (
+        <TableCell className="text-right text-muted-foreground">
+          <span className="flex items-center justify-between gap-2">
+            <Checkbox
+              aria-label={t('inventory.counts.sheet.zero.tick', { name: row.name })}
+              checked={props.ticked === true}
+              disabled={!canZero(row)}
+              onCheckedChange={(checked) => props.onTick?.(checked === true)}
+            />
+            {props.index}
+          </span>
+        </TableCell>
+      ) : (
+        <TableCell {...open} className={cn(open.className, 'text-right text-muted-foreground')}>
+          {props.index}
+        </TableCell>
+      )}
       <TableCell {...open} className={cn(open.className, 'font-mono text-primary')}>
         {row.sku}
       </TableCell>
