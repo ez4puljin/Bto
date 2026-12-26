@@ -31,6 +31,8 @@ export function PrintFrame(props: {
   printLabel?: string;
   /** A wide sheet: always A4 across, no 80 mm choice (the count sheet, ADR-0177). */
   landscape?: boolean;
+  /** An upright A4 sheet only: too many columns for the 80 mm roll. */
+  a4Only?: boolean;
   /** false: no print dialog on load, for a page that is filled in on the screen first. */
   autoPrint?: boolean;
   /** More controls beside «Хэвлэх», off the printout (e.g. the number of copies). */
@@ -43,7 +45,8 @@ export function PrintFrame(props: {
   const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const [saved, choose] = usePrintFormat();
-  const format = props.landscape ? 'A4' : (parsePrintFormat(search.get('format')) ?? saved);
+  const fixed = props.landscape || props.a4Only;
+  const format = fixed ? 'A4' : (parsePrintFormat(search.get('format')) ?? saved);
   const narrow = format === 'MM80';
   const printed = useRef(props.autoPrint === false);
   const { onPrint } = props;
@@ -78,7 +81,7 @@ export function PrintFrame(props: {
     <div className="p-6 text-foreground print:p-0">
       <style>{props.landscape ? LANDSCAPE_RULE : PAGE_RULES[format]}</style>
       <div className="mx-auto mb-4 flex max-w-3xl flex-wrap items-center gap-2 print:hidden">
-        {props.landscape ? null : <PrintFormatToggle value={format} onChange={change} />}
+        {fixed ? null : <PrintFormatToggle value={format} onChange={change} />}
         {props.toolbar}
         <Button
           disabled={!ready}
