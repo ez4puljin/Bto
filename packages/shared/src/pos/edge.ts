@@ -57,6 +57,8 @@ export interface SaleDocLineWire {
   total: string;
   vatRatePct: string;
   vatAmount: string;
+  cityTaxAmount?: string;
+  cityTaxRatePct?: string;
   applied: unknown[];
   refundsLineNo: number | null;
   damaged: boolean;
@@ -287,6 +289,7 @@ export interface SnapshotProduct {
   categoryId: number;
   /** VAT the company charges on it today (0 for an exempt product or a non-payer). */
   vatRatePct: string;
+  cityTaxRatePct?: string;
   /** The e-Barimt tax type (the catalog's `vat_type`); absent in a snapshot older than ADR-0065. */
   vatType?: EbarimtTaxType;
   taxProductCode?: string | null;
@@ -1432,6 +1435,7 @@ export interface EdgeReceipt {
   subtotal: string;
   discountTotal: string;
   total: string;
+  cityTaxTotal?: string;
   vatTotal: string;
   /**
    * A sale's N+M (owner 2026-11-17): the sum of its lines' `bonus.freeAmount`, inside
@@ -1608,6 +1612,8 @@ export interface EdgeEbarimtQueue {
 /** A supervisor's decision on an unanswered receipt after looking it up on ebarimt.mn. */
 export interface EdgeEbarimtResolveRequest {
   outcome: 'ISSUED' | 'NOT_ISSUED';
+  /** NOT_ISSUED only, for a sale from the preceding business month. */
+  reportMonth?: string;
   /** ISSUED: the ДДТД and PosAPI's date as ebarimt.mn shows them. */
   ddtd?: string | null;
   posapiDate?: string | null;

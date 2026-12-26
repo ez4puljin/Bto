@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { DDTD_PATTERN, POSAPI_DATE_PATTERN } from '@tugeel/shared/mn';
+import { DDTD_PATTERN, POSAPI_DATE_PATTERN, previousReportMonth } from '@tugeel/shared/mn';
 import type {
   EdgeApproval,
   EdgeEbarimtGroup,
@@ -197,6 +197,35 @@ function EbarimtPanel({ approvalRequired }: { approvalRequired: boolean }) {
                           {t('posKiosk.ebarimt.issued')}
                         </Button>
                       ) : null}
+                      {(group === 'CHECK' || group === 'ERROR') &&
+                      item.kind === 'SALE' &&
+                      item.op === 'ISSUE' &&
+                      item.receiptType === 'B2B' &&
+                      dayjs(item.soldAt).tz(BUSINESS_TZ).format('YYYY-MM-01') ===
+                        previousReportMonth() ? (
+                        <Button
+                          variant="outline"
+                          className="h-10"
+                          onClick={() =>
+                            approved(
+                              'EBARIMT_RETRY',
+                              [itemLine(item, t('posKiosk.ebarimt.unit'))],
+                              (given) =>
+                                client.resolveEbarimt(item.id, {
+                                  outcome: 'NOT_ISSUED',
+                                  reportMonth: dayjs(item.soldAt)
+                                    .tz(BUSINESS_TZ)
+                                    .format('YYYY-MM-01'),
+                                  approval: given,
+                                }),
+                            )
+                          }
+                        >
+                          {t('posKiosk.ebarimt.previousMonth', {
+                            month: dayjs(item.soldAt).tz(BUSINESS_TZ).format('YYYY-MM'),
+                          })}
+                        </Button>
+                      ) : null}
                       {group === 'CHECK' || group === 'ERROR' ? (
                         <Button
                           variant="outline"
@@ -238,8 +267,17 @@ function itemLine(item: EdgeEbarimtItem, unit: string): ApprovalRequest['items']
 /** PosAPI's version, its last send to the tax office and the lotteries it has left. */
 function PosapiFacts({ info, onSend }: { info: PosapiInfoWire | null; onSend: () => void }) {
   const { t } = useTranslation();
-  const sent = info?.lastSentDate ? dayjs.tz(info.lastSentDate, BUSINESS_TZ) : null;
-  const late = sent ? dayjs().diff(sent, 'hour') >= SEND_WARN_HOURS : false;
+  const sent =
+    info?.lastSentDate && POSAPI_DATE_PATTERN.test(info.lastSentDate)
+      ? dayjs.tz(info.lastSentDate, BUSINESS_TZ)
+      : null;
+  const hours =
+    sent?.isValid() &&
+    sent.format('YYYY-MM-DD HH:mm:ss') === info?.lastSentDate &&
+    !sent.isAfter(dayjs())
+      ? dayjs().diff(sent, 'hour')
+      : null;
+  const late = hours !== null && hours >= SEND_WARN_HOURS;
   const fewLotteries =
     info?.leftLotteries !== null && info?.leftLotteries !== undefined
       ? info.leftLotteries < LOTTERY_WARN
@@ -252,6 +290,22 @@ function PosapiFacts({ info, onSend }: { info: PosapiInfoWire | null; onSend: ()
       {info?.error ? (
         <p className="w-full text-warning">
           {t('posKiosk.ebarimt.posapiError', { error: info.error })}
+        </p>
+      ) : null}
+      {info && !info.error && (hours === null || late) ? (
+        <p className="w-full font-semibold text-warning" role="alert">
+          {hours === null
+            ? t('posKiosk.ebarimt.sendUnknown')
+            : hours >= 72
+              ? t('posKiosk.ebarimt.sendOverdue')
+              : t('posKiosk.ebarimt.sendSoon')}
+        </p>
+      ) : null}
+      {!info?.error && fewLotteries ? (
+        <p className="w-full font-semibold text-warning" role="alert">
+          {info?.leftLotteries === 0
+            ? t('posKiosk.ebarimt.lotteryEmpty')
+            : t('posKiosk.ebarimt.lotteryLow')}
         </p>
       ) : null}
       <p>

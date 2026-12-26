@@ -32,6 +32,8 @@ export interface SaleDocLine {
   total: Decimal;
   vatRatePct: Decimal;
   vatAmount: Decimal;
+  cityTaxRatePct?: Decimal;
+  cityTaxAmount?: Decimal;
   applied: unknown[];
   /** On a RETURN: the line number of the sold line this one takes back. */
   refundsLineNo: number | null;

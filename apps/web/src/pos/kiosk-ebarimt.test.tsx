@@ -7,7 +7,8 @@ import type {
   EdgeSaleRequest,
   EdgeTaxpayer,
 } from '@tugeel/shared/pos';
-import { describe, expect, it } from 'vitest';
+import { addMonths, businessMonthStart, businessDateTime } from '@tugeel/shared/time';
+import { describe, expect, it, vi, onTestFinished } from 'vitest';
 import { wedgeScan } from '@/test/scan';
 import {
   CASHIER,
@@ -173,59 +174,111 @@ describe('kiosk: e-Barimt and printing (ADR-0065)', () => {
     );
   });
 
-  it('lets a supervisor send an unanswered receipt again after checking it', async () => {
+  it.each([
+    [23, 500],
+    [24, 499],
+    [72, 0],
+  ])('shows send and lottery alerts at %i hours with %i numbers', async (hours, leftLotteries) => {
     const queue: EdgeEbarimtQueue = {
       provider: 'posapi',
       posapi: {
         version: '3.2.50',
-        lastSentDate: '2026-10-17 09:00:00',
-        leftLotteries: 9000,
-        checkedAt: '2026-10-17T03:00:00.000Z',
+        lastSentDate: businessDateTime(new Date(Date.now() - hours * 3600000)) + ':00',
+        leftLotteries,
+        checkedAt: new Date().toISOString(),
         error: null,
       },
-      items: [
-        {
-          id: 41,
-          group: 'CHECK',
-          op: 'ISSUE',
-          saleClientId: '0f0e0d0c-0b0a-4908-8706-050403020100',
-          number: 'К1-261017-0003',
-          kind: 'SALE',
-          tillCode: 'К1',
-          soldAt: '2026-10-17T02:00:00.000Z',
-          total: '3500.00',
-          receiptType: 'B2C',
-          status: 'INDETERMINATE',
-          ddtd: null,
-          message: 'no answer within 20000 ms',
-          attempts: 1,
-          createdAt: '2026-10-17T02:00:00.000Z',
-        },
-      ],
+      items: [],
     };
-    const { edge } = await openSale(
+    await openSale(
       storeRoutes({
         'GET /health': () =>
           json({ ...HEALTH, ebarimt: { provider: 'posapi', ready: 0, attention: 1 } }),
         'GET /ebarimt/queue': () => json(queue),
-        'POST /ebarimt/41/resolve': () => noContent(),
       }),
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: k.menu.label }));
     await user.click(await screen.findByRole('menuitem', { name: new RegExp(k.menu.ebarimt) }));
-    const dialog = await screen.findByRole('dialog', { name: k.ebarimt.title });
-    expect(await within(dialog).findByText('К1-261017-0003')).toBeInTheDocument();
-    expect(within(dialog).getByText('no answer within 20000 ms')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: k.ebarimt.notIssued }));
-    const field = await within(dialog).findByLabelText(k.approval.pin);
-    expect(within(dialog).getByText(SUPERVISOR.fullName)).toBeInTheDocument();
-    await user.type(field, '654321');
-    await user.click(within(dialog).getByRole('button', { name: k.approval.approve }));
-    await waitFor(() => expect(edge.callsTo('POST /ebarimt/41/resolve')).toHaveLength(1));
-    expect(edge.callsTo('POST /ebarimt/41/resolve')[0]?.body).toEqual({
-      outcome: 'NOT_ISSUED',
-      approval: { supervisorUserId: SUPERVISOR.userId, pin: '654321' },
-    });
+    const panel = within(await screen.findByRole('dialog', { name: k.ebarimt.title }));
+    await panel.findByText('PosAPI 3.2.50');
+    const alerts = panel.queryAllByRole('alert').map((item) => item.textContent);
+    expect(alerts).toEqual(
+      hours === 23
+        ? []
+        : hours === 24
+          ? [k.ebarimt.sendSoon, k.ebarimt.lotteryLow]
+          : [k.ebarimt.sendOverdue, k.ebarimt.lotteryEmpty],
+    );
   });
+  it.each([false, true])(
+    'lets a supervisor send an unanswered receipt again after checking it (previous month: %s)',
+    async (previous) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      vi.setSystemTime(new Date('2027-01-03T04:00:00Z'));
+      const month = addMonths(businessMonthStart(), -1);
+      const queue: EdgeEbarimtQueue = {
+        provider: 'posapi',
+        posapi: {
+          version: '3.2.50',
+          lastSentDate: '2026-10-17 09:00:00',
+          leftLotteries: previous ? 0 : 9000,
+          checkedAt: '2026-10-17T03:00:00.000Z',
+          error: null,
+        },
+        items: [
+          {
+            id: 41,
+            group: 'CHECK',
+            op: 'ISSUE',
+            saleClientId: '0f0e0d0c-0b0a-4908-8706-050403020100',
+            number: 'К1-261017-0003',
+            kind: 'SALE',
+            tillCode: 'К1',
+            soldAt: month + 'T02:00:00.000Z',
+            total: '3500.00',
+            receiptType: previous ? 'B2B' : 'B2C',
+            status: 'INDETERMINATE',
+            ddtd: null,
+            message: 'no answer within 20000 ms',
+            attempts: 1,
+            createdAt: '2026-10-17T02:00:00.000Z',
+          },
+        ],
+      };
+      const { edge } = await openSale(
+        storeRoutes({
+          'GET /health': () =>
+            json({ ...HEALTH, ebarimt: { provider: 'posapi', ready: 0, attention: 1 } }),
+          'GET /ebarimt/queue': () => json(queue),
+          'POST /ebarimt/41/resolve': () => noContent(),
+        }),
+      );
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: k.menu.label }));
+      await user.click(await screen.findByRole('menuitem', { name: new RegExp(k.menu.ebarimt) }));
+      const dialog = await screen.findByRole('dialog', { name: k.ebarimt.title });
+      expect(await within(dialog).findByText('К1-261017-0003')).toBeInTheDocument();
+      expect(within(dialog).getByText('no answer within 20000 ms')).toBeInTheDocument();
+      const previousName = k.ebarimt.previousMonth.replace('{{month}}', month.slice(0, 7));
+      if (previous) expect(within(dialog).getByText(k.ebarimt.lotteryEmpty)).toBeInTheDocument();
+      else expect(within(dialog).queryByText(previousName)).toBeNull();
+      await user.click(
+        within(dialog).getByRole('button', { name: previous ? previousName : k.ebarimt.notIssued }),
+      );
+      const field = await within(dialog).findByLabelText(k.approval.pin);
+      expect(within(dialog).getByText(SUPERVISOR.fullName)).toBeInTheDocument();
+      await user.type(field, '654321');
+      await user.click(within(dialog).getByRole('button', { name: k.approval.approve }));
+      await waitFor(() => expect(edge.callsTo('POST /ebarimt/41/resolve')).toHaveLength(1));
+      expect(edge.callsTo('POST /ebarimt/41/resolve')[0]?.body).toEqual({
+        outcome: 'NOT_ISSUED',
+        ...(previous ? { reportMonth: month } : {}),
+        approval: { supervisorUserId: SUPERVISOR.userId, pin: '654321' },
+      });
+    },
+  );
 });

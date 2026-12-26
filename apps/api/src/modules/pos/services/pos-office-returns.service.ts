@@ -1,10 +1,11 @@
+import { cityRatesForSale } from './pos-city-tax';
+import { taxSplit, refundTaxSplit } from '@tugeel/shared/mn';
 import { Inject, Injectable } from '@nestjs/common';
 import type { GlRole } from '@tugeel/shared/finance';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { formatDocNumber } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import {
-  lineVat,
   OFFICE_RETURN_DOC_TYPE,
   OFFICE_RETURN_LIMITS,
   type OfficeReturnBlock,
@@ -119,13 +120,15 @@ export interface OfficeReturnInput {
 
 /** What an input would move, before anything is written (the screen's live sums). */
 export interface OfficeReturnQuote {
-  returned: PricedLine[];
-  given: PricedLine[];
+  returned: TaxedLine[];
+  given: TaxedLine[];
   returnedTotal: Decimal;
   givenTotal: Decimal;
   /** Positive: paid to the customer; negative: taken from the customer. */
   difference: Decimal;
 }
+
+type TaxedLine = PricedLine & { cityTaxAmount: Decimal; cityTaxRatePct: Decimal };
 
 export interface PricedLine {
   side: OfficeReturnSide;
@@ -200,14 +203,18 @@ export function officeReturnJournalLines(input: {
   returnedVat: Decimal;
   givenTotal: Decimal;
   givenVat: Decimal;
+  returnedCity?: Decimal;
+  givenCity?: Decimal;
+  cityBase?: Decimal;
   paid: Decimal;
 }): JournalLineInput[] {
-  const returnedNet = input.returnedTotal.minus(input.returnedVat);
-  const givenNet = input.givenTotal.minus(input.givenVat);
+  const returnedNet = input.returnedTotal.minus(input.returnedVat).minus(input.returnedCity ?? 0);
+  const givenNet = input.givenTotal.minus(input.givenVat).minus(input.givenCity ?? 0);
   const signed: { role: GlRole; amount: Decimal }[] = [
     { role: 'SALES_RETURN', amount: returnedNet.minus(input.paid) },
     { role: 'VAT_PAYABLE', amount: input.returnedVat.minus(input.givenVat) },
     { role: 'POS_SALES', amount: givenNet.negated() },
+    { role: 'CITY_TAX_PAYABLE', amount: (input.returnedCity ?? ZERO).minus(input.givenCity ?? 0) },
   ];
   return signed
     .filter((entry) => !entry.amount.isZero())
@@ -215,6 +222,8 @@ export function officeReturnJournalLines(input: {
       role: entry.role,
       debit: entry.amount.gt(0) ? entry.amount : ZERO,
       credit: entry.amount.lt(0) ? entry.amount.negated() : ZERO,
+      ...(entry.role === 'CITY_TAX_PAYABLE' ? { taxBase: input.cityBase } : {}),
+      ...(entry.role === 'VAT_PAYABLE' ? { taxBase: returnedNet.minus(givenNet).abs() } : {}),
     }));
 }
 
@@ -494,6 +503,14 @@ export class PosOfficeReturnsService {
       const settings = await this.settings(tx);
       const till = await this.tills.get(sale.tillId, tx);
       const today = businessDate();
+      const cityBase = (rows: typeof priced.returned) =>
+        rows.reduce(
+          (sum, row) =>
+            row.cityTaxRatePct.gt(0)
+              ? sum.plus(row.total).minus(row.vatAmount).minus(row.cityTaxAmount)
+              : sum,
+          ZERO,
+        );
       const returnedVat = priced.returned.reduce((sum, line) => sum.plus(line.vatAmount), ZERO);
       const givenVat = priced.given.reduce((sum, line) => sum.plus(line.vatAmount), ZERO);
       // CASH pays everything returned; an exchange only the difference, either way; a return of a
@@ -622,6 +639,12 @@ export class PosOfficeReturnsService {
               returnedVat,
               givenTotal: priced.givenTotal,
               givenVat,
+              returnedCity: priced.returned.reduce(
+                (sum, line) => sum.plus(line.cityTaxAmount),
+                ZERO,
+              ),
+              givenCity: priced.given.reduce((sum, line) => sum.plus(line.cityTaxAmount), ZERO),
+              cityBase: cityBase(priced.returned).minus(cityBase(priced.given)).abs(),
               paid,
             });
       const entry =
@@ -720,7 +743,13 @@ export class PosOfficeReturnsService {
       lines: priced.returned.map((line) => {
         const soldLineNo = line.saleLineId === null ? undefined : sold.get(line.saleLineId);
         if (soldLineNo === undefined) throw new Error('a returned line names its sold line');
-        return { soldLineNo, qty: line.qty, total: line.total, vatAmount: line.vatAmount };
+        return {
+          soldLineNo,
+          qty: line.qty,
+          total: line.total,
+          vatAmount: line.vatAmount,
+          cityTaxAmount: line.cityTaxAmount,
+        };
       }),
       credit: priced.returnedTotal,
       cash: ZERO,
@@ -783,10 +812,11 @@ export class PosOfficeReturnsService {
     if (input.mode === 'EXCHANGE' && input.given.length === 0) {
       throw invalid('given', 'min', 'choose the goods given instead');
     }
+    const cityRates = await cityRatesForSale(tx, sale.id);
     const byId = new Map(soldLines.map((line) => [line.id, line]));
     const refunded = await this.refundedOf(tx, sale.id);
     const seen = new Set<number>();
-    const returned: PricedLine[] = input.lines.map((line, index) => {
+    const returned: TaxedLine[] = input.lines.map((line, index) => {
       const sold = byId.get(line.saleLineId);
       if (!sold) throw invalid(`lines[${index}].saleLineId`, 'exists', 'a line of the sale');
       if (seen.has(sold.id)) throw invalid(`lines[${index}].saleLineId`, 'unique', 'once per line');
@@ -810,6 +840,10 @@ export class PosOfficeReturnsService {
         refunded: refunded.get(sold.id) ?? ZERO,
         qtyBase,
       });
+      const cityRate = cityRates.get(sold.id) ?? ZERO;
+      const split = cityRate.gt(0)
+        ? refundTaxSplit(total, refunded.get(sold.id) ?? ZERO, sold.vatRatePct, cityRate)
+        : taxSplit(total, sold.vatRatePct, 0);
       return {
         side: 'RETURNED',
         saleLineId: sold.id,
@@ -824,7 +858,9 @@ export class PosOfficeReturnsService {
         unitPrice: sold.unitPrice,
         total,
         vatRatePct: sold.vatRatePct,
-        vatAmount: lineVat(total, sold.vatRatePct),
+        vatAmount: split.vat,
+        cityTaxRatePct: cityRate,
+        cityTaxAmount: split.cityTax,
         damaged: line.damaged,
       };
     });
@@ -852,7 +888,7 @@ export class PosOfficeReturnsService {
     lines: readonly { productUnitId: number; qty: Decimal }[],
     today: string,
     tillId: number,
-  ): Promise<PricedLine[]> {
+  ): Promise<TaxedLine[]> {
     lines.forEach((line, index) => {
       if (!line.qty.gt(0) || line.qty.decimalPlaces() > QTY_SCALE) {
         throw invalid(`given[${index}].qty`, 'qty', 'a positive quantity');
@@ -871,7 +907,7 @@ export class PosOfficeReturnsService {
         )
       ).map((product) => [product.id, product]),
     );
-    const result: PricedLine[] = [];
+    const result: TaxedLine[] = [];
     quote.lines.forEach((line, index) => {
       if (!line.result.priced) {
         throw new AppError('PRICE_MISSING', `product ${line.productId} has no price`, {
@@ -885,6 +921,7 @@ export class PosOfficeReturnsService {
         throw invalid(`given[${index}]`, 'parts', 'the quote returned no part');
       }
       for (const part of line.result.parts) {
+        const split = taxSplit(part.total, rates.vatRatePct, rates.cityTaxRatePct);
         result.push({
           side: 'GIVEN',
           saleLineId: null,
@@ -899,7 +936,9 @@ export class PosOfficeReturnsService {
           unitPrice: part.unitPrice,
           total: part.total,
           vatRatePct: rates.vatRatePct,
-          vatAmount: lineVat(part.total, rates.vatRatePct),
+          vatAmount: split.vat,
+          cityTaxAmount: split.cityTax,
+          cityTaxRatePct: rates.cityTaxRatePct,
           damaged: false,
         });
       }

@@ -3,9 +3,11 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs
 import { classifyBarcode } from '@tugeel/shared/gtin';
 import {
   buildPosapiReceipt,
+  previousReportMonth,
   DDTD_PATTERN,
   EbarimtBuildError,
   type EbarimtPaymentCode,
+  type PosapiCardData,
   type EbarimtStatus,
   POSAPI_DATE_PATTERN,
   refusedBarcodes,
@@ -23,7 +25,7 @@ import type {
   ReceiptType,
   SaleDocWire,
 } from '@tugeel/shared/pos';
-import { businessInstant } from '@tugeel/shared/time';
+import { businessInstant, businessMonthStart } from '@tugeel/shared/time';
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { AppError, notFound } from '../../common/errors/app-error';
 import { EdgeConfig } from '../config/edge-env';
@@ -84,6 +86,7 @@ export interface IssueInput {
   lines: EdgeReceiptLine[];
   cash: Decimal;
   card: Decimal;
+  cardData?: PosapiCardData;
   /** ADR-0111: a bank transfer at the till (`BANK_TRANSFER`). */
   transfer: Decimal;
   /** ADR-0110: what partner vouchers paid; a payment, or taken off when switched (ADR-0284). */
@@ -180,6 +183,7 @@ export class EbarimtService implements OnApplicationBootstrap {
         qty: line.qty,
         total: line.total,
         vat: line.vatAmount,
+        ...(line.cityTaxAmount ? { cityTax: line.cityTaxAmount } : {}),
       };
     });
   }
@@ -226,6 +230,7 @@ export class EbarimtService implements OnApplicationBootstrap {
         input.card,
         input.transfer,
         VOUCHERS_OFF_RECEIPT ? new Decimal(0) : voucher,
+        input.receiptType === 'B2C' ? input.cardData : undefined,
       ),
       total: payable,
       vatTotal: lines.reduce((sum, line) => sum.plus(line.vat), new Decimal(0)),
@@ -256,7 +261,10 @@ export class EbarimtService implements OnApplicationBootstrap {
       })
       .from(edgeSales)
       .where(and(eq(edgeSales.refundsClientId, sale.clientId), eq(edgeSales.kind, 'RETURN')));
-    const back = new Map<number, { qty: Decimal; total: Decimal; vat: Decimal }>();
+    const back = new Map<
+      number,
+      { qty: Decimal; total: Decimal; vat: Decimal; cityTax: Decimal }
+    >();
     for (const row of returns) {
       for (const line of row.doc.lines) {
         if (line.refundsLineNo === null) continue;
@@ -265,6 +273,7 @@ export class EbarimtService implements OnApplicationBootstrap {
           qty: was.qty.plus(line.qty),
           total: was.total.plus(line.total),
           vat: was.vat.plus(line.vatAmount),
+          cityTax: was.cityTax.plus(line.cityTaxAmount ?? 0),
         });
       }
     }
@@ -277,8 +286,17 @@ export class EbarimtService implements OnApplicationBootstrap {
       if (qty.lte(0)) return;
       kept.push({
         ...line,
+        // A replacement references the issued receipt. Only the first issue may be backdated.
+        reportMonth: undefined,
         qty: qty.toFixed(3),
         total: new Decimal(sold.total).minus(gone.total).toFixed(2),
+        ...(sold.cityTaxAmount
+          ? {
+              cityTax: Decimal.max(0, new Decimal(sold.cityTaxAmount).minus(gone.cityTax)).toFixed(
+                2,
+              ),
+            }
+          : {}),
         vat: new Decimal(sold.vatAmount).minus(gone.vat).toFixed(2),
       });
     });
@@ -426,16 +444,18 @@ export class EbarimtService implements OnApplicationBootstrap {
           branchNo: this.config.get('EBARIMT_BRANCH_NO') ?? null,
           posNo: merchant.posNo,
           customerTin: op.customerTin,
+          reportMonth: issueReportMonth(op.lines, target?.state === 'issued'),
           consumerNo: null,
           inactiveId: target?.state === 'issued' ? target.ddtd : null,
           lines: (op.lines ?? []).map((line) => ({
             ...line,
             classificationCode: line.classificationCode ?? '',
-            cityTax: '0',
+            cityTax: line.cityTax ?? '0',
           })),
           payments: (op.payments ?? []).map((payment) => ({
             code: payment.code,
             amount: payment.amount,
+            ...(payment.data ? { data: payment.data } : {}),
           })),
         });
       } catch (error) {
@@ -646,7 +666,7 @@ export class EbarimtService implements OnApplicationBootstrap {
   async resolve(
     id: number,
     outcome: 'ISSUED' | 'NOT_ISSUED',
-    found: { ddtd: string | null; posapiDate: string | null },
+    found: { ddtd: string | null; posapiDate: string | null; reportMonth?: string },
     approverUserId: number | null,
   ): Promise<void> {
     const [op] = await this.db.select().from(edgeReceipts).where(eq(edgeReceipts.id, id));
@@ -656,6 +676,30 @@ export class EbarimtService implements OnApplicationBootstrap {
       throw new AppError('EBARIMT_RECEIPT_STATE_INVALID', `receipt ${id} is ${op.status}`, {
         status: op.status,
       });
+    }
+    const month = found.reportMonth;
+    if (month !== undefined) {
+      const [sale] = await this.db
+        .select({ soldAt: edgeSales.soldAt, kind: edgeSales.kind })
+        .from(edgeSales)
+        .where(eq(edgeSales.clientId, op.ownerClientId));
+      if (
+        !sale ||
+        sale.kind !== 'SALE' ||
+        outcome !== 'NOT_ISSUED' ||
+        op.op !== 'ISSUE' ||
+        op.receiptType !== 'B2B' ||
+        op.targetClientId ||
+        !op.lines?.length ||
+        month !== businessMonthStart(sale.soldAt) ||
+        month !== previousReportMonth()
+      ) {
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'only the preceding month of a B2B sale may be selected',
+          { field: 'reportMonth' },
+        );
+      }
     }
     if (outcome === 'ISSUED') {
       if (!DDTD_PATTERN.test(found.ddtd ?? '')) {
@@ -704,7 +748,15 @@ export class EbarimtService implements OnApplicationBootstrap {
         receiptType: op.receiptType,
         customerTin: op.customerTin,
         customerName: op.customerName,
-        lines: op.lines,
+        lines:
+          op.op === 'ISSUE' && !op.targetClientId && op.lines
+            ? op.lines.map((line) => {
+                const item = { ...line };
+                if (month) item.reportMonth = month;
+                else delete item.reportMonth;
+                return item;
+              })
+            : op.lines,
         payments: op.payments,
         total: new Decimal(op.total),
         vatTotal: new Decimal(op.vatTotal),
@@ -929,7 +981,16 @@ export function scaleLines(lines: readonly EdgeReceiptLine[], target: Decimal): 
     const vat = was.gt(0)
       ? new Decimal(line.vat).times(total).div(was).toDecimalPlaces(2)
       : new Decimal(0);
-    return { ...line, total: total.toFixed(2), vat: vat.toFixed(2) };
+    const cityTax =
+      line.cityTax && was.gt(0)
+        ? new Decimal(line.cityTax).times(total).div(was).toFixed(2)
+        : '0.00';
+    return {
+      ...line,
+      total: total.toFixed(2),
+      vat: vat.toFixed(2),
+      ...(line.cityTax ? { cityTax } : {}),
+    };
   });
 }
 
@@ -938,7 +999,8 @@ function payments(
   card: Decimal,
   transfer: Decimal,
   voucher: Decimal = new Decimal(0),
-): { code: EbarimtPaymentCode; amount: string }[] {
+  cardData?: PosapiCardData,
+): { code: EbarimtPaymentCode; amount: string; data?: PosapiCardData }[] {
   const sums = new Map<EbarimtPaymentCode, Decimal>([
     ['CASH', cash],
     ['PAYMENT_CARD', card],
@@ -947,11 +1009,20 @@ function payments(
   sums.set(VOUCHER_PAYMENT_CODE, (sums.get(VOUCHER_PAYMENT_CODE) ?? new Decimal(0)).plus(voucher));
   return [...sums]
     .filter(([, amount]) => amount.gt(0))
-    .map(([code, amount]) => ({ code, amount: amount.toFixed(2) }));
+    .map(([code, amount]) => ({
+      code,
+      amount: amount.toFixed(2),
+      ...(code === 'PAYMENT_CARD' && cardData ? { data: cardData } : {}),
+    }));
 }
 
 function zeroes() {
-  return { qty: new Decimal(0), total: new Decimal(0), vat: new Decimal(0) };
+  return {
+    qty: new Decimal(0),
+    total: new Decimal(0),
+    vat: new Decimal(0),
+    cityTax: new Decimal(0),
+  };
 }
 
 function statusOf(status: EdgeReceiptStatus): EbarimtStatus {
@@ -968,4 +1039,12 @@ function statusOf(status: EdgeReceiptStatus): EbarimtStatus {
     case 'ABANDONED':
       return 'NONE';
   }
+}
+
+/** Older queued corrections can still contain the sale's prior reporting month. */
+export function issueReportMonth(
+  lines: readonly EdgeReceiptLine[] | null,
+  replacingIssued: boolean,
+) {
+  return replacingIssued ? undefined : lines?.[0]?.reportMonth;
 }

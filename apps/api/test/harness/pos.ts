@@ -355,7 +355,12 @@ export function shiftCloseEvent(input: {
  * warehouse price) and a product factory that puts stock on SALESFLOOR. The company is a VAT
  * payer at 10 % without city tax, as in Mörön. `prefix` keeps codes unique per test file.
  */
-export async function posStore(app: NestExpressApplication, admin: string, prefix: string) {
+export async function posStore(
+  app: NestExpressApplication,
+  admin: string,
+  prefix: string,
+  cityTaxPayer = false,
+) {
   const inventory = inventoryApi(app, admin);
   const catalog = catalogApi(app, admin);
   const pricing = pricingApi(app, admin);
@@ -364,7 +369,7 @@ export async function posStore(app: NestExpressApplication, admin: string, prefi
   const auth = bearer(admin);
   const today = businessDate();
   await setSetting(app, admin, 'company.vat_payer', true, today);
-  await setSetting(app, admin, 'company.city_tax_payer', false, today);
+  await setSetting(app, admin, 'company.city_tax_payer', cityTaxPayer, today);
   await setSetting(app, admin, 'tax.vat_rate_pct', '10', today);
   const store: WarehouseJson = await inventory.warehouse(`${prefix}S`, 'STORE');
   const salesfloor = await inventory.systemBin(store.id, 'SALESFLOOR');

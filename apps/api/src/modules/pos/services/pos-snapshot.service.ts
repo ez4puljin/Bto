@@ -216,12 +216,16 @@ export class PosSnapshotService {
       }),
       products: catalogue.map((product) => {
         const own = terms.get(product.id);
+        const rates = this.tax.ratesFor(product, company);
         return {
           id: product.id,
           sku: product.sku,
           name: product.name,
           categoryId: product.categoryId,
-          vatRatePct: this.tax.ratesFor(product, company).vatRatePct.toFixed(2),
+          vatRatePct: rates.vatRatePct.toFixed(2),
+          ...(rates.cityTaxRatePct.gt(0)
+            ? { cityTaxRatePct: rates.cityTaxRatePct.toFixed(2) }
+            : {}),
           vatType: product.vatType,
           taxProductCode: product.taxProductCode,
           classificationCode: product.classificationCode,
