@@ -142,6 +142,7 @@ export const COUNT_HISTORY_KINDS = [
   'BALANCE_DATE',
   'POSTED_DATE',
   'EARLIER_COUNT',
+  'ZEROED',
   'OTHER',
 ] as const;
 export type CountHistoryKind = (typeof COUNT_HISTORY_KINDS)[number];
@@ -157,7 +158,7 @@ export interface CountHistoryEvent {
   /** STATUS, BALANCE_DATE, POSTED_DATE, COUNTED: the old and new value; REASON: the new text. */
   from: string | null;
   to: string | null;
-  /** APPROVED: the number; REFRESHED: the refresh's id; EARLIER_COUNT: its number; SENT_FOR: the counter's name. */
+  /** APPROVED: the number; REFRESHED, ZEROED: the refresh's id; EARLIER_COUNT: its number; SENT_FOR: the counter's name. */
   ref: string | null;
 }
 
@@ -305,7 +306,6 @@ export class StockCountRefreshService implements OnModuleInit {
       if (header?.kind !== 'PRODUCT') throw notFound('stocktake', id);
       this.scope.assertCanWriteWarehouse(ctx, header.warehouseId);
       assertRefreshable(header);
-      const approved = header.status === 'APPROVED';
 
       // What the chosen documents moved, only up to the row the window showed for each.
       const taken = (await this.posting.countRefreshCandidates(id, tx, wanted)).filter((row) =>
@@ -335,104 +335,144 @@ export class StockCountRefreshService implements OnModuleInit {
         if (after.eq(line.expectedQty)) continue;
         changes.push({ line, before: line.expectedQty, after });
       }
-
-      // Worked out first: the refresh row is written once, whole, as the app may not update it.
-      const corrections: Correction[] = [];
-      const charged: number[] = [];
-      const moves = changes.map((change) => {
-        const { line } = change;
-        const before = approved ? (line.differenceQty ?? ZERO) : null;
-        const after =
-          approved && line.countedQty !== null ? line.countedQty.minus(change.after) : before;
-        if (before !== null && after !== null && !after.eq(before)) {
-          corrections.push({ line, delta: after.minus(before), parts: [] });
-          if (line.charged) charged.push(line.productId);
-        }
-        return { change, before, after };
-      });
-      // The refresh's place among this count's refreshes names its payroll source; the header
-      // is locked, so two refreshes of one count never take the same place.
-      const [{ n: earlier } = { n: 0 }] = await tx
-        .select({ n: sql<number>`count(*)::int` })
-        .from(stockCountRefreshes)
-        .where(eq(stockCountRefreshes.stocktakeId, id));
-      const shares =
-        approved && header.shareMonth !== null && corrections.length > 0
-          ? await this.followShares(tx, ctx, header, earlier + 1, corrections, header.number)
-          : null;
-
-      const [refresh] = await tx
-        .insert(stockCountRefreshes)
-        .values({
-          stocktakeId: id,
-          afterApproval: approved,
-          products: changes.length,
-          sharesBefore: shares?.before ?? null,
-          sharesAfter: shares?.after ?? null,
-          createdBy: actorUserId(ctx),
-        })
-        .returning({ id: stockCountRefreshes.id });
-      if (!refresh) throw new Error('stock count refresh was not created');
-
       const docs = docsOf(taken, businessDate(header.createdAt), header.balanceDate !== null);
-      for (const part of chunksOf(docs)) {
-        await tx.insert(stockCountRefreshDocs).values(
-          part.map((doc) => ({
-            refreshId: refresh.id,
-            stocktakeId: id,
-            docType: doc.docType,
-            docId: doc.docId,
-            number: doc.number,
-            throughLedgerId: doc.throughLedgerId,
-            qty: doc.qty,
-          })),
-        );
-      }
+      return this.apply(tx, ctx, header, changes, docs);
+    });
+  }
 
-      for (const { change, before, after } of moves) {
-        const { line } = change;
-        await tx
-          .update(stockCountLines)
-          .set({
-            expectedQty: change.after,
-            ...(approved && after !== null ? { differenceQty: after } : {}),
-            updatedAt: sql`now()`,
-          })
-          .where(eq(stockCountLines.id, line.id));
-        await tx.insert(stockCountRefreshLines).values({
+  /**
+   * An approved count's products that nobody had counted, counted as none after it was posted
+   * (owner 2026-12-26): each posts what it was compared with, under the count's own number and
+   * day, and the employees' shares follow. The lines hold their count of zero already.
+   */
+  async postZeroed(
+    tx: Tx,
+    ctx: AuthContext,
+    header: HeaderRow,
+    lineIds: readonly number[],
+  ): Promise<CountRefreshResult> {
+    const lines = await tx
+      .select()
+      .from(stockCountLines)
+      .where(
+        and(eq(stockCountLines.stocktakeId, header.id), inArray(stockCountLines.id, [...lineIds])),
+      )
+      .orderBy(asc(stockCountLines.productId))
+      .for('update');
+    const changes = lines.map((line): Change => {
+      const expected = line.expectedQty ?? ZERO;
+      return { line, before: expected, after: expected };
+    });
+    return this.apply(tx, ctx, header, changes, [], true);
+  }
+
+  /** Keeps what moved each product, posts the corrections of an approved count, and records it. */
+  private async apply(
+    tx: Tx,
+    ctx: AuthContext,
+    header: HeaderRow,
+    changes: readonly Change[],
+    docs: readonly CountRefreshDoc[],
+    zeroed = false,
+  ): Promise<CountRefreshResult> {
+    const id = header.id;
+    const approved = header.status === 'APPROVED';
+    // Worked out first: the refresh row is written once, whole, as the app may not update it.
+    const corrections: Correction[] = [];
+    const charged: number[] = [];
+    const moves = changes.map((change) => {
+      const { line } = change;
+      const before = approved ? (line.differenceQty ?? ZERO) : null;
+      const after =
+        approved && line.countedQty !== null ? line.countedQty.minus(change.after) : before;
+      if (before !== null && after !== null && !after.eq(before)) {
+        corrections.push({ line, delta: after.minus(before), parts: [] });
+        if (line.charged) charged.push(line.productId);
+      }
+      return { change, before, after };
+    });
+    // The refresh's place among this count's refreshes names its payroll source; the header
+    // is locked, so two refreshes of one count never take the same place.
+    const [{ n: earlier } = { n: 0 }] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(stockCountRefreshes)
+      .where(eq(stockCountRefreshes.stocktakeId, id));
+    const shares =
+      approved && header.shareMonth !== null && corrections.length > 0
+        ? await this.followShares(tx, ctx, header, earlier + 1, corrections, header.number)
+        : null;
+
+    const [refresh] = await tx
+      .insert(stockCountRefreshes)
+      .values({
+        stocktakeId: id,
+        afterApproval: approved,
+        products: changes.length,
+        sharesBefore: shares?.before ?? null,
+        sharesAfter: shares?.after ?? null,
+        createdBy: actorUserId(ctx),
+      })
+      .returning({ id: stockCountRefreshes.id });
+    if (!refresh) throw new Error('stock count refresh was not created');
+
+    for (const part of chunksOf(docs)) {
+      await tx.insert(stockCountRefreshDocs).values(
+        part.map((doc) => ({
           refreshId: refresh.id,
           stocktakeId: id,
-          productId: line.productId,
-          countedQty: line.countedQty,
-          expectedBefore: change.before,
-          expectedAfter: change.after,
-          differenceBefore: before,
-          differenceAfter: after,
-        });
-      }
+          docType: doc.docType,
+          docId: doc.docId,
+          number: doc.number,
+          throughLedgerId: doc.throughLedgerId,
+          qty: doc.qty,
+        })),
+      );
+    }
 
-      if (corrections.length > 0) {
-        await this.postCorrections(tx, ctx, header, refresh.id, corrections);
-      }
-      await this.audit.record(tx, ctx, {
-        action: 'REFRESH',
-        entity: 'stocktakes',
-        entityId: id,
-        after: {
-          refreshId: refresh.id,
-          afterApproval: approved,
-          docs: docs.length,
-          products: changes.length,
-          posted: corrections.length,
-          ...(shares
-            ? { sharesBefore: shares.before.toFixed(2), sharesAfter: shares.after.toFixed(2) }
-            : {}),
-          // A charge to a party made at approval is not redone by a refresh.
-          ...(charged.length > 0 ? { chargedUnchanged: charged } : {}),
-        },
+    for (const { change, before, after } of moves) {
+      const { line } = change;
+      await tx
+        .update(stockCountLines)
+        .set({
+          expectedQty: change.after,
+          ...(approved && after !== null ? { differenceQty: after } : {}),
+          updatedAt: sql`now()`,
+        })
+        .where(eq(stockCountLines.id, line.id));
+      await tx.insert(stockCountRefreshLines).values({
+        refreshId: refresh.id,
+        stocktakeId: id,
+        productId: line.productId,
+        countedQty: line.countedQty,
+        expectedBefore: change.before,
+        expectedAfter: change.after,
+        differenceBefore: before,
+        differenceAfter: after,
       });
-      return { refreshId: refresh.id, products: changes.length, posted: corrections.length };
+    }
+
+    if (corrections.length > 0) {
+      await this.postCorrections(tx, ctx, header, refresh.id, corrections);
+    }
+    await this.audit.record(tx, ctx, {
+      action: 'REFRESH',
+      entity: 'stocktakes',
+      entityId: id,
+      after: {
+        refreshId: refresh.id,
+        afterApproval: approved,
+        docs: docs.length,
+        products: changes.length,
+        posted: corrections.length,
+        ...(zeroed ? { zeroed } : {}),
+        ...(shares
+          ? { sharesBefore: shares.before.toFixed(2), sharesAfter: shares.after.toFixed(2) }
+          : {}),
+        // A charge to a party made at approval is not redone by a refresh.
+        ...(charged.length > 0 ? { chargedUnchanged: charged } : {}),
+      },
     });
+    return { refreshId: refresh.id, products: changes.length, posted: corrections.length };
   }
 
   /** Posts each changed product's correction for the change alone (ADR-0372). */
@@ -938,7 +978,7 @@ export function eventOf(row: AuditLike & { id: number; occurredAt: Date }): Coun
     case 'REFRESH':
       return {
         ...base,
-        kind: 'REFRESHED',
+        kind: field(after, 'zeroed') === true ? 'ZEROED' : 'REFRESHED',
         ref: text(field(after, 'refreshId')),
         to: text(field(after, 'products')),
       };

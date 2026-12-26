@@ -109,10 +109,13 @@ const idOf = (value: string) => (value ? Number.parseInt(value, 10) : undefined)
 export function CountSheet({
   detail,
   mayEdit,
+  mayZero,
 }: {
   detail: StockCountDetail;
   /** Reasons are written while the count is counted or reviewed, by its approver. */
   mayEdit: boolean;
+  /** Uncounted products are counted as none, by its approver; on a posted count this posts too. */
+  mayZero: boolean;
 }) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<StockCountSheetFilter>('DIFFERENT');
@@ -159,7 +162,7 @@ export function CountSheet({
   const mutations = useStockCountMutations();
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const [zeroing, setZeroing] = useState(false);
-  const picking = mayEdit && filter === 'UNCOUNTED';
+  const picking = mayZero && filter === 'UNCOUNTED';
   const pickable = picking ? rows.filter(canZero) : [];
   const chosen = pickable.filter((row) => ticked.has(row.lineId)).map((row) => row.lineId);
   const tick = (lineIds: readonly number[], on: boolean) =>
@@ -475,7 +478,11 @@ export function CountSheet({
         open={zeroing}
         variant="default"
         title={t('inventory.counts.sheet.zero.title', { count: chosen.length })}
-        description={t('inventory.counts.sheet.zero.text')}
+        description={
+          detail.status === 'APPROVED'
+            ? t('inventory.counts.sheet.zero.textPosted', { date: detail.effectiveDate ?? '' })
+            : t('inventory.counts.sheet.zero.text')
+        }
         confirmLabel={t('inventory.counts.sheet.zero.confirm')}
         pending={mutations.zero.isPending}
         disabled={chosen.length === 0}

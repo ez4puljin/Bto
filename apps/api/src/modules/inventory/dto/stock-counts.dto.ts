@@ -888,6 +888,7 @@ const HISTORY_KINDS = [
   'BALANCE_DATE',
   'POSTED_DATE',
   'EARLIER_COUNT',
+  'ZEROED',
   'OTHER',
 ] as const;
 

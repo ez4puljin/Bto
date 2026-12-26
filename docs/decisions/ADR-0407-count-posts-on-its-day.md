@@ -20,6 +20,7 @@ ADR-0405 compares a count with the closing balance of a chosen day but posted th
 5. **What a dated count calls later is told by the day alone** (`effective_date > balance_date`), no longer by the ledger's row order.
 6. **The books' month must be open**, as for any entry: a day in a closed month refuses the posting.
 7. **Migration `0254`** moves the counts posted before this decision (on the real system ST-2026-000001, from 12-26 to 12-15) to their day: dates only, within one open month, with a history line; the open counts follow as in #3. The append-only guards are off for these updates alone, in the migration's transaction.
+8. **Products a posted count left uncounted can be counted as none afterwards** (owner 2026-12-26: «12/15 тооллого дээр тоологдоогүй барааг 0 болгож гүйлгээг нь хий»): «0 болгох» on an approved count posts what each held on the count's day under the same number and day, as a refresh's correction does (ADR-0372): employees' shares are split again, later open counts follow, #4 refuses it, no new charge to a party is made.
 
 ## Alternatives considered
 

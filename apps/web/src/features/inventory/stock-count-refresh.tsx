@@ -373,6 +373,8 @@ function EventText({ event }: { event: StockCountHistoryEvent }) {
       return <>{t('inventory.counts.history.kinds.APPROVED', { number: event.ref ?? '' })}</>;
     case 'REFRESHED':
       return <>{t('inventory.counts.history.kinds.REFRESHED', { count: Number(event.to ?? 0) })}</>;
+    case 'ZEROED':
+      return <>{t('inventory.counts.history.kinds.ZEROED', { count: Number(event.to ?? 0) })}</>;
     default:
       return <>{t(`inventory.counts.history.kinds.${event.kind}`)}</>;
   }
@@ -464,7 +466,9 @@ export function HistoryDialog({
         <ol className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto">
           {history.data.events.map((event) => {
             const record =
-              event.kind === 'REFRESHED' && event.ref ? records.get(event.ref) : undefined;
+              (event.kind === 'REFRESHED' || event.kind === 'ZEROED') && event.ref
+                ? records.get(event.ref)
+                : undefined;
             return (
               <li key={event.id} className="flex flex-col gap-2 border-b pb-3 last:border-b-0">
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">

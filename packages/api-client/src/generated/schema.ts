@@ -23665,7 +23665,7 @@ export interface components {
             occurredAt: string;
             actorName: string | null;
             /** @enum {string} */
-            kind: "CREATED" | "STATUS" | "COUNTED" | "REASON" | "LINE_SETTLEMENT" | "DEFAULTS" | "SENT_FOR" | "RECOUNT" | "APPROVED" | "CANCELLED" | "REFRESHED" | "BALANCE_DATE" | "POSTED_DATE" | "EARLIER_COUNT" | "OTHER";
+            kind: "CREATED" | "STATUS" | "COUNTED" | "REASON" | "LINE_SETTLEMENT" | "DEFAULTS" | "SENT_FOR" | "RECOUNT" | "APPROVED" | "CANCELLED" | "REFRESHED" | "BALANCE_DATE" | "POSTED_DATE" | "EARLIER_COUNT" | "ZEROED" | "OTHER";
             productId: number | null;
             productName: string | null;
             from: string | null;
