@@ -337,6 +337,18 @@ describe('finance close and opening', () => {
     // 1st itself the journal above is dated that very day and would be in the balance, so the day
     // before last month's last day stands in.
     const midMonth = today.endsWith('-01') ? addDays(openingDay, -1) : `${today.slice(0, 7)}-01`;
+    const period = { kind: 'month', period: midMonth.slice(0, 7) };
+    const board = async () => {
+      const { results, expenses, trend } = (
+        await http()
+          .get('/api/v1/reports/profit-board')
+          .query(period)
+          .set(bearer(accountant))
+          .expect(200)
+      ).body as { results: unknown; expenses: { lines: number }; trend: unknown };
+      return { results, expenses, trend };
+    };
+    const boardBefore = await board();
     const imports = importsApi(app, admin);
     const job = await imports.check(
       'FIN_OPENING',
@@ -357,6 +369,19 @@ describe('finance close and opening', () => {
     expect(check.opening?.date).toBe(midMonth);
     expect(check.debit).toBe('250.00');
     expect(check.credit).toBe('250.00');
+
+    // «Ашгийн самбар» counts none of it: what the accounts gathered before Bto is no result of the
+    // opening's month, in the expenses, the other income, the trend or the entries behind a row.
+    expect(await board()).toEqual(boardBefore);
+    const { id } = await financeApi(app, accountant).account('730101');
+    const listed = (
+      await http()
+        .get('/api/v1/reports/profit-board/expense-entries')
+        .query({ ...period, rowKind: 'ACCOUNT', id })
+        .set(bearer(accountant))
+        .expect(200)
+    ).body as { rows: { source: string | null }[] };
+    expect(listed.rows.map((row) => row.source)).not.toContain('OPENING');
 
     // One opening at a time still holds, whatever its day.
     const second = await imports.check(
