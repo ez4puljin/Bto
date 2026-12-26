@@ -148,7 +148,9 @@ export class StockBalanceLinesQueryDto extends RangeQueryDto {
 
 @ApiSchema({ name: 'StockBalanceLine' })
 export class StockBalanceLineDto {
-  @ApiProperty() date: string;
+  @ApiProperty({ description: 'The business day it counts on' }) date: string;
+  @ApiProperty({ description: "When it was done: the till's sale time, else the first posting" })
+  doneAt: string;
   @ApiProperty({ example: 'GR' }) docType: string;
   @ApiProperty() docId: number;
   @ApiProperty({ type: String, nullable: true }) docNumber: string | null;
@@ -167,7 +169,11 @@ export class StockBalanceLineDto {
 export class StockBalanceLinesDto {
   @ApiProperty() from: string;
   @ApiProperty() to: string;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ type: String, nullable: true }) unit: string | null;
   @ApiProperty() openingQty: string;
+  @ApiProperty({ description: 'At the end of `to`, over every movement' }) closingQty: string;
   @ApiProperty({ type: [StockBalanceLineDto] }) rows: StockBalanceLineDto[];
   @ApiProperty() truncated: boolean;
 }
