@@ -40,6 +40,7 @@ import {
   readOrderFilters,
   writeOrderFilters,
 } from './order-filters';
+import { MoveDialogs, MoveFailures } from './move-dialogs';
 import { OrderFinder } from './order-finder';
 import { OrderPanel } from './order-panel';
 import { type PanelTab, parsePanelTab } from './order-panel-tabs';
@@ -53,6 +54,7 @@ import {
 } from './pipelines-api';
 import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
+import { useMover } from './use-mover';
 import { WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
 import { pipelinesByKind } from './pipeline-kinds';
 import { WorkPanel } from './work-panel';
@@ -127,6 +129,8 @@ export function SalesWorkPage() {
   const creating = canCreate && params.get('new') === '1';
   const newStage = Number.parseInt(params.get('stage') ?? '', 10) || null;
   const [configuring, setConfiguring] = useState(false);
+  // One for the board and the open order, whichever pipeline is shown (ADR-0404).
+  const mover = useMover();
 
   /** Rewrites the URL in place (filters, the open order, the dialog): no new history entry. */
   const edit = (change: (next: URLSearchParams) => URLSearchParams | void) =>
@@ -442,10 +446,16 @@ export function SalesWorkPage() {
                   />
                 ) : null}
               </FilterBar>
+              {mover.failures.length > 0 ? (
+                <div className="mb-3">
+                  <MoveFailures mover={mover} />
+                </div>
+              ) : null}
               {view === 'BOARD' && pipeline.data ? (
                 <BoardView
                   pipeline={pipeline.data}
                   filters={query}
+                  mover={mover}
                   canCreate={canCreate}
                   onOpen={(id) => openOrder(id)}
                   onNew={(stageId) => setMany({ new: '1', stage: String(stageId) })}
@@ -470,11 +480,13 @@ export function SalesWorkPage() {
       ) : null}
       <OrderPanel
         orderId={openId}
+        mover={mover}
         tab={tab}
         onTab={(next) => setMany({ tab: next === 'overview' ? null : next })}
         onClose={() => setMany({ order: null, tab: null })}
         onShown={shown}
       />
+      <MoveDialogs mover={mover} />
       <OrderCreateDialog
         open={creating}
         pipelineId={current?.id ?? null}

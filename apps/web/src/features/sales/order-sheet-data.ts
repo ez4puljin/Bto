@@ -1,0 +1,52 @@
+import type { PrintKind } from '@tugeel/shared/sales';
+import { useCompany, useCompanyName } from '@/features/company/api';
+import { useWarehouses } from '@/features/identity/api';
+import { useWarehouseName } from '@/features/inventory/helpers';
+import type { SalesOrder } from './api';
+import { useDocumentLayouts } from './document-templates-api';
+import { useOrderEbarimt } from './order-ebarimt';
+import { useMovementStages } from './pipelines-api';
+
+/**
+ * What the sheets of some orders' document need beside the orders themselves (ADR-0058): the
+ * warehouse names, the company, each pipeline's template (ADR-0143), the transfer stages of the
+ * door lock's barcode (ADR-0381) and, on a sales document, the orders' e-Barimt receipts, waited
+ * for a little (ADR-0352). `ready` once all of them are in.
+ */
+export function useOrderSheetData(kind: PrintKind, orders: readonly SalesOrder[] | undefined) {
+  const warehouses = useWarehouses();
+  const warehouseName = useWarehouseName();
+  const company = useCompany();
+  const companyName = useCompanyName();
+  const pipelineIds = (orders ?? []).map((order) => order.pipelineId);
+  const layouts = useDocumentLayouts(pipelineIds);
+  const movement = useMovementStages(pipelineIds);
+  const ebarimt = useOrderEbarimt(
+    (orders ?? []).flatMap((order) => (order.number ? [order.number] : [])),
+    kind === 'DELIVERY_NOTE' && orders !== undefined,
+  );
+  const loaded =
+    (orders?.length ?? 0) > 0 &&
+    !warehouses.isPending &&
+    !company.isPending &&
+    !layouts.isPending &&
+    !movement.isPending;
+  return {
+    ready: loaded && ebarimt.settled,
+    /** Everything is in but the VAT receipts. */
+    waitsForEbarimt: loaded && !ebarimt.settled,
+    orders: orders ?? [],
+    warehouseName,
+    company: {
+      name: companyName,
+      tin: company.data?.tin ?? null,
+      registerNo: company.data?.registerNo ?? null,
+    },
+    layoutOf: layouts.layoutOf,
+    makesMovement: (order: SalesOrder) =>
+      order.stageId !== null && movement.stageIds.has(order.stageId),
+    ebarimtOf: ebarimt.of,
+  };
+}
+
+export type OrderSheetData = ReturnType<typeof useOrderSheetData>;

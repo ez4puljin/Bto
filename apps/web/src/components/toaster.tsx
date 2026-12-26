@@ -8,7 +8,8 @@ import { cn } from '@/lib/utils';
  * The toasts of `lib/toast` (ADR-0042): a dark pill at the bottom of the screen (at the top on
  * phones, above the keyboard), each one a polite `status` so screen readers read it once. Colours
  * are the theme's tokens turned around (ADR-0066): the text colour as the pill, white as its text,
- * the switch green for a success; a warning is the danger colour (ADR-0101's overdue reminder).
+ * the switch green for a success; a warning is the danger colour (ADR-0101's overdue reminder). A
+ * toast may carry one step to take from it («Буцаах», ADR-0404).
  */
 export function Toaster() {
   const { t } = useTranslation();
@@ -38,6 +39,18 @@ export function Toaster() {
             <Info aria-hidden className="size-4 shrink-0 text-background/80" />
           )}
           <span className="min-w-0">{item.message}</span>
+          {item.action ? (
+            <button
+              type="button"
+              className="relative shrink-0 rounded-full bg-background/15 px-3 py-1 font-semibold hover:bg-background/25 focus-visible:outline-2 focus-visible:outline-background touch:after:absolute touch:after:-inset-2"
+              onClick={() => {
+                dismissToast(item.id);
+                item.action?.run();
+              }}
+            >
+              {item.action.label}
+            </button>
+          ) : null}
           <button
             type="button"
             aria-label={t('toast.dismiss')}

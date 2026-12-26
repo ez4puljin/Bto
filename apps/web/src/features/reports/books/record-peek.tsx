@@ -21,8 +21,10 @@ import { StocktakePage } from '@/features/inventory/stocktakes-pages';
 import { TransferPage } from '@/features/inventory/transfers-pages';
 import { SalePanel } from '@/features/pos/sale-panel';
 import { ShiftPanel } from '@/features/pos/shift-panel';
+import { MoveDialogs } from '@/features/sales/move-dialogs';
 import { OrderPanel } from '@/features/sales/order-panel';
 import type { PanelTab } from '@/features/sales/order-panel-tabs';
+import { useMover } from '@/features/sales/use-mover';
 import type { RecordPeek } from './book-links';
 
 export type { RecordPeek };
@@ -35,6 +37,7 @@ export type { RecordPeek };
  */
 export function RecordPeekPanel(props: { peek: RecordPeek | null; onClose: () => void }) {
   const [tab, setTab] = useState<PanelTab>('overview');
+  const mover = useMover();
   const idOf = (kind: RecordPeek['kind']) => (props.peek?.kind === kind ? props.peek.id : null);
   const page = props.peek ? pageOf(props.peek) : null;
   return (
@@ -47,6 +50,7 @@ export function RecordPeekPanel(props: { peek: RecordPeek | null; onClose: () =>
       <SalePanel saleId={idOf('sale')} onClose={props.onClose} />
       <OrderPanel
         orderId={idOf('order')}
+        mover={mover}
         tab={tab}
         onTab={setTab}
         onClose={() => {
@@ -54,6 +58,7 @@ export function RecordPeekPanel(props: { peek: RecordPeek | null; onClose: () =>
           props.onClose();
         }}
       />
+      <MoveDialogs mover={mover} />
       <PageSheet href={page?.href ?? null} onClose={props.onClose}>
         {page?.element}
       </PageSheet>

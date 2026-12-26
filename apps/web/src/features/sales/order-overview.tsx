@@ -28,7 +28,7 @@ import {
   useSalesMutations,
 } from './pipelines-api';
 import { canMoveTo } from './stage-moves';
-import type { Mover } from './use-mover';
+import { type Mover, orderOfDetail } from './use-mover';
 
 /**
  * The customer's overdue debt in red (ADR-0101): a reminder only, the order still goes on.
@@ -238,9 +238,15 @@ function StageProgress({
   const at = live.find((stage) => stage.id === order.stageId);
   const may = (stage: SalesStage) => (at ? canMoveTo(live, at, stage, moveAny) : stage.canMove);
   const move = (stage: SalesStage) => {
-    if (stage.id !== order.stageId) mover.start(order.id, stage, order.stageId ?? undefined);
+    if (stage.id === order.stageId) return;
+    mover.start({
+      orders: [orderOfDetail(order)],
+      to: stage,
+      from: pipeline.stages.find((entry) => entry.id === order.stageId) ?? null,
+      live,
+    });
   };
-  const busy = blocked || mover.busy;
+  const busy = blocked || mover.moving.has(order.id);
 
   return (
     <section aria-label={t('sales.panel.stageSteps')} className="flex flex-col gap-2">

@@ -37,24 +37,18 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import { type SalesOrder, useSalesOrder, useSalesOrderMutations } from './api';
-import { MoveDialogs } from './move-dialogs';
+import { MoveFailures } from './move-dialogs';
 import { OrderActivity } from './order-activity';
 import { OrderStatusBadge, PaymentLabel } from './order-badges';
 import { OrderOverview } from './order-overview';
 import { PANEL_TABS, type PanelTab } from './order-panel-tabs';
 import { OrderProducts } from './order-products';
 import { OrderProperties } from './order-properties';
-import {
-  openPrint,
-  orderReprintPath,
-  orderPrintPath,
-  placeName,
-  usePipeline,
-  useSalesMutations,
-} from './pipelines-api';
+import { placeName, usePipeline, useSalesMutations } from './pipelines-api';
+import { printOrders, reprintOrder } from './print-jobs';
 import { usePrintFormat } from '@/lib/print-format';
 import { PrintFormatToggle } from '@/components/print-format-toggle';
-import { useMover } from './use-mover';
+import type { Mover } from './use-mover';
 
 const MANAGE = 'sales.orders.manage';
 const REPRINT = 'sales.orders.reprint';
@@ -67,12 +61,15 @@ const REPRINT = 'sales.orders.reprint';
  */
 export function OrderPanel({
   orderId,
+  mover,
   tab,
   onTab,
   onClose,
   onShown,
 }: {
   orderId: number | null;
+  /** The page's, which holds its `MoveDialogs`: a move goes on when the panel is closed. */
+  mover: Mover;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   onClose: () => void;
@@ -114,6 +111,7 @@ export function OrderPanel({
             <PanelBody
               key={orderId}
               orderId={orderId}
+              mover={mover}
               tab={tab}
               onTab={onTab}
               unsaved={unsaved}
@@ -188,6 +186,7 @@ function OrderPlace({ order, unsaved }: { order: SalesOrder; unsaved: boolean })
 
 function PanelBody({
   orderId,
+  mover,
   tab,
   onTab,
   unsaved,
@@ -196,6 +195,7 @@ function PanelBody({
   onShown,
 }: {
   orderId: number;
+  mover: Mover;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   unsaved: boolean;
@@ -210,7 +210,6 @@ function PanelBody({
     if (detail) onShown?.(detail);
   }, [detail, onShown]);
   const pipeline = usePipeline(detail?.pipelineId ?? null);
-  const mover = useMover();
   const tabs = PANEL_TABS;
   const current = tabs.includes(tab) ? tab : 'overview';
   const title = detail ? (detail.number ?? t('sales.order.draftNo', { id: detail.id })) : '';
@@ -291,10 +290,9 @@ function PanelBody({
           </div>
         </Tabs>
       ) : null}
-      <MoveDialogs mover={mover} showProblem={false} />
-      {mover.problem && !mover.pending && !mover.print ? (
+      {mover.failures.length > 0 ? (
         <div className="px-5 pb-3">
-          <ProblemAlert problem={mover.problem} />
+          <MoveFailures mover={mover} />
         </div>
       ) : null}
     </div>
@@ -317,7 +315,7 @@ function PanelActions({ order }: { order: SalesOrder }) {
   const [reason, setReason] = useState('');
   const [submitKey] = useState(randomUuid);
   const [cancelKey] = useState(randomUuid);
-  const print = (kind: PrintKind) => openPrint(orderPrintPath(order.id, kind, format));
+  const print = (kind: PrintKind) => printOrders(kind, [order.id], format);
   const canSubmit = canManage && order.status === 'DRAFT' && order.pipelineId === null;
   const canArchive = order.canEdit && isFinished(order.status) && !order.archivedAt;
   const canRestore = order.canEdit && order.archivedAt !== null;
@@ -342,7 +340,7 @@ function PanelActions({ order }: { order: SalesOrder }) {
         </Button>
       ) : null}
       {canReprint ? (
-        <Button variant="outline" onClick={() => openPrint(orderReprintPath(order.id, format))}>
+        <Button variant="outline" onClick={() => reprintOrder(order.id, format)}>
           <Printer />
           {t('sales.print.reprint')}
         </Button>

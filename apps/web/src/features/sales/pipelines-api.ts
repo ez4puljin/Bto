@@ -8,10 +8,13 @@ import {
 } from '@tanstack/react-query';
 import { type components, idempotencyKey } from '@tugeel/api-client';
 import type { CardSort, OrderChannel, PrintKind } from '@tugeel/shared/sales';
+import { useRef } from 'react';
 import { useApiClient } from '@/app/api-client-context';
 import { ATTENTION_KEY } from '@/features/home/api';
 import { unwrap } from '@/lib/problem';
 import { type PrintFormat, printFormatParam } from '@/lib/print-format';
+import { randomUuid } from '@/lib/uuid';
+import { type CardMove, withCardsMoved } from './stage-cards';
 
 type Schemas = components['schemas'];
 export type SalesBoard = Schemas['SalesBoard'];
@@ -194,12 +197,13 @@ export function useOrdersExport() {
   });
 }
 
-/** Up to 100 orders, whole, for one printed page. */
+/** Up to 100 orders, whole, for one printout: read when it is asked for, never kept for the next. */
 export function useOrderBatch(ids: readonly number[]) {
   const api = useApiClient();
   return useQuery({
     queryKey: [...SALES_KEYS.orders, 'batch', ids],
     enabled: ids.length > 0,
+    gcTime: 0,
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/sales-orders/batch', {
@@ -353,37 +357,6 @@ export function useSalesMutations() {
         unwrap(await api.PUT('/api/v1/sales-settings/numbering', { body })),
       ...done,
     }),
-    move: useMutation({
-      mutationFn: async ({
-        orderId,
-        key,
-        stageId,
-        fromStageId,
-        reason,
-        ebarimtBuyerNo,
-      }: {
-        orderId: number;
-        key: string;
-        stageId: number;
-        /** ADR-0399: where this screen shows the card. */
-        fromStageId?: number;
-        reason?: string;
-        /** ADR-0302: the organisation's register number for its VAT receipt. */
-        ebarimtBuyerNo?: string;
-      }) =>
-        unwrap(
-          await api.POST('/api/v1/sales-orders/{id}/move', {
-            params: { path: { id: orderId }, header: idempotencyKey(key) },
-            body: {
-              stageId,
-              ...(fromStageId ? { fromStageId } : {}),
-              ...(reason ? { reason } : {}),
-              ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}),
-            },
-          }),
-        ),
-      ...done,
-    }),
     pick: useMutation({
       mutationFn: async ({
         orderId,
@@ -471,6 +444,66 @@ export function useSalesMutations() {
   };
 }
 
+/** One card's move, as the server takes it (ADR-0056 #3). */
+export interface MoveInput {
+  orderId: number;
+  stageId: number;
+  /** ADR-0399: where this screen shows the card. */
+  fromStageId?: number;
+  reason?: string;
+  /** ADR-0302: the organisation's register number for its VAT receipt. */
+  ebarimtBuyerNo?: string;
+}
+
+/**
+ * Moving cards (ADR-0404): the request; the cards put into their new column the moment it is
+ * answered, so nobody waits for the board to be read again; and reading it again, once after the
+ * last of several moves.
+ */
+export function useCardMoves() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  // A step keeps its key until it went through: pressed again after a lost answer, it is the same
+  // request, and several cards on their way never share one.
+  const keys = useRef(new Map<string, string>());
+  return {
+    async send({ orderId, stageId, fromStageId, reason, ebarimtBuyerNo }: MoveInput) {
+      const step = `${orderId}:${fromStageId ?? ''}:${stageId}`;
+      const key = keys.current.get(step) ?? randomUuid();
+      keys.current.set(step, key);
+      const result = unwrap(
+        await api.POST('/api/v1/sales-orders/{id}/move', {
+          params: { path: { id: orderId }, header: idempotencyKey(key) },
+          body: {
+            stageId,
+            ...(fromStageId ? { fromStageId } : {}),
+            ...(reason ? { reason } : {}),
+            ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}),
+          },
+        }),
+      );
+      keys.current.delete(step);
+      return result;
+    },
+    place(move: Omit<CardMove, 'sort'> & { pipelineId: number | null }) {
+      const pipeline =
+        move.pipelineId === null
+          ? undefined
+          : queryClient.getQueryData<SalesPipeline>(SALES_KEYS.pipeline(move.pipelineId));
+      const sort =
+        pipeline?.stages.find((stage) => stage.id === move.stageId)?.cardSort ?? 'NEWEST';
+      queryClient.setQueriesData<StageCards[]>(
+        {
+          queryKey: SALES_KEYS.pipelines,
+          predicate: ({ queryKey }) => queryKey[3] === 'cards',
+        },
+        (columns) => columns && withCardsMoved(columns, { ...move, sort }),
+      );
+    },
+    refresh: () => queryClient.invalidateQueries({ queryKey: SALES_KEYS.all }),
+  };
+}
+
 /**
  * Tells the server that these orders' pick lists went to the printer: their cards move into the
  * pipeline's print stage by themselves (ADR-0399). The paper never waits for it nor shows its
@@ -478,9 +511,9 @@ export function useSalesMutations() {
  */
 export function useReportPickListsPrinted() {
   const api = useApiClient();
-  return (orderIds: readonly number[]) => {
+  return async (orderIds: readonly number[]): Promise<void> => {
     if (orderIds.length === 0) return;
-    void api
+    await api
       .POST('/api/v1/sales-orders/pick-lists-printed', { body: { orderIds: [...orderIds] } })
       .catch(() => undefined);
   };

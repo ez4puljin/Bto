@@ -9,6 +9,7 @@ import {
   type PrintFormat,
   parsePrintFormat,
   printFormatParam,
+  SHEET_CLASSES,
   usePrintFormat,
 } from '@/lib/print-format';
 import { problemFromError } from '@/lib/problem';
@@ -100,9 +101,7 @@ export function PrintFrame(props: {
         className={
           props.landscape
             ? 'mx-auto max-w-[277mm] bg-background p-6 text-xs shadow-card print:max-w-none print:p-0 print:shadow-none'
-            : narrow
-              ? 'mx-auto w-[80mm] max-w-full bg-background px-[4mm] py-[3mm] text-xs leading-snug shadow-card print:mx-0 print:w-full print:max-w-[80mm] print:shadow-none'
-              : 'mx-auto max-w-3xl bg-background p-6 text-sm print:max-w-none print:p-0'
+            : SHEET_CLASSES[format]
         }
       >
         {children(narrow)}
