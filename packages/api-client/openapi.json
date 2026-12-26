@@ -16532,6 +16532,15 @@
               "minimum": 1,
               "type": "number"
             }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "Only the archive; without it the archived days are left out",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -16663,6 +16672,98 @@
           }
         ],
         "summary": "The month's work per person, from the kept daily numbers.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/halls": {
+      "get": {
+        "operationId": "StoreReceivingBatches_listHalls",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingHalls"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Which positions receive at each supermarket place (ADR-0403).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/halls/{warehouseId}": {
+      "put": {
+        "operationId": "StoreReceivingBatches_setHallRoles",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreReceivingHallRolesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingHalls"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "inventory"
         ]
@@ -16930,6 +17031,226 @@
           }
         ],
         "summary": "Moves a line of the day to another supplier.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/move-lines": {
+      "post": {
+        "operationId": "StoreReceivingBatches_moveLines",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveStoreReceivingLinesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingLinesMoved"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Moves checked lines of one note to another note, or to a new one (ADR-0403).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/move-notes": {
+      "post": {
+        "operationId": "StoreReceivingBatches_moveNotes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveStoreReceivingNotesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingNotesMoved"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Moves whole OPEN notes to another open day, or to one opened for them (ADR-0403).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/archive": {
+      "post": {
+        "operationId": "StoreReceivingBatches_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/unarchive": {
+      "post": {
+        "operationId": "StoreReceivingBatches_unarchive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "inventory"
         ]
@@ -20605,6 +20926,58 @@
           }
         ],
         "summary": "Who reviewed the prices of one receipt, per product (ADR-0368); read by the receipt's page.",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews/receiving-days": {
+      "get": {
+        "operationId": "PriceReviews_ofReceivingDays",
+        "parameters": [
+          {
+            "name": "batchIds",
+            "required": true,
+            "in": "query",
+            "description": "Receiving days, comma separated, at most 200",
+            "schema": {
+              "pattern": "^[1-9]\\d{0,14}(,[1-9]\\d{0,14}){0,199}$",
+              "example": "15,16",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceivingPriceReviewDto"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The price review of the store's receiving days, per matched note (ADR-0403).",
         "tags": [
           "pricing"
         ]
@@ -89971,6 +90344,12 @@
             "nullable": true,
             "format": "date-time"
           },
+          "archivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "In the archive"
+          },
           "supplierCount": {
             "type": "number"
           },
@@ -89994,6 +90373,7 @@
           "createdByName",
           "createdAt",
           "closedAt",
+          "archivedAt",
           "supplierCount",
           "matchedCount",
           "lineCount",
@@ -90112,6 +90492,89 @@
           "days"
         ]
       },
+      "StoreReceivingHall": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "roleIds": {
+            "description": "Empty: every seller receives here",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "roleIds"
+        ]
+      },
+      "StoreReceivingHallRole": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "StoreReceivingHalls": {
+        "type": "object",
+        "properties": {
+          "halls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingHall"
+            }
+          },
+          "roles": {
+            "description": "Positions that receive goods",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingHallRole"
+            }
+          }
+        },
+        "required": [
+          "halls",
+          "roles"
+        ]
+      },
+      "StoreReceivingHallRolesDto": {
+        "type": "object",
+        "properties": {
+          "roleIds": {
+            "maxItems": 100,
+            "description": "The positions that receive here; empty: every one",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "roleIds"
+        ]
+      },
       "StoreReceivingBatchSupplier": {
         "type": "object",
         "properties": {
@@ -90138,6 +90601,11 @@
           "supplierDocNo": {
             "type": "string",
             "nullable": true
+          },
+          "noteNo": {
+            "type": "number",
+            "nullable": true,
+            "description": "Its place among the supplier’s notes of the day; null when it is the only one"
           },
           "lineCount": {
             "type": "number"
@@ -90181,6 +90649,7 @@
           "supplierName",
           "status",
           "supplierDocNo",
+          "noteNo",
           "lineCount",
           "totalQtyBase",
           "totalAmount",
@@ -90268,6 +90737,12 @@
             "nullable": true,
             "format": "date-time"
           },
+          "archivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "In the archive"
+          },
           "supplierCount": {
             "type": "number"
           },
@@ -90304,6 +90779,7 @@
           "createdByName",
           "createdAt",
           "closedAt",
+          "archivedAt",
           "supplierCount",
           "matchedCount",
           "lineCount",
@@ -90497,6 +90973,16 @@
           "supplierId": {
             "type": "number",
             "minimum": 1
+          },
+          "separate": {
+            "type": "boolean",
+            "description": "One more delivery note of the supplier beside its others (organizers)"
+          },
+          "supplierDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50,
+            "description": "The new note’s number"
           }
         },
         "required": [
@@ -90546,6 +91032,105 @@
         },
         "required": [
           "supplierId"
+        ]
+      },
+      "MoveStoreReceivingLinesDto": {
+        "type": "object",
+        "properties": {
+          "lineIds": {
+            "minItems": 1,
+            "maxItems": 500,
+            "description": "Lines of one OPEN delivery note of the day",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "toReceivingId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The OPEN note they go to; without it a new note is made"
+          },
+          "toBatchId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The open day of the new note; this day when absent"
+          },
+          "supplierId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The new note’s supplier; the lines’ own when absent"
+          },
+          "supplierDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50,
+            "description": "The new note’s number"
+          }
+        },
+        "required": [
+          "lineIds"
+        ]
+      },
+      "StoreReceivingLinesMoved": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "number",
+            "description": "The day they are in now"
+          },
+          "receivingId": {
+            "type": "number",
+            "description": "The note they are on now"
+          }
+        },
+        "required": [
+          "batchId",
+          "receivingId"
+        ]
+      },
+      "MoveStoreReceivingNotesDto": {
+        "type": "object",
+        "properties": {
+          "receivingIds": {
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "OPEN delivery notes of the day",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "toBatchId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The open day they go to"
+          },
+          "newBatch": {
+            "description": "Or a day opened for them",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CreateStoreReceivingBatchDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "receivingIds"
+        ]
+      },
+      "StoreReceivingNotesMoved": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "number",
+            "description": "The day they are in now"
+          }
+        },
+        "required": [
+          "batchId"
         ]
       },
       "TransferRequestContext": {
@@ -93541,6 +94126,56 @@
           "reviewedAt",
           "previousBy",
           "previousAt"
+        ]
+      },
+      "ReceivingPriceReviewDto": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "number",
+            "description": "The receiving day"
+          },
+          "receivingId": {
+            "type": "number",
+            "description": "The matched delivery note"
+          },
+          "receiptId": {
+            "type": "number"
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "Whether the accountant has checked the receipt’s prices"
+          },
+          "reviewed": {
+            "type": "number",
+            "description": "Products a person reviewed"
+          },
+          "waiting": {
+            "type": "number",
+            "description": "Products whose price waits for a person"
+          },
+          "reviewedByNames": {
+            "description": "The newest reviewer first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lastReviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "batchId",
+          "receivingId",
+          "receiptId",
+          "checked",
+          "reviewed",
+          "waiting",
+          "reviewedByNames",
+          "lastReviewedAt"
         ]
       },
       "PriceReviewKeepDto": {
@@ -157776,6 +158411,9 @@
           "STORE_RECEIVING_BATCH_STATUS",
           "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS",
           "STORE_RECEIVING_NO_SUPPLIER",
+          "STORE_RECEIVING_PRODUCT_TAKEN",
+          "STORE_RECEIVING_ARCHIVE_OPEN",
+          "STORE_RECEIVING_OTHER_HALL",
           "SUPPLIER_RETURN_NO_LOCATION",
           "PRICE_REVIEW_STALE",
           "RECEIPT_NOTE_QTY_MISMATCH",

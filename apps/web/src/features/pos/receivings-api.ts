@@ -129,6 +129,17 @@ export function useStoreReceivingMutations() {
         ),
       onSuccess: done,
     }),
+    /** The delivery note's own number, typed when the paper is at hand (ADR-0403). */
+    setDocNo: useMutation({
+      mutationFn: async ({ id, supplierDocNo }: { id: number; supplierDocNo: string | null }) =>
+        unwrap(
+          await api.PATCH('/api/v1/store-receivings/{id}', {
+            params: { path: { id } },
+            body: { supplierDocNo },
+          }),
+        ),
+      onSuccess: done,
+    }),
     /** Moves a line of the day to another supplier (owner 2026-12-09). */
     move: useMutation({
       mutationFn: async ({
@@ -157,15 +168,21 @@ export function useStoreReceivingMutations() {
 export type StoreReceivingBatchSummary = components['schemas']['StoreReceivingBatchSummary'];
 export type StoreReceivingBatchDetail = components['schemas']['StoreReceivingBatchDetail'];
 export type StoreReceivingBatchSupplier = components['schemas']['StoreReceivingBatchSupplier'];
+export type StoreReceivingHalls = components['schemas']['StoreReceivingHalls'];
+export type ReceivingPriceReview = components['schemas']['ReceivingPriceReviewDto'];
 export type StoreReceivingBatchStatus = StoreReceivingBatchSummary['status'];
 export type StoreReceivingStats = components['schemas']['StoreReceivingStats'];
 export type StoreReceivingDayWork = components['schemas']['StoreReceivingDayWork'];
 export type StoreReceivingDayStaff = components['schemas']['StoreReceivingDayStaff'];
 
-export function useStoreReceivingBatches(filter: { status?: StoreReceivingBatchStatus }) {
+export function useStoreReceivingBatches(
+  filter: { status?: StoreReceivingBatchStatus; archived?: boolean },
+  enabled = true,
+) {
   const api = useApiClient();
   return useInfiniteQuery({
     queryKey: [...KEY, 'batches', filter],
+    enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) =>
       unwrap(
@@ -193,6 +210,49 @@ export function useStoreReceivingBatch(id: number | null) {
       ),
     // Several sellers enter at once: the organizer's view follows them.
     refetchInterval: 15_000,
+  });
+}
+
+/**
+ * How far the price review of the days' matched notes is, closed days too (ADR-0403). Under the
+ * review page's key, so an answer there refreshes it; `version` asks again when a note is matched.
+ */
+export function useReceivingPriceReviews(batchIds: readonly number[], version: number) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['price-reviews', 'receiving-days', batchIds, version],
+    enabled: batchIds.length > 0,
+    queryFn: async ({ signal }) =>
+      (
+        await Promise.all(
+          pagesOf(batchIds, 100).map(async (ids) =>
+            unwrap(
+              await api.GET('/api/v1/pricing/reviews/receiving-days', {
+                params: { query: { batchIds: ids.join(',') } },
+                signal,
+              }),
+            ),
+          ),
+        )
+      ).flat(),
+    placeholderData: keepPreviousData,
+  });
+}
+
+function pagesOf(ids: readonly number[], size: number): number[][] {
+  const pages: number[][] = [];
+  for (let start = 0; start < ids.length; start += size) pages.push(ids.slice(start, start + size));
+  return pages;
+}
+
+/** Which positions receive at each supermarket place (ADR-0403). */
+export function useStoreReceivingHalls(enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEY, 'halls'],
+    enabled,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/store-receiving-batches/halls', { signal })),
   });
 }
 
@@ -255,6 +315,71 @@ export function useStoreReceivingBatchMutations() {
           ? unwrap(await api.POST('/api/v1/store-receiving-batches/{id}/close', params))
           : unwrap(await api.POST('/api/v1/store-receiving-batches/{id}/cancel', params));
       },
+      onSuccess: done,
+    }),
+    archive: useMutation({
+      mutationFn: async ({ id, archived }: { id: number; archived: boolean }) => {
+        const params = { params: { path: { id } } };
+        return archived
+          ? unwrap(await api.POST('/api/v1/store-receiving-batches/{id}/archive', params))
+          : unwrap(await api.POST('/api/v1/store-receiving-batches/{id}/unarchive', params));
+      },
+      onSuccess: done,
+    }),
+    /** One more delivery note of a supplier in the day (ADR-0403). */
+    addNote: useMutation({
+      mutationFn: async ({
+        id,
+        ...body
+      }: {
+        id: number;
+        supplierId: number;
+        supplierDocNo: string | null;
+      }) =>
+        unwrap(
+          await api.POST('/api/v1/store-receiving-batches/{id}/suppliers', {
+            params: { path: { id } },
+            body: { ...body, separate: true },
+          }),
+        ),
+      onSuccess: done,
+    }),
+    moveLines: useMutation({
+      mutationFn: async ({
+        id,
+        key,
+        ...body
+      }: components['schemas']['MoveStoreReceivingLinesDto'] & { id: number; key: string }) =>
+        unwrap(
+          await api.POST('/api/v1/store-receiving-batches/{id}/move-lines', {
+            params: { path: { id }, header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: done,
+    }),
+    moveNotes: useMutation({
+      mutationFn: async ({
+        id,
+        key,
+        ...body
+      }: components['schemas']['MoveStoreReceivingNotesDto'] & { id: number; key: string }) =>
+        unwrap(
+          await api.POST('/api/v1/store-receiving-batches/{id}/move-notes', {
+            params: { path: { id }, header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: done,
+    }),
+    setHallRoles: useMutation({
+      mutationFn: async ({ warehouseId, roleIds }: { warehouseId: number; roleIds: number[] }) =>
+        unwrap(
+          await api.PUT('/api/v1/store-receiving-batches/halls/{warehouseId}', {
+            params: { path: { warehouseId } },
+            body: { roleIds },
+          }),
+        ),
       onSuccess: done,
     }),
   };

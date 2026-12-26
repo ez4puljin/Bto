@@ -49,18 +49,19 @@ const item = (
 const first = [item(9, 2, 'Цай', '1100', 'Дорж'), item(8, 1, 'Кофе', '1500', 'Болд')];
 const second = [item(7, 1, 'Сүү', '900', 'Болд'), item(6, 2, 'Чихэр', null, 'Дорж')];
 
-const show = (url = '/pricing/reviews') =>
+const show = (url = '/pricing/reviews') => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[url]}>
           <PriceReviewsPage />
         </MemoryRouter>
       </QueryClientProvider>
     </I18nextProvider>,
   );
+  return client;
+};
 const receipts = () =>
   screen.getAllByRole('button', { name: /^R-/ }).map((button) => button.textContent);
 
@@ -83,7 +84,10 @@ describe('«Үнэ хянах» by receipt', () => {
 
   it('names who took each receipt in, opens its products and keeps the ticked ones', async () => {
     const user = userEvent.setup();
-    show();
+    const client = show();
+    // How far a receiving day's review is (ADR-0403), read on another page.
+    const dayProgress = ['price-reviews', 'receiving-days', [15], 1];
+    client.setQueryData(dayProgress, []);
     await screen.findByText('2 баримт, 4 бараа');
     expect(receipts()).toEqual(['R-2', 'R-1']);
     const row = screen.getByRole('button', { name: 'R-1' }).closest('tr') as HTMLElement;
@@ -110,6 +114,7 @@ describe('«Үнэ хянах» by receipt', () => {
     expect(screen.queryByRole('button', { name: /^Сонгосныг/ })).toBeNull();
     const reads = get.mock.calls.filter(([path]) => path === '/api/v1/pricing/reviews');
     expect(reads).toHaveLength(2);
+    expect(client.getQueryState(dayProgress)?.isInvalidated).toBe(true);
   });
 
   it('asks before it keeps many prices at once', async () => {

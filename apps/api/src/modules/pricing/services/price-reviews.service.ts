@@ -60,6 +60,20 @@ export interface ReceiptPriceReview {
   previousAt: Date | null;
 }
 
+/** One matched note of a receiving day: how many of its prices are reviewed and wait. */
+export interface ReceivingPriceReview {
+  batchId: number;
+  receivingId: number;
+  receiptId: number;
+  /** False: the accountant has not checked the receipt's prices yet, so nothing waits. */
+  checked: boolean;
+  reviewed: number;
+  waiting: number;
+  /** The newest reviewer first. */
+  reviewedByNames: string[];
+  lastReviewedAt: Date | null;
+}
+
 export interface PriceReviewAnswer {
   action: PriceReviewOutcome;
   /** For SET: whole MNT per base unit. */
@@ -125,9 +139,45 @@ export class PriceReviewsService {
    */
   async ofReceipt(receiptId: number): Promise<ReceiptPriceReview[]> {
     if (await this.receipts.awaitsPriceCheck(receiptId)) return [];
+    return (await this.ofReceipts([receiptId])).get(receiptId) ?? [];
+  }
+
+  /**
+   * How far the price review of each matched note of the store's receiving days is (ADR-0403), for
+   * the days' own pages, closed ones too. Holds no price.
+   */
+  async ofReceivingDays(batchIds: readonly number[]): Promise<ReceivingPriceReview[]> {
+    const notes = await this.receipts.receiptsOfDays(batchIds);
+    const reviews = await this.ofReceipts(
+      notes.flatMap((note) => (note.checked ? [note.receiptId] : [])),
+    );
+    return notes.map((note) => {
+      const lines = reviews.get(note.receiptId) ?? [];
+      const answers = lines
+        .flatMap((line) => {
+          const at = line.reviewedAt ?? line.previousAt;
+          return at === null ? [] : [{ at, by: line.reviewedBy ?? line.previousBy }];
+        })
+        .sort((a, b) => b.at.getTime() - a.at.getTime());
+      return {
+        ...note,
+        reviewed: lines.filter((line) => line.status === 'REVIEWED').length,
+        waiting: lines.filter((line) => line.status === 'WAITING').length,
+        reviewedByNames: [...new Set(answers.flatMap(({ by }) => (by === null ? [] : [by])))],
+        lastReviewedAt: answers[0]?.at ?? null,
+      };
+    });
+  }
+
+  private async ofReceipts(
+    receiptIds: readonly number[],
+  ): Promise<Map<number, ReceiptPriceReview[]>> {
+    const byReceipt = new Map<number, ReceiptPriceReview[]>();
+    if (receiptIds.length === 0) return byReceipt;
     const rows = await this.db
       .select({
         id: basePriceEvents.id,
+        receiptId: basePriceEvents.receiptId,
         productId: basePriceEvents.productId,
         kind: basePriceEvents.kind,
         reason: basePriceEvents.reason,
@@ -138,22 +188,22 @@ export class PriceReviewsService {
       .from(basePriceEvents)
       .leftJoin(basePriceStates, eq(basePriceStates.productId, basePriceEvents.productId))
       .leftJoin(priceReviews, eq(priceReviews.eventId, basePriceEvents.id))
-      .where(eq(basePriceEvents.receiptId, receiptId))
+      .where(inArray(basePriceEvents.receiptId, [...new Set(receiptIds)]))
       .orderBy(desc(basePriceEvents.id));
     const names = await this.userNames.namesOf(
       rows.flatMap((row) => (row.reviewedBy === null ? [] : [row.reviewedBy])),
     );
     const nameOf = (id: number | null) => (id === null ? null : (names.get(id) ?? null));
-    const byProduct = new Map<number, typeof rows>();
+    const byProduct = new Map<string, typeof rows>();
     for (const row of rows) {
-      const list = byProduct.get(row.productId);
+      const key = `${row.receiptId}:${row.productId}`;
+      const list = byProduct.get(key);
       if (list) list.push(row);
-      else byProduct.set(row.productId, [row]);
+      else byProduct.set(key, [row]);
     }
-    const reviews: ReceiptPriceReview[] = [];
-    for (const [productId, events] of byProduct) {
+    for (const events of byProduct.values()) {
       const [latest, ...earlier] = events;
-      if (!latest) continue;
+      if (!latest || latest.receiptId === null) continue;
       const asks = PRICE_REVIEW_REASONS.some((reason) => reason === latest.reason);
       const status: ReceiptPriceStatus | null =
         latest.reviewedAt !== null
@@ -168,8 +218,10 @@ export class PriceReviewsService {
       if (status === null) continue;
       const before =
         status === 'REVIEWED' ? undefined : earlier.find((row) => row.reviewedAt !== null);
+      const reviews = byReceipt.get(latest.receiptId) ?? [];
+      byReceipt.set(latest.receiptId, reviews);
       reviews.push({
-        productId,
+        productId: latest.productId,
         status,
         reviewedBy: nameOf(latest.reviewedBy),
         reviewedAt: latest.reviewedAt,
@@ -177,7 +229,8 @@ export class PriceReviewsService {
         previousAt: before?.reviewedAt ?? null,
       });
     }
-    return reviews.sort((a, b) => a.productId - b.productId);
+    for (const reviews of byReceipt.values()) reviews.sort((a, b) => a.productId - b.productId);
+    return byReceipt;
   }
 
   async list(

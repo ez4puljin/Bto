@@ -31,3 +31,6 @@ ADR-0272 lets one seller write one supplier's delivery note in the staff app, su
 - #2 changes: the seller does not choose a supplier. In the staff app the day itself is the scan screen; `POST /store-receiving-batches/:id/lines` puts the line under the supplier the product is already under in this day, else its main (active) supplier, else the day's «Нийлүүлэгч тодорхойгүй» goods: a store receiving with `supplier_id` NULL (migration 0173; at most one OPEN per day; only a day's receiving may lack a supplier, and it cannot be matched, `STORE_RECEIVING_NO_SUPPLIER`).
 - A line of an OPEN supplier moves to another supplier (`POST /store-receiving-batches/:id/lines/:lineId/move`, sellers and the organizer, app and web); a product with no supplier links at all gets the chosen one as its main supplier, so its next delivery groups by itself. A move is not a correction.
 
+## Amendment 2026-12-26 (ADR-0403)
+
+- #2 changes: a supplier may have several OPEN notes in a day, the organizer moves ticked goods and whole notes, and a hall may be given to positions.

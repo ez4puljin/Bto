@@ -162,8 +162,11 @@ function useReviewMutations() {
         },
     );
     void queryClient.invalidateQueries({ queryKey: LIST, refetchType: 'none' });
-    void queryClient.invalidateQueries({ queryKey: [...KEY, 'count'] });
-    void queryClient.invalidateQueries({ queryKey: [...KEY, 'receipt'] });
+    // The count, the receipts' own statuses and the receiving days' progress are read again.
+    void queryClient.invalidateQueries({
+      queryKey: KEY,
+      predicate: (query) => query.queryKey[1] !== LIST[1],
+    });
   };
   /** Refused or cut short: someone else may have answered, so everything is read again. */
   const refused = () => void queryClient.invalidateQueries({ queryKey: KEY });

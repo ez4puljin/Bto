@@ -35,7 +35,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { cost, factor, jsonValue, money, percent, qty } from '../../common/db/types';
 import { productUnits, products } from '../catalog/schema';
-import { files, users, warehouses } from '../identity/schema';
+import { files, roles, users, warehouses } from '../identity/schema';
 import { customers, suppliers } from '../partners/schema';
 
 // Tables owned by the inventory module (docs/architecture.md §4, §5.1, §5.3; docs/modules/inventory.md;
@@ -559,7 +559,8 @@ export {
 /**
  * A day's receiving at one supermarket place (ADR-0307): the floor organizer opens it with the day,
  * the STORE warehouse and a note; the sellers then enter each supplier's goods into it, one store
- * receiving per supplier (`store_receivings.batch_id`), and the organizer matches each supplier
+ * receiving per delivery note (`store_receivings.batch_id`; a supplier may bring several, ADR-0403),
+ * and the organizer matches each supplier
  * against its delivery note («Тулгасан»), which posts that supplier's receipt.
  */
 export const storeReceivingBatches = pgTable(
@@ -576,6 +577,9 @@ export const storeReceivingBatches = pgTable(
     createdBy: userRef('created_by'),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     closedBy: userRef('closed_by'),
+    /** Out of the everyday list (ADR-0403): a finished day the organizer put into the archive. */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    archivedBy: userRef('archived_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -585,9 +589,36 @@ export const storeReceivingBatches = pgTable(
     check('store_receiving_batches_status', inList(t.status, STORE_RECEIVING_BATCH_STATUSES)),
     check('store_receiving_batches_closed', sql`(${t.status} = 'OPEN') = (${t.closedAt} IS NULL)`),
     check(
+      'store_receiving_batches_archived',
+      sql`${t.archivedAt} IS NULL OR ${t.status} <> 'OPEN'`,
+    ),
+    check(
       'store_receiving_batches_note',
       sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 500`,
     ),
+  ],
+);
+
+/**
+ * Who receives goods at a supermarket place (ADR-0403): the positions the organizer named for it. A
+ * place with no row is open to every seller who may receive; one with rows only to people holding
+ * one of them. The organizers and the readers of costs and price alerts are never held back.
+ */
+export const storeReceivingHallRoles = pgTable(
+  'store_receiving_hall_roles',
+  {
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    roleId: ref('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.warehouseId, t.roleId] }),
+    index('store_receiving_hall_roles_role_idx').on(t.roleId),
   ],
 );
 
@@ -640,9 +671,6 @@ export const storeReceivings = pgTable(
     index('store_receivings_batch_idx')
       .on(t.batchId, t.id)
       .where(sql`${t.batchId} IS NOT NULL`),
-    uniqueIndex('store_receivings_batch_open_supplier')
-      .on(t.batchId, t.supplierId)
-      .where(sql`${t.batchId} IS NOT NULL AND ${t.status} = 'OPEN'`),
     uniqueIndex('store_receivings_batch_open_unassigned')
       .on(t.batchId)
       .where(sql`${t.batchId} IS NOT NULL AND ${t.status} = 'OPEN' AND ${t.supplierId} IS NULL`),

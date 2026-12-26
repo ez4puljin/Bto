@@ -58,6 +58,7 @@ import { StockCountsService } from './services/stock-counts.service';
 import { StocktakesService } from './services/stocktakes.service';
 import { ReceivingFiguresService } from './services/receiving-figures.service';
 import { StoreReceivingBatchesService } from './services/store-receiving-batches.service';
+import { StoreReceivingHallsService } from './services/store-receiving-halls.service';
 import { StoreReceivingsService } from './services/store-receivings.service';
 import { SystemBinsService } from './services/system-bins.service';
 import { LocationMovesService } from './services/location-moves.service';
@@ -92,6 +93,7 @@ const CORE_SERVICES = [
   StockCountsService,
   StoreReceivingsService,
   StoreReceivingBatchesService,
+  StoreReceivingHallsService,
   ReceivingFiguresService,
   SupplierReturnsService,
   SystemBinsService,

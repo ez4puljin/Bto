@@ -31,6 +31,22 @@ export function useReceiptPriceReviews(detail: ReceiptDetail) {
   });
 }
 
+/** The same for a matched delivery note of the store's receiving, by its receipt (ADR-0403). */
+export function useReviewsOfReceipt(receiptId: number | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['price-reviews', 'receipt', receiptId, 'receiving'],
+    enabled: receiptId !== null,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/pricing/reviews/receipts/{receiptId}', {
+          params: { path: { receiptId: receiptId ?? 0 } },
+          signal,
+        }),
+      ),
+  });
+}
+
 /** «8/10»: answered out of the prices a person answers; null when none of them needs one. */
 export function reviewProgress(
   reviews: readonly ReceiptPriceReview[] | undefined,

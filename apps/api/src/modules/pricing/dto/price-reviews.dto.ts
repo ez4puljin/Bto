@@ -108,6 +108,26 @@ export class ReceiptPriceReviewDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) previousAt: string | null;
 }
 
+export class ReceivingPriceReviewQueryDto {
+  @ApiProperty({ example: '15,16', description: 'Receiving days, comma separated, at most 200' })
+  @IsString()
+  @Matches(/^[1-9]\d{0,14}(,[1-9]\d{0,14}){0,199}$/)
+  batchIds: string;
+}
+
+export class ReceivingPriceReviewDto {
+  @ApiProperty({ description: 'The receiving day' }) batchId: number;
+  @ApiProperty({ description: 'The matched delivery note' }) receivingId: number;
+  @ApiProperty() receiptId: number;
+  @ApiProperty({ description: 'Whether the accountant has checked the receipt’s prices' })
+  checked: boolean;
+  @ApiProperty({ description: 'Products a person reviewed' }) reviewed: number;
+  @ApiProperty({ description: 'Products whose price waits for a person' }) waiting: number;
+  @ApiProperty({ type: [String], description: 'The newest reviewer first' })
+  reviewedByNames: string[];
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastReviewedAt: string | null;
+}
+
 export class PriceReviewAnswerDto {
   @ApiProperty({ enum: PRICE_REVIEW_OUTCOMES })
   @IsIn(PRICE_REVIEW_OUTCOMES)
