@@ -12,6 +12,7 @@ import {
   POSAPI_DATE_PATTERN,
   refusedBarcodes,
   relaxRefusedBarcodes,
+  withoutCardData,
   VOUCHER_PAYMENT_CODE,
 } from '@tugeel/shared/mn';
 import { Decimal } from '@tugeel/shared/money';
@@ -480,6 +481,14 @@ export class EbarimtService implements OnApplicationBootstrap {
         for (const code of refusedBarcodes(request, result.message)) this.refusedTyped.add(code);
         this.logger.warn({ op: op.id, message: result.message }, 'PosAPI refused a barcode');
         request = next;
+        result = await this.posapi.issue(request);
+      }
+      // The card's details are optional: a refusal that stands is asked once more without them, so
+      // they never leave a card buyer without a receipt.
+      const plain = result.kind === 'REFUSED' ? withoutCardData(request) : null;
+      if (plain && result.kind === 'REFUSED') {
+        this.logger.warn({ op: op.id, message: result.message }, 'sent again without card details');
+        request = plain;
         result = await this.posapi.issue(request);
       }
       switch (result.kind) {

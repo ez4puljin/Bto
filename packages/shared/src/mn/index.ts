@@ -16,6 +16,7 @@ export {
   buildPosapiReceipt,
   previousReportMonth,
   approvedCardData,
+  withoutCardData,
   type PosapiCardData,
   isBarcodeRefusal,
   refusedBarcodes,

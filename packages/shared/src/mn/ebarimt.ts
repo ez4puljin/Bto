@@ -438,3 +438,19 @@ export function refusedBarcodes(request: PosapiReceiptRequest, message: string):
     named.length > 0 ? named : items.filter((item) => item.barCodeType !== 'UNDEFINED');
   return [...new Set(chosen.map((item) => item.barCode))];
 }
+
+/**
+ * The same receipt without its card details, or null when it carries none. PosAPI makes no receipt
+ * when it refuses one, and the details are optional: they must never keep a buyer from a receipt.
+ */
+export function withoutCardData(request: PosapiReceiptRequest): PosapiReceiptRequest | null {
+  if (!request.payments.some((payment) => payment.data)) return null;
+  return {
+    ...request,
+    payments: request.payments.map(({ code, status, paidAmount }) => ({
+      code,
+      status,
+      paidAmount,
+    })),
+  };
+}

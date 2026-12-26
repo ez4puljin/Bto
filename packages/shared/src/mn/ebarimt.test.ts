@@ -8,6 +8,7 @@ import {
   posapiJson,
   refusedBarcodes,
   relaxRefusedBarcodes,
+  withoutCardData,
 } from './ebarimt';
 
 const line = (over: Partial<EbarimtLineInput> = {}): EbarimtLineInput => ({
@@ -278,4 +279,18 @@ it('carries only a verified masked card on an original citizen receipt', () => {
     receipt({ payments: [{ code: 'PAYMENT_CARD', amount: '2600' }] }),
   ])
     expect(buildPosapiReceipt(input).payments[0]?.data).toBeUndefined();
+});
+
+it('drops the card details for the retry of a refused receipt and changes nothing else', () => {
+  const data = {
+    terminalID: '12345678',
+    rrn: '000000123456',
+    maskedCardNumber: '123456******0000',
+    easy: true as const,
+  };
+  const payment = { code: 'PAYMENT_CARD' as const, amount: '2600' };
+  const plain = buildPosapiReceipt(receipt({ payments: [payment] }));
+  const carded = buildPosapiReceipt(receipt({ payments: [{ ...payment, data }] }));
+  expect(withoutCardData(carded)).toEqual(plain);
+  expect(withoutCardData(plain)).toBeNull();
 });
