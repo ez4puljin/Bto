@@ -6654,6 +6654,7 @@
         "chip": "Баримт: {{number}}",
         "selectReceipt": "{{number}} баримтын бүх барааг сонгох",
         "open": "Орлогын баримтыг нээх",
+        "deleted": "Устгасан",
         "shown": "{{receipts}} баримт, {{products}} бараа"
       },
       "allReasons": "Бүх шалтгаан",

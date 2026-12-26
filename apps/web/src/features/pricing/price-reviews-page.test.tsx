@@ -174,6 +174,59 @@ describe('«Үнэ хянах» by receipt', () => {
     expect(screen.getByText('Сүү')).toBeInTheDocument();
   });
 
+  it('stands the receipts by their own day, however late their prices were confirmed', () => {
+    const rows = [
+      { ...item(20, 1, 'Гурил', '1200', 'Болд'), receiptDate: '2026-12-10' },
+      item(12, 3, 'Элсэн чихэр', '1200', 'Дорж'),
+      item(11, 2, 'Тос', '1200', 'Дорж'),
+      item(10, 2, 'Давс', '1200', 'Дорж'),
+    ];
+    const order = (sort: 'newest' | 'oldest') =>
+      groupReviews(rows, sort).map((group) => [
+        group.receiptNumber,
+        ...group.rows.map((row) => row.name),
+      ]);
+    // The products of a receipt go by their codes either way.
+    const [flour, sugar, salt] = [
+      ['R-1', 'Гурил'],
+      ['R-3', 'Элсэн чихэр'],
+      ['R-2', 'Давс', 'Тос'],
+    ];
+    expect(order('newest')).toEqual([sugar, salt, flour]);
+    expect(order('oldest')).toEqual([flour, salt, sugar]);
+  });
+
+  it('says a receipt was deleted and does not lead to it', async () => {
+    const user = userEvent.setup();
+    // Its prices still wait (ADR-0362): it stands on the day they came.
+    const gone = {
+      ...item(5, 4, 'Будаа', '1200', 'Болд'),
+      receiptDate: null,
+      receiptWarehouses: [],
+      receivers: [],
+      supplierName: null,
+      createdAt: '2026-12-24T17:00:00Z',
+    };
+    get.mockImplementation(() =>
+      Promise.resolve({
+        data: { data: [...first, gone], nextCursor: null },
+        response: new Response(null, { status: 200 }),
+      }),
+    );
+    show();
+    await screen.findByText('3 баримт, 3 бараа');
+    expect(receipts()).toEqual(['R-4', 'R-2', 'R-1']);
+    const row = screen.getByRole('button', { name: 'R-4' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByText(L.receipts.deleted));
+    expect(screen.getByText('Будаа')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: L.receipts.open })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'R-1' }));
+    expect(screen.getByRole('link', { name: L.receipts.open })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: L.view.products }));
+    expect(screen.getByRole('link', { name: 'R-1' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'R-4' })).toBeNull();
+  });
+
   it('puts an unknown markup last both ways', () => {
     const rows = [...first, ...second];
     const names = (sort: 'markup_desc' | 'markup_asc') =>

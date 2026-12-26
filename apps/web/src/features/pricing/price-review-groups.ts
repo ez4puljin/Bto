@@ -1,5 +1,6 @@
 import { type components } from '@tugeel/api-client';
 import { Decimal } from '@tugeel/shared/money';
+import { businessDate } from '@tugeel/shared/time';
 
 export type ReviewItem = components['schemas']['PriceReviewItem'];
 
@@ -14,6 +15,7 @@ export interface ReviewGroup {
   receiptId: number | null;
   receiptNumber: string | null;
   receiptDate: string | null;
+  deleted: boolean;
   supplierName: string | null;
   warehouses: readonly string[];
   receivers: readonly string[];
@@ -22,6 +24,10 @@ export interface ReviewGroup {
   lowest: ReviewItem | null;
   highest: ReviewItem | null;
 }
+
+/** A posted receipt always has its day: one without it was deleted, its prices still waiting (ADR-0362). */
+export const receiptDeleted = (row: ReviewItem) =>
+  row.receiptId !== null && row.receiptDate === null;
 
 /** Today's price over the receipt's, as a ratio: it orders markups without rounding them. */
 function markupRatio(row: ReviewItem): Decimal | null {
@@ -49,12 +55,29 @@ export function sortReviews(rows: readonly ReviewItem[], sort: ReviewSort): Revi
 }
 
 /**
- * The rows under their receipts, both in the asked order: by markup a receipt stands where its
- * highest (descending) or lowest (ascending) product does.
+ * The rows by their receipts' own days, however late the prices were confirmed: one day's receipts
+ * in the order they were made, a receipt's products by their codes.
+ */
+function byReceiptDay(rows: readonly ReviewItem[], sort: ReviewSort): ReviewItem[] {
+  const way = sort === 'oldest' ? 1 : -1;
+  const days = new Map(
+    rows.map((row) => [row.eventId, row.receiptDate ?? businessDate(new Date(row.createdAt))]),
+  );
+  const dayOf = (row: ReviewItem) => days.get(row.eventId) ?? '';
+  return [...rows].sort(
+    (a, b) =>
+      way * (dayOf(a).localeCompare(dayOf(b)) || (a.receiptId ?? 0) - (b.receiptId ?? 0)) ||
+      a.sku.localeCompare(b.sku),
+  );
+}
+
+/**
+ * The rows under their receipts, in the asked order: by markup a receipt stands where its highest
+ * (descending) or lowest (ascending) product does.
  */
 export function groupReviews(rows: readonly ReviewItem[], sort: ReviewSort): ReviewGroup[] {
   const groups = new Map<string, ReviewGroup>();
-  for (const row of sortReviews(rows, sort)) {
+  for (const row of byMarkup(sort) ? sortReviews(rows, sort) : byReceiptDay(rows, sort)) {
     const key = row.receiptId === null ? 'none' : String(row.receiptId);
     const group = groups.get(key);
     if (group) {
@@ -66,6 +89,7 @@ export function groupReviews(rows: readonly ReviewItem[], sort: ReviewSort): Rev
       receiptId: row.receiptId,
       receiptNumber: row.receiptNumber,
       receiptDate: row.receiptDate,
+      deleted: receiptDeleted(row),
       supplierName: row.receiptId === null ? null : row.supplierName,
       warehouses: row.receiptWarehouses,
       receivers: row.receivers,

@@ -4024,7 +4024,14 @@ function draftPrintedBasis(
       : referenceOf({ docUnitPrice: patch.docUnitPrice }, factor, qtyBase);
   }
   if (patch.docAmount !== undefined && patch.docAmount !== null) {
-    return sameMoney(patch.docAmount, line.docAmount)
+    // The same amount typed over a price per unit, for a corrected quantity, is another price per
+    // unit too (ADR-0384 #4): 500 kg at 2,000 corrected to 20 bags for the same money.
+    const overUnitPrice =
+      patch.enteredQty !== undefined &&
+      line.docUnitPrice !== null &&
+      qtyBase.gt(0) &&
+      !qtyBase.eq(line.qtyBase);
+    return sameMoney(patch.docAmount, line.docAmount) && !overUnitPrice
       ? prior
       : referenceOf({ docAmount: patch.docAmount }, factor, qtyBase);
   }

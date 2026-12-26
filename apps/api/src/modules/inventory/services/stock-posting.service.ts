@@ -1357,10 +1357,12 @@ export class StockPostingService implements OnModuleInit {
   }
 
   /**
-   * The discounts a receipt's costing keeps out of its cost (ADR-0236), at the latest version of
-   * each line up to `version` (the receipt's latest when none is named): the supplier's bill books
-   * them as income against the payable. Zero for a receipt costed with its discounts inside the
-   * cost (before that decision), for free goods and for a receipt without discounts.
+   * The discounts a receipt's costing keeps out of its cost (ADR-0236) at `version` (the receipt's
+   * latest when none is named): the supplier's bill books them as income against the payable. A
+   * costing writes every line the receipt then has, so a line an edit replaced or took out
+   * (ADR-0336) counts at the versions before the edit alone. Zero for a receipt costed with its
+   * discounts inside the cost (before that decision), for free goods and for a receipt without
+   * discounts.
    */
   async costingDiscount(
     docId: number,
@@ -1368,13 +1370,15 @@ export class StockPostingService implements OnModuleInit {
     version?: number,
   ): Promise<Decimal> {
     const [receipt] = await executor
-      .select({ vatRatePct: goodsReceipts.vatRatePct })
+      .select({
+        vatRatePct: goodsReceipts.vatRatePct,
+        costingVersion: goodsReceipts.costingVersion,
+      })
       .from(goodsReceipts)
       .where(eq(goodsReceipts.id, docId));
     if (!receipt) return ZERO;
     const rows = await executor
       .select({
-        docLineId: stockValuationAdjustments.docLineId,
         amount: stockValuationAdjustments.amount,
         docAmount: stockValuationAdjustments.docAmount,
         discountAmount: stockValuationAdjustments.discountAmount,
@@ -1385,15 +1389,11 @@ export class StockPostingService implements OnModuleInit {
         and(
           eq(stockValuationAdjustments.docType, 'GR'),
           eq(stockValuationAdjustments.docId, docId),
-          ...(version === undefined ? [] : [lte(stockValuationAdjustments.version, version)]),
+          eq(stockValuationAdjustments.version, version ?? receipt.costingVersion),
         ),
-      )
-      .orderBy(desc(stockValuationAdjustments.version));
-    const seen = new Set<number>();
+      );
     let discount = ZERO;
     for (const row of rows) {
-      if (seen.has(row.docLineId)) continue;
-      seen.add(row.docLineId);
       if (row.freeGoods || !receiptDiscountOutsideCost(row, receipt.vatRatePct)) continue;
       discount = discount.plus(row.discountAmount ?? ZERO);
     }
@@ -1745,7 +1745,8 @@ export class StockPostingService implements OnModuleInit {
 
   /**
    * Each costed receipt's payable at its latest version (ADR-0099 #4): Σ over its priced lines of the
-   * delivery-note amount less the line's discount share. The receipt list's amount column.
+   * delivery-note amount less the line's discount share. The receipt list's amount column. A line an
+   * edit replaced or took out keeps its costings as history (ADR-0336) and counts no more.
    */
   async receiptPayables(
     docIds: readonly number[],
@@ -1763,10 +1764,12 @@ export class StockPostingService implements OnModuleInit {
         freeGoods: stockValuationAdjustments.freeGoods,
       })
       .from(stockValuationAdjustments)
+      .innerJoin(goodsReceiptLines, eq(goodsReceiptLines.id, stockValuationAdjustments.docLineId))
       .where(
         and(
           eq(stockValuationAdjustments.docType, 'GR'),
           inArray(stockValuationAdjustments.docId, [...docIds]),
+          isNull(goodsReceiptLines.supersededAt),
         ),
       )
       .orderBy(desc(stockValuationAdjustments.version));

@@ -64,19 +64,17 @@ export function receiptOfEntry(
 }
 
 /**
- * A receipt's discount at each of its costing versions: Σ over its lines of the share at the
- * latest version up to it (free goods carry none), as the books' payable is worked out.
+ * A receipt's discount at each of its costing versions: Σ over that version's lines (free goods
+ * carry none), as the books' payable is worked out. A costing writes every line the receipt then
+ * has, so a line an edit replaced or took out (ADR-0336) counts no more from the edit on.
  */
 function discountsByVersion(rows: readonly ReceiptCostingRow[]): [number, Decimal][] {
-  const versions = [...new Set(rows.map((row) => row.version))].sort((a, b) => a - b);
-  const lines = new Map<number, Decimal>();
-  return versions.map((version) => {
-    for (const row of rows) {
-      if (row.version !== version) continue;
-      lines.set(row.lineId, row.freeGoods ? ZERO : (row.discount ?? ZERO));
-    }
-    return [version, [...lines.values()].reduce((sum, value) => sum.plus(value), ZERO)];
-  });
+  const sums = new Map<number, Decimal>();
+  for (const row of rows) {
+    const discount = row.freeGoods ? ZERO : (row.discount ?? ZERO);
+    sums.set(row.version, (sums.get(row.version) ?? ZERO).plus(discount));
+  }
+  return [...sums].sort(([a], [b]) => a - b);
 }
 
 /** The discount at `version`: the latest costing up to it (0 before the first). */
