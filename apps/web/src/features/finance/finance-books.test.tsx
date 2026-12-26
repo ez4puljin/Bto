@@ -176,11 +176,12 @@ describe('finance books (ADR-0060 #7, #8)', () => {
     expect(body.lines).toHaveLength(ENTRY.lines.length);
     expect(body.lines[0]).toMatchObject({ accountId: 3, debit: '150000', customerId: 9 });
     expect(request?.headers.get('Idempotency-Key')).toMatch(UUID);
-    // The panel moves to the corrected entry: same number, its earlier version in the history.
-    // The panel loads the corrected entry after the save: give a slow runner time for both.
-    expect(
-      await screen.findByText(mn.finance.journal.correct.history, {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    // The panel moves to the corrected entry and loads it: each has its own five seconds.
+    await waitFor(() =>
+      expect(calls(fetchMock, 'GET', '/api/v1/journal-entries/41')).toHaveLength(1),
+    );
+    // Same number, its earlier version in the history.
+    expect(await screen.findByText(mn.finance.journal.correct.history)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ж-20261016-0001' })).toBeInTheDocument();
     expect(screen.getByText(/Дүн буруу/)).toBeInTheDocument();
   });
