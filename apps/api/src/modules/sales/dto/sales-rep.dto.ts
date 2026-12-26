@@ -24,6 +24,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   Matches,
@@ -152,6 +153,19 @@ export class SalesRepOrderRequestDto extends OmitType(SalesOrderRequestDto, [
   @IsInt()
   @Min(1)
   stageId: number;
+  @ApiPropertyOptional({ description: 'Prepared before the others (ADR-0409)' })
+  @IsOptional()
+  @IsBoolean()
+  urgent?: boolean;
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the goods were promised (ADR-0409)',
+  })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  promisedAt?: string | null;
 }
 
 @ApiSchema({ name: 'SalesRepOrderListQuery' })

@@ -44,3 +44,9 @@ export function ubDate(iso: string): string {
   if (!Number.isFinite(at)) return '';
   return new Date(at + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
+
+/** A promised hour (ADR-0409): «18:00» today, «12-27 12:00» on another day. */
+export function promiseText(iso: string, now: string = new Date().toISOString()): string {
+  const day = ubDate(iso);
+  return day === ubDate(now) ? ubTime(iso) : `${shortDate(day)} ${ubTime(iso)}`;
+}

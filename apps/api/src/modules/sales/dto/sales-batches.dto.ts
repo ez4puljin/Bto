@@ -136,5 +136,6 @@ export class SalesBatchWorkDto {
   @ApiProperty({ description: 'The caller is picking a part of it' }) mine: boolean;
   @ApiProperty() orders: number;
   @ApiProperty() products: number;
+  @ApiProperty({ description: 'One of its orders is urgent (ADR-0409)' }) urgent: boolean;
   @ApiPropertyOptional({ type: String, nullable: true }) stageName: string | null;
 }

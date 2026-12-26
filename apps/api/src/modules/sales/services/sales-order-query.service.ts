@@ -11,6 +11,7 @@ import {
   type OrderChannel,
   type OrderStatus,
   type PaymentMethod,
+  PREPARED_FOR_STATUSES,
 } from '@tugeel/shared/sales';
 import {
   and,
@@ -41,6 +42,7 @@ import {
 } from '../../catalog';
 import { type Actor, type AuthContext, UserNamesService } from '../../identity';
 import { BinsService, ReservationService } from '../../inventory';
+import { isLate } from './board-overview';
 import { type PickPart, SalesPicksService } from './sales-picks.service';
 import { type CustomerOverdue, CustomersService } from '../../partners';
 import {
@@ -262,6 +264,10 @@ export interface OrderCard {
   fulfilment: Fulfilment;
   paymentMethod: PaymentMethod;
   deliveryDate: string;
+  urgent: boolean;
+  promisedAt: Date | null;
+  /** Not prepared by when it was due (ADR-0409). */
+  late: boolean;
   total: Decimal | null;
   /** The frozen sums behind the total (null on a draft): the card shows the discount taken. */
   subtotal: Decimal | null;
@@ -341,6 +347,10 @@ const text = (value: string | null | undefined): string | null => {
 };
 
 const like = (value: string) => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
+
+/** A timestamp of a raw query. */
+const instant = (value: string | Date | null): Date | null =>
+  value === null || value instanceof Date ? value : new Date(value);
 
 /** A bigint from a raw query: node-postgres returns int8 as text. */
 const int = (value: string | number): number =>
@@ -541,6 +551,9 @@ export class SalesOrderQueryService {
       fulfilment: Fulfilment;
       payment_method: PaymentMethod;
       delivery_date: string;
+      urgent: boolean;
+      promised_at: string | Date | null;
+      confirmed_at: string | Date | null;
       subtotal: string | null;
       discount_total: string | null;
       total: string | null;
@@ -561,7 +574,9 @@ export class SalesOrderQueryService {
                  ${salesOrders.status} AS status, ${salesOrders.channel} AS channel,
                  ${salesOrders.customerId} AS customer_id, ${salesOrders.fulfilment} AS fulfilment,
                  ${salesOrders.paymentMethod} AS payment_method,
-                 ${salesOrders.deliveryDate}::text AS delivery_date, ${salesOrders.total}::text AS total,
+                 ${salesOrders.deliveryDate}::text AS delivery_date, ${salesOrders.urgent} AS urgent,
+                 ${salesOrders.promisedAt} AS promised_at, ${salesOrders.confirmedAt} AS confirmed_at,
+                 ${salesOrders.total}::text AS total,
                  ${salesOrders.subtotal}::text AS subtotal, ${salesOrders.discountTotal}::text AS discount_total,
                  ${salesOrders.stageId} AS stage_id, ${salesOrders.stageEnteredAt} AS stage_entered_at,
                  ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
@@ -572,7 +587,8 @@ export class SalesOrderQueryService {
                           WHERE l.order_id = ${salesOrders.id} AND l.qty_picked > 0) AS picked
             FROM ${salesOrders}
            WHERE ${salesOrders.stageId} = s.id AND ${where}
-           ORDER BY CASE WHEN s.sort = 'OLDEST' THEN ${salesOrders.id} END ASC,
+           ORDER BY (${salesOrders.urgent} AND ${inArray(salesOrders.status, [...PREPARED_FOR_STATUSES])}) DESC,
+                    CASE WHEN s.sort = 'OLDEST' THEN ${salesOrders.id} END ASC,
                     CASE WHEN s.sort = 'DELIVERY' THEN ${salesOrders.deliveryDate} END ASC,
                     CASE WHEN s.sort = 'TOTAL' THEN ${salesOrders.total} END DESC NULLS LAST,
                     CASE WHEN s.sort = 'WAITING' THEN ${salesOrders.stageEnteredAt} END ASC,
@@ -623,6 +639,7 @@ export class SalesOrderQueryService {
       'SO',
       rows.map((row) => int(row.id)),
     );
+    const now = new Date();
     return stages.map((stage) => {
       const sums = totals.find((entry) => entry.stageId === stage.id);
       return {
@@ -635,6 +652,8 @@ export class SalesOrderQueryService {
             const customerId = int(row.customer_id);
             const createdBy = row.created_by === null ? null : int(row.created_by);
             const batchId = row.batch_id === null ? null : int(row.batch_id);
+            const promisedAt = instant(row.promised_at);
+            const createdAt = instant(row.created_at) ?? new Date(0);
             return {
               id: int(row.id),
               number: row.number,
@@ -647,6 +666,18 @@ export class SalesOrderQueryService {
               fulfilment: row.fulfilment,
               paymentMethod: row.payment_method,
               deliveryDate: row.delivery_date,
+              urgent: row.urgent,
+              promisedAt,
+              late: isLate(
+                {
+                  status: row.status,
+                  promisedAt,
+                  confirmedAt: instant(row.confirmed_at),
+                  createdAt,
+                  deliveryDate: row.delivery_date,
+                },
+                now,
+              ),
               total: row.total === null ? null : new Decimal(row.total),
               subtotal: row.subtotal === null ? null : new Decimal(row.subtotal),
               discountTotal: row.discount_total === null ? null : new Decimal(row.discount_total),
@@ -665,7 +696,7 @@ export class SalesOrderQueryService {
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
               autoReason: row.auto_reason,
               note: row.note === null || row.note.trim() === '' ? null : row.note,
-              createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
+              createdAt,
               stock: cardStockState(row.status, {
                 reserved: reserved.has(int(row.id)),
                 picked: row.picked,

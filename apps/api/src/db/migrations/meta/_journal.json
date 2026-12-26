@@ -1688,6 +1688,13 @@
       "when": 1798300211054,
       "tag": "0255_ai_receipt_lines_standing",
       "breakpoints": true
+    },
+    {
+      "idx": 251,
+      "version": "7",
+      "when": 1798300271054,
+      "tag": "0256_order_priority",
+      "breakpoints": true
     }
   ]
 }

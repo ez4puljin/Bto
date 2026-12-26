@@ -1,4 +1,10 @@
-import type { OrderStatus, PickStatus } from '@tugeel/shared/sales';
+import {
+  isUrgentNow,
+  orderDueAt,
+  type OrderStatus,
+  type PickStatus,
+  PREPARED_FOR_STATUSES,
+} from '@tugeel/shared/sales';
 
 /** How many orders each of the two work lists of the overview shows. */
 export const OVERVIEW_ORDERS = 10;
@@ -12,7 +18,7 @@ export const WAITING_STATUSES: readonly OrderStatus[] = [
 ];
 
 /** What the overview counts: every order from its entry until it is sold, moved or cancelled. */
-export const OVERVIEW_STATUSES: readonly OrderStatus[] = [...WAITING_STATUSES, 'PICKING', 'PACKED'];
+export const OVERVIEW_STATUSES = PREPARED_FOR_STATUSES;
 
 /** An unfinished order as the overview reads it. */
 export interface OverviewOrder {
@@ -24,6 +30,8 @@ export interface OverviewOrder {
   customerId: number;
   /** YYYY-MM-DD, the Ulaanbaatar day the goods are expected. */
   deliveryDate: string;
+  urgent: boolean;
+  promisedAt: Date | null;
   createdAt: Date;
   confirmedAt: Date | null;
 }
@@ -42,7 +50,7 @@ export interface WarehouseLoad {
   open: number;
   /** Parts a keeper is picking. */
   picking: number;
-  /** Of both: parts of orders past their delivery day. */
+  /** Of both: parts of late orders. */
   late: number;
   /** When the longest-waiting of those orders was confirmed. */
   oldestAt: Date;
@@ -56,7 +64,7 @@ export interface PipelineLoad {
   unconfirmed: number;
   preparing: number;
   ready: number;
-  /** Waiting or being prepared past their delivery day. */
+  /** Waiting or being prepared after they were due (`orderDueAt`, ADR-0409). */
   late: number;
   /** Since when the longest-waiting unprepared order waits; null when there is none. */
   oldestAt: Date | null;
@@ -65,7 +73,7 @@ export interface PipelineLoad {
 
 export interface BoardOverview {
   pipelines: PipelineLoad[];
-  /** Whom to prepare first: soonest delivery day, then the longest wait. */
+  /** Whom to prepare first: the urgent, then the soonest due, then the longest wait. */
   nextIds: number[];
   /** Being prepared, the ones to look after first in the same order. */
   watchIds: number[];
@@ -78,10 +86,31 @@ export function waitingSince(order: Pick<OverviewOrder, 'confirmedAt' | 'created
 
 const earlier = (a: Date | null, b: Date): Date => (a === null || b < a ? b : a);
 
-/** By delivery day, then by how long it waits: the order a lead works them off in. */
-function byUrgency(a: OverviewOrder, b: OverviewOrder): number {
-  if (a.deliveryDate !== b.deliveryDate) return a.deliveryDate < b.deliveryDate ? -1 : 1;
-  return waitingSince(a).getTime() - waitingSince(b).getTime() || a.id - b.id;
+/** What the order of the work is decided by (ADR-0409). */
+type Ranked = Pick<
+  OverviewOrder,
+  'id' | 'status' | 'urgent' | 'promisedAt' | 'deliveryDate' | 'createdAt' | 'confirmedAt'
+>;
+
+/**
+ * The order the work is done in (ADR-0409), the lead's lists and the keepers' alike: the urgent
+ * ones, then by when they are due, then by how long they wait.
+ */
+export function byUrgency(a: Ranked, b: Ranked): number {
+  const urgent = isUrgentNow(a);
+  if (urgent !== isUrgentNow(b)) return urgent ? -1 : 1;
+  return (
+    orderDueAt(a).getTime() - orderDueAt(b).getTime() ||
+    waitingSince(a).getTime() - waitingSince(b).getTime() ||
+    a.id - b.id
+  );
+}
+
+/** Not prepared by the time it was due. */
+export function isLate(order: Omit<Ranked, 'id' | 'urgent'>, now: Date): boolean {
+  return (
+    order.status !== 'PACKED' && OVERVIEW_STATUSES.includes(order.status) && orderDueAt(order) < now
+  );
 }
 
 /**
@@ -93,7 +122,7 @@ export function overviewOf(
   pipelineIds: readonly number[],
   orders: readonly OverviewOrder[],
   parts: readonly OverviewPart[],
-  today: string,
+  now: Date,
 ): BoardOverview {
   const loads = new Map<number, PipelineLoad>(
     pipelineIds.map((id) => [
@@ -124,7 +153,7 @@ export function overviewOf(
       load.waiting += 1;
       if (order.status !== 'CONFIRMED') load.unconfirmed += 1;
     }
-    if (order.deliveryDate < today) load.late += 1;
+    if (isLate(order, now)) load.late += 1;
     load.oldestAt = earlier(load.oldestAt, waitingSince(order));
   }
   for (const part of parts) {
@@ -145,7 +174,7 @@ export function overviewOf(
     }
     if (part.status === 'OPEN') warehouse.open += 1;
     else warehouse.picking += 1;
-    if (order.deliveryDate < today) warehouse.late += 1;
+    if (isLate(order, now)) warehouse.late += 1;
     warehouse.oldestAt = earlier(warehouse.oldestAt, waitingSince(order));
   }
   const known = [...byId.values()].sort(byUrgency);

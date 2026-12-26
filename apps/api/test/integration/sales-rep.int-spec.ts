@@ -237,7 +237,18 @@ describe('sales rep orders', () => {
       repOrderBody(stage(main, 'ХТ Захиалга'), shop.id, [{ productUnitId: pcs(cola), qty: '3' }], {
         fulfilment: 'DELIVERY',
         addressId,
+        urgent: true,
+        // An order sent late from a phone without the network may name an hour already past.
+        promisedAt: '2026-01-02T04:00:00.000Z',
       }),
+    );
+    const marks = await sql.query<{ urgent: boolean; promised_at: Date | string }>(
+      'SELECT urgent, promised_at FROM sales_orders WHERE id = $1',
+      [order.id],
+    );
+    expect(marks.rows[0]?.urgent).toBe(true);
+    expect(new Date(marks.rows[0]?.promised_at ?? 0).toISOString()).toBe(
+      '2026-01-02T04:00:00.000Z',
     );
     expect(order).toMatchObject({
       status: 'DRAFT',

@@ -1,5 +1,5 @@
 import { Decimal } from '@tugeel/shared/money';
-import type { CardSort, OrderStatus } from '@tugeel/shared/sales';
+import { type CardSort, isUrgentNow, type OrderStatus } from '@tugeel/shared/sales';
 import type { OrderCard, StageCards } from './pipelines-api';
 
 // The board's columns as they stand the moment a move is done, before the server's cards are read
@@ -8,8 +8,16 @@ import type { OrderCard, StageCards } from './pipelines-api';
 const byTime = (a: OrderCard, b: OrderCard) =>
   Date.parse(a.stageEnteredAt) - Date.parse(b.stageEnteredAt);
 
-/** The server's own order of a column (`sales-order-query.service.ts`); newest first on a tie. */
+/**
+ * The server's own order of a column (`sales-order-query.service.ts`): the urgent first (ADR-0409),
+ * then the column's sort; newest first on a tie.
+ */
 export function compareCards(sort: CardSort): (a: OrderCard, b: OrderCard) => number {
+  const inSort = compareIn(sort);
+  return (a, b) => Number(isUrgentNow(b)) - Number(isUrgentNow(a)) || inSort(a, b);
+}
+
+function compareIn(sort: CardSort): (a: OrderCard, b: OrderCard) => number {
   const newest = (a: OrderCard, b: OrderCard) => b.id - a.id;
   switch (sort) {
     case 'OLDEST':

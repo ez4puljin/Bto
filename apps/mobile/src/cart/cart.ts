@@ -38,6 +38,10 @@ export interface Cart {
   deliveryDate: string | null;
   paymentMethod: PaymentMethod | null;
   note: string;
+  /** Prepared before the others (ADR-0409). */
+  urgent: boolean;
+  /** When the goods were promised, ISO; null: no hour given. */
+  promisedAt: string | null;
 }
 
 export const EMPTY_CART: Cart = {
@@ -48,6 +52,8 @@ export const EMPTY_CART: Cart = {
   deliveryDate: null,
   paymentMethod: null,
   note: '',
+  urgent: false,
+  promisedAt: null,
 };
 
 export type CartAction =
@@ -68,6 +74,9 @@ export type CartAction =
   | { type: 'deliveryDate'; date: string }
   | { type: 'payment'; method: PaymentMethod }
   | { type: 'note'; note: string }
+  | { type: 'urgent'; urgent: boolean }
+  /** A promised hour, with the day it is on: the goods go that day. Null takes it off. */
+  | { type: 'promise'; promise: { at: string; date: string } | null }
   | { type: 'sent' }
   | { type: 'load'; cart: Cart };
 
@@ -141,11 +150,22 @@ export function cartReducer(cart: Cart, action: CartAction): Cart {
     case 'delivery':
       return { ...cart, fulfilment: 'DELIVERY' };
     case 'deliveryDate':
-      return { ...cart, deliveryDate: action.date };
+      // An hour promised on another day no longer stands.
+      return {
+        ...cart,
+        deliveryDate: action.date,
+        promisedAt: action.date === cart.deliveryDate ? cart.promisedAt : null,
+      };
     case 'payment':
       return { ...cart, paymentMethod: action.method };
     case 'note':
       return { ...cart, note: action.note.slice(0, ORDER_LIMITS.maxNote) };
+    case 'urgent':
+      return { ...cart, urgent: action.urgent };
+    case 'promise':
+      return action.promise
+        ? { ...cart, promisedAt: action.promise.at, deliveryDate: action.promise.date }
+        : { ...cart, promisedAt: null };
     case 'sent':
       return { ...EMPTY_CART, paymentMethod: cart.paymentMethod };
     case 'load':
@@ -195,6 +215,9 @@ export interface OrderRequest {
   contactPhone: string | null;
   paymentMethod: PaymentMethod;
   note: string | null;
+  /** Left out when not set: an order kept before ADR-0409 stays the very same body. */
+  urgent?: true;
+  promisedAt?: string;
   lines: { productUnitId: number; qty: string }[];
 }
 
@@ -212,6 +235,8 @@ export function orderRequestOf(cart: Cart, stageId: number): OrderRequest {
     contactPhone: null,
     paymentMethod: cart.paymentMethod ?? 'CASH',
     note: textOrNull(cart.note),
+    ...(cart.urgent ? { urgent: true as const } : {}),
+    ...(cart.promisedAt ? { promisedAt: cart.promisedAt } : {}),
     lines: linesOf(cart),
   };
 }

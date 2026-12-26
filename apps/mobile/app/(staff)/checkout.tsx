@@ -1,3 +1,4 @@
+import { promiseChoices } from '@tugeel/shared/sales';
 import { addDays } from '@tugeel/shared/time';
 import { useRouter } from 'expo-router';
 import {
@@ -5,6 +6,7 @@ import {
   Check,
   ChevronRight,
   CircleAlert,
+  Flag,
   Send,
   Smartphone,
   Store,
@@ -116,6 +118,14 @@ export default function CheckoutScreen() {
       dispatch({ type: 'deliveryDate', date: today });
     }
   }, [today, cart.deliveryDate, dispatch]);
+
+  // An hour that passed while the cart waited is no promise any more.
+  const promisedAt = liveCart.promisedAt;
+  useEffect(() => {
+    if (promisedAt && Date.parse(promisedAt) <= Date.now()) {
+      dispatch({ type: 'promise', promise: null });
+    }
+  }, [promisedAt, dispatch]);
 
   // The note is lifted above the keyboard, whether or not the window resizes for it.
   useEffect(() => {
@@ -346,6 +356,36 @@ export default function CheckoutScreen() {
             </View>
           </>
         ) : null}
+
+        {/* How soon the warehouse prepares it (ADR-0409). */}
+        <SectionHeader style={styles.section}>{t('sales.priority.menu')}</SectionHeader>
+        <View style={styles.chips}>
+          <Chip
+            label={t('sales.priority.urgent')}
+            urgent
+            selected={cart.urgent}
+            disabled={locked}
+            onPress={() => dispatch({ type: 'urgent', urgent: !cart.urgent })}
+          />
+          {(today ? promiseChoices(today) : []).map((choice) => {
+            const at = choice.at.toISOString();
+            const on = cart.promisedAt === at;
+            return (
+              <Chip
+                key={choice.key}
+                label={t(`sales.priority.choices.${choice.key}`)}
+                selected={on}
+                disabled={locked}
+                onPress={() =>
+                  dispatch({
+                    type: 'promise',
+                    promise: on ? null : { at, date: choice.date },
+                  })
+                }
+              />
+            );
+          })}
+        </View>
 
         <SectionHeader style={styles.section}>{t('mobile.checkout.payment')}</SectionHeader>
         <View
@@ -688,6 +728,46 @@ function ReceiveCard({
   );
 }
 
+/** «Яаралтай» or a promised hour: pressed again it is taken off. */
+function Chip({
+  label,
+  urgent = false,
+  selected,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  urgent?: boolean;
+  selected: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        pressed && styles.dayPressed,
+        selected && (urgent ? styles.chipUrgent : styles.daySelected),
+      ]}
+    >
+      {urgent ? (
+        <Flag
+          size={16}
+          strokeWidth={2.2}
+          color={selected ? colors.primaryForeground : colors.destructive}
+        />
+      ) : null}
+      <Text style={[type.chip, selected && styles.onPrimary]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 /** A day tile: its name over its date, or «Өөр өдөр» over a calendar icon. */
 function DayTile({
   title,
@@ -856,6 +936,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: {
+    minHeight: TOUCH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    boxShadow: shadows.card,
+  },
+  chipUrgent: { backgroundColor: colors.destructive },
   dayPressed: { backgroundColor: colors.accent },
   daySelected: { backgroundColor: colors.primary, boxShadow: shadows.accentCard },
   dayTitle: { ...type.bodyStrong },
