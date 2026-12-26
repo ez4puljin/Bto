@@ -102,6 +102,7 @@ import { ApprovalAsksService } from '../services/approval-asks.service';
 import { CardAttemptsService } from '../services/card-attempts.service';
 import { QpayRelayService } from '../services/qpay-relay.service';
 import { CheckoutService } from '../services/checkout.service';
+import { CreditGate } from '../services/credit-gate.service';
 import { CustomerStore } from '../services/customer.store';
 import { LoyaltyStore } from '../services/loyalty.store';
 import { VoucherStore } from '../services/voucher.store';
@@ -152,6 +153,7 @@ export class KioskController {
     private readonly ebarimt: EbarimtService,
     private readonly taxpayers: TaxpayerClient,
     private readonly customers: CustomerStore,
+    private readonly credit: CreditGate,
     private readonly vouchers: VoucherStore,
     private readonly loyalty: LoyaltyStore,
     private readonly records: TillRecordsService,
@@ -581,9 +583,10 @@ export class KioskController {
     return this.customers.find(query.q);
   }
 
+  /** ADR-0408: one customer with what is left of its limit as the centre answers right now. */
   @Get('customers/:id')
   customer(@Param('id', ParseIntPipe) id: number): Promise<EdgeCustomer> {
-    return this.customers.one(id);
+    return this.credit.standing(id);
   }
 
   /** ADR-0112: the bonus card member of a phone, with the points this edge may spend. */

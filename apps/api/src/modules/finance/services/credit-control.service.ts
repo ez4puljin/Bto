@@ -13,9 +13,12 @@ import { FinBooks } from './fin-books';
  * customer's party is locked in the same transaction, after the customer row. A customer on hold is
  * refused; one with a limit is refused when the net receivable, the other open orders and this
  * order pass it. An overdue amount never refuses (owner 2026-10-21, ADR-0101 #3): it only reminds,
- * and the refusal carries it for the message.
+ * and the refusal carries it for the message. The receivable is the balance on the sales'
+ * receivable account alone (role AR, 120101 — owner 2026-12-26, ADR-0408): a personal loan or an
+ * advance on another account is no part of a store's limit.
  */
 const CHUNK = 500;
+const RECEIVABLE_KEY = 'AR';
 
 @Injectable()
 export class CreditControlService implements CreditChecker {
@@ -29,7 +32,7 @@ export class CreditControlService implements CreditChecker {
 
   /**
    * The net receivable of many customers at once, without a lock (the till's customer feed,
-   * ADR-0109): open debit less open credit on the receivable accounts; zero for one without items.
+   * ADR-0109): open debit less open credit on account 120101; zero for one without items.
    */
   async netReceivables(customerIds: readonly number[]): Promise<Map<number, Decimal>> {
     const result = new Map<number, Decimal>();
@@ -45,6 +48,7 @@ export class CreditControlService implements CreditChecker {
       const rows = await this.reader.partyBalances(this.books.source(this.actor), {
         company,
         partyIds: [...customerOf.keys()],
+        postingKey: RECEIVABLE_KEY,
         limit: customerOf.size,
       });
       for (const row of rows) {
@@ -60,6 +64,7 @@ export class CreditControlService implements CreditChecker {
     const exposure = await this.reader.exposureInTx(tx, this.books.source(this.actor), {
       company: await this.books.company(),
       party: { system: BTO_SOURCE, ref: customerRef(customer.id) },
+      postingKey: RECEIVABLE_KEY,
     });
     const total = new Decimal(exposure.net).plus(input.openOrders).plus(input.amount);
     const refused = (reason: 'HOLD' | 'LIMIT', excess = new Decimal(0)) => ({
@@ -75,6 +80,6 @@ export class CreditControlService implements CreditChecker {
     if (customer.creditLimit !== null && total.gt(customer.creditLimit)) {
       return refused('LIMIT', total.minus(customer.creditLimit));
     }
-    return { ok: true };
+    return { ok: true, exposure: total };
   }
 }
