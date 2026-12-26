@@ -340,6 +340,29 @@ describe('who reviewed a receipt’s prices', () => {
     expect(await waiting(eggs)).toMatchObject({ purchasePrice: '500' });
   });
 
+  it('follows the same amount typed over a price per unit for another quantity', async () => {
+    // Flour typed per kilogram, corrected on the draft to 20 bags for the same money.
+    const flour = await product('RPW гурил 25кг');
+    const made = await http()
+      .post('/api/v1/receipts')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        supplierId: plain,
+        lines: [{ productUnitId: pcs(flour), enteredQty: '500', docUnitPrice: '2000' }],
+      })
+      .expect(201);
+    const draft = made.body as ReceiptJson;
+    await http()
+      .patch(`/api/v1/receipt-lines/${draft.lines[0]?.id}`)
+      .set(bearer(admin))
+      .send({ enteredQty: '20', docAmount: '1000000' })
+      .expect(200);
+    await postReceipt(app, admin, draft.id);
+    await costReceiptAsTyped(app, admin, draft.id);
+    expect(await waiting(flour)).toMatchObject({ purchasePrice: '50000' });
+  });
+
   it('never raises by itself a price a person set', async () => {
     const oil = await product('RPW тос');
     const doc = await receive(ruled, oil, '10', '1000');

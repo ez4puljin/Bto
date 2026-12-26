@@ -290,6 +290,41 @@ describe('a posted receipt’s edit prices its products again', () => {
     expect(await waiting(rice)).toMatchObject({ receiptId: posted.id, purchasePrice: '30000' });
   });
 
+  it('counts only the lines that stand in the receipts’ list', async () => {
+    const amount = async (id: number) => {
+      const page = (
+        await http()
+          .get('/api/v1/receipts')
+          .query({ supplierId: plain, limit: 200 })
+          .set(bearer(admin))
+          .expect(200)
+      ).body as { data: { id: number; netAmount: string | null }[] };
+      return page.data.find((row) => row.id === id)?.netAmount;
+    };
+    const tea = await product('RRP цай');
+    const coffee = await product('RRP кофе');
+    const posted = await receive(plain, [
+      { item: tea, qty: '100', price: '3000' },
+      { item: coffee, qty: '10', price: '500' },
+    ]);
+    expect(await amount(posted.id)).toBe('305000.00');
+    // The tea was typed per piece (the same money), then the coffee is taken out.
+    const fixed = await revise(posted.id, [
+      {
+        lineId: lineOf(posted, tea).id,
+        productUnitId: pcs(tea),
+        enteredQty: '10',
+        unitPrice: '30000',
+      },
+      { lineId: lineOf(posted, coffee).id, productUnitId: pcs(coffee), enteredQty: '10' },
+    ]);
+    expect(await amount(posted.id)).toBe('305000.00');
+    await revise(posted.id, [
+      { lineId: lineOf(fixed, tea).id, productUnitId: pcs(tea), enteredQty: '10' },
+    ]);
+    expect(await amount(posted.id)).toBe('300000.00');
+  });
+
   it('drops a removed product from the review and brings in an added one', async () => {
     const kept = await product('RRP үлдэх');
     const gone = await product('RRP хасагдах');

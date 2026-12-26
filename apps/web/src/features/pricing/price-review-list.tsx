@@ -12,7 +12,7 @@ import { formatUbDateTime } from '@/lib/dayjs';
 import { formatTugrik, markupPercent } from '@/lib/money';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
-import { type ReviewGroup, type ReviewItem } from './price-review-groups';
+import { receiptDeleted, type ReviewGroup, type ReviewItem } from './price-review-groups';
 
 /** Which prices are ticked, and how a tick changes them. */
 export interface ReviewPicks {
@@ -130,19 +130,26 @@ export function ReviewRow(props: {
 
 /** The receipt and the moment its price began to wait, for the list by product. */
 export function ReceiptCell(props: { row: ReviewItem }) {
+  const { t } = useTranslation();
   const { row } = props;
+  const number = row.receiptNumber ?? `#${row.receiptId}`;
+  const deleted = receiptDeleted(row);
   return (
     <TableCell className="whitespace-nowrap">
-      {row.receiptId !== null ? (
+      {row.receiptId === null ? null : deleted ? (
+        <span className="font-mono font-medium">{number}</span>
+      ) : (
         <Link
           to={`/inventory/receipts/${row.receiptId}`}
           className="font-mono font-medium text-primary underline-offset-4 hover:underline"
         >
-          {row.receiptNumber ?? `#${row.receiptId}`}
+          {number}
         </Link>
-      ) : null}
+      )}
       <span className="block text-xs text-muted-foreground">
-        {formatUbDateTime(Date.parse(row.createdAt))}
+        {deleted
+          ? t('pricing.reviews.receipts.deleted')
+          : formatUbDateTime(Date.parse(row.createdAt))}
       </span>
     </TableCell>
   );
@@ -257,6 +264,7 @@ export function ReviewsByReceipt(props: {
           const number =
             group.receiptNumber ??
             (group.receiptId === null ? t('pricing.reviews.receipts.none') : `#${group.receiptId}`);
+          const date = group.deleted ? t('pricing.reviews.receipts.deleted') : group.receiptDate;
           return (
             <Fragment key={group.key}>
               <TableRow
@@ -292,12 +300,14 @@ export function ReviewsByReceipt(props: {
                     {number}
                   </button>
                   {wide ? null : (
-                    <span className="block pl-5 text-xs text-muted-foreground">
-                      {group.receiptDate}
-                    </span>
+                    <span className="block pl-5 text-xs text-muted-foreground">{date}</span>
                   )}
                 </TableCell>
-                {wide ? <TableCell>{group.receiptDate}</TableCell> : null}
+                {wide ? (
+                  <TableCell className={group.deleted ? 'text-muted-foreground' : undefined}>
+                    {date}
+                  </TableCell>
+                ) : null}
                 <TableCell className="whitespace-normal">{group.supplierName}</TableCell>
                 <TableCell className="whitespace-normal">
                   {group.receivers.join(', ')}
@@ -373,14 +383,15 @@ function ReceiptProducts(props: {
   return (
     // As wide as the row above and never wider: its content does not stretch the list's columns.
     <div className={cn('w-0 min-w-full overflow-x-auto pb-2', layout !== 'narrow' && 'pl-6')}>
-      <table className="w-full text-sm">
+      {/* On a wide monitor the prices stay near the names they belong to. */}
+      <table className="w-full max-w-[84rem] text-sm">
         <thead>
           <tr>
             <th className="w-10" />
             <th className={cn(SUB_HEAD, 'w-full whitespace-normal')}>
               <span className="flex flex-wrap items-center gap-x-3">
                 {t('pricing.reviews.fields.product')}
-                {group.receiptId !== null ? (
+                {group.receiptId !== null && !group.deleted ? (
                   <Link
                     to={`/inventory/receipts/${group.receiptId}`}
                     className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline touch:min-h-11"

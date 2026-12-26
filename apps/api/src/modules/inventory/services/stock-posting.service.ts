@@ -1745,7 +1745,8 @@ export class StockPostingService implements OnModuleInit {
 
   /**
    * Each costed receipt's payable at its latest version (ADR-0099 #4): Σ over its priced lines of the
-   * delivery-note amount less the line's discount share. The receipt list's amount column.
+   * delivery-note amount less the line's discount share. The receipt list's amount column. A line an
+   * edit replaced or took out keeps its costings as history (ADR-0336) and counts no more.
    */
   async receiptPayables(
     docIds: readonly number[],
@@ -1763,10 +1764,12 @@ export class StockPostingService implements OnModuleInit {
         freeGoods: stockValuationAdjustments.freeGoods,
       })
       .from(stockValuationAdjustments)
+      .innerJoin(goodsReceiptLines, eq(goodsReceiptLines.id, stockValuationAdjustments.docLineId))
       .where(
         and(
           eq(stockValuationAdjustments.docType, 'GR'),
           inArray(stockValuationAdjustments.docId, [...docIds]),
+          isNull(goodsReceiptLines.supersededAt),
         ),
       )
       .orderBy(desc(stockValuationAdjustments.version));
