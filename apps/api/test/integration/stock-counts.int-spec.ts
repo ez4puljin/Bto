@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Decimal } from '@tugeel/shared/money';
 import { addDays, businessDate } from '@tugeel/shared/time';
@@ -1289,6 +1291,52 @@ describe('stock counts', () => {
       await setDate(counted.id, addDays(yesterday, -1)).expect(409);
     });
 
+    it('shows what an uncounted product held that day, and counts ticked ones as none', async () => {
+      const counted = await create({ scopeMode: 'ALL', balanceDate: yesterday });
+      await start(counter1, counted.id).expect(200);
+      await count(counter1, counted.id, beer, 'PCS', '10').expect(201);
+      const rowOf = async (product: ProductJson) => {
+        const sheet = (
+          await http().get(`${base}/${counted.id}/sheet`).set(bearer(admin)).expect(200)
+        ).body as { rows: { lineId: number; productId: number; [key: string]: unknown }[] };
+        const row = sheet.rows.find((line) => line.productId === product.id);
+        if (!row) throw new Error(`no row for ${product.sku}`);
+        return row;
+      };
+      // Yesterday's balance, not today's; no difference until it is counted.
+      const saltLine = await rowOf(salt);
+      expect(saltLine).toMatchObject({ expectedQty: '4', countedQty: null, differenceQty: null });
+      const juiceLine = await rowOf(juice);
+      expect(juiceLine).toMatchObject({ expectedQty: '1', countedQty: null });
+      const teaLine = await rowOf(tea);
+      const beerLine = await rowOf(beer);
+      const zero = (lineIds: number[], token = admin) =>
+        http().put(`${base}/${counted.id}/zero-uncounted`).set(bearer(token)).send({ lineIds });
+      const ids = [saltLine, juiceLine, beerLine].map((line) => line.lineId);
+      await zero(ids, keeper).expect(403);
+      await zero([]).expect(422);
+      // The beer waits on a counter's phone: it keeps its count.
+      expect((await zero(ids).expect(200)).body).toEqual({ changed: 2 });
+      expect(await rowOf(salt)).toMatchObject({
+        expectedQty: '4',
+        countedQty: '0',
+        differenceQty: '-4',
+        corrected: true,
+      });
+      expect(await rowOf(juice)).toMatchObject({
+        countedQty: '0',
+        differenceQty: '-1',
+      });
+      expect(await rowOf(tea)).toMatchObject({ countedQty: null });
+      await send(counter1, counted.id).expect(200);
+      expect(await rowOf(beer)).toMatchObject({ countedQty: '10' });
+      expect((await zero([teaLine.lineId, saltLine.lineId]).expect(200)).body).toEqual({
+        changed: 1,
+      });
+      await act(keeper, counted.id, 'cancel').expect(200);
+      await zero([teaLine.lineId]).expect(409);
+    });
+
     it('takes an uncounted product down by what it held that day', async () => {
       const colaNow = await onHand(cola.id);
       await http()
@@ -1314,54 +1362,161 @@ describe('stock counts', () => {
       await act(admin, counted.id, 'approve', { uncounted: 'ZERO' }).expect(200);
       // Four of the nine salts were there yesterday; today's five stay. The colas came today only.
       expect(await onHand(salt.id)).toBe('5.000');
-      expect(await onHand(beer.id)).toBe('17.000');
+      // The count before it left yesterday's balance at 9: ten beers are one more.
+      expect(await onHand(beer.id)).toBe('18.000');
       expect(await onHand(cola.id)).toBe(colaNow);
     });
 
-    it('shows what an uncounted product held that day, and counts ticked ones as none', async () => {
-      const counted = await create({ scopeMode: 'ALL', balanceDate: yesterday });
-      await start(counter1, counted.id).expect(200);
-      await count(counter1, counted.id, beer, 'PCS', '10').expect(201);
-      const rowOf = async (product: ProductJson) => {
-        const sheet = (
-          await http().get(`${base}/${counted.id}/sheet`).set(bearer(admin)).expect(200)
-        ).body as { rows: { lineId: number; productId: number; [key: string]: unknown }[] };
-        const row = sheet.rows.find((line) => line.productId === product.id);
-        if (!row) throw new Error(`no row for ${product.sku}`);
-        return row;
+    describe('posts on its own day (ADR-0407)', () => {
+      const days = async (id: number) =>
+        (
+          await sql.query<{ source: string; day: string }>(
+            `SELECT 'ledger' AS source, effective_date::text AS day FROM stock_ledger
+              WHERE doc_type = 'ST' AND doc_id = $1
+             UNION SELECT 'count', effective_date::text FROM stocktakes WHERE id = $1
+             UNION SELECT 'document', d.accounting_date::text FROM fin.documents d
+              WHERE d.source_doc_type = 'STOCK' AND d.source_doc_id LIKE 'ST:' || $1 || ':%'
+             UNION SELECT 'entry', e.entry_date::text FROM fin.documents d
+              JOIN fin.journal_entries e ON e.company_id = d.company_id AND e.document_id = d.id
+              WHERE d.source_doc_type = 'STOCK' AND d.source_doc_id LIKE 'ST:' || $1 || ':%'
+             ORDER BY 1, 2`,
+            [id],
+          )
+        ).rows.map((row) => `${row.source} ${row.day}`);
+      const onDay = (day: string) =>
+        ['count', 'document', 'entry', 'ledger'].map((source) => `${source} ${day}`);
+      const counted = async (product: ProductJson, qty: string, balanceDate: string) => {
+        const made = await create({ scopeMode: 'SCANNED', balanceDate });
+        await start(counter1, made.id).expect(200);
+        await count(counter1, made.id, product, 'PCS', qty).expect(201);
+        await send(counter1, made.id).expect(200);
+        await act(keeper, made.id, 'close').expect(200);
+        return made.id;
       };
-      // Yesterday's balance, not today's; no difference until it is counted.
-      const saltLine = await rowOf(salt);
-      expect(saltLine).toMatchObject({ expectedQty: '4', countedQty: null, differenceQty: null });
-      const juiceLine = await rowOf(juice);
-      expect(juiceLine).toMatchObject({ expectedQty: '-3', countedQty: null });
-      const teaLine = await rowOf(tea);
-      const beerLine = await rowOf(beer);
-      const zero = (lineIds: number[], token = admin) =>
-        http().put(`${base}/${counted.id}/zero-uncounted`).set(bearer(token)).send({ lineIds });
-      const ids = [saltLine, juiceLine, beerLine].map((line) => line.lineId);
-      await zero(ids, keeper).expect(403);
-      await zero([]).expect(422);
-      // The beer waits on a counter's phone: it keeps its count.
-      expect((await zero(ids).expect(200)).body).toEqual({ changed: 2 });
-      expect(await rowOf(salt)).toMatchObject({
-        expectedQty: '4',
-        countedQty: '0',
-        differenceQty: '-4',
-        corrected: true,
+      const approve = (id: number) => act(admin, id, 'approve', { uncounted: 'LEAVE' });
+      const dayBefore = addDays(yesterday, -1);
+      let mint: ProductJson;
+      let soap: ProductJson;
+
+      beforeAll(async () => {
+        const catalog = catalogApi(app, admin);
+        const categoryId = await catalog.category('Өдрийн ТО');
+        const baseUomId = await catalog.uomId('PCS');
+        mint = await catalog.product({ sku: '8921', name: 'Гаа ТО', categoryId, baseUomId });
+        soap = await catalog.product({ sku: '8922', name: 'Саван ТО', categoryId, baseUomId });
+        for (const product of [mint, soap]) {
+          await inventoryApi(app, admin).setHome(product.id, wh.id);
+          await receive(product, '10', '10000');
+        }
       });
-      expect(await rowOf(juice)).toMatchObject({
-        countedQty: '0',
-        differenceQty: '3',
+
+      it('carries its difference into a later open count, not into its difference twice', async () => {
+        const later = await counted(mint, '9', yesterday);
+        const before = await lineOf(later, mint);
+        const earlier = await counted(mint, '2', dayBefore);
+        expect(await lineOf(earlier, mint)).toMatchObject({ expectedQty: '0' });
+        const held = Number(await onHand(mint.id));
+        await approve(earlier).expect(200);
+        expect(await days(earlier)).toEqual(onDay(dayBefore));
+        const after = await lineOf(later, mint);
+        expect(Number(after.expectedQty) - Number(before.expectedQty)).toBe(2);
+        // What its day's balance is now, worked out anew, says the same.
+        await setDate(later, yesterday).expect(200);
+        expect(await lineOf(later, mint)).toMatchObject({ expectedQty: after.expectedQty });
+        await approve(later).expect(200);
+        expect(await days(later)).toEqual(onDay(yesterday));
+        // The later count is the last word on yesterday: today's movements stay on top of its 9.
+        expect(Number(await onHand(mint.id)) - held).toBe(9 - Number(before.expectedQty));
+
+        // An earlier day's count of the same product may not correct the stock again.
+        const late = await counted(mint, '1', dayBefore);
+        expect((await approve(late).expect(409)).body).toMatchObject({
+          code: 'COUNT_LATER_POSTED',
+        });
+        await act(admin, late, 'cancel').expect(200);
       });
-      expect(await rowOf(tea)).toMatchObject({ countedQty: null });
-      await send(counter1, counted.id).expect(200);
-      expect(await rowOf(beer)).toMatchObject({ countedQty: '10' });
-      expect((await zero([teaLine.lineId, saltLine.lineId]).expect(200)).body).toEqual({
-        changed: 1,
+
+      it('moves a count posted before the decision to its day (migration 0254)', async () => {
+        const id = await counted(soap, '3', dayBefore);
+        const open = await counted(soap, '8', yesterday);
+        const before = await lineOf(open, soap);
+        await approve(id).expect(200);
+        const settled = await lineOf(open, soap);
+        const change = Number(settled.expectedQty) - Number(before.expectedQty);
+        expect(change).not.toBe(0);
+        const file = readFileSync(
+          join(__dirname, '../../src/db/migrations/0254_count_posted_on_its_day.sql'),
+          'utf8',
+        );
+        const sameMonth = dayBefore.slice(0, 7) === businessDate().slice(0, 7);
+        const owner = await connectAs('admin');
+        try {
+          // As it stood before: dated today, the open count without the difference.
+          for (const [table, trigger] of [
+            ['stock_ledger', 'stock_ledger_no_update_delete'],
+            ['fin.documents', 'documents_append_only'],
+            ['fin.journal_entries', 'journal_entries_append_only'],
+          ]) {
+            await owner.query(`ALTER TABLE ${table} DISABLE TRIGGER ${trigger}`);
+          }
+          const today = businessDate();
+          await owner.query(
+            `UPDATE stock_ledger SET effective_date = $1 WHERE doc_type = 'ST' AND doc_id = $2`,
+            [today, id],
+          );
+          await owner.query(
+            `UPDATE fin.journal_entries e SET entry_date = $1 FROM fin.documents d
+              WHERE e.company_id = d.company_id AND e.document_id = d.id
+                AND d.source_doc_type = 'STOCK' AND d.source_doc_id LIKE 'ST:' || $2::text || ':%'`,
+            [today, id],
+          );
+          await owner.query(
+            `UPDATE fin.documents SET document_date = $1, accounting_date = $1
+              WHERE source_doc_type = 'STOCK' AND source_doc_id LIKE 'ST:' || $2::text || ':%'`,
+            [today, id],
+          );
+          await owner.query('UPDATE stocktakes SET effective_date = $1 WHERE id = $2', [today, id]);
+          await owner.query(
+            'UPDATE stock_count_lines SET expected_qty = expected_qty - $1 WHERE stocktake_id = $2',
+            [change, open],
+          );
+          for (const [table, trigger] of [
+            ['stock_ledger', 'stock_ledger_no_update_delete'],
+            ['fin.documents', 'documents_append_only'],
+            ['fin.journal_entries', 'journal_entries_append_only'],
+          ]) {
+            await owner.query(`ALTER TABLE ${table} ENABLE TRIGGER ${trigger}`);
+          }
+          const migrator = await connectAs('migrator');
+          try {
+            await migrator.query(file);
+            // Run twice, it finds nothing left to move.
+            await migrator.query(file);
+          } finally {
+            await migrator.end();
+          }
+          await expect(
+            owner.query(
+              `UPDATE stock_ledger SET effective_date = effective_date WHERE doc_id = $1`,
+              [id],
+            ),
+          ).rejects.toThrow(/append-only|not allowed/);
+        } finally {
+          await owner.end();
+        }
+        if (!sameMonth) {
+          expect(await days(id)).toEqual(onDay(businessDate()));
+          return;
+        }
+        expect(await days(id)).toEqual(onDay(dayBefore));
+        expect(await lineOf(open, soap)).toMatchObject({ expectedQty: settled.expectedQty });
+        const history = (await http().get(`${base}/${id}/history`).set(bearer(keeper)).expect(200))
+          .body as { events: { kind: string; from: string | null; to: string | null }[] };
+        expect(history.events.filter((event) => event.kind === 'POSTED_DATE')).toEqual([
+          expect.objectContaining({ from: businessDate(), to: dayBefore }),
+        ]);
+        await act(admin, open, 'cancel').expect(200);
       });
-      await act(keeper, counted.id, 'cancel').expect(200);
-      await zero([teaLine.lineId]).expect(409);
     });
   });
 });

@@ -886,6 +886,8 @@ const HISTORY_KINDS = [
   'CANCELLED',
   'REFRESHED',
   'BALANCE_DATE',
+  'POSTED_DATE',
+  'EARLIER_COUNT',
   'OTHER',
 ] as const;
 
