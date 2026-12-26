@@ -12,6 +12,7 @@ import {
   liveBoard,
   numberOf,
   OFFICE_ME,
+  orderOf,
   PIPELINE,
   stage,
 } from '@/test/sales-fixtures';
@@ -79,13 +80,15 @@ async function openBoard({
   pipeline = SELLING,
   cards = BOARD,
   extra = {},
+  me = OFFICE_ME,
 }: {
   pipeline?: Schemas['SalesPipeline'];
   cards?: Schemas['SalesStageCards'][];
   extra?: Record<string, Handler>;
+  me?: typeof OFFICE_ME;
 } = {}) {
   const board = liveBoard(pipeline, cards);
-  const fetchMock = signedIn(OFFICE_ME, boardRoutes({ ...board.routes, ...extra }));
+  const fetchMock = signedIn(me, boardRoutes({ ...board.routes, ...extra }));
   renderApp('/sales/boards', fetchMock);
   await screen.findByRole('region', { name: 'ХТ Захиалга' });
   await screen.findAllByRole('article');
@@ -340,6 +343,144 @@ describe('several cards at once (ADR-0404)', () => {
     expect(board.on(1)).toHaveLength(3);
     // One printout, as from their bar.
     await waitFor(() => expect(printer.printed).toHaveLength(1));
+  });
+});
+
+describe('a batch on the board (ADR-0280)', () => {
+  let printer: ReturnType<typeof stubPrinter>;
+  beforeEach(() => {
+    printer = stubPrinter();
+  });
+  afterEach(() => printer.restore());
+
+  it('opens its orders, lets one out, and is sold as one', async () => {
+    const cards = [31, 33].map((id) =>
+      cardOf(id, {
+        status: 'PACKED',
+        total: '20000',
+        batchId: 77,
+        picks: [part(1, 'Төв агуулах', 'DONE')],
+      }),
+    );
+    const batch: Schemas['SalesBatch'] = {
+      id: 77,
+      pipelineId: 10,
+      pipelineName: null,
+      stageId: 4,
+      stageName: null,
+      createdByName: null,
+      createdAt: '2026-12-26T06:00:00Z',
+      dissolvedAt: null,
+      orders: [],
+      warehouses: [],
+    };
+    const { fetchMock, user } = await openBoard({
+      cards: columns({ 3: cards }),
+      extra: {
+        ...Object.fromEntries(
+          cards.map((card) => [`GET /api/v1/sales-orders/${card.id}`, () => json(orderOf(card))]),
+        ),
+        'POST /api/v1/sales-batches/77/remove': () => json(batch),
+        'POST /api/v1/sales-batches/77/move': () =>
+          json({ batch, print: ['DELIVERY_NOTE'], orderIds: [31, 33] }),
+      },
+    });
+    const name = text(mn.sales.batch.title, { id: 77 });
+    const shown = () => within(screen.getByRole('article', { name }));
+    await user.click(
+      shown().getByRole('button', { name: `${mn.sales.batch.remove}: ${numberOf(31)}` }),
+    );
+    const removals = () => calls(fetchMock, 'POST', '/api/v1/sales-batches/77/remove');
+    await waitFor(() => expect(removals()).toHaveLength(1));
+    expect(await bodyOf(removals()[0])).toEqual({ orderId: 31 });
+    // The cross stands on a row that opens its order: it does only its own.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(shown().getByRole('button', { name: numberOf(33) }));
+    await screen.findByRole('dialog', { name: numberOf(33) });
+    await user.click(screen.getByRole('button', { name: mn.common.close }));
+
+    await user.click(
+      shown().getByRole('button', {
+        name: text(boards.next.label, { stage: 'Баримт хэвлэх', name }),
+      }),
+    );
+    const asked = await screen.findByRole('dialog', { name: boards.sell.SALE.title });
+    await user.click(within(asked).getByRole('button', { name: boards.sell.SALE.confirmPrint }));
+    const moves = () => calls(fetchMock, 'POST', '/api/v1/sales-batches/77/move');
+    await waitFor(() => expect(moves()).toHaveLength(1));
+    expect(await bodyOf(moves()[0])).toEqual({ stageId: 4, fromStageId: 3 });
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+  });
+});
+
+describe('a draft and the stage that confirms orders (ADR-0129, 2026-12-26)', () => {
+  const pipeline: Schemas['SalesPipeline'] = {
+    ...SELLING,
+    stages: [
+      stage(1, 'ХТ Захиалга'),
+      stage(2, 'Нярав хяналт', { action: 'CONFIRM' }),
+      stage(3, 'Бэлдэх захиалга'),
+      stage(4, 'Бэлдсэн захиалга', { action: 'PICK' }),
+      stage(5, 'Баримт хэвлэх', { action: 'SALE' }),
+    ],
+  };
+  const debt = { amount: '250000', oldestDueDate: '2026-10-01' };
+  const lead = {
+    ...OFFICE_ME,
+    permissions: [...OFFICE_ME.permissions, 'sales.orders.moveAny' as const],
+  };
+  const open = (me = lead) =>
+    openBoard({
+      me,
+      pipeline,
+      cards: columns({
+        1: [cardOf(12, { customerOverdue: debt }), cardOf(11)],
+        4: [cardOf(41)],
+      }),
+    });
+
+  it('is confirmed past that stage: reminded of a debt, not taken back', async () => {
+    const { board, user } = await open();
+    await user.click(screen.getByRole('button', { name: `${boards.move}: ${numberOf(12)}` }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Бэлдэх захиалга' }));
+    await screen.findByText(text(boards.moved, { number: numberOf(12), stage: 'Бэлдэх захиалга' }));
+    expect(board.on(3)).toEqual([numberOf(12)]);
+    expect(
+      screen.getByText(text(mn.sales.overdue.confirmed, { amount: '250,000₮' })),
+    ).toBeInTheDocument();
+    // Its goods are reserved now: that is more than a card's place.
+    expect(screen.queryByRole('button', { name: boards.takeBack })).toBeNull();
+  });
+
+  it('goes back to be confirmed from the stage before the sale', async () => {
+    const { board, user } = await open();
+    const why = text(boards.next.unconfirmed, { stage: 'Нярав хяналт' });
+    expect(screen.queryByRole('button', { name: nextButton('Баримт хэвлэх', 41) })).toBeNull();
+    await user.click(
+      screen.getByRole('button', { name: `${nextButton('Нярав хяналт', 41)}. ${why}` }),
+    );
+    await waitFor(() => expect(board.on(2)).toEqual([numberOf(41)]));
+    // Confirmed, it goes on as any other.
+    expect(
+      await screen.findByRole('button', { name: nextButton('Бэлдэх захиалга', 41) }),
+    ).toBeEnabled();
+  });
+
+  it('goes back from the bar of the ticked cards too', async () => {
+    const { board, user } = await open();
+    await user.click(screen.getByRole('checkbox', { name: tickOf(41) }));
+    const bar = screen.getByRole('region', { name: mn.common.selection });
+    await user.click(within(bar).getByRole('button', { name: 'Нярав хяналт' }));
+    await waitFor(() => expect(board.on(2)).toEqual([numberOf(41)]));
+  });
+
+  it('only waits there for who may not jump stages', async () => {
+    await open(OFFICE_ME);
+    expect(
+      screen.getByRole('button', {
+        name: `${nextButton('Баримт хэвлэх', 41)}. ${boards.next.notPrepared}`,
+      }),
+    ).toBeDisabled();
   });
 });
 

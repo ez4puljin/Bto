@@ -55,6 +55,7 @@ const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"
 export function BatchCard({
   id,
   cards,
+  stage,
   next,
   targets,
   moving,
@@ -71,6 +72,8 @@ export function BatchCard({
 }: {
   id: number;
   cards: OrderCard[];
+  /** The stage it stands on. */
+  stage: SalesStage;
   /** The stage after its own; the two VAT ones side by side; empty where it may not go on. */
   next: readonly SalesStage[];
   targets: readonly SalesStage[];
@@ -194,43 +197,44 @@ export function BatchCard({
       </div>
       <ul className="mt-1 divide-y divide-border/60 rounded-md border border-border/70">
         {cards.map((card) => (
-          <li key={card.id} className="flex items-start gap-1 px-2 py-1.5">
-            <button
-              type="button"
-              className="min-w-0 flex-1 text-left outline-none"
-              onClick={(event: MouseEvent) => {
-                event.stopPropagation();
-                onOpen(card.id);
-              }}
-            >
-              <span className="flex flex-wrap items-center gap-x-1.5">
-                <span className="font-mono text-xs font-medium underline-offset-4 hover:underline">
-                  {card.number ?? t('sales.order.draftNo', { id: card.id })}
-                </span>
-                <OrderStatusBadge status={card.status} />
-              </span>
-              <span className="block text-xs leading-snug break-words">
-                <span className="font-medium">{card.customerName}</span>
-                {card.createdByName ? (
-                  <span className="text-muted-foreground">{` · ${card.createdByName}`}</span>
+          <li key={card.id} className="relative px-2 py-1 text-xs hover:bg-accent/50">
+            <div className="flex flex-wrap items-center gap-x-1">
+              {/* The number opens the order; the whole row is its reach. */}
+              <button
+                type="button"
+                className="font-mono font-medium underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                onClick={() => onOpen(card.id)}
+              >
+                {card.number ?? t('sales.order.draftNo', { id: card.id })}
+              </button>
+              <span className="ml-auto flex items-center gap-1">
+                {card.total !== null ? (
+                  <span className="font-mono">{formatTugrik(card.total)}</span>
+                ) : null}
+                {canAdd ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="relative -my-1 -mr-1 size-6 text-muted-foreground"
+                    aria-label={`${t('sales.batch.remove')}: ${card.number ?? card.id}`}
+                    title={t('sales.batch.remove')}
+                    onClick={() => onRemove(card.id)}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
                 ) : null}
               </span>
-            </button>
-            {card.total !== null ? (
-              <span className="shrink-0 font-mono text-xs">{formatTugrik(card.total)}</span>
-            ) : null}
-            {canAdd ? (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="-my-0.5 size-6 shrink-0 text-muted-foreground"
-                aria-label={`${t('sales.batch.remove')}: ${card.number ?? card.id}`}
-                title={t('sales.batch.remove')}
-                onClick={() => onRemove(card.id)}
-              >
-                <X className="size-3.5" />
-              </Button>
-            ) : null}
+            </div>
+            {/* The names take the row's whole width: beside the total they wrapped line by line. */}
+            <p className="leading-snug break-words">
+              <span className="mr-1 inline-block align-middle *:data-[slot=badge]:h-4.5 *:data-[slot=badge]:px-1.5">
+                <OrderStatusBadge status={card.status} />
+              </span>
+              <span className="font-medium">{card.customerName}</span>
+              {card.createdByName ? (
+                <span className="text-muted-foreground">{` · ${card.createdByName}`}</span>
+              ) : null}
+            </p>
           </li>
         ))}
       </ul>
@@ -290,7 +294,8 @@ export function BatchCard({
         className="mt-2"
         name={title}
         orders={cards}
-        stages={next.filter((stage) => !asksOrganization(stage))}
+        from={stage}
+        stages={next.filter((entry) => !asksOrganization(entry))}
         disabled={moving}
         onMove={onNext}
       />

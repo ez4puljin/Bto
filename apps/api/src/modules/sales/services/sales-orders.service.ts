@@ -1442,8 +1442,9 @@ export class SalesOrdersService implements OnModuleInit {
   /**
    * Moves a card to a stage of its pipeline (ADR-0056 #3) and runs the stage's action in the same
    * transaction: CONFIRM submits a draft, PICK starts picking, SALE issues a picked order's stock,
-   * TRANSFER moves it into the pipeline's store (ADR-0125), CANCEL cancels with the reason. The order, then the pipeline and the stage FOR SHARE (ADR-0057
-   * #4). Returns the documents the stage prints.
+   * TRANSFER moves it into the pipeline's store (ADR-0125), CANCEL cancels with the reason. A draft
+   * that passes the CONFIRM stage is submitted on the way (ADR-0129 amended 2026-12-26). The order,
+   * then the pipeline and the stage FOR SHARE (ADR-0057 #4). Returns the documents the stage prints.
    */
   async move(ctx: AuthContext, id: number, input: MoveInput): Promise<MoveResult> {
     const print = await inTransaction(this.db, (tx) => this.moveInTx(tx, ctx, id, input));
@@ -1476,7 +1477,11 @@ export class SalesOrdersService implements OnModuleInit {
           expected: 'NOT_ARCHIVED',
         });
       }
-      const { pipeline, stage, rights } = await this.pipelines.stageFor(ctx, tx, input.stageId);
+      const { pipeline, stage, rights, access } = await this.pipelines.stageFor(
+        ctx,
+        tx,
+        input.stageId,
+      );
       await this.assertCardSeen(tx, order, pipeline.stages, stage, input.fromStageId ?? null);
       // ADR-0129: a card moves one stage at a time (a CANCEL stage from anywhere); only the holder
       // of sales.orders.moveAny jumps stages or takes the card into another pipeline.
@@ -1573,6 +1578,27 @@ export class SalesOrdersService implements OnModuleInit {
       ) {
         const done = await this.picks.doneWarehousesInTx(tx, id);
         await this.picks.reopenInTx(tx, ctx, order, [...done]);
+      }
+      // A draft taken past the stage that confirms it is confirmed on the way (ADR-0129 amended
+      // 2026-12-26), by whoever may stop there: left a draft, its goods were reserved for nobody and
+      // no warehouse could prepare it, which came out an hour later at the sale. A selling stage
+      // still refuses it below.
+      if (order.status === 'DRAFT' && (stage.action === 'NONE' || stage.action === 'PICK')) {
+        const confirming = pipeline.stages.findLast(
+          (entry) =>
+            entry.archivedAt === null &&
+            entry.action === 'CONFIRM' &&
+            entry.position < stage.position,
+        );
+        if (confirming) {
+          if (!access.stageRights(pipeline, confirming).move) {
+            throw new AppError('FORBIDDEN', 'the stage does not let this role move cards into it', {
+              stageId: confirming.id,
+            });
+          }
+          await this.submitInTx(tx, ctx, order);
+          order.status = 'CONFIRMED';
+        }
       }
       switch (stage.action) {
         case 'CONFIRM':

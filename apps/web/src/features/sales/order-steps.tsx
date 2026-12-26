@@ -95,7 +95,8 @@ export function OrderNextStage({
       className="[&_button]:min-h-9 [&_button]:px-3.5"
       name={order.number ?? t('sales.order.draftNo', { id: order.id })}
       orders={[order]}
-      stages={nextStages(live, from, moveAny)}
+      from={from}
+      stages={nextStages(live, from, moveAny, order.status === 'DRAFT')}
       disabled={blocked || mover.moving.has(order.id)}
       onMove={(to) =>
         mover.start({ orders: [orderOfDetail(order)], to, from, live, oneStep: true })

@@ -1,6 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
 import { PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
-import { ArrowRight, ArrowRightLeft, LoaderCircle, Printer } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, LoaderCircle, Printer, Undo2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { FloatingBar, SelectionBar } from '@/components/selection-bar';
 import { Button } from '@/components/ui/button';
@@ -99,16 +99,23 @@ export function TickedBar({
       ) : null}
       {next.filter(together).map((stage) => {
         const ready = readyFor(stage).length > 0;
+        const back = stage.position < from.position;
+        const Icon = back ? Undo2 : printsOnArrival(stage) ? Printer : ArrowRight;
+        const hint = back
+          ? t('sales.boards.next.unconfirmed', { stage: stage.name })
+          : ready
+            ? undefined
+            : t('sales.boards.ticked.noneReady');
         return (
           // The hint stands on the wrapper: a disabled button answers no pointer.
-          <span key={stage.id} title={ready ? undefined : t('sales.boards.ticked.noneReady')}>
+          <span key={stage.id} title={hint}>
             <Button
               size="sm"
               className={issuesStock(stage) ? 'bg-success hover:bg-success/90' : undefined}
               disabled={!ready}
               onClick={() => move(stage)}
             >
-              {printsOnArrival(stage) ? <Printer /> : <ArrowRight />}
+              <Icon />
               {stage.name}
             </Button>
           </span>

@@ -48,7 +48,7 @@ Measured on the live boards from 2026-12-21 to 12-26 (728 orders, 4,709 moves by
 
 **Negative.** The print dialog holds the board while it is open. Sales still go one after another, about a second each; the bar counts them.
 
-**Follow-ups.** Measure the moves again after a week. «Нярав хяналт» is a pass-through (93–100 % leave it within a minute, by the same person): whether it is needed is the owner's question.
+**Follow-ups.** Measure the moves again after a week. «Нярав хяналт» is a pass-through (93–100 % leave it within a minute, by the same person): whether it is needed is the owner's question. A draft taken past it is reserved on the way since the same day (ADR-0129 amended 2026-12-26).
 
 ## Related
 

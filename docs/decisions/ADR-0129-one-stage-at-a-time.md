@@ -38,3 +38,10 @@ Owner («Баримт хэвлэх»-ийг огт очоогүй баримты
 
 An order that is neither sold (DELIVERED, INVOICED, CLOSED) nor CANCELLED is refused a stage that stands after a live SALE or TRANSFER stage of the target pipeline: 409 `SALE_STAGE_SKIPPED` with `params { sale, to }`. It holds for every caller, the admin and `sales.orders.moveAny` included. A SALE, TRANSFER or CANCEL stage is never refused by this rule, and a card already standing past the selling stage unsold still moves back or into the selling stage.
 
+## Amended 2026-12-26: a draft that passes the confirming stage is confirmed on the way
+
+Seen on the live boards on 2026-12-26 (747 orders since 12-21): 16 orders were taken over the stage that confirms them («Нярав хяналт») while still drafts, fourteen of them in groups straight to «Бэлдэх падаан хэвлэх» to print sooner. Nothing was reserved for them and no warehouse could confirm a count; it came out at the sale, which refuses a draft, after a median of 56 minutes. Each then went back to be confirmed and through the stages again: six to eight more moves and a second print. Three were still standing there. ADR-0404 lets many ticked cards change stage together, which makes the same slip easier.
+
+A DRAFT moved into a plain or a PICK stage that stands after a live CONFIRM stage of the target pipeline is submitted first — priced, credit-checked and reserved as on that stage — in the same transaction (with several, the last one before the target). Whoever moves it must hold that stage's MOVE right (403 `FORBIDDEN`, `params.stageId`), and what refuses an order there (an inactive customer, a line without a price …) refuses the whole move. A pipeline without a CONFIRM stage before the target keeps its drafts. A SALE or TRANSFER stage refuses a draft as before, and a CANCEL stage confirms nothing.
+
+On the board such a move is not taken back with «Буцаах», since goods were reserved by it, and it reminds of the customer's overdue debt as a confirmation does. A draft already standing right before the sale is offered the confirming stage behind it instead of a grey sale button.

@@ -1218,6 +1218,118 @@ describe('sales boards', () => {
     await orders.cancel(draft.id, 'Тест').expect(200);
   });
 
+  it('confirms a draft taken past the confirming stage on the way (ADR-0129, 2026-12-26)', async () => {
+    const own = (
+      await api(admin)
+        .createPipeline({
+          boardId,
+          name: 'Алгасах',
+          visibility: 'PUBLIC',
+          ownOrdersOnly: false,
+          roles: NO_ROLES,
+          stages: [
+            stageBody('Захиалга', 'NONE'),
+            stageBody('Нярав', 'CONFIRM', { roles: { ...ROLES, MOVE: [roleIds.office] } }),
+            stageBody('Хэвлэх', 'NONE', { printPickList: true }),
+            stageBody('Бэлдэх', 'PICK'),
+            stageBody('Борлуулалт', 'SALE'),
+            stageBody('Цуцалсан', 'CANCEL'),
+          ],
+        })
+        .expect(201)
+    ).body as PipelineJson;
+    const orders = salesApi(app, office);
+    const draft = (customerId = shop.id) =>
+      orders.draft(
+        orderBody(customerId, [{ productUnitId: pcs(water), qty: '1' }], { pipelineId: own.id }),
+      );
+    const reserved = async () => new Decimal((await stockOf(water.id))[0]?.reserved ?? '0');
+    const before = await reserved();
+
+    // Over «Нярав» to the stage that prints: priced, reserved and given to the warehouse at once.
+    const printed = await draft();
+    const moved = (await api(admin).move(printed.id, stage('Хэвлэх', own).id).expect(200)).body as {
+      order: OrderJson & { picks: { warehouseId: number; status: string }[] };
+      print: string[];
+    };
+    expect(moved.print).toEqual(['PICK_LIST']);
+    expect(moved.order).toMatchObject({ status: 'CONFIRMED', stageName: 'Хэвлэх', total: '500' });
+    expect(moved.order.picks).toEqual([
+      expect.objectContaining({ warehouseId: wh.id, status: 'OPEN' }),
+    ]);
+    expect(moved.order.events.map((event) => event.toStatus)).toEqual([
+      'DRAFT',
+      'SUBMITTED',
+      'CONFIRMED',
+    ]);
+    // One move is told, not a stop that nobody made.
+    expect(moved.order.moves.at(-1)).toMatchObject({
+      fromStageName: 'Захиалга',
+      toStageName: 'Хэвлэх',
+    });
+    expect((await reserved()).minus(before).toFixed()).toBe('1');
+    // Over «Нярав» and «Хэвлэх» to the picking: confirmed first, then being picked.
+    const picking = await draft();
+    await api(admin).move(picking.id, stage('Бэлдэх', own).id).expect(200);
+    expect((await orders.get(picking.id)).events.map((event) => event.toStatus)).toEqual([
+      'DRAFT',
+      'SUBMITTED',
+      'CONFIRMED',
+      'PICKING',
+    ]);
+
+    // What refuses the confirmation refuses the move: the card stays a draft where it stood.
+    const closed = await partnersApi(app, admin).customer({ name: 'Хаагдсан дэлгүүр' });
+    const refused = await draft(closed.id);
+    await http()
+      .patch(`/api/v1/customers/${closed.id}`)
+      .set(bearer(admin))
+      .send({ status: 'INACTIVE' })
+      .expect(200);
+    expect(
+      ((await api(admin).move(refused.id, stage('Хэвлэх', own).id).expect(409)).body as ProblemJson)
+        .code,
+    ).toBe('CUSTOMER_INACTIVE');
+    expect(await orders.get(refused.id)).toMatchObject({ status: 'DRAFT', stageName: 'Захиалга' });
+    // Cancelling confirms nothing, and a sale still wants the goods prepared.
+    expect(
+      (
+        (await api(admin).move(refused.id, stage('Борлуулалт', own).id).expect(409)).body as {
+          code: string;
+        }
+      ).code,
+    ).toBe('ORDER_STATE_INVALID');
+    await api(admin).move(refused.id, stage('Цуцалсан', own).id, 'Тест').expect(200);
+    expect((await orders.get(refused.id)).events.map((event) => event.toStatus)).toEqual([
+      'DRAFT',
+      'CANCELLED',
+    ]);
+
+    // Who may not stop at «Нярав» may not go past it with a draft, the right to jump or not.
+    const held = await draft();
+    await sql.query(
+      `INSERT INTO role_permissions (role_id, permission_code)
+       SELECT $1, code FROM unnest(ARRAY['sales.orders.moveAny', 'sales.orders.manage']) AS code
+       ON CONFLICT DO NOTHING`,
+      [roleIds.warehouse],
+    );
+    try {
+      await api(picker).move(held.id, stage('Хэвлэх', own).id).expect(403);
+      expect((await orders.get(held.id)).status).toBe('DRAFT');
+      // Confirmed by the office, it goes on for them too.
+      await api(office).move(held.id, stage('Нярав', own).id).expect(200);
+      await api(picker).move(held.id, stage('Бэлдэх', own).id).expect(200);
+    } finally {
+      await sql.query(
+        `DELETE FROM role_permissions
+          WHERE role_id = $1 AND permission_code IN ('sales.orders.moveAny', 'sales.orders.manage')`,
+        [roleIds.warehouse],
+      );
+    }
+    for (const id of [printed.id, picking.id, held.id]) await orders.cancel(id, 'Тест').expect(200);
+    expect((await reserved()).toFixed()).toBe(before.toFixed());
+  });
+
   it('counts the unfinished orders of each board for whoever sees it (ADR-0404)', async () => {
     const openIn = async (token: string) => {
       const counts = (
