@@ -1,6 +1,6 @@
 # ADR-0406 — POS city tax and replacement receipts
 
-Status: Proposed, 2026-12-26
+Status: Accepted, 2026-12-26 (owner: «системд гарга»)
 
 ## Context
 
@@ -28,6 +28,12 @@ An original unissued B2B sale may be retried for the preceding month on days
 1 through 7 in Ulaanbaatar after a supervisor checks its status. A partial
 refund references the issued receipt by inactiveId and omits backdating.
 Full refunds retain cancellation. Unknown outcomes require reconciliation.
+
+A citizen's receipt paid by one terminal charge carries the terminal number,
+the RRN and the masked card number in payments[].data (architecture §5.5). A
+raw card number is never sent. The details are optional: when PosAPI refuses
+the receipt, the till sends it once more without them, so a card buyer is
+never left without a receipt.
 
 ## Rollout
 
