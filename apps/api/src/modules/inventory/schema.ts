@@ -1546,6 +1546,14 @@ export const stocktakes = pgTable(
     showStock: boolean('show_stock').notNull().default(false),
     /** Every entry from a phone comes with a short clip of the product being counted (ADR-0282). */
     requireVideo: boolean('require_video').notNull().default(false),
+    /**
+     * The day whose closing balance the counted quantities are compared with (ADR-0405); NULL: each
+     * product's stock when it was first counted. `balance_refresh_id` is the count's newest refresh
+     * when the day was set: what refreshes took until then is no longer inside the expected
+     * quantities.
+     */
+    balanceDate: date('balance_date', { mode: 'string' }),
+    balanceRefreshId: ref('balance_refresh_id'),
     /** Where the surplus and the shortage go unless a line says otherwise (ADR-0176 #7). */
     surplusAccountCode: text('surplus_account_code'),
     surplusPartyKind: text('surplus_party_kind', { enum: COUNT_PARTY_KINDS }),
@@ -1682,8 +1690,9 @@ export const stocktakeLines = pgTable(
 
 /**
  * A product count's lines (ADR-0176): one per product. `expected_qty` is the warehouse's on-hand
- * when the product was first counted, `ledger_mark` the newest ledger row then: what moved after it
- * is the count's «later change». `counted_qty` sums the sent entries.
+ * when the product was first counted, or the closing balance of the count's `balance_date`
+ * (ADR-0405); below zero when the stock was (ADR-0341). `ledger_mark` is the newest ledger row in
+ * it: what moved after it is the count's «later change». `counted_qty` sums the sent entries.
  */
 export const stockCountLines = pgTable(
   'stock_count_lines',
@@ -1724,7 +1733,6 @@ export const stockCountLines = pgTable(
       'stock_count_lines_first',
       sql`(${t.expectedQty} IS NULL) = (${t.firstCountedAt} IS NULL)
         AND (${t.expectedQty} IS NULL) = (${t.ledgerMark} IS NULL)
-        AND (${t.expectedQty} IS NULL OR ${t.expectedQty} >= 0)
         AND (${t.countedQty} IS NULL OR ${t.countedQty} >= 0)`,
     ),
     check(

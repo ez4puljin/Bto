@@ -686,6 +686,7 @@ export function toStockCountSummaryDto(count: StockCountSummary): StockCountSumm
     scopeLabel: count.scopeLabel,
     showStock: count.showStock,
     requireVideo: count.requireVideo,
+    balanceDate: count.balanceDate,
     startedAt: count.startedAt?.toISOString() ?? null,
     postedAt: count.postedAt?.toISOString() ?? null,
     effectiveDate: count.effectiveDate,

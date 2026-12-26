@@ -27,6 +27,7 @@ import {
   OpenStockCountDto,
   StockCountAccountChoiceDto,
   StockCountCatalogueDto,
+  StockCountBalanceDateDto,
   StockCountDefaultsDto,
   StockCountDetailDto,
   StockCountEntryDto,
@@ -125,6 +126,7 @@ export class StockCountsController {
         ...(dto.scopeLabel === undefined ? {} : { scopeLabel: dto.scopeLabel }),
         ...(dto.showStock === undefined ? {} : { showStock: dto.showStock }),
         ...(dto.requireVideo === undefined ? {} : { requireVideo: dto.requireVideo }),
+        ...(dto.balanceDate === undefined ? {} : { balanceDate: dto.balanceDate }),
         ...(dto.note === undefined ? {} : { note: dto.note }),
         ...(dto.participantIds === undefined ? {} : { participantIds: dto.participantIds }),
       }),
@@ -328,6 +330,18 @@ export class StockCountsController {
     return toStockCountDetailDto(await this.counts.get(id));
   }
 
+  /** The day whose closing balance the count is compared with: the differences are worked out anew. */
+  @Put(':id/balance-date')
+  @RequirePermission(APPROVE)
+  @ApiOkResponse({ type: StockCountDetailDto })
+  async setBalanceDate(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: StockCountBalanceDateDto,
+  ): Promise<StockCountDetailDto> {
+    return toStockCountDetailDto(await this.counts.setBalanceDate(ctx, id, dto.balanceDate));
+  }
+
   @Put(':id/defaults')
   @RequirePermission(APPROVE)
   @ApiOkResponse({ type: StockCountDetailDto })
@@ -528,6 +542,7 @@ export class StockCountsController {
     return {
       approved: preview.approved,
       createdOn: preview.createdOn,
+      balanceDate: preview.balanceDate,
       docs: preview.docs.map((doc) => ({
         docType: doc.docType,
         docId: doc.docId,

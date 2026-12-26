@@ -284,6 +284,16 @@ export function useStockCountMutations() {
         unwrap(await api.POST('/api/v1/stock-counts/{id}/cancel', { params: { path: { id } } })),
       onSuccess: changed,
     }),
+    setBalanceDate: useMutation({
+      mutationFn: async ({ id, balanceDate }: { id: number; balanceDate: string }) =>
+        unwrap(
+          await api.PUT('/api/v1/stock-counts/{id}/balance-date', {
+            params: { path: { id } },
+            body: { balanceDate },
+          }),
+        ),
+      onSuccess: changed,
+    }),
     refresh: useMutation({
       mutationFn: async ({
         id,

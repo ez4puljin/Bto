@@ -15044,6 +15044,62 @@
         ]
       }
     },
+    "/api/v1/stock-counts/{id}/balance-date": {
+      "put": {
+        "operationId": "StockCounts_setBalanceDate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountBalanceDate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The day whose closing balance the count is compared with: the differences are worked out anew.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/stock-counts/{id}/defaults": {
       "put": {
         "operationId": "StockCounts_setDefaults",
@@ -87743,6 +87799,12 @@
             "type": "boolean",
             "description": "Every phone entry comes with a clip of the product"
           },
+          "balanceDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The day whose closing balance the count is compared with; null: the first count"
+          },
           "startedAt": {
             "type": "string",
             "nullable": true,
@@ -87786,6 +87848,7 @@
           "scopeLabel",
           "showStock",
           "requireVideo",
+          "balanceDate",
           "startedAt",
           "postedAt",
           "effectiveDate",
@@ -87853,6 +87916,13 @@
           "requireVideo": {
             "type": "boolean",
             "description": "Counters record a short clip of each product they count"
+          },
+          "balanceDate": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
+            "description": "Compared with the closing balance of this past day; empty: with the first count"
           },
           "note": {
             "type": "string",
@@ -88093,6 +88163,12 @@
             "type": "boolean",
             "description": "Every phone entry comes with a clip of the product"
           },
+          "balanceDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The day whose closing balance the count is compared with; null: the first count"
+          },
           "startedAt": {
             "type": "string",
             "nullable": true,
@@ -88194,6 +88270,7 @@
           "scopeLabel",
           "showStock",
           "requireVideo",
+          "balanceDate",
           "startedAt",
           "postedAt",
           "effectiveDate",
@@ -89146,6 +89223,20 @@
           }
         }
       },
+      "StockCountBalanceDate": {
+        "type": "object",
+        "properties": {
+          "balanceDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
+            "description": "A day before today"
+          }
+        },
+        "required": [
+          "balanceDate"
+        ]
+      },
       "StockCountDefaultsRequest": {
         "type": "object",
         "properties": {
@@ -89368,6 +89459,7 @@
               "APPROVED",
               "CANCELLED",
               "REFRESHED",
+              "BALANCE_DATE",
               "OTHER"
             ],
             "type": "string"
@@ -89669,6 +89761,11 @@
             "type": "string",
             "format": "date"
           },
+          "balanceDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
           "docs": {
             "type": "array",
             "items": {
@@ -89685,6 +89782,7 @@
         "required": [
           "approved",
           "createdOn",
+          "balanceDate",
           "docs",
           "products"
         ]

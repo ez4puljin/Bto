@@ -3907,6 +3907,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-counts/{id}/balance-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The day whose closing balance the count is compared with: the differences are worked out anew. */
+        put: operations["StockCounts_setBalanceDate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-counts/{id}/defaults": {
         parameters: {
             query?: never;
@@ -23092,6 +23109,11 @@ export interface components {
             showStock: boolean;
             /** @description Every phone entry comes with a clip of the product */
             requireVideo: boolean;
+            /**
+             * Format: date
+             * @description The day whose closing balance the count is compared with; null: the first count
+             */
+            balanceDate: string | null;
             /** Format: date-time */
             startedAt: string | null;
             /** Format: date-time */
@@ -23125,6 +23147,11 @@ export interface components {
             showStock?: boolean;
             /** @description Counters record a short clip of each product they count */
             requireVideo?: boolean;
+            /**
+             * Format: date
+             * @description Compared with the closing balance of this past day; empty: with the first count
+             */
+            balanceDate?: string | null;
             note?: string | null;
             /** @description Who is called to the count (ADR-0393) */
             participantIds?: number[];
@@ -23201,6 +23228,11 @@ export interface components {
             showStock: boolean;
             /** @description Every phone entry comes with a clip of the product */
             requireVideo: boolean;
+            /**
+             * Format: date
+             * @description The day whose closing balance the count is compared with; null: the first count
+             */
+            balanceDate: string | null;
             /** Format: date-time */
             startedAt: string | null;
             /** Format: date-time */
@@ -23519,6 +23551,13 @@ export interface components {
             /** @description Null or absent: back to the count default */
             settlement?: components["schemas"]["StockCountSettlementInput"] | null;
         };
+        StockCountBalanceDate: {
+            /**
+             * Format: date
+             * @description A day before today
+             */
+            balanceDate: string;
+        };
         StockCountDefaultsRequest: {
             surplus?: components["schemas"]["StockCountSettlementInput"] | null;
             shortage?: components["schemas"]["StockCountSettlementInput"] | null;
@@ -23583,7 +23622,7 @@ export interface components {
             occurredAt: string;
             actorName: string | null;
             /** @enum {string} */
-            kind: "CREATED" | "STATUS" | "COUNTED" | "REASON" | "LINE_SETTLEMENT" | "DEFAULTS" | "SENT_FOR" | "RECOUNT" | "APPROVED" | "CANCELLED" | "REFRESHED" | "OTHER";
+            kind: "CREATED" | "STATUS" | "COUNTED" | "REASON" | "LINE_SETTLEMENT" | "DEFAULTS" | "SENT_FOR" | "RECOUNT" | "APPROVED" | "CANCELLED" | "REFRESHED" | "BALANCE_DATE" | "OTHER";
             productId: number | null;
             productName: string | null;
             from: string | null;
@@ -23665,6 +23704,8 @@ export interface components {
             approved: boolean;
             /** Format: date */
             createdOn: string;
+            /** Format: date */
+            balanceDate: string | null;
             docs: components["schemas"]["StockCountRefreshDoc"][];
             products: components["schemas"]["StockCountRefreshProduct"][];
         };
@@ -52586,6 +52627,40 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StockCountLineSettlementRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCounts_setBalanceDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountBalanceDate"];
             };
         };
         responses: {

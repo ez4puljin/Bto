@@ -98,6 +98,13 @@ export class StockCountSummaryDto {
   @ApiProperty() showStock: boolean;
   @ApiProperty({ description: 'Every phone entry comes with a clip of the product' })
   requireVideo: boolean;
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description: 'The day whose closing balance the count is compared with; null: the first count',
+  })
+  balanceDate: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) startedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) postedAt: string | null;
   @ApiProperty({ type: String, format: 'date', nullable: true }) effectiveDate: string | null;
@@ -570,6 +577,15 @@ export class CreateStockCountDto {
   @IsOptional()
   @IsBoolean()
   requireVideo?: boolean;
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description: 'Compared with the closing balance of this past day; empty: with the first count',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  balanceDate?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
   @IsOptional()
   @Transform(trimmed)
@@ -587,6 +603,13 @@ export class CreateStockCountDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   participantIds?: number[];
+}
+
+@ApiSchema({ name: 'StockCountBalanceDate' })
+export class StockCountBalanceDateDto {
+  @ApiProperty({ type: String, format: 'date', description: 'A day before today' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  balanceDate: string;
 }
 
 @ApiSchema({ name: 'StockCountPartyInput' })
@@ -764,6 +787,7 @@ export class StockCountRefreshProductDto {
 export class StockCountRefreshPreviewDto {
   @ApiProperty() approved: boolean;
   @ApiProperty({ type: String, format: 'date' }) createdOn: string;
+  @ApiProperty({ type: String, format: 'date', nullable: true }) balanceDate: string | null;
   @ApiProperty({ type: [StockCountRefreshDocDto] }) docs: StockCountRefreshDocDto[];
   @ApiProperty({ type: [StockCountRefreshProductDto] }) products: StockCountRefreshProductDto[];
 }
@@ -837,6 +861,7 @@ const HISTORY_KINDS = [
   'APPROVED',
   'CANCELLED',
   'REFRESHED',
+  'BALANCE_DATE',
   'OTHER',
 ] as const;
 

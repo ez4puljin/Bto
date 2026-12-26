@@ -918,12 +918,11 @@ export function countRefreshTakesByDefault(
 }
 
 /**
- * A counted product's expected quantity once the taken movements are in it, never below zero as
- * at the first count (ADR-0372).
+ * A counted product's expected quantity once the taken movements are in it (ADR-0372); below zero
+ * when the stock was (ADR-0341, ADR-0405).
  */
 export function countRefreshExpected(expected: DecimalInput, taken: DecimalInput): Decimal {
-  const next = new Decimal(expected).plus(taken);
-  return next.lt(0) ? new Decimal(0) : next;
+  return new Decimal(expected).plus(taken);
 }
 
 // ---------------------------------------------------------------------------------------------

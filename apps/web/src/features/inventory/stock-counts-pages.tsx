@@ -1,4 +1,4 @@
-import { businessDate } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import { ClipboardCheck, FileSearch, Plus } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -238,6 +238,7 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
   const [showStock, setShowStock] = useState(false);
   const [requireVideo, setRequireVideo] = useState(false);
   const [note, setNote] = useState('');
+  const [balanceDate, setBalanceDate] = useState('');
   const [people, setPeople] = useState<DirectoryEntry[]>([]);
   const [supplierQ, setSupplierQ] = useState('');
   const warehouseId = picked ?? defaultId;
@@ -297,6 +298,7 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
           ...(chosen.label ? { scopeLabel: chosen.label.slice(0, 200) } : {}),
           showStock,
           requireVideo,
+          ...(balanceDate ? { balanceDate } : {}),
           ...(people.length > 0 ? { participantIds: people.map((person) => person.userId) } : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
         });
@@ -329,6 +331,19 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
               value={warehouseId}
               emptyLabel={t('inventory.stocktake.pickWarehouse')}
               onChange={setPicked}
+            />
+          </FormField>
+          <FormField
+            label={t('inventory.counts.balanceDate.label')}
+            htmlFor="count-balance-date"
+            hint={t('inventory.counts.balanceDate.hint')}
+          >
+            <Input
+              id="count-balance-date"
+              type="date"
+              max={addDays(businessDate(), -1)}
+              value={balanceDate}
+              onChange={(event) => setBalanceDate(event.target.value)}
             />
           </FormField>
           <FormField label={t('inventory.counts.scope')} htmlFor="count-scope">

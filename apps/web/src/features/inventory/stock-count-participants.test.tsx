@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import { describe, expect, it } from 'vitest';
 import { choose } from '@/test/choose';
 import { bodyOf, calls } from '@/test/inventory-fixtures';
@@ -46,6 +47,7 @@ const COUNT: StockCountDetail = {
   scopeLabel: null,
   showStock: false,
   requireVideo: false,
+  balanceDate: null,
   startedAt: '2026-06-10T03:00:00.000Z',
   postedAt: null,
   effectiveDate: null,
@@ -153,5 +155,42 @@ describe('«Оролцогчид»', () => {
       }),
     ).toBeInTheDocument();
     expect(dialog.getByText(text.chosen.replace('{{count}}', '2'))).toBeInTheDocument();
+  });
+});
+
+describe('the day a count is compared with (ADR-0405)', () => {
+  const day = mn.inventory.counts.balanceDate;
+
+  it('is set on an open count, and only a day that is over', async () => {
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/stock-counts/5': () => json(COUNT),
+      'PUT /api/v1/stock-counts/5/balance-date': () =>
+        json({ ...COUNT, balanceDate: '2026-06-09' }),
+    });
+    renderApp('/inventory/counts/5', fetchMock);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: day.open }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const field = dialog.getByLabelText(day.label);
+    expect(field).toHaveAttribute('max', addDays(businessDate(), -1));
+    const save = dialog.getByRole('button', { name: day.save });
+    expect(save).toBeDisabled();
+    fireEvent.change(field, { target: { value: '2026-06-09' } });
+    await user.click(save);
+    const sent = () => calls(fetchMock, 'PUT', '/api/v1/stock-counts/5/balance-date');
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(await bodyOf(sent()[0])).toEqual({ balanceDate: '2026-06-09' });
+  });
+
+  it('is not changed once the count is posted', async () => {
+    renderApp(
+      '/inventory/counts/5',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/stock-counts/5': () =>
+          json({ ...COUNT, status: 'APPROVED', balanceDate: '2026-06-09' }),
+      }),
+    );
+    expect(await screen.findByText(day.fact.replace('{{date}}', '2026-06-09'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: day.open })).toBeNull();
   });
 });
