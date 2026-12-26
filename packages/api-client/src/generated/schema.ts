@@ -24911,6 +24911,11 @@ export interface components {
             reason: "PRICE_DECREASE" | "RULE_NOT_CONFIGURED" | "RECEIPT_REPRICED";
             receiptId: number | null;
             receiptNumber: string | null;
+            /** Format: date */
+            receiptDate: string | null;
+            receiptWarehouses: string[];
+            /** @description Who took the goods in */
+            receivers: string[];
             supplierId: number | null;
             supplierName: string | null;
             /** Format: date-time */

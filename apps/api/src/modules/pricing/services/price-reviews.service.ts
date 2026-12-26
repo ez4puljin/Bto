@@ -34,6 +34,10 @@ export interface PriceReviewItem {
   reason: PriceReviewReason;
   receiptId: number | null;
   receiptNumber: string | null;
+  /** The receipt's day, where its goods went and who took them in; empty without a receipt. */
+  receiptDate: string | null;
+  receiptWarehouses: string[];
+  receivers: string[];
   supplierId: number | null;
   supplierName: string | null;
   createdAt: Date;
@@ -264,6 +268,12 @@ export class PriceReviewsService {
     const receiptSuppliers = await this.pricing.supplierOfReceipts(
       page.flatMap((row) => (row.receiptId === null ? [] : [row.receiptId])),
     );
+    const receiptFacts = await this.receipts.reviewFactsOf(
+      page.flatMap((row) => (row.receiptId === null ? [] : [row.receiptId])),
+    );
+    const people = await this.userNames.namesOf(
+      [...receiptFacts.values()].flatMap((facts) => facts.receiverIds),
+    );
     const supplierIds = new Set<number>();
     for (const row of page) {
       const id =
@@ -281,6 +291,7 @@ export class PriceReviewsService {
         const supplierId =
           supplierIdOf(row.ruleSnapshot) ??
           (row.receiptId === null ? null : (receiptSuppliers.get(row.receiptId) ?? null));
+        const facts = row.receiptId === null ? undefined : receiptFacts.get(row.receiptId);
         return {
           eventId: row.id,
           productId: row.productId,
@@ -290,6 +301,9 @@ export class PriceReviewsService {
           reason: row.reason as PriceReviewReason,
           receiptId: row.receiptId,
           receiptNumber: row.receiptNumber,
+          receiptDate: facts?.effectiveDate ?? null,
+          receiptWarehouses: facts?.warehouses ?? [],
+          receivers: (facts?.receiverIds ?? []).flatMap((id) => people.get(id) ?? []),
           supplierId,
           supplierName: supplierId === null ? null : (supplierNames.get(supplierId) ?? null),
           createdAt: row.createdAt,

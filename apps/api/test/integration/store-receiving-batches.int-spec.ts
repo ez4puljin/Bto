@@ -54,6 +54,8 @@ interface ReviewJson {
   currentPrice: string | null;
   proposedPrice: string | null;
   purchasePrice: string | null;
+  receivers: string[];
+  receiptWarehouses: string[];
 }
 
 /**
@@ -143,6 +145,10 @@ describe('store receiving batches', () => {
     const b = await seedUser(app, { roles: ['POS_CASHIER'], warehouseIds: [store.id] });
     sellerAId = a.id;
     sellerBId = b.id;
+    // The price review names who scanned the goods in: seller B by a name of their own.
+    const owner = await connectAs('admin');
+    await owner.query(`UPDATE users SET full_name = $2 WHERE id = $1`, [b.id, 'Худалдагч Б']);
+    await owner.end();
     sellerA = (await login(app, a)).accessToken;
     sellerB = (await login(app, b)).accessToken;
     const role = await http()
@@ -387,6 +393,9 @@ describe('store receiving batches', () => {
     const juiceReview = waiting.find((row) => row.productId === juice.id);
     expect(juiceReview).toMatchObject({ reason: 'RULE_NOT_CONFIGURED', proposedPrice: null });
     expect(juiceReview?.purchasePrice).toBe('1500');
+    // Seller B scanned the juice in; the organizer who matched it did not take it in.
+    expect(juiceReview?.receivers).toEqual(['Худалдагч Б']);
+    expect(juiceReview?.receiptWarehouses).toEqual([store.name]);
 
     // A cheaper delivery of cola from the ruled supplier: the price stays, the proposal waits.
     const draft = await http()

@@ -7,6 +7,7 @@ import {
 } from '@tugeel/shared/pricing';
 import { matchesQuery, queryTerms, searchKeys } from '@tugeel/shared/text';
 import {
+  type InfiniteData,
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
@@ -16,14 +17,23 @@ import {
 import { ScanSearch, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useApiClient } from '@/app/api-client-context';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DialogFormFooter, FormField } from '@/components/form';
-import { EmptyState, FilterBar, ListCard, LoadMore } from '@/components/list';
+import {
+  EmptyState,
+  FilterBar,
+  FilterChip,
+  ListCard,
+  LoadMore,
+  SearchField,
+  SegmentedControl,
+} from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
-import { Badge } from '@/components/ui/badge';
+import { SelectionBar } from '@/components/selection-bar';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,7 +46,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { formatUbDateTime } from '@/lib/dayjs';
 import { formatTugrik, markupPercent, priceFromMarkup } from '@/lib/money';
 import { problemFromError, unwrap } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
@@ -49,10 +58,26 @@ import {
   usePriceProfileChoices,
   useProductPrices,
 } from './api';
+import {
+  byMarkup,
+  groupReviews,
+  REVIEW_SORTS,
+  type ReviewItem,
+  type ReviewSort,
+  sortReviews,
+} from './price-review-groups';
+import {
+  MarkupPercent,
+  ReceiptCell,
+  type ReviewDecisions,
+  type ReviewPicks,
+  ReviewRow,
+  ReviewsByReceipt,
+} from './price-review-list';
 import { previewTable, useProfileSummary, useUnitLabel } from './price-views';
 
-type ReviewItem = components['schemas']['PriceReviewItem'];
 const KEY = ['price-reviews'] as const;
+const LIST = [...KEY, 'list'] as const;
 
 const isReason = (value: string | null): value is PriceReviewReason =>
   PRICE_REVIEW_REASONS.some((entry) => entry === value);
@@ -62,6 +87,13 @@ const COLUMN_FILTERS = ['product', 'receipt', 'supplier', 'markup'] as const;
 type ColumnFilter = (typeof COLUMN_FILTERS)[number];
 const columnParam = (key: ColumnFilter) => `c_${key}`;
 const MARKUP_FILTERS = ['loss', 'gain'] as const;
+const VIEWS = ['receipts', 'products'] as const;
+/** The most prices one «Хэвээр үлдээх» call takes; more go in several calls. */
+const KEEP_BATCH = 200;
+/** Keeping more than this at once asks first: a kept price leaves the list for good. */
+const ASK_ABOVE = 50;
+/** How many rows of the list by product are drawn at a time. */
+const DRAWN_ROWS = 200;
 
 /** Names are found the way the rest of Bto finds them; codes and numbers as typed. */
 const wordsOk = (keys: ReturnType<typeof searchKeys>, filter: string) =>
@@ -79,7 +111,7 @@ const markupOk = (row: ReviewItem, filter: string) => {
 function useReviews(reason: PriceReviewReason | undefined) {
   const api = useApiClient();
   return useInfiniteQuery({
-    queryKey: [...KEY, 'list', reason ?? null],
+    queryKey: [...LIST, reason ?? null],
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam, signal }) =>
       unwrap(
@@ -107,7 +139,37 @@ function usePriceReviewCount(enabled = true) {
 function useReviewMutations() {
   const api = useApiClient();
   const queryClient = useQueryClient();
-  const done = () => queryClient.invalidateQueries({ queryKey: KEY });
+  /**
+   * An answered price never waits again, so its row leaves the pages already read: reading every
+   * page anew after each answer would hold the list for seconds. A page on its way is dropped
+   * first (it would bring the old pages back) and asked for again by the list.
+   */
+  const answered = async (eventIds: readonly number[]) => {
+    const gone = new Set(eventIds);
+    await queryClient.cancelQueries({
+      queryKey: LIST,
+      predicate: (query) => query.state.data !== undefined,
+    });
+    queryClient.setQueriesData<InfiniteData<components['schemas']['PriceReviewPage']>>(
+      { queryKey: LIST },
+      (list) =>
+        list && {
+          ...list,
+          pages: list.pages.map((page) => ({
+            ...page,
+            data: page.data.filter((row) => !gone.has(row.eventId)),
+          })),
+        },
+    );
+    void queryClient.invalidateQueries({ queryKey: LIST, refetchType: 'none' });
+    // The count, the receipts' own statuses and the receiving days' progress are read again.
+    void queryClient.invalidateQueries({
+      queryKey: KEY,
+      predicate: (query) => query.queryKey[1] !== LIST[1],
+    });
+  };
+  /** Refused or cut short: someone else may have answered, so everything is read again. */
+  const refused = () => void queryClient.invalidateQueries({ queryKey: KEY });
   return {
     answer: useMutation({
       mutationFn: async ({
@@ -124,12 +186,20 @@ function useReviewMutations() {
           }),
         );
       },
-      onSuccess: done,
+      onSuccess: (_, { eventId }) => answered([eventId]),
+      onError: refused,
     }),
     keep: useMutation({
-      mutationFn: async (eventIds: number[]) =>
-        unwrap(await api.POST('/api/v1/pricing/reviews/keep', { body: { eventIds } })),
-      onSuccess: done,
+      mutationFn: async (eventIds: number[]) => {
+        let kept = 0;
+        for (let at = 0; at < eventIds.length; at += KEEP_BATCH) {
+          const body = { eventIds: eventIds.slice(at, at + KEEP_BATCH) };
+          kept += unwrap(await api.POST('/api/v1/pricing/reviews/keep', { body })).kept;
+        }
+        return { kept };
+      },
+      onSuccess: (_, eventIds) => answered(eventIds),
+      onError: refused,
     }),
   };
 }
@@ -137,7 +207,8 @@ function useReviewMutations() {
 /**
  * «Үнэ хянах» (ADR-0307): receipt prices that wait for a person — a lower price the supplier's
  * rule proposes, or a product whose supplier has no rule. The clerk takes the proposal, keeps
- * today's price (one or many at once) or sets another warehouse price.
+ * today's price (one or many at once) or sets another warehouse price. They stand by receipt, with
+ * who took the goods in, or one product a row (owner 2026-12-26).
  */
 export function PriceReviewsPage() {
   const { t } = useTranslation();
@@ -151,7 +222,13 @@ export function PriceReviewsPage() {
   const filters = Object.fromEntries(
     COLUMN_FILTERS.map((key) => [key, params.get(columnParam(key)) ?? '']),
   ) as Record<ColumnFilter, string>;
+  const view = params.get('view') === 'products' ? 'products' : 'receipts';
+  const byReceipt = view === 'receipts';
+  const query = byReceipt ? (params.get('q') ?? '') : '';
+  const receiver = byReceipt ? (params.get('receiver') ?? '') : '';
+  const sort: ReviewSort = REVIEW_SORTS.find((value) => value === params.get('sort')) ?? 'newest';
   const hasColumnFilters = COLUMN_FILTERS.some((key) => filters[key] !== '');
+  const hasFilters = hasColumnFilters || query.trim() !== '' || receiver !== '';
   const searchIndex = useMemo(
     () =>
       new Map(
@@ -160,40 +237,61 @@ export function PriceReviewsPage() {
           {
             product: searchKeys(row.name, [row.sku]),
             supplier: searchKeys(row.supplierName ?? ''),
+            any: searchKeys(`${row.name} ${row.supplierName ?? ''}`, [
+              row.sku,
+              ...(row.receiptNumber === null ? [] : [row.receiptNumber]),
+            ]),
           },
         ]),
       ),
     [rows],
   );
-  const shown = rows.filter((row) => {
+  const matching = rows.filter((row) => {
     const keys = searchIndex.get(row.eventId);
     return (
       keys !== undefined &&
       wordsOk(keys.product, filters.product) &&
       textOk(row.receiptNumber ?? '', filters.receipt) &&
       wordsOk(keys.supplier, filters.supplier) &&
-      markupOk(row, filters.markup)
+      markupOk(row, filters.markup) &&
+      (wordsOk(keys.any, query) || textOk(row.receiptNumber ?? '', query)) &&
+      (!receiver || row.receivers.includes(receiver))
     );
   });
-  // A column filter looks through every waiting price, not only the first page.
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  const shown = sortReviews(matching, sort);
+  const groups = byReceipt ? groupReviews(shown, sort) : [];
+  const receivers = [...new Set(rows.flatMap((row) => row.receivers))].sort((a, b) =>
+    a.localeCompare(b, 'mn'),
+  );
+  // Receipts, filters and orders look through every waiting price, not only the first page.
+  const needsAll = byReceipt || hasFilters || sort !== 'newest';
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = list;
   useEffect(() => {
-    if (hasColumnFilters && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasColumnFilters, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if (needsAll && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
+      void fetchNextPage();
+    }
+  }, [needsAll, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
   const mutations = useReviewMutations();
   const action = useAction();
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [setting, setSetting] = useState<ReviewItem | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [drawn, setDrawn] = useState(DRAWN_ROWS);
   const showPurchase = rows.some((row) => row.purchasePrice !== null);
   const shownIds = new Set(shown.map((row) => row.eventId));
   const pickedShown = [...picked].filter((id) => shownIds.has(id));
-  const toggle = (eventId: number) =>
-    setPicked((previous) => {
-      const next = new Set(previous);
-      if (next.has(eventId)) next.delete(eventId);
-      else next.add(eventId);
-      return next;
-    });
+  const picks: ReviewPicks = {
+    picked,
+    set: (eventIds, on) =>
+      setPicked((previous) => {
+        const next = new Set(previous);
+        for (const id of eventIds) {
+          if (on) next.add(id);
+          else next.delete(id);
+        }
+        return next;
+      }),
+  };
 
   const accept = (row: ReviewItem) =>
     void action.run(async () => {
@@ -204,8 +302,30 @@ export function PriceReviewsPage() {
     void action.run(async () => {
       const done = await mutations.keep.mutateAsync(eventIds);
       toast.success(t('pricing.reviews.kept', { count: done.kept }));
-      setPicked(new Set());
+      picks.set(eventIds, false);
     });
+  const decisions: ReviewDecisions = {
+    accept,
+    change: setSetting,
+    keep: (row) => keep([row.eventId]),
+  };
+  // Every price is read by itself above; the list by product draws them a part at a time.
+  const more = {
+    hasNextPage:
+      (!byReceipt && shown.length > drawn) || (hasNextPage && (!needsAll || isFetchNextPageError)),
+    isFetchingNextPage,
+    fetchNextPage: () => {
+      setDrawn((rowsDrawn) => rowsDrawn + DRAWN_ROWS);
+      if (hasNextPage) void fetchNextPage();
+    },
+  };
+  // The other view has its own filters: none may stay behind unseen.
+  const changeView = (next: (typeof VIEWS)[number]) => {
+    for (const key of ['q', 'receiver', ...COLUMN_FILTERS.map(columnParam)]) {
+      if (key !== columnParam('markup')) setParam(key, null);
+    }
+    setParam('view', next === 'products' ? next : null);
+  };
 
   return (
     <div>
@@ -221,6 +341,21 @@ export function PriceReviewsPage() {
         }
       />
       <FilterBar>
+        <SegmentedControl
+          options={VIEWS}
+          value={view}
+          name={t('pricing.reviews.view.name')}
+          label={(value) => t(`pricing.reviews.view.${value}`)}
+          onChange={changeView}
+        />
+        {byReceipt ? (
+          <SearchField
+            aria-label={t('pricing.reviews.receipts.search')}
+            placeholder={t('pricing.reviews.receipts.search')}
+            value={query}
+            onChange={(event) => setParam('q', event.target.value)}
+          />
+        ) : null}
         <NativeSelect
           variant="filter"
           aria-label={t('pricing.reviews.fields.reason')}
@@ -234,184 +369,204 @@ export function PriceReviewsPage() {
             </option>
           ))}
         </NativeSelect>
-        {hasColumnFilters ? (
+        {byReceipt ? (
+          <>
+            <NativeSelect
+              variant="filter"
+              aria-label={t('pricing.reviews.receipts.receivers')}
+              value={receiver}
+              onChange={(event) => setParam('receiver', event.target.value)}
+            >
+              <option value="">{t('pricing.reviews.receipts.allReceivers')}</option>
+              {receivers.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </NativeSelect>
+            {showPurchase ? (
+              <NativeSelect
+                variant="filter"
+                aria-label={t('pricing.reviews.fields.markup')}
+                value={filters.markup}
+                onChange={(event) => setParam(columnParam('markup'), event.target.value)}
+              >
+                <option value="">{t('pricing.reviews.receipts.allMarkups')}</option>
+                {MARKUP_FILTERS.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`pricing.reviews.filters.markup.${value}`)}
+                  </option>
+                ))}
+              </NativeSelect>
+            ) : null}
+          </>
+        ) : null}
+        <NativeSelect
+          variant="filter"
+          aria-label={t('pricing.reviews.sort.label')}
+          active={sort !== 'newest'}
+          value={sort}
+          onChange={(event) =>
+            setParam('sort', event.target.value === 'newest' ? null : event.target.value)
+          }
+        >
+          {REVIEW_SORTS.filter((value) => showPurchase || !byMarkup(value)).map((value) => (
+            <option key={value} value={value}>
+              {t(`pricing.reviews.sort.${value}`)}
+            </option>
+          ))}
+        </NativeSelect>
+        {byReceipt
+          ? (['receipt', 'product', 'supplier'] as const).map((key) =>
+              filters[key] ? (
+                <FilterChip
+                  key={key}
+                  clearLabel={t('common.clearFilters')}
+                  onClear={() => setParam(columnParam(key), null)}
+                >
+                  {key === 'receipt'
+                    ? t('pricing.reviews.receipts.chip', { number: filters.receipt })
+                    : filters[key]}
+                </FilterChip>
+              ) : null,
+            )
+          : null}
+        {hasFilters || byReceipt ? (
           <span className="text-sm text-muted-foreground">
             {hasNextPage
               ? t('pricing.reviews.filters.loading')
-              : t('pricing.reviews.filters.shown', { shown: shown.length, total: rows.length })}
+              : byReceipt
+                ? t('pricing.reviews.receipts.shown', {
+                    receipts: groups.length,
+                    products: shown.length,
+                  })
+                : t('pricing.reviews.filters.shown', { shown: shown.length, total: rows.length })}
           </span>
-        ) : null}
-        {pickedShown.length > 0 ? (
-          <Button className="ml-auto" variant="outline" onClick={() => keep(pickedShown)}>
-            {t('pricing.reviews.keepSelected', { count: pickedShown.length })}
-          </Button>
         ) : null}
       </FilterBar>
       <ProblemAlert problem={action.problem ?? problemFromError(list.error)} />
       <ListCard scroll>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10">
-                <Checkbox
-                  aria-label={t('common.selectAll')}
-                  checked={shown.length > 0 && pickedShown.length === shown.length}
-                  onCheckedChange={(on) =>
-                    setPicked(on ? new Set(shown.map((row) => row.eventId)) : new Set())
+        {byReceipt ? (
+          list.isPending || groups.length > 0 ? (
+            <ReviewsByReceipt
+              groups={groups}
+              picks={picks}
+              decisions={decisions}
+              showPurchase={showPurchase}
+              pending={list.isPending}
+              settled={!hasNextPage}
+            />
+          ) : null
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">
+                  <Checkbox
+                    aria-label={t('common.selectAll')}
+                    checked={shown.length > 0 && pickedShown.length === shown.length}
+                    onCheckedChange={(on) =>
+                      picks.set(
+                        shown.map((row) => row.eventId),
+                        on === true,
+                      )
+                    }
+                  />
+                </TableHead>
+                <TableHead className="w-full">{t('pricing.reviews.fields.product')}</TableHead>
+                <TableHead>{t('pricing.reviews.fields.receipt')}</TableHead>
+                <TableHead>{t('pricing.reviews.fields.reason')}</TableHead>
+                <TableHead>{t('pricing.reviews.fields.supplier')}</TableHead>
+                {showPurchase ? (
+                  <TableHead className="text-right">
+                    {t('pricing.reviews.fields.purchase')}
+                  </TableHead>
+                ) : null}
+                <TableHead className="text-right">{t('pricing.reviews.fields.current')}</TableHead>
+                {showPurchase ? (
+                  <TableHead className="text-right">{t('pricing.reviews.fields.markup')}</TableHead>
+                ) : null}
+                <TableHead className="text-right">{t('pricing.reviews.fields.proposed')}</TableHead>
+                <TableHead>{t('pricing.reviews.fields.actions')}</TableHead>
+              </TableRow>
+              <TableRow>
+                <FilterHead>
+                  {hasColumnFilters ? (
+                    <button
+                      type="button"
+                      aria-label={t('common.clearFilters')}
+                      title={t('common.clearFilters')}
+                      className="relative grid size-5 place-items-center rounded-full bg-danger-soft text-destructive touch:after:absolute touch:after:-inset-4"
+                      onClick={() => {
+                        for (const key of COLUMN_FILTERS) setParam(columnParam(key), null);
+                      }}
+                    >
+                      <X className="size-3" />
+                    </button>
+                  ) : null}
+                </FilterHead>
+                <TextFilter
+                  label={t('pricing.reviews.fields.product')}
+                  value={filters.product}
+                  onChange={(value) => setParam(columnParam('product'), value)}
+                />
+                <TextFilter
+                  label={t('pricing.reviews.fields.receipt')}
+                  value={filters.receipt}
+                  onChange={(value) => setParam(columnParam('receipt'), value)}
+                />
+                <FilterHead />
+                <TextFilter
+                  label={t('pricing.reviews.fields.supplier')}
+                  value={filters.supplier}
+                  onChange={(value) => setParam(columnParam('supplier'), value)}
+                />
+                {showPurchase ? <FilterHead /> : null}
+                <FilterHead />
+                {showPurchase ? (
+                  <FilterHead>
+                    <NativeSelect
+                      variant="filter"
+                      className="h-7 w-full pl-2 text-xs touch:h-11"
+                      aria-label={t('pricing.reviews.filters.column', {
+                        column: t('pricing.reviews.fields.markup'),
+                      })}
+                      value={filters.markup}
+                      onChange={(event) => setParam(columnParam('markup'), event.target.value)}
+                    >
+                      <option value="">{t('common.all')}</option>
+                      {MARKUP_FILTERS.map((value) => (
+                        <option key={value} value={value}>
+                          {t(`pricing.reviews.filters.markup.${value}`)}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </FilterHead>
+                ) : null}
+                <FilterHead />
+                <FilterHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.slice(0, drawn).map((row) => (
+                <ReviewRow
+                  key={row.eventId}
+                  row={row}
+                  picks={picks}
+                  decisions={decisions}
+                  showPurchase={showPurchase}
+                  layout="wide"
+                  receipt={<ReceiptCell row={row} />}
+                  supplier={
+                    <TableCell className="min-w-32 whitespace-normal">
+                      {row.supplierName ?? ''}
+                    </TableCell>
                   }
                 />
-              </TableHead>
-              <TableHead className="w-full">{t('pricing.reviews.fields.product')}</TableHead>
-              <TableHead>{t('pricing.reviews.fields.receipt')}</TableHead>
-              <TableHead>{t('pricing.reviews.fields.reason')}</TableHead>
-              <TableHead>{t('pricing.reviews.fields.supplier')}</TableHead>
-              {showPurchase ? (
-                <TableHead className="text-right">{t('pricing.reviews.fields.purchase')}</TableHead>
-              ) : null}
-              <TableHead className="text-right">{t('pricing.reviews.fields.current')}</TableHead>
-              {showPurchase ? (
-                <TableHead className="text-right">{t('pricing.reviews.fields.markup')}</TableHead>
-              ) : null}
-              <TableHead className="text-right">{t('pricing.reviews.fields.proposed')}</TableHead>
-              <TableHead>{t('pricing.reviews.fields.actions')}</TableHead>
-            </TableRow>
-            <TableRow>
-              <FilterHead>
-                {hasColumnFilters ? (
-                  <button
-                    type="button"
-                    aria-label={t('common.clearFilters')}
-                    title={t('common.clearFilters')}
-                    className="relative grid size-5 place-items-center rounded-full bg-danger-soft text-destructive touch:after:absolute touch:after:-inset-4"
-                    onClick={() => {
-                      for (const key of COLUMN_FILTERS) setParam(columnParam(key), null);
-                    }}
-                  >
-                    <X className="size-3" />
-                  </button>
-                ) : null}
-              </FilterHead>
-              <TextFilter
-                label={t('pricing.reviews.fields.product')}
-                value={filters.product}
-                onChange={(value) => setParam(columnParam('product'), value)}
-              />
-              <TextFilter
-                label={t('pricing.reviews.fields.receipt')}
-                value={filters.receipt}
-                onChange={(value) => setParam(columnParam('receipt'), value)}
-              />
-              <FilterHead />
-              <TextFilter
-                label={t('pricing.reviews.fields.supplier')}
-                value={filters.supplier}
-                onChange={(value) => setParam(columnParam('supplier'), value)}
-              />
-              {showPurchase ? <FilterHead /> : null}
-              <FilterHead />
-              {showPurchase ? (
-                <FilterHead>
-                  <NativeSelect
-                    variant="filter"
-                    className="h-7 w-full pl-2 text-xs touch:h-11"
-                    aria-label={t('pricing.reviews.filters.column', {
-                      column: t('pricing.reviews.fields.markup'),
-                    })}
-                    value={filters.markup}
-                    onChange={(event) => setParam(columnParam('markup'), event.target.value)}
-                  >
-                    <option value="">{t('common.all')}</option>
-                    {MARKUP_FILTERS.map((value) => (
-                      <option key={value} value={value}>
-                        {t(`pricing.reviews.filters.markup.${value}`)}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </FilterHead>
-              ) : null}
-              <FilterHead />
-              <FilterHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.map((row) => (
-              <TableRow key={row.eventId}>
-                <TableCell>
-                  <Checkbox
-                    aria-label={t('common.selectRow')}
-                    checked={picked.has(row.eventId)}
-                    onCheckedChange={() => toggle(row.eventId)}
-                  />
-                </TableCell>
-                <TableCell className="min-w-56 whitespace-normal">
-                  <Link
-                    to={`/catalog/products/${row.productId}`}
-                    className="font-medium underline-offset-4 hover:underline"
-                  >
-                    <span className="font-mono text-muted-foreground">{row.sku}</span> {row.name}
-                  </Link>
-                </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {row.receiptId !== null ? (
-                    <Link
-                      to={`/inventory/receipts/${row.receiptId}`}
-                      className="font-mono font-medium text-primary underline-offset-4 hover:underline"
-                    >
-                      {row.receiptNumber ?? `#${row.receiptId}`}
-                    </Link>
-                  ) : null}
-                  <span className="block text-xs text-muted-foreground">
-                    {formatUbDateTime(Date.parse(row.createdAt))}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={row.reason === 'PRICE_DECREASE' ? 'warning' : 'outline'}>
-                    {t(`pricing.reviews.reasons.${row.reason}`)}
-                  </Badge>
-                </TableCell>
-                <TableCell className="min-w-32 whitespace-normal">
-                  {row.supplierName ?? ''}
-                </TableCell>
-                {showPurchase ? (
-                  <TableCell className="text-right font-mono">
-                    {row.purchasePrice === null ? '' : formatTugrik(row.purchasePrice)}
-                  </TableCell>
-                ) : null}
-                <TableCell className="text-right font-mono">
-                  {row.currentPrice === null ? '' : formatTugrik(row.currentPrice)}
-                </TableCell>
-                {showPurchase ? (
-                  <TableCell className="text-right font-mono">
-                    <MarkupPercent cost={row.purchasePrice} price={row.currentPrice} />
-                  </TableCell>
-                ) : null}
-                <TableCell className="text-right font-mono font-semibold">
-                  {row.proposedPrice === null ? '' : formatTugrik(row.proposedPrice)}
-                  {showPurchase && row.proposedPrice !== null ? (
-                    <span className="block text-xs font-normal">
-                      <MarkupPercent cost={row.purchasePrice} price={row.proposedPrice} />
-                    </span>
-                  ) : null}
-                </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  <div className="flex gap-1">
-                    {row.proposedPrice !== null ? (
-                      <Button size="sm" onClick={() => accept(row)}>
-                        {t('pricing.reviews.accept')}
-                      </Button>
-                    ) : null}
-                    <Button size="sm" variant="outline" onClick={() => setSetting(row)}>
-                      {t('pricing.reviews.set')}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => keep([row.eventId])}>
-                      {t('pricing.reviews.keep')}
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+              ))}
+            </TableBody>
+          </Table>
+        )}
         {!list.isPending && rows.length === 0 ? (
           <EmptyState
             icon={ScanSearch}
@@ -424,8 +579,29 @@ export function PriceReviewsPage() {
         {rows.length > 0 && shown.length === 0 && !hasNextPage ? (
           <EmptyState icon={ScanSearch} title={t('pricing.reviews.filters.none')} />
         ) : null}
-        <LoadMore query={list} />
+        <LoadMore query={more} />
       </ListCard>
+      <SelectionBar count={pickedShown.length} onClear={() => setPicked(new Set())}>
+        <Button
+          size="sm"
+          pending={mutations.keep.isPending}
+          onClick={() => (pickedShown.length > ASK_ABOVE ? setAsking(true) : keep(pickedShown))}
+        >
+          {t('pricing.reviews.keepSelected', { count: pickedShown.length })}
+        </Button>
+      </SelectionBar>
+      <ConfirmDialog
+        open={asking}
+        variant="default"
+        title={t('pricing.reviews.keepMany.title', { count: pickedShown.length })}
+        description={t('pricing.reviews.keepMany.description')}
+        confirmLabel={t('pricing.reviews.keep')}
+        onConfirm={() => {
+          setAsking(false);
+          keep(pickedShown);
+        }}
+        onClose={() => setAsking(false)}
+      />
       <Dialog open={setting !== null} onOpenChange={(open) => !open && setSetting(null)}>
         {setting ? <SetPriceDialog row={setting} onClose={() => setSetting(null)} /> : null}
       </Dialog>
@@ -455,17 +631,6 @@ function TextFilter(props: { label: string; value: string; onChange: (value: str
         onChange={(event) => props.onChange(event.target.value)}
       />
     </FilterHead>
-  );
-}
-
-/** The percent a price stands above the receipt's price; a price at or under it reads as a warning. */
-function MarkupPercent(props: { cost: string | null; price: string | null }) {
-  const percent = markupPercent(props.cost, props.price);
-  if (percent === null) return null;
-  return (
-    <span className={percent.startsWith('+') ? 'text-muted-foreground' : 'text-warning'}>
-      {percent}
-    </span>
   );
 }
 
