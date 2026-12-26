@@ -34754,6 +34754,8 @@ export interface components {
             vatRatePct: string;
             /** @example 1090.91 */
             vatAmount: string;
+            cityTaxRatePct?: string;
+            cityTaxAmount?: string;
             applied?: Record<string, never>[];
             refundsLineNo?: number | null;
             damaged?: boolean;

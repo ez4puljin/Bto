@@ -216,6 +216,7 @@ export class TaxpayerQueryDto {
 
 export class EbarimtResolveDto {
   @IsIn(['ISSUED', 'NOT_ISSUED']) outcome: 'ISSUED' | 'NOT_ISSUED';
+  @IsOptional() @IsString() @MaxLength(10) reportMonth?: string;
   @IsOptional() @IsString() @MaxLength(40) ddtd?: string | null;
   @IsOptional() @IsString() @MaxLength(19) posapiDate?: string | null;
   @IsOptional() @ValidateNested() @Type(() => ApprovalDto) approval: ApprovalDto | null;

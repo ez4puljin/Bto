@@ -1667,6 +1667,13 @@
       "when": 1798268423570,
       "tag": "0252_count_balance_date",
       "breakpoints": true
+    },
+    {
+      "idx": 248,
+      "version": "7",
+      "when": 1798269941006,
+      "tag": "0253_pos_city_tax",
+      "breakpoints": true
     }
   ]
 }

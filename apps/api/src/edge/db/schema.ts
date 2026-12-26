@@ -1,5 +1,6 @@
 import type {
   EbarimtPaymentCode,
+  PosapiCardData,
   EbarimtTaxType,
   RelayOperation,
   RelayOutcome,
@@ -316,6 +317,9 @@ export interface EdgeReceiptLine {
   qty: string;
   total: string;
   vat: string;
+  cityTax?: string;
+  /** Original reporting month of this item, only for a supervisor-approved late B2B issue. */
+  reportMonth?: string;
 }
 
 /**
@@ -343,7 +347,9 @@ export const edgeReceipts = pgTable(
     customerName: text('customer_name'),
     /** ISSUE: the lines and payments the receipt is built from; null for a CANCEL. */
     lines: jsonValue('lines').$type<EdgeReceiptLine[] | null>(),
-    payments: jsonValue('payments').$type<{ code: EbarimtPaymentCode; amount: string }[] | null>(),
+    payments: jsonValue('payments').$type<
+      { code: EbarimtPaymentCode; amount: string; data?: PosapiCardData }[] | null
+    >(),
     total: money('total').notNull(),
     vatTotal: money('vat_total').notNull(),
     ddtd: text('ddtd'),

@@ -150,3 +150,26 @@ describe('PrintableCache', () => {
     expect(cache.take('К1', 'b')).toBeNull();
   });
 });
+
+it('only trusts an unambiguous exact PosAPI customer match', async () => {
+  const tin = '10000000001';
+  const row = { tin, name: 'Test', vatPayer: false };
+  const customers = [row];
+  const merchants = [{ tin: '20000000002', customers }];
+  const server = createServer((_req, res) => res.end(JSON.stringify({ merchants })));
+  const client = clientFor(await listen(server));
+  try {
+    await expect(client.knownCustomer(tin)).resolves.toEqual({ name: 'Test', vatPayer: false });
+    await expect(client.knownCustomer('10000000002')).resolves.toBeNull();
+    merchants.push({ tin: '20000000003', customers: [] });
+    await expect(client.knownCustomer(tin)).resolves.toBeNull();
+    merchants.pop();
+    customers.push({ ...row, name: '   ' });
+    await expect(client.knownCustomer(tin)).resolves.toBeNull();
+    customers.pop();
+    customers.push({ ...row, name: 'Conflict' });
+    await expect(client.knownCustomer(tin)).resolves.toBeNull();
+  } finally {
+    await close(server);
+  }
+});

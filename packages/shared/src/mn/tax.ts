@@ -48,3 +48,19 @@ export function taxSplit(
   const cityTax = cityRate.isZero() ? new Decimal(0) : toMoney(amount.times(cityRate).div(divisor));
   return { vat, cityTax, net: amount.minus(vat).minus(cityTax) };
 }
+
+/** Allocate rounded taxes cumulatively so successive partial returns exactly reverse the sale. */
+export function refundTaxSplit(
+  amount: DecimalInput,
+  alreadyRefunded: DecimalInput,
+  vatRate: DecimalInput,
+  cityRate: DecimalInput,
+): TaxSplit {
+  const before = taxSplit(alreadyRefunded, vatRate, cityRate);
+  const after = taxSplit(new Decimal(alreadyRefunded).plus(amount), vatRate, cityRate);
+  return {
+    vat: after.vat.minus(before.vat),
+    cityTax: after.cityTax.minus(before.cityTax),
+    net: after.net.minus(before.net),
+  };
+}

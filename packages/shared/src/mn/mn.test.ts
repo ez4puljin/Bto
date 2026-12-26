@@ -10,6 +10,7 @@ import {
   NUMBER_DEFAULTS,
   RECEIPT_TYPES,
   taxSplit,
+  refundTaxSplit,
 } from './index';
 
 /** The split exactly as `packages/shared/src/finance/index.ts` had it at 3577787 (ADR-0010 #4). */
@@ -80,4 +81,14 @@ describe('the Mongolian layer (ADR-0074 #2)', () => {
     expect(cityTaxCode('6331000')).toBe('MN.CITY.6331000');
     expect(() => cityTaxCode('633100')).toThrow(RangeError);
   });
+});
+
+it('allocates the last cent once across successive city-tax returns', () => {
+  const first = refundTaxSplit('1300', '0', '10', '2');
+  const last = refundTaxSplit('1300', '1300', '10', '2');
+  expect(first.cityTax.toFixed(2)).toBe('23.21');
+  expect(last.cityTax.toFixed(2)).toBe('23.22');
+  const sold = taxSplit('2600', '10', '2');
+  expect(first.cityTax.plus(last.cityTax).eq(sold.cityTax)).toBe(true);
+  expect(first.vat.plus(last.vat).eq(sold.vat)).toBe(true);
 });

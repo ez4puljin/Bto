@@ -8,6 +8,7 @@ import {
   posapiJson,
   refusedBarcodes,
   relaxRefusedBarcodes,
+  withoutCardData,
 } from './ebarimt';
 
 const line = (over: Partial<EbarimtLineInput> = {}): EbarimtLineInput => ({
@@ -201,4 +202,95 @@ describe('a barcode PosAPI refuses (2026-12-08)', () => {
   it('leaves a refusal that is not about a barcode alone', () => {
     expect(relaxRefusedBarcodes(two(), 'totalVAT буруу')).toBeNull();
   });
+});
+
+describe('PosAPI invoices and reporting period', () => {
+  const id = '123456789012345678901234567890123';
+  const buyer = { type: 'B2B' as const, customerTin: '10000000001' };
+  it.each([{}, buyer])('issues, replaces and settles a separate invoice %j', (who) => {
+    const invoice = receipt({ ...who, documentKind: 'INVOICE', payments: [] });
+    expect(buildPosapiReceipt(invoice)).toMatchObject({
+      type: invoice.type + '_INVOICE',
+      payments: [],
+      invoiceId: null,
+    });
+    expect(buildPosapiReceipt({ ...invoice, inactiveId: id }).inactiveId).toBe(id);
+    expect(buildPosapiReceipt(receipt({ ...who, invoiceId: id }))).toMatchObject({
+      type: invoice.type + '_RECEIPT',
+      invoiceId: id,
+    });
+  });
+  it('cannot turn a paid receipt into an invoice or accept a bogus settlement', () => {
+    for (const data of [
+      receipt({ documentKind: 'INVOICE' }),
+      receipt({ invoiceId: 'bad' }),
+      receipt({ documentKind: 'INVOICE', payments: [], invoiceId: id }),
+    ]) {
+      expect(codeOf(() => buildPosapiReceipt(data))).toBe('INVOICE_INVALID');
+    }
+    expect(codeOf(() => buildPosapiReceipt(receipt({ invoiceId: id, payments: [] })))).toBe(
+      'PAYMENTS_MISMATCH',
+    );
+  });
+  it('uses Ulaanbaatar January at the year boundary and preserves a correction', () => {
+    const now = new Date('2026-12-31T16:00:00Z');
+    const data = receipt({ ...buyer, reportMonth: '2026-12-01', inactiveId: id });
+    expect(codeOf(() => buildPosapiReceipt(data, new Date('2027-01-07T16:00:00Z')))).toBe(
+      'REPORT_MONTH_INVALID',
+    );
+    expect(buildPosapiReceipt(data, new Date('2027-01-07T15:59:59Z')).reportMonth).toBe(
+      '2026-12-01',
+    );
+    expect(
+      buildPosapiReceipt({ ...data, reportMonth: undefined }, new Date('2027-02-16T16:00:00Z')),
+    ).toMatchObject({ inactiveId: id, reportMonth: null });
+    expect(buildPosapiReceipt(data, now)).toMatchObject({
+      reportMonth: '2026-12-01',
+      inactiveId: id,
+    });
+    for (const invalid of [
+      receipt({ reportMonth: '2026-12-01' }),
+      { ...data, reportMonth: '2026-12-02' },
+      { ...data, reportMonth: '2027-01-01' },
+      { ...data, reportMonth: '2026-11-01' },
+    ]) {
+      expect(codeOf(() => buildPosapiReceipt(invalid, now))).toBe('REPORT_MONTH_INVALID');
+    }
+  });
+});
+
+it('carries only a verified masked card on an original citizen receipt', () => {
+  const data = {
+    terminalID: '12345678',
+    rrn: '000000123456',
+    maskedCardNumber: '123456******0000',
+    easy: true as const,
+  };
+  const payment = { code: 'PAYMENT_CARD' as const, amount: '2600', data };
+  const issued = buildPosapiReceipt(receipt({ payments: [payment] }));
+  expect(issued.payments[0]?.data).toEqual(data);
+  for (const input of [
+    receipt({ payments: [{ ...payment, code: 'CASH' }] }),
+    receipt({
+      payments: [{ ...payment, data: { ...data, maskedCardNumber: '1234567890123456' } }],
+    }),
+    receipt({ payments: [payment], type: 'B2B', customerTin: '10000000001' }),
+    receipt({ payments: [payment], inactiveId: '123456789012345678901234567890123' }),
+    receipt({ payments: [{ code: 'PAYMENT_CARD', amount: '2600' }] }),
+  ])
+    expect(buildPosapiReceipt(input).payments[0]?.data).toBeUndefined();
+});
+
+it('drops the card details for the retry of a refused receipt and changes nothing else', () => {
+  const data = {
+    terminalID: '12345678',
+    rrn: '000000123456',
+    maskedCardNumber: '123456******0000',
+    easy: true as const,
+  };
+  const payment = { code: 'PAYMENT_CARD' as const, amount: '2600' };
+  const plain = buildPosapiReceipt(receipt({ payments: [payment] }));
+  const carded = buildPosapiReceipt(receipt({ payments: [{ ...payment, data }] }));
+  expect(withoutCardData(carded)).toEqual(plain);
+  expect(withoutCardData(plain)).toBeNull();
 });

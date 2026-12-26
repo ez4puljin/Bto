@@ -14,6 +14,10 @@ export {
 } from './chart';
 export {
   buildPosapiReceipt,
+  previousReportMonth,
+  approvedCardData,
+  withoutCardData,
+  type PosapiCardData,
   isBarcodeRefusal,
   refusedBarcodes,
   relaxRefusedBarcodes,
@@ -80,6 +84,7 @@ export {
   type TaxKind,
   type TaxSplit,
   taxSplit,
+  refundTaxSplit,
   VAT_TAX_CODES,
   type VatTaxCode,
 } from './tax';

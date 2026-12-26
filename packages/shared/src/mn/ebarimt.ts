@@ -1,3 +1,4 @@
+import { addMonths, businessDate, businessMonthStart } from '../time';
 import { Decimal, type DecimalInput, isDecimal, toMoney } from '../money';
 
 /** The e-Barimt receipt a sale gets: a citizen's with a lottery, or a company's with its TIN. */
@@ -47,7 +48,8 @@ export const EBARIMT_TAX_TYPES = ['VAT_ABLE', 'VAT_FREE', 'VAT_ZERO', 'NO_VAT'] 
 export type EbarimtTaxType = (typeof EBARIMT_TAX_TYPES)[number];
 
 export const POSAPI_RECEIPT_TYPES = { B2C: 'B2C_RECEIPT', B2B: 'B2B_RECEIPT' } as const;
-export type PosapiReceiptType = (typeof POSAPI_RECEIPT_TYPES)[ReceiptType];
+export type PosapiReceiptType =
+  (typeof POSAPI_RECEIPT_TYPES)[ReceiptType] | 'B2C_INVOICE' | 'B2B_INVOICE';
 
 /** What PosAPI answers to `POST /rest/receipt`: `SUCCESS` with the ДДТД, or `ERROR` / `PAYMENT`. */
 export const POSAPI_RESULT_STATUSES = ['SUCCESS', 'ERROR', 'PAYMENT'] as const;
@@ -78,6 +80,32 @@ export interface EbarimtLineInput {
   cityTax: DecimalInput;
 }
 
+export interface PosapiCardData {
+  terminalID: string;
+  rrn: string;
+  maskedCardNumber: string;
+  easy: true;
+}
+
+/** Whitelist the three fields from a claimed approval. A raw PAN must never leave the terminal. */
+export function approvedCardData(charge: {
+  terminalId: string | null;
+  rrn: string | null;
+  maskedPan: string | null;
+}): PosapiCardData | undefined {
+  const { terminalId, rrn, maskedPan } = charge;
+  if (
+    !terminalId ||
+    !rrn ||
+    !maskedPan ||
+    !/^[a-zA-Z0-9-]{1,16}$/.test(terminalId) ||
+    !/^[a-zA-Z0-9]{1,12}$/.test(rrn) ||
+    !/^\d{0,8}[Xx*]{4,}\d{4}$/.test(maskedPan)
+  )
+    return undefined;
+  return { terminalID: terminalId, rrn, maskedCardNumber: maskedPan, easy: true };
+}
+
 export interface EbarimtReceiptInput {
   type: ReceiptType;
   merchantTin: string;
@@ -92,8 +120,13 @@ export interface EbarimtReceiptInput {
   consumerNo: string | null;
   /** The ДДТД this receipt replaces (a correction or a partial return). */
   inactiveId: string | null;
+  /** Unpaid invoice, or a paid receipt (optionally settling an earlier invoice). */
+  documentKind?: 'INVOICE' | 'RECEIPT';
+  invoiceId?: string | null;
+  /** Previous reporting month only. Does not change the sale or posting date. */
+  reportMonth?: string | null;
   lines: readonly EbarimtLineInput[];
-  payments: readonly { code: EbarimtPaymentCode; amount: DecimalInput }[];
+  payments: readonly { code: EbarimtPaymentCode; amount: DecimalInput; data?: PosapiCardData }[];
 }
 
 export interface PosapiItem {
@@ -134,13 +167,20 @@ export interface PosapiReceiptRequest {
   consumerNo: string | null;
   type: PosapiReceiptType;
   inactiveId: string | null;
-  reportMonth: null;
-  invoiceId: null;
+  reportMonth: string | null;
+  invoiceId: string | null;
   receipts: PosapiSubReceipt[];
-  payments: { code: EbarimtPaymentCode; status: 'PAID'; paidAmount: Decimal }[];
+  payments: {
+    code: EbarimtPaymentCode;
+    status: 'PAID';
+    paidAmount: Decimal;
+    data?: PosapiCardData;
+  }[];
 }
 
 export const EBARIMT_BUILD_ERRORS = [
+  'REPORT_MONTH_INVALID',
+  'INVOICE_INVALID',
   'NO_LINES',
   'TAX_PRODUCT_CODE_MISSING',
   'CLASSIFICATION_CODE_INVALID',
@@ -161,6 +201,11 @@ export class EbarimtBuildError extends Error {
   }
 }
 
+// ADR-0017: the first seven business dates of the month, in Ulaanbaatar.
+export function previousReportMonth(at = new Date()): string | null {
+  return businessDate(at).slice(-2) <= '07' ? addMonths(businessMonthStart(at), -1) : null;
+}
+
 const B2B_TIN = /^[0-9]{11,14}$/;
 
 /**
@@ -168,7 +213,31 @@ const B2B_TIN = /^[0-9]{11,14}$/;
  * the order of `EBARIMT_TAX_TYPES`, items tax-inclusive, the header the sum of the sub-receipts and
  * the payments the same sum. No `billIdSuffix`: PosAPI numbers the receipt itself.
  */
-export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptRequest {
+export function buildPosapiReceipt(
+  input: EbarimtReceiptInput,
+  issuedAt = new Date(),
+): PosapiReceiptRequest {
+  const invoice = input.documentKind === 'INVOICE';
+  const invoiceId = input.invoiceId ?? null;
+  const reportMonth = input.reportMonth ?? null;
+  if (
+    (invoice && (invoiceId !== null || input.payments.length > 0)) ||
+    (invoiceId !== null && (!DDTD_PATTERN.test(invoiceId) || invoiceId === input.inactiveId))
+  ) {
+    throw new EbarimtBuildError(
+      'INVOICE_INVALID',
+      'an unpaid invoice and its settlement must be separate',
+    );
+  }
+  if (reportMonth !== null) {
+    const previous = previousReportMonth(issuedAt);
+    if (invoice || input.type !== 'B2B' || reportMonth !== previous) {
+      throw new EbarimtBuildError(
+        'REPORT_MONTH_INVALID',
+        'only B2B receipts can report the preceding month',
+      );
+    }
+  }
   if (input.lines.length === 0) throw new EbarimtBuildError('NO_LINES', 'a receipt needs lines');
   if (!DISTRICT_CODE_PATTERN.test(input.districtCode)) {
     throw new EbarimtBuildError('DISTRICT_CODE_INVALID', 'the district code is 4 digits');
@@ -228,9 +297,22 @@ export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptReq
       code: payment.code,
       status: 'PAID' as const,
       paidAmount: toMoney(payment.amount),
+      ...(payment.code === 'PAYMENT_CARD' &&
+      payment.data?.easy &&
+      input.type === 'B2C' &&
+      !input.inactiveId &&
+      !input.consumerNo
+        ? {
+            data: approvedCardData({
+              terminalId: payment.data.terminalID,
+              rrn: payment.data.rrn,
+              maskedPan: payment.data.maskedCardNumber,
+            }),
+          }
+        : {}),
     }))
     .filter((payment) => payment.paidAmount.gt(0));
-  if (!sum(payments.map((payment) => payment.paidAmount)).eq(totalAmount)) {
+  if (!invoice && !sum(payments.map((payment) => payment.paidAmount)).eq(totalAmount)) {
     throw new EbarimtBuildError('PAYMENTS_MISMATCH', 'the payments must make the receipt’s total');
   }
   return {
@@ -243,10 +325,14 @@ export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptReq
     ...(input.posNo ? { posNo: input.posNo } : {}),
     customerTin,
     consumerNo: input.type === 'B2C' ? input.consumerNo : null,
-    type: POSAPI_RECEIPT_TYPES[input.type],
+    type: invoice
+      ? input.type === 'B2B'
+        ? 'B2B_INVOICE'
+        : 'B2C_INVOICE'
+      : POSAPI_RECEIPT_TYPES[input.type],
     inactiveId: input.inactiveId,
-    reportMonth: null,
-    invoiceId: null,
+    reportMonth,
+    invoiceId,
     receipts,
     payments,
   };
@@ -351,4 +437,20 @@ export function refusedBarcodes(request: PosapiReceiptRequest, message: string):
   const chosen =
     named.length > 0 ? named : items.filter((item) => item.barCodeType !== 'UNDEFINED');
   return [...new Set(chosen.map((item) => item.barCode))];
+}
+
+/**
+ * The same receipt without its card details, or null when it carries none. PosAPI makes no receipt
+ * when it refuses one, and the details are optional: they must never keep a buyer from a receipt.
+ */
+export function withoutCardData(request: PosapiReceiptRequest): PosapiReceiptRequest | null {
+  if (!request.payments.some((payment) => payment.data)) return null;
+  return {
+    ...request,
+    payments: request.payments.map(({ code, status, paidAmount }) => ({
+      code,
+      status,
+      paidAmount,
+    })),
+  };
 }

@@ -1,8 +1,8 @@
+import { taxSplit } from '@tugeel/shared/mn';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import {
-  lineVat,
   posSaleNumber,
   posShiftNumber,
   type ReceiptType,
@@ -191,6 +191,7 @@ export class PosDevService {
       if (!product) throw notFound('product', line.productId);
       const rates = this.tax.ratesFor(product, company);
       for (const part of line.result.parts) {
+        const split = taxSplit(part.total, rates.vatRatePct, rates.cityTaxRatePct);
         result.push({
           lineNo: result.length + 1,
           productId: line.productId,
@@ -204,7 +205,9 @@ export class PosDevService {
           subtotal: part.subtotal,
           total: part.total,
           vatRatePct: rates.vatRatePct,
-          vatAmount: lineVat(part.total, rates.vatRatePct),
+          vatAmount: split.vat,
+          cityTaxAmount: split.cityTax,
+          cityTaxRatePct: rates.cityTaxRatePct,
           applied: part.applied,
           refundsLineNo: null,
           damaged: false,

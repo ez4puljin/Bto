@@ -92,6 +92,8 @@ function encodeSale(doc: SaleDoc): Json {
       total: money(line.total),
       vatRatePct: money(line.vatRatePct),
       vatAmount: money(line.vatAmount),
+      ...(line.cityTaxRatePct ? { cityTaxRatePct: money(line.cityTaxRatePct) } : {}),
+      ...(line.cityTaxAmount ? { cityTaxAmount: money(line.cityTaxAmount) } : {}),
     })),
     tenders: doc.tenders.map((tender) => ({
       ...tender,
@@ -264,6 +266,8 @@ function decodeSale(json: Json): SaleDoc {
         total: dec(line.total),
         vatRatePct: dec(line.vatRatePct),
         vatAmount: dec(line.vatAmount),
+        ...(line.cityTaxRatePct != null ? { cityTaxRatePct: dec(line.cityTaxRatePct) } : {}),
+        ...(line.cityTaxAmount != null ? { cityTaxAmount: dec(line.cityTaxAmount) } : {}),
         applied: Array.isArray(line.applied) ? line.applied : [],
         refundsLineNo: optInt(line.refundsLineNo),
         damaged: line.damaged === true,

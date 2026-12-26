@@ -325,6 +325,14 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
             <>
               <dt className="text-muted-foreground">{t('posKiosk.receipt.vatIncluded')}</dt>
               <dd className="text-right text-muted-foreground">{formatMnt(receipt.vatTotal)}</dd>
+              {receipt.cityTaxTotal && new Decimal(receipt.cityTaxTotal).gt(0) ? (
+                <>
+                  <dt className="text-muted-foreground">{t('posKiosk.receipt.cityTaxIncluded')}</dt>
+                  <dd className="text-right text-muted-foreground">
+                    {formatMnt(receipt.cityTaxTotal)}
+                  </dd>
+                </>
+              ) : null}
             </>
           )}
         </dl>

@@ -1,5 +1,6 @@
 import { request as httpRequest } from 'node:http';
 import { Injectable } from '@nestjs/common';
+import { TIN_PATTERN } from '@tugeel/shared/taxpayer';
 import {
   DDTD_PATTERN,
   type PosapiReceiptRequest,
@@ -110,6 +111,29 @@ export class PosapiClient {
       return { kind: 'INDETERMINATE', error: `PosAPI answered ${call.status}` };
     }
     return { kind: 'REFUSED', message: messageOf(parseObject(call.body)) };
+  }
+
+  /** Only the requested customer may leave PosAPI. Reject ambiguous cached identities. */
+  async knownCustomer(tin: string) {
+    const call = await this.call('GET', '/rest/info', null);
+    if (call.kind !== 'ANSWERED' || call.status !== 200) return null;
+    const merchants: unknown = parseObject(call.body)?.merchants;
+    // Same single-merchant constraint as EbarimtService.refreshInfo.
+    if (!Array.isArray(merchants) || merchants.length !== 1) return null;
+    const merchant = merchants[0] as { tin?: unknown; customers?: unknown } | null;
+    if (!TIN_PATTERN.test(textOf(merchant?.tin) ?? '') || !Array.isArray(merchant?.customers))
+      return null;
+    let found: { name: string; vatPayer: boolean } | null = null;
+    for (const item of merchant.customers as unknown[]) {
+      if (!item || typeof item !== 'object') continue;
+      const row = item as Record<string, unknown>;
+      if (textOf(row.tin) !== tin) continue;
+      const name = typeof row.name === 'string' ? row.name.trim() : '';
+      if (!name || typeof row.vatPayer !== 'boolean') return null;
+      if (found && (found.name !== name || found.vatPayer !== row.vatPayer)) return null;
+      found = { name, vatPayer: row.vatPayer };
+    }
+    return found;
   }
 
   async info(): Promise<PosapiInfo> {
