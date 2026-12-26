@@ -52,6 +52,9 @@ export class PriceReviewItemDto {
   @ApiProperty({ enum: PRICE_REVIEW_REASONS }) reason: PriceReviewReason;
   @ApiProperty({ type: Number, nullable: true }) receiptId: number | null;
   @ApiProperty({ type: String, nullable: true }) receiptNumber: string | null;
+  @ApiProperty({ type: String, format: 'date', nullable: true }) receiptDate: string | null;
+  @ApiProperty({ type: [String] }) receiptWarehouses: string[];
+  @ApiProperty({ type: [String], description: 'Who took the goods in' }) receivers: string[];
   @ApiProperty({ type: Number, nullable: true }) supplierId: number | null;
   @ApiProperty({ type: String, nullable: true }) supplierName: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;

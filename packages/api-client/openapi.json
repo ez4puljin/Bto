@@ -93388,6 +93388,24 @@
             "type": "string",
             "nullable": true
           },
+          "receiptDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "receiptWarehouses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "receivers": {
+            "description": "Who took the goods in",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "supplierId": {
             "type": "number",
             "nullable": true
@@ -93425,6 +93443,9 @@
           "reason",
           "receiptId",
           "receiptNumber",
+          "receiptDate",
+          "receiptWarehouses",
+          "receivers",
           "supplierId",
           "supplierName",
           "createdAt",
