@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { EdgeTaxpayer } from '@tugeel/shared/pos';
-import { findTaxpayer } from '@tugeel/shared/taxpayer';
+import { findTaxpayer, TIN_PATTERN } from '@tugeel/shared/taxpayer';
 import { AppError } from '../../common/errors/app-error';
 import { EdgeConfig } from '../config/edge-env';
+import { PosapiClient } from './posapi.client';
 
 const TIMEOUT_MS = 5_000;
 /** A company found once is not looked up again for this long (the sale checks it again). */
@@ -19,7 +20,10 @@ const CACHE_MS = 10 * 60_000;
 export class TaxpayerClient {
   private readonly cache = new Map<string, { at: number; taxpayer: EdgeTaxpayer }>();
 
-  constructor(private readonly config: EdgeConfig) {}
+  constructor(
+    private readonly config: EdgeConfig,
+    private readonly posapi: PosapiClient = new PosapiClient(config),
+  ) {}
 
   /** By a 7-digit registration number, a citizen's registration number or an 11–14 digit TIN. */
   async lookup(input: string): Promise<EdgeTaxpayer> {
@@ -58,6 +62,13 @@ export class TaxpayerClient {
       });
     }
     if (response.status >= 500) {
+      // An authoritative negative, an unresolved registration or an offline till never qualifies.
+      const prefix = '/api/info/check/getInfo?tin=';
+      const tin = path.startsWith(prefix) ? path.slice(prefix.length) : '';
+      if (TIN_PATTERN.test(tin) && this.config.get('EBARIMT_PROVIDER') === 'posapi') {
+        const match = await this.posapi.knownCustomer(tin).catch(() => null);
+        if (match) return match;
+      }
       throw new AppError('EBARIMT_LOOKUP_UNAVAILABLE', `the lookup answered ${response.status}`);
     }
     const body: unknown = await response.json().catch(() => null);

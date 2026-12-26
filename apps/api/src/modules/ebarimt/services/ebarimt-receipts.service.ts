@@ -187,7 +187,12 @@ export class EbarimtReceiptsService {
       } catch (error) {
         if (!(error instanceof EbarimtBuildError)) throw error;
         status = 'ERROR';
-        errorCode = error.code === 'DISTRICT_CODE_INVALID' ? 'EDGE_BUILD' : error.code;
+        errorCode =
+          error.code === 'DISTRICT_CODE_INVALID' ||
+          error.code === 'REPORT_MONTH_INVALID' ||
+          error.code === 'INVOICE_INVALID'
+            ? 'EDGE_BUILD'
+            : error.code;
         message = error.message.slice(0, 300);
       }
     }

@@ -754,7 +754,11 @@ export class KioskController {
     await this.ebarimt.resolve(
       id,
       body.outcome,
-      { ddtd: body.ddtd?.trim() || null, posapiDate: body.posapiDate?.trim() || null },
+      {
+        reportMonth: body.reportMonth,
+        ddtd: body.ddtd?.trim() || null,
+        posapiDate: body.posapiDate?.trim() || null,
+      },
       approver?.userId ?? null,
     );
   }

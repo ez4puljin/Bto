@@ -1,3 +1,6 @@
+import { cityRatesForSale } from './pos-city-tax';
+import { posLineCityTax } from '../city-tax-schema';
+import { refundTaxSplit, taxSplit } from '@tugeel/shared/mn';
 import { Inject, Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { Decimal } from '@tugeel/shared/money';
@@ -7,7 +10,6 @@ import {
   effectiveTillSettings,
   lineMoney,
   lineSubtotalMatches,
-  lineVat,
   POS_LIMITS,
   refundSplit,
   saleTotals,
@@ -74,6 +76,7 @@ import { PosVouchersService } from './pos-vouchers.service';
 
 type SaleRow = typeof posSales.$inferSelect;
 type LineRow = typeof posSaleLines.$inferSelect;
+type RefundBasis = { vatRatePct: Decimal; cityTaxRatePct: Decimal; refunded: Decimal };
 
 const MONEY_SCALE = 2;
 const QTY_SCALE = 3;
@@ -283,9 +286,9 @@ export class PosAcceptService {
       }
     }
     await this.checkUnits(tx, doc.lines);
-    await this.checkMoney(tx, doc, soldDay, products);
     const original =
       doc.kind === 'RETURN' ? await this.checkReturn(tx, node, doc, soldDay, settings) : null;
+    await this.checkMoney(tx, doc, soldDay, products, original?.refunds);
     // ADR-0109: the customer row is locked after the shift and the refunded sale, before the shelf.
     const credit = creditPart(doc.tenders);
     const charged = await this.creditOf(tx, doc, credit, original?.sale ?? null);
@@ -393,7 +396,7 @@ export class PosAcceptService {
           edgeNodeId: node.id,
           snapshotVersion: doc.snapshotVersion,
           grossAmount: line.total,
-          revenueAmount: line.total.minus(line.vatAmount),
+          revenueAmount: line.total.minus(line.vatAmount).minus(line.cityTaxAmount ?? 0),
           soldAt: doc.soldAt,
         });
         if (!allocation.allocated)
@@ -440,6 +443,13 @@ export class PosAcceptService {
         }),
       )
       .returning();
+    const byNumber = new Map(doc.lines.map((item) => [item.lineNo, item]));
+    const cityLines = lines.flatMap((row) => {
+      const item = byNumber.get(row.lineNo);
+      if (!item?.cityTaxRatePct?.gt(0) || !item.cityTaxAmount) return [];
+      return [{ saleLineId: row.id, ratePct: item.cityTaxRatePct, amount: item.cityTaxAmount }];
+    });
+    if (cityLines.length) await tx.insert(posLineCityTax).values(cityLines);
     await tx.insert(posTenders).values(
       doc.tenders.map((tender, index) => ({
         saleId: sale.id,
@@ -754,6 +764,7 @@ export class PosAcceptService {
         invoiceId: original.sale.invoiceId,
         lines: doc.lines.map((line) => ({
           soldLineNo: line.refundsLineNo ?? 0,
+          cityTaxAmount: line.cityTaxAmount,
           qty: line.qty,
           total: line.total,
           vatAmount: line.vatAmount,
@@ -769,6 +780,7 @@ export class PosAcceptService {
       return note;
     }
     if (doc.customerId === null) throw new Error('a credit sale names its customer');
+    const inputs = new Map(doc.lines.map((item) => [item.lineNo, item]));
     const invoice = await this.books.invoiceSaleInTx(tx, actor, {
       number: doc.number,
       customerId: doc.customerId,
@@ -790,6 +802,8 @@ export class PosAcceptService {
         discountAmount: line.discountAmount,
         total: line.total,
         vatType: line.vatType,
+        cityTaxRatePct: inputs.get(line.lineNo)?.cityTaxRatePct,
+        cityTaxAmount: inputs.get(line.lineNo)?.cityTaxAmount,
         vatRatePct: line.vatRatePct,
         vatAmount: line.vatAmount,
       })),
@@ -985,6 +999,7 @@ export class PosAcceptService {
     doc: SaleDoc,
     soldDay: string,
     products: ReadonlyMap<number, ProductSummary>,
+    refunds?: Map<number, RefundBasis>,
   ): Promise<void> {
     const company = await this.tax.companyRates(soldDay, tx);
     const mismatch = (lineNo: number | null, field: string, expected: Decimal, got: Decimal) =>
@@ -997,7 +1012,16 @@ export class PosAcceptService {
     for (const line of doc.lines) {
       const product = products.get(line.productId);
       if (!product) throw notFound('product', line.productId);
-      const rates = this.tax.ratesFor(product, company);
+      const refund = refunds?.get(line.lineNo);
+      const rates = refund ?? this.tax.ratesFor(product, company);
+      if (!rates.cityTaxRatePct.eq(line.cityTaxRatePct ?? 0)) {
+        throw new AppError('POS_TAX_MISMATCH', 'city tax rate differs', {
+          lineNo: line.lineNo,
+          field: 'cityTaxRatePct',
+          expected: rates.cityTaxRatePct.toFixed(),
+          got: line.cityTaxRatePct?.toFixed() ?? '0',
+        });
+      }
       if (!rates.vatRatePct.eq(line.vatRatePct)) {
         throw new AppError('POS_TAX_MISMATCH', `line ${line.lineNo}: VAT rate differs`, {
           lineNo: line.lineNo,
@@ -1012,7 +1036,15 @@ export class PosAcceptService {
       }
       const total = line.subtotal.minus(line.discountAmount);
       if (!total.eq(line.total)) throw mismatch(line.lineNo, 'total', total, line.total);
-      const vat = lineVat(line.total, line.vatRatePct);
+      const { vat, cityTax } =
+        refund && rates.cityTaxRatePct.gt(0)
+          ? refundTaxSplit(line.total, refund.refunded, rates.vatRatePct, rates.cityTaxRatePct)
+          : taxSplit(line.total, rates.vatRatePct, rates.cityTaxRatePct);
+      if (
+        (rates.cityTaxRatePct.gt(0) && !line.cityTaxAmount) ||
+        !cityTax.eq(line.cityTaxAmount ?? 0)
+      )
+        throw mismatch(line.lineNo, 'cityTaxAmount', cityTax, line.cityTaxAmount ?? new Decimal(0));
       if (!vat.eq(line.vatAmount)) throw mismatch(line.lineNo, 'vatAmount', vat, line.vatAmount);
     }
     const totals = saleTotals(doc.lines);
@@ -1034,7 +1066,7 @@ export class PosAcceptService {
     doc: SaleDoc,
     soldDay: string,
     settings: { returnWindowDays: number },
-  ): Promise<{ sale: SaleRow; lines: Map<number, LineRow> }> {
+  ): Promise<{ sale: SaleRow; lines: Map<number, LineRow>; refunds: Map<number, RefundBasis> }> {
     const [sale] = await tx
       .select()
       .from(posSales)
@@ -1057,6 +1089,8 @@ export class PosAcceptService {
       .from(posSaleLines)
       .where(eq(posSaleLines.saleId, sale.id))
       .for('update');
+    const cities = await cityRatesForSale(tx, sale.id);
+    const refunds = new Map<number, RefundBasis>();
     const byLineNo = new Map(soldLines.map((line) => [line.lineNo, line]));
     const taking = new Map<number, Decimal>();
     const refunded = await tx
@@ -1093,7 +1127,13 @@ export class PosAcceptService {
           requested: sum.toFixed(QTY_SCALE),
         });
       }
-      const total = (takingMoney.get(sold.id) ?? new Decimal(0)).plus(line.total);
+      const before = takingMoney.get(sold.id) ?? new Decimal(0);
+      refunds.set(line.lineNo, {
+        vatRatePct: sold.vatRatePct,
+        cityTaxRatePct: cities.get(sold.id) ?? new Decimal(0),
+        refunded: before,
+      });
+      const total = before.plus(line.total);
       takingMoney.set(sold.id, total);
       if (total.gt(sold.total)) {
         throw new AppError(
@@ -1108,7 +1148,7 @@ export class PosAcceptService {
         );
       }
     });
-    return { sale, lines: byLineNo };
+    return { sale, lines: byLineNo, refunds };
   }
 
   private async takeBack(

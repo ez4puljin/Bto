@@ -1194,6 +1194,16 @@ export class SaleDocLineDto {
   @ApiProperty({ example: '12000' }) @IsString() @Matches(MONEY) total: string;
   @ApiProperty({ example: '10' }) @IsString() @Matches(PERCENT) vatRatePct: string;
   @ApiProperty({ example: '1090.91' }) @IsString() @Matches(MONEY) vatAmount: string;
+  @ApiPropertyOptional({ type: String })
+  @IsOptional()
+  @IsString()
+  @Matches(PERCENT)
+  cityTaxRatePct?: string;
+  @ApiPropertyOptional({ type: String })
+  @IsOptional()
+  @IsString()
+  @Matches(MONEY)
+  cityTaxAmount?: string;
   @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() applied?: unknown[];
   @ApiPropertyOptional({ type: Number, nullable: true })
   @IsOptional()

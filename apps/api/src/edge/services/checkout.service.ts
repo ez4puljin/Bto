@@ -57,6 +57,7 @@ import { EDGE_DB, type EdgeDb, type EdgeTx, inEdgeTransaction } from '../db/edge
 import { edgeOutbox, edgeSales, edgeVoucherUses } from '../db/schema';
 import { EbarimtService, offReceipt } from '../ebarimt/ebarimt.service';
 import { TaxpayerClient } from '../ebarimt/taxpayer.client';
+import { approvedCardData, taxSplit, type PosapiCardData } from '@tugeel/shared/mn';
 import { CardAttemptsService } from './card-attempts.service';
 import { QpayRelayService } from './qpay-relay.service';
 import {
@@ -263,7 +264,11 @@ export class CheckoutService {
     const vat = inputs.map((input, index) => {
       const line = result.lines[index];
       return line?.priced
-        ? lineVat(line.total, this.vatRate(loaded, input.productId))
+        ? taxSplit(
+            line.total,
+            this.vatRate(loaded, input.productId),
+            loaded.products.get(input.productId)?.cityTaxRatePct ?? 0,
+          ).vat
         : new Decimal(0);
     });
     const pricedLines = inputs.map((input, index) => {
@@ -365,6 +370,15 @@ export class CheckoutService {
       lineVat,
       pricedCart.map((line) => line.expiryBarcode),
     );
+    // Older centres do not yet send city tax rates. Keep their original wire format.
+    for (const line of lines) {
+      const cityRate = loaded.products.get(line.productId)?.cityTaxRatePct;
+      if (!cityRate || !new Decimal(cityRate).gt(0)) continue;
+      const split = taxSplit(line.total, line.vatRatePct, cityRate);
+      line.cityTaxRatePct = cityRate;
+      line.cityTaxAmount = split.cityTax.toFixed(2);
+      line.vatAmount = split.vat.toFixed(2);
+    }
     // The quote's bulk offer of each document line (one per priced part, as `saleDocLinesOf`
     // makes them), printed on the receipt only (owner 2026-11-17).
     const offers = result.lines.flatMap((line) =>
@@ -461,6 +475,8 @@ export class CheckoutService {
       const day = businessDate(soldAt);
       const number = posSaleNumber(tillCode, day, await nextSequence(tx, `SALE:${tillCode}`, day));
       const points = member ? await this.memberPart(tx, member.id, tenders) : null;
+      let cardData: PosapiCardData | undefined;
+      const oneCard = tenders.wire.filter((part) => part.kind === 'CARD').length === 1;
       // ADR-0208: a card type with a terminal is paid only by a charge the terminal approved,
       // of exactly its amount, and a charge pays one sale once.
       for (const tender of tenders.wire) {
@@ -479,6 +495,7 @@ export class CheckoutService {
           attemptId,
           new Decimal(tender.amount),
         );
+        if (oneCard && tenders.card.eq(tender.amount)) cardData = approvedCardData(charge);
         tender.terminalId = charge.terminalId ?? tender.terminalId;
         tender.rrn = charge.rrn ?? tender.rrn;
         tender.maskedPan = charge.maskedPan;
@@ -558,6 +575,13 @@ export class CheckoutService {
         discountTotal: doc.discountTotal,
         total: doc.total,
         vatTotal: doc.vatTotal,
+        ...(doc.lines.some((line) => line.cityTaxAmount)
+          ? {
+              cityTaxTotal: doc.lines
+                .reduce((sum, line) => sum.plus(line.cityTaxAmount ?? 0), new Decimal(0))
+                .toFixed(2),
+            }
+          : {}),
         promotionTotal: promotionTotal.toFixed(2),
         tenders: tenders.wire.map((tender) => ({
           kind: tender.kind,
@@ -621,6 +645,7 @@ export class CheckoutService {
           lines: this.ebarimt.linesOf(doc, loaded, tillCode),
           cash: tenders.cash,
           card: tenders.card,
+          cardData,
           voucher: taken.paid,
           points: tenders.points,
           transfer: tenders.transfer,

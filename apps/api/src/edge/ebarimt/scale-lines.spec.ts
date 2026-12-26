@@ -1,6 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
 import type { EdgeReceiptLine } from '../db/schema';
-import { offReceipt, scaleLines, VOUCHERS_OFF_RECEIPT } from './ebarimt.service';
+import { issueReportMonth, offReceipt, scaleLines, VOUCHERS_OFF_RECEIPT } from './ebarimt.service';
 
 const line = (name: string, total: string, vat: string): EdgeReceiptLine => ({
   name,
@@ -48,4 +48,20 @@ describe('scaleLines (ADR-0284)', () => {
     const taken = offReceipt(new Decimal('500'), new Decimal('100'));
     expect(taken.toFixed(2)).toBe(VOUCHERS_OFF_RECEIPT ? '600.00' : '100.00');
   });
+});
+
+it('keeps the city tax with the same scaled line', () => {
+  const item = { ...line('city', '5600.00', '500.00'), cityTax: '100.00' };
+  expect(scaleLines([item], new Decimal(2800))[0]).toMatchObject({
+    total: '2800.00',
+    vat: '250.00',
+    cityTax: '50.00',
+  });
+});
+
+it('does not repeat a late issue month on a queued partial refund', () => {
+  const old = [{ ...line('a', '112.00', '10.00'), reportMonth: '2026-11-01' }];
+  expect(issueReportMonth(old, false)).toBe('2026-11-01');
+  expect(issueReportMonth(old, true)).toBeUndefined();
+  expect(old[0]?.reportMonth).toBe('2026-11-01');
 });

@@ -1,3 +1,4 @@
+import { shiftCityTax } from './pos-city-tax';
 import { Inject, Injectable } from '@nestjs/common';
 import mn from '@tugeel/shared/i18n/mn.json';
 import type { GlRole } from '@tugeel/shared/finance';
@@ -847,6 +848,7 @@ export class PosShiftsService {
     // chart puts them on receivable accounts, the owner's 120104 / 120105).
     const tillParty = (await this.settings.get(tx)).tillPartyCustomerId;
     const lines = shiftCloseLines({
+      city: await shiftCityTax(tx, shift.id),
       openingFloat: shift.openingFloat,
       countedCash,
       variance,
@@ -901,6 +903,7 @@ export class PosShiftsService {
  * reverse.
  */
 export function shiftCloseLines(input: {
+  city?: { sales: Decimal; returns: Decimal; base: Decimal };
   openingFloat: Decimal;
   countedCash: Decimal;
   variance: Decimal;
@@ -924,9 +927,10 @@ export function shiftCloseLines(input: {
 }): JournalLineInput[] {
   const { totals } = input;
   const booked = input.booked ?? NOTHING_BOOKED;
-  const salesTotal = totals.salesTotal.minus(booked.salesTotal);
+  const city = input.city ?? { sales: ZERO, returns: ZERO, base: ZERO };
+  const salesTotal = totals.salesTotal.minus(booked.salesTotal).minus(city.sales);
   const salesVat = totals.salesVat.minus(booked.salesVat);
-  const returnsTotal = totals.returnsTotal.minus(booked.returnsTotal);
+  const returnsTotal = totals.returnsTotal.minus(booked.returnsTotal).minus(city.returns);
   const returnsVat = totals.returnsVat.minus(booked.returnsVat);
   const signed: { role: GlRole; amount: Decimal }[] = [
     // Positive = debit, negative = credit.
@@ -957,6 +961,7 @@ export function shiftCloseLines(input: {
     { role: 'SALES_RETURN', amount: returnsTotal.minus(returnsVat) },
     { role: 'POS_SALES', amount: salesTotal.minus(salesVat).negated() },
     { role: 'VAT_PAYABLE', amount: returnsVat.minus(salesVat) },
+    { role: 'CITY_TAX_PAYABLE', amount: city.returns.minus(city.sales) },
   ];
   // The VAT line's taxable base: the net of VAT the sales less the returns, as a till credit
   // sale's own invoice carries it (the intake needs a base on a tax line, ADR-0300).
@@ -968,6 +973,7 @@ export function shiftCloseLines(input: {
       debit: entry.amount.gt(0) ? entry.amount : ZERO,
       credit: entry.amount.lt(0) ? entry.amount.negated() : ZERO,
       ...(entry.role === 'VAT_PAYABLE' ? { taxBase: vatBase } : {}),
+      ...(entry.role === 'CITY_TAX_PAYABLE' ? { taxBase: city.base } : {}),
     }));
 }
 

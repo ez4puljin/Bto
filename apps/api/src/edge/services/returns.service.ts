@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { refundTaxSplit } from '@tugeel/shared/mn';
 import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import {
   type EdgeCashier,
@@ -205,7 +206,10 @@ export class EdgeReturnsService {
           : Decimal.min(Decimal.max(subtotal.minus(sharedDiscount), 0), remainingTotal);
         const discount = subtotal.minus(total);
         const money = { subtotal, total };
-        const rate = loaded.vatRates.get(sold.productId) ?? new Decimal(sold.vatRatePct);
+        const rate = new Decimal(sold.vatRatePct);
+        const split = sold.cityTaxRatePct
+          ? refundTaxSplit(money.total, before.total, rate, sold.cityTaxRatePct)
+          : null;
         return {
           lineNo: index + 1,
           ...(sold.expiryBarcode ? { expiryBarcode: sold.expiryBarcode } : {}),
@@ -220,7 +224,10 @@ export class EdgeReturnsService {
           subtotal: money.subtotal.toFixed(2),
           total: money.total.toFixed(2),
           vatRatePct: rate.toFixed(2),
-          vatAmount: lineVat(money.total, rate).toFixed(2),
+          vatAmount: (split?.vat ?? lineVat(money.total, rate)).toFixed(2),
+          ...(split
+            ? { cityTaxRatePct: sold.cityTaxRatePct, cityTaxAmount: split.cityTax.toFixed(2) }
+            : {}),
           applied: [],
           refundsLineNo: sold.lineNo,
           damaged: input.damaged,
@@ -352,6 +359,13 @@ export class EdgeReturnsService {
         discountTotal: doc.discountTotal,
         total: amount,
         vatTotal: doc.vatTotal,
+        ...(doc.lines.some((line) => line.cityTaxAmount)
+          ? {
+              cityTaxTotal: doc.lines
+                .reduce((sum, line) => sum.plus(line.cityTaxAmount ?? 0), new Decimal(0))
+                .toFixed(2),
+            }
+          : {}),
         tenders: tenders.map((tender) => ({
           kind: tender.kind,
           amount: tender.amount,

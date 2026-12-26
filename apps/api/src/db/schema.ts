@@ -251,6 +251,7 @@ export {
   posVoucherBatches,
   posVouchers,
 } from '../modules/pos/schema';
+export { posLineCityTax } from '../modules/pos/city-tax-schema';
 export {
   appNoticeCustomerReads,
   appNoticeProducts,

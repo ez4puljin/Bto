@@ -69,6 +69,8 @@ export function toSaleDoc(dto: SaleDocDto): SaleDoc {
       total: dec(line.total),
       vatRatePct: dec(line.vatRatePct),
       vatAmount: dec(line.vatAmount),
+      ...(line.cityTaxRatePct != null ? { cityTaxRatePct: dec(line.cityTaxRatePct) } : {}),
+      ...(line.cityTaxAmount != null ? { cityTaxAmount: dec(line.cityTaxAmount) } : {}),
       applied: line.applied ?? [],
       refundsLineNo: orNull(line.refundsLineNo),
       damaged: line.damaged ?? false,

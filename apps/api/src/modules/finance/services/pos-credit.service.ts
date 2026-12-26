@@ -27,7 +27,7 @@ import { InvoiceEbarimtService } from './invoice-ebarimt.service';
 import { controlTotal, intakeLines, type RoleLine } from './intake-lines';
 import { documentLabel, entryIdOf } from './invoicing.service';
 
-/** A till's line as the centre accepted it: the VAT inside, no city tax at the supermarket. */
+/** A till's line as the centre accepted it: the VAT and city tax included in its price. */
 export interface PosCreditLine {
   lineNo: number;
   productId: number;
@@ -46,6 +46,8 @@ export interface PosCreditLine {
   vatType: VatType;
   vatRatePct: Decimal;
   vatAmount: Decimal;
+  cityTaxAmount?: Decimal;
+  cityTaxRatePct?: Decimal;
 }
 
 /** A till's sale with credit (ADR-0109): what the customer owes and what the till took in money. */
@@ -76,7 +78,13 @@ export interface PosCreditReturn {
   number: string;
   invoiceId: number;
   /** The returned quantities by the sold line's number (the invoice keeps the till's numbers). */
-  lines: { soldLineNo: number; qty: Decimal; total: Decimal; vatAmount: Decimal }[];
+  lines: {
+    soldLineNo: number;
+    qty: Decimal;
+    total: Decimal;
+    vatAmount: Decimal;
+    cityTaxAmount?: Decimal;
+  }[];
   credit: Decimal;
   cash: Decimal;
   /** ADR-0300: as on the sale. */
@@ -299,6 +307,10 @@ export class PosCreditService {
     const today = businessDate();
     const customer = await this.customers.lockForUpdate(tx, sale.customerId);
     const dueDate = settlementDueDate(customer.settlementGroup, today);
+    const cityTaxTotal = sale.lines.reduce(
+      (sum, line) => sum.plus(line.cityTaxAmount ?? 0),
+      new Decimal(0),
+    );
     const number = await this.settings.allocateNumber(tx, 'INVOICE', today);
     const [invoice] = await tx
       .insert(invoices)
@@ -315,7 +327,7 @@ export class PosCreditService {
         discountTotal: sale.discountTotal,
         total: sale.total,
         vatTotal: sale.vatTotal,
-        cityTaxTotal: new Decimal(0),
+        cityTaxTotal,
         openAmount: sale.total,
         note: null,
         createdBy: null,
@@ -344,16 +356,16 @@ export class PosCreditService {
         total: line.total,
         vatType: line.vatType,
         vatRatePct: line.vatRatePct,
-        cityTaxRatePct: new Decimal(0),
+        cityTaxRatePct: line.cityTaxRatePct ?? new Decimal(0),
         vatAmount: line.vatAmount,
-        cityTaxAmount: new Decimal(0),
+        cityTaxAmount: line.cityTaxAmount ?? new Decimal(0),
       })),
     );
     const party = await this.parties.customerPartyIn(tx, customer.id);
     const lines = await this.tillPartyLines(
       tx,
       actor,
-      posSaleEntryLines({ ...sale, dueDate }),
+      posSaleEntryLines({ ...sale, dueDate, cityTaxTotal }),
       sale.tillPartyCustomerId ?? null,
     );
     const result = await this.posting.submitInTx(
@@ -461,13 +473,14 @@ export class PosCreditService {
         discountAmount: new Decimal(0),
         total: line.total,
         vatAmount: line.vatAmount,
-        cityTaxAmount: new Decimal(0),
+        cityTaxAmount: line.cityTaxAmount ?? new Decimal(0),
       };
     });
     const sum = (pick: (line: (typeof lines)[number]) => Decimal) =>
       lines.reduce((acc, line) => acc.plus(pick(line)), new Decimal(0));
     const total = sum((line) => line.total);
     const vatTotal = sum((line) => line.vatAmount);
+    const cityTaxTotal = sum((line) => line.cityTaxAmount);
     if (!input.credit.plus(input.cash).eq(total)) {
       throw new AppError('POS_TOTALS_MISMATCH', 'the refund does not make the total', {
         field: 'tenders',
@@ -491,7 +504,7 @@ export class PosCreditService {
         discountTotal: new Decimal(0),
         total,
         vatTotal,
-        cityTaxTotal: new Decimal(0),
+        cityTaxTotal,
         createdBy: null,
       })
       .returning({ id: creditNotes.id });
@@ -516,6 +529,7 @@ export class PosCreditService {
         invoiceId: invoice.id,
         total,
         vatTotal,
+        cityTaxTotal,
         credit: input.credit,
         cash: input.cash,
         settles,
@@ -576,6 +590,7 @@ export class PosCreditService {
 export function posSaleEntryLines(sale: {
   total: Decimal;
   vatTotal: Decimal;
+  cityTaxTotal?: Decimal;
   credit: Decimal;
   cash: Decimal;
   card: Decimal;
@@ -583,7 +598,8 @@ export function posSaleEntryLines(sale: {
   dueDate: string;
 }): RoleLine[] {
   const zero = new Decimal(0);
-  const net = sale.total.minus(sale.vatTotal);
+  const city = sale.cityTaxTotal ?? zero;
+  const net = sale.total.minus(sale.vatTotal).minus(city);
   const lines: RoleLine[] = [
     {
       role: 'AR',
@@ -598,6 +614,7 @@ export function posSaleEntryLines(sale: {
     lines.push({ role: 'TRANSFER_CLEARING', debit: sale.transfer, credit: zero });
   }
   if (net.gt(0)) lines.push({ role: 'POS_SALES', debit: zero, credit: net });
+  if (city.gt(0)) lines.push({ role: 'CITY_TAX_PAYABLE', debit: zero, credit: city, taxBase: net });
   if (sale.vatTotal.gt(0)) {
     lines.push({ role: 'VAT_PAYABLE', debit: zero, credit: sale.vatTotal, taxBase: net });
   }
@@ -612,14 +629,17 @@ export function posReturnEntryLines(note: {
   invoiceId: number;
   total: Decimal;
   vatTotal: Decimal;
+  cityTaxTotal?: Decimal;
   credit: Decimal;
   cash: Decimal;
   settles: Decimal;
 }): RoleLine[] {
   const zero = new Decimal(0);
-  const net = note.total.minus(note.vatTotal);
+  const city = note.cityTaxTotal ?? zero;
+  const net = note.total.minus(note.vatTotal).minus(city);
   const lines: RoleLine[] = [];
   if (net.gt(0)) lines.push({ role: 'SALES_RETURN', debit: net, credit: zero });
+  if (city.gt(0)) lines.push({ role: 'CITY_TAX_PAYABLE', debit: city, credit: zero, taxBase: net });
   if (note.vatTotal.gt(0)) {
     lines.push({ role: 'VAT_PAYABLE', debit: note.vatTotal, credit: zero, taxBase: net });
   }
