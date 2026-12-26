@@ -19,6 +19,7 @@ import { addDays, daysInMonth } from '../time';
 export * from './attendance-cut';
 export * from './measures';
 export * from './ratings';
+export * from './turns';
 
 /**
  * The library of measures (ADR-0385): where a KPI item's score comes from. `MANUAL` = a person;
@@ -582,6 +583,61 @@ export function payslipTotals(input: PayslipInput, settings: PayrollSettings): P
     otherAdditions,
     deductions,
     net: gross.minus(employeeSi).minus(pit).minus(advance).minus(deductions).plus(otherAdditions),
+  };
+}
+
+/** What other payslips of the same month already charged a person (ADR-0402). */
+export type PayslipTaxes = Pick<
+  PayslipTotals,
+  'gross' | 'siBase' | 'employeeSi' | 'employerSi' | 'pitCredit' | 'pit'
+>;
+
+/**
+ * A payslip of a person who was already paid in the month: insurance has one ceiling and the income
+ * tax one credit a month, so this payslip is charged what the whole month owes less what the earlier
+ * ones took. Without earlier pay it is `payslipTotals`.
+ */
+export function laterPayslipTotals(
+  input: PayslipInput,
+  settings: PayrollSettings,
+  earlier: PayslipTaxes,
+): PayslipTotals {
+  const own = payslipTotals(input, settings);
+  if (!input.paysSocialInsurance || earlier.gross.lte(0)) return own;
+  const zero = new Decimal(0);
+  const month = payslipTotals(
+    {
+      baseSalary: own.gross.plus(earlier.gross),
+      kpiEarned: [],
+      taxableAdditions: zero,
+      otherAdditions: zero,
+      deductions: zero,
+      advance: zero,
+      paysSocialInsurance: true,
+    },
+    settings,
+  );
+  const rest = (whole: Decimal, taken: Decimal): Decimal => Decimal.max(whole.minus(taken), zero);
+  const siBase = rest(month.siBase, earlier.siBase);
+  const employeeSi = rest(month.employeeSi, earlier.employeeSi);
+  const employerSi = rest(month.employerSi, earlier.employerSi);
+  const pit = rest(month.pit, earlier.pit);
+  const taxable = own.gross.minus(employeeSi);
+  return {
+    ...own,
+    siBase,
+    employeeSi,
+    employerSi,
+    taxable,
+    pit,
+    // Negative when the month's higher income earns a smaller credit than the first payslip had.
+    pitCredit: toMoney(taxable.times(settings.pitPercent).div(100)).minus(pit),
+    net: own.gross
+      .minus(employeeSi)
+      .minus(pit)
+      .minus(own.advance)
+      .minus(own.deductions)
+      .plus(own.otherAdditions),
   };
 }
 

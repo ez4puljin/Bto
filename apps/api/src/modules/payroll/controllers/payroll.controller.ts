@@ -11,7 +11,13 @@ import {
   Query,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 import { XLSX_CONTENT_TYPE } from '@tugeel/shared/files';
 import { xlsxFile } from '../../../common/excel/xlsx-file';
 import {
@@ -57,6 +63,9 @@ import {
   PayrollTemplateApplyRequestDto,
   PayrollTermsDto,
   PayrollTermsRequestDto,
+  PayrollTurnCreateRequestDto,
+  PayrollTurnDaysRequestDto,
+  PayrollTurnPersonDto,
 } from '../dto/payroll.dto';
 import { PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_VIEW } from '../payroll.rights';
 import { type PayrollAdvance, PayrollAdvancesService } from '../services/payroll-advances.service';
@@ -80,6 +89,7 @@ import {
   type PayTerms,
   PayrollTermsService,
 } from '../services/payroll-terms.service';
+import { PayrollTurnsService } from '../services/payroll-turns.service';
 import {
   type PayrollSourceDeductionView,
   PayrollSourceDeductionsService,
@@ -120,7 +130,10 @@ const toSource = (row: PayrollSourceDeductionView): PayrollSourceDeductionDto =>
 const toPayslip = (line: PayrollLineView): PayrollPayslipDto => ({
   id: line.id,
   runId: line.runId,
+  kind: line.kind,
   month: line.month,
+  turnFrom: line.turnFrom,
+  turnTo: line.turnTo,
   runStatus: line.runStatus,
   approvedAt: iso(line.approvedAt),
   userId: line.userId,
@@ -185,7 +198,9 @@ const toLine = (line: PayrollLineView): PayrollLineDto => ({
 });
 const toRun = (run: PayrollRunView): PayrollRunDto => ({
   id: run.id,
+  kind: run.kind,
   month: run.month,
+  turn: run.turn,
   status: run.status,
   note: run.note,
   settings: run.settings,
@@ -207,6 +222,7 @@ const toRun = (run: PayrollRunView): PayrollRunDto => ({
 const toDetail = (run: PayrollRunDetail): PayrollRunDetailDto => ({
   ...toRun(run),
   newDeductions: run.newDeductions,
+  handoverCounts: run.handoverCounts,
   lines: run.lines.map(toLine),
 });
 const toScoring = (view: PayrollScoringView): PayrollScoringDto => ({
@@ -235,6 +251,7 @@ export class PayrollController {
     private readonly sources: PayrollSourceDeductionsService,
     private readonly positionKpis: PayrollPositionKpisService,
     private readonly myKpi: PayrollMyKpiService,
+    private readonly turns: PayrollTurnsService,
   ) {}
 
   @Get('source-deductions')
@@ -557,6 +574,54 @@ export class PayrollController {
     @Body() body: PayrollRunCreateRequestDto,
   ): Promise<PayrollRunDetailDto> {
     return toDetail(await this.runs.create(ctx, { month: body.month, note: body.note ?? null }));
+  }
+
+  // the pay of one person's turn (ADR-0402): its run is read, computed and approved as a month's is
+  @Get('turns')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiOkResponse({ type: [PayrollRunDto] })
+  async listTurns(): Promise<PayrollRunDto[]> {
+    return (await this.runs.turns()).map(toRun);
+  }
+
+  @Get('turns/people')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiOkResponse({ type: [PayrollTurnPersonDto] })
+  turnPeople(): Promise<PayrollTurnPersonDto[]> {
+    return this.turns.people();
+  }
+
+  @Post('turns')
+  @RequirePermission(PAYROLL_MANAGE)
+  @Idempotent()
+  @ApiCreatedResponse({ type: PayrollRunDetailDto })
+  async createTurn(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PayrollTurnCreateRequestDto,
+  ): Promise<PayrollRunDetailDto> {
+    return toDetail(await this.runs.createTurn(ctx, { ...body, note: body.note ?? null }));
+  }
+
+  @Put('turns/:id')
+  @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollRunDetailDto })
+  async changeTurn(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: PayrollTurnDaysRequestDto,
+  ): Promise<PayrollRunDetailDto> {
+    return toDetail(await this.runs.changeTurn(ctx, id, { from: body.from, to: body.to }));
+  }
+
+  @Delete('turns/:id')
+  @HttpCode(204)
+  @RequirePermission(PAYROLL_MANAGE)
+  @ApiNoContentResponse()
+  removeTurn(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<void> {
+    return this.runs.removeTurn(ctx, id);
   }
 
   @Get('runs/:id')

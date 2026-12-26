@@ -6,6 +6,8 @@ export {
   type KpiMeasured,
   type KpiMeasureRequest,
   type KpiMeasures,
+  type PayrollTurnDays,
+  type TurnHandoverCount,
 } from './kpi-measures';
 export { PAYROLL_MANAGE, PAYROLL_SCORE, PAYROLL_VIEW } from './payroll.rights';
 // The store's sales plans (`store-kpi`, ADR-0386) ask whether a month is approved and pass on a change.

@@ -7837,6 +7837,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_listTurns"];
+        put?: never;
+        post: operations["Payroll_createTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/turns/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_turnPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/turns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Payroll_changeTurn"];
+        post?: never;
+        delete: operations["Payroll_removeTurn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}": {
         parameters: {
             query?: never;
@@ -27131,8 +27179,11 @@ export interface components {
             requestedMonth: string | null;
             assignedMonth: string | null;
             reversesId: number | null;
-            /** @enum {string} */
-            state: "NEEDS_MONTH" | "WAITING_RUN" | "MONTH_CLOSED" | "MISSING_LINE" | "READY" | "SETTLED";
+            /**
+             * @description WAITING_TURN: the person is paid by the turn, the next one takes it (ADR-0402)
+             * @enum {string}
+             */
+            state: "NEEDS_MONTH" | "WAITING_RUN" | "WAITING_TURN" | "MONTH_CLOSED" | "MISSING_LINE" | "READY" | "SETTLED";
             /** Format: date-time */
             createdAt: string;
             settlements: components["schemas"]["PayrollSourceSettlement"][];
@@ -27144,6 +27195,11 @@ export interface components {
              */
             month: string;
         };
+        /**
+         * @description TURN: the pay of one turn, turnFrom to turnTo (ADR-0402)
+         * @enum {string}
+         */
+        PayrollRunKind: "MONTH" | "TURN";
         /** @enum {string} */
         PayrollRunStatus: "DRAFT" | "REVIEW" | "APPROVED";
         /** @enum {string} */
@@ -27378,8 +27434,17 @@ export interface components {
         PayrollPayslip: {
             id: number;
             runId: number;
-            /** @example 2026-10 */
+            /** @description TURN: the pay of one turn, turnFrom to turnTo (ADR-0402) */
+            kind: components["schemas"]["PayrollRunKind"];
+            /**
+             * @description A turn’s: the month it ended in
+             * @example 2026-10
+             */
             month: string;
+            /** @example 2026-12-07 */
+            turnFrom: string | null;
+            /** @example 2026-12-15 */
+            turnTo: string | null;
             runStatus: components["schemas"]["PayrollRunStatus"];
             /** Format: date-time */
             approvedAt: string | null;
@@ -27968,6 +28033,15 @@ export interface components {
         PayrollScoresRequest: {
             scores: components["schemas"]["PayrollScoreEntry"][];
         };
+        PayrollTurn: {
+            userId: number;
+            fullName: string;
+            /** @example 2026-12-07 */
+            from: string;
+            /** @example 2026-12-15 */
+            to: string;
+            days: number;
+        };
         PayrollRunTotals: {
             /**
              * @description Money as text, «300000» or «300000.50»
@@ -28032,8 +28106,14 @@ export interface components {
         };
         PayrollRun: {
             id: number;
-            /** @example 2026-10 */
+            kind: components["schemas"]["PayrollRunKind"];
+            /**
+             * @description A turn’s: the month it ended in
+             * @example 2026-10
+             */
             month: string;
+            /** @description Null on a month’s run */
+            turn: components["schemas"]["PayrollTurn"] | null;
             status: components["schemas"]["PayrollRunStatus"];
             note: string | null;
             /** @description The rates the lines were computed with */
@@ -28065,11 +28145,29 @@ export interface components {
             month: string;
             note?: string | null;
         };
+        PayrollTurnCount: {
+            id: number;
+            number: string | null;
+            /** @example 2026-12-16 */
+            day: string;
+            warehouseName: string;
+            /** @description Approved; the turn’s approval waits for every one of them */
+            finished: boolean;
+        };
         PayrollLine: {
             id: number;
             runId: number;
-            /** @example 2026-10 */
+            /** @description TURN: the pay of one turn, turnFrom to turnTo (ADR-0402) */
+            kind: components["schemas"]["PayrollRunKind"];
+            /**
+             * @description A turn’s: the month it ended in
+             * @example 2026-10
+             */
             month: string;
+            /** @example 2026-12-07 */
+            turnFrom: string | null;
+            /** @example 2026-12-15 */
+            turnTo: string | null;
             runStatus: components["schemas"]["PayrollRunStatus"];
             /** Format: date-time */
             approvedAt: string | null;
@@ -28196,8 +28294,14 @@ export interface components {
         };
         PayrollRunDetail: {
             id: number;
-            /** @example 2026-10 */
+            kind: components["schemas"]["PayrollRunKind"];
+            /**
+             * @description A turn’s: the month it ended in
+             * @example 2026-10
+             */
             month: string;
+            /** @description Null on a month’s run */
+            turn: components["schemas"]["PayrollTurn"] | null;
             status: components["schemas"]["PayrollRunStatus"];
             note: string | null;
             /** @description The rates the lines were computed with */
@@ -28225,7 +28329,47 @@ export interface components {
             totals: components["schemas"]["PayrollRunTotals"];
             /** @description Open deductions assigned to a DRAFT or REVIEW since it was computed */
             newDeductions: number;
+            /** @description A turn’s; empty on a month’s run */
+            handoverCounts: components["schemas"]["PayrollTurnCount"][];
             lines: components["schemas"]["PayrollLine"][];
+        };
+        PayrollTurnStretch: {
+            from: string;
+            to: string;
+            /** @description Days with a punch */
+            workedDays: number;
+            /** @description The person was here yesterday or today: the turn may still run */
+            running: boolean;
+        };
+        PayrollTurnPerson: {
+            userId: number;
+            fullName: string;
+            position: string | null;
+            /** @description False: no salary is set, so no turn can be opened */
+            hasTerms: boolean;
+            /** @description The last day a turn already holds */
+            paidTo: string | null;
+            unpaid: components["schemas"]["PayrollTurnStretch"][];
+        };
+        PayrollTurnCreateRequest: {
+            /** @example 2026-12-07 */
+            from: string;
+            /**
+             * @description The last day counted, not after today
+             * @example 2026-12-15
+             */
+            to: string;
+            userId: number;
+            note?: string | null;
+        };
+        PayrollTurnDaysRequest: {
+            /** @example 2026-12-07 */
+            from: string;
+            /**
+             * @description The last day counted, not after today
+             * @example 2026-12-15
+             */
+            to: string;
         };
         PayrollRecomputeRequest: {
             /** @description Also bring the snapshot to the terms as they are now: salaries, items, who is on the run */
@@ -61852,6 +61996,159 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PayrollRunDetail"];
                 };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_listTurns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_createTurn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollTurnCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_turnPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTurnPerson"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_changeTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollTurnDaysRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_removeTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description RFC 9457 problem details */
             default: {

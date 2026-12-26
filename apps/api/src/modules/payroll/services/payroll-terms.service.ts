@@ -621,7 +621,13 @@ export class PayrollTermsService {
     const [open] = await executor
       .select({ month: payrollRuns.month })
       .from(payrollRuns)
-      .where(and(eq(payrollRuns.month, previous), eq(payrollRuns.status, 'DRAFT')));
+      .where(
+        and(
+          eq(payrollRuns.kind, 'MONTH'),
+          eq(payrollRuns.month, previous),
+          eq(payrollRuns.status, 'DRAFT'),
+        ),
+      );
     return open ? previous : current;
   }
 

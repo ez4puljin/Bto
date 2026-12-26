@@ -17,21 +17,26 @@ import {
   type KpiRule,
   type KpiSource,
   KPI_RACE_PERCENT_PATTERN,
+  laterPayslipTotals,
   monthPlanMinutes,
   type PayrollAdjustmentKind,
   type PayrollAttendanceCounts,
   type PayrollAttendanceDay,
   PAYROLL_LIMITS,
+  PAYROLL_TURN_LIMITS,
+  type PayrollRunKind,
   type PayrollRunStatus,
   type PayrollSalaryDays,
   type PayrollSettings,
   payrollMonthRange,
-  payslipTotals,
+  type PayslipTaxes,
   proratedSalary,
   salaryDays,
+  turnDays,
+  turnMonth,
 } from '@tugeel/shared/payroll';
-import { addDays, businessDate } from '@tugeel/shared/time';
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { addDays, businessDate, isIsoDate } from '@tugeel/shared/time';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -39,7 +44,7 @@ import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { HrReportsService, type ReportRow } from '../../hr';
 import { type AuthContext, AuditService, UserNamesService } from '../../identity';
 import { amountOf, type KpiSheetItem } from '../kpi-sheet';
-import { assertMonth, lockMonth } from '../payroll-month';
+import { assertMonth, lastMonthTaken, lockMonth } from '../payroll-month';
 import { itemEarned, monthlyKpiTotal, type PositionKpiItem, positionSheet } from '../position-kpis';
 import { assertPayroll, PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_SCORE } from '../payroll.rights';
 import {
@@ -57,7 +62,7 @@ import {
 } from './payroll-people.service';
 import { PayrollPositionKpisService } from './payroll-position-kpis.service';
 import { PayrollSettingsService, settingsOf } from './payroll-settings.service';
-import type { MeasuredKpiScore } from '../kpi-measures';
+import type { MeasuredKpiScore, PayrollTurnDays, TurnHandoverCount } from '../kpi-measures';
 import { PayrollKpiRatingsService } from './payroll-kpi-ratings.service';
 import { PayrollKpiScoresService } from './payroll-kpi-scores.service';
 import {
@@ -78,6 +83,9 @@ type RunRow = typeof payrollRuns.$inferSelect;
 type LineRow = typeof payrollLines.$inferSelect;
 type ItemRow = typeof payrollLineItems.$inferSelect;
 type AdjustmentRow = typeof payrollLineAdjustments.$inferSelect;
+type AdvanceRow = typeof payrollAdvances.$inferSelect;
+/** What says which days a run pays: a month, or one person's turn (ADR-0402). */
+type RunDays = Pick<RunRow, 'kind' | 'month' | 'turnUserId' | 'turnFrom' | 'turnTo'>;
 
 export interface PayrollItemView {
   id: number;
@@ -127,7 +135,11 @@ export interface PayrollAdvanceBrief {
 export interface PayrollLineView {
   id: number;
   runId: number;
+  /** TURN (ADR-0402): the pay of `turnFrom`–`turnTo`; `month` is the one the turn ended in. */
+  kind: PayrollRunKind;
   month: string;
+  turnFrom: string | null;
+  turnTo: string | null;
   runStatus: PayrollRunStatus;
   approvedAt: Date | null;
   userId: number;
@@ -192,9 +204,18 @@ export interface PayrollRunTotals {
   totalCost: string;
 }
 
+/** Whose turn a run pays, and its days, both ends counted (ADR-0402). */
+export interface PayrollTurnView extends PayrollTurnDays {
+  fullName: string;
+  days: number;
+}
+
 export interface PayrollRunView {
   id: number;
+  kind: PayrollRunKind;
   month: string;
+  /** Null on a month's run. */
+  turn: PayrollTurnView | null;
   status: PayrollRunStatus;
   note: string | null;
   settings: PayrollSettings;
@@ -218,6 +239,8 @@ export interface PayrollRunView {
 export interface PayrollRunDetail extends PayrollRunView {
   /** Open sources assigned since a DRAFT or REVIEW was computed (ADR-0359 #9); 0 once approved. */
   newDeductions: number;
+  /** A turn's: the stocktakes that hand it over; approval waits for every one of them. */
+  handoverCounts: TurnHandoverCount[];
   lines: PayrollLineView[];
 }
 
@@ -273,6 +296,10 @@ export interface AdjustmentInput {
   taxable: boolean;
 }
 
+export interface PayrollTurnInput extends PayrollTurnDays {
+  note: string | null;
+}
+
 /** What the attendance system says of one person's month; `measured` false = not tracked. */
 type Attendance = { measured: true; counts: PayrollAttendanceCounts } | { measured: false };
 
@@ -299,11 +326,19 @@ interface MonthFacts {
   /** By user: the hours missed since the day KPIs count from, of the positions that cut them. */
   missed: Map<number, AttendanceCutBasis>;
   /** By user and item key: the ratings' and the tills' month scores (ADR-0385, ADR-0386). */
-  scores: Map<number, Map<string, MeasuredKpiScore>>;
+  scores: Map<number, ReadonlyMap<string, MeasuredKpiScore>>;
 }
 
 const ZERO = new Decimal(0);
 const NO_SCORES: ReadonlyMap<string, MeasuredKpiScore> = new Map();
+const isMonth = eq(payrollRuns.kind, 'MONTH');
+
+/** The turn a run pays, or null for a month's. */
+export function turnOf(run: RunDays): PayrollTurnDays | null {
+  const { kind, turnUserId, turnFrom, turnTo } = run;
+  if (kind !== 'TURN' || turnUserId === null || turnFrom === null || turnTo === null) return null;
+  return { userId: turnUserId, from: turnFrom, to: turnTo };
+}
 
 /** An item its evaluator rates period by period (ADR-0385): its score is the ratings' average. */
 const isRatedItem = (item: Pick<ItemRow, 'source' | 'frequency'>): boolean =>
@@ -344,6 +379,7 @@ export class PayrollRunsService {
     private readonly kpiScores: PayrollKpiScoresService,
   ) {
     this.sources.useLineRecompute((tx, month, userId) => this.lineChangedInTx(tx, month, userId));
+    this.sources.useTurnPeople(() => this.turnPeople());
     this.ratings.useRatingsChanged((ctx, month, userIds) =>
       this.scoresChanged(ctx, month, userIds),
     );
@@ -355,16 +391,33 @@ export class PayrollRunsService {
   // ── reads ─────────────────────────────────────────────────────────────────
 
   async list(): Promise<PayrollRunView[]> {
-    const runs = await this.db.select().from(payrollRuns).orderBy(desc(payrollRuns.month));
+    return this.briefs(
+      await this.db.select().from(payrollRuns).where(isMonth).orderBy(desc(payrollRuns.month)),
+    );
+  }
+
+  /** The turns' runs (ADR-0402), the latest first. */
+  async turns(): Promise<PayrollRunView[]> {
+    return this.briefs(
+      await this.db
+        .select()
+        .from(payrollRuns)
+        .where(eq(payrollRuns.kind, 'TURN'))
+        .orderBy(desc(payrollRuns.turnTo), desc(payrollRuns.id))
+        .limit(500),
+    );
+  }
+
+  private async briefs(runs: readonly RunRow[]): Promise<PayrollRunView[]> {
     const details = await this.details(this.db, runs);
-    return details.map(({ lines: _lines, ...run }) => run);
+    return details.map(({ lines: _lines, handoverCounts: _counts, ...run }) => run);
   }
 
   async get(id: number): Promise<PayrollRunDetail> {
     const run = await this.runRow(this.db, id);
     const [detail] = await this.details(this.db, [run]);
     if (!detail) throw notFound('payroll run', id);
-    return detail;
+    return { ...detail, handoverCounts: await this.handoverCounts(run) };
   }
 
   async line(runId: number, lineId: number): Promise<PayrollLineView> {
@@ -374,26 +427,55 @@ export class PayrollRunsService {
     return line;
   }
 
-  /** The caller's own payslips, approved runs only (ADR-0235 #8), newest first. */
+  /** The caller's own payslips, approved runs only (ADR-0235 #8), newest first; the turns' too. */
   async myPayslips(ctx: AuthContext): Promise<PayrollLineView[]> {
     const runs = await this.db
       .select()
       .from(payrollRuns)
       .where(eq(payrollRuns.status, 'APPROVED'))
-      .orderBy(desc(payrollRuns.month));
+      .orderBy(desc(payrollRuns.month), desc(payrollRuns.turnTo), desc(payrollRuns.id));
     return this.lineViews(this.db, runs, { userId: ctx.userId });
   }
 
   async myPayslip(ctx: AuthContext, month: string): Promise<PayrollLineView> {
     assertMonth(month);
-    const [run] = await this.db
+    // The month's own payslip first; an older app asks by the month for a turn's too.
+    const runs = await this.db
       .select()
       .from(payrollRuns)
-      .where(and(eq(payrollRuns.month, month), eq(payrollRuns.status, 'APPROVED')));
-    const [line] = run ? await this.lineViews(this.db, [run], { userId: ctx.userId }) : [];
+      .where(and(eq(payrollRuns.month, month), eq(payrollRuns.status, 'APPROVED')))
+      .orderBy(asc(payrollRuns.kind), desc(payrollRuns.turnTo));
+    const [line] = await this.lineViews(this.db, runs, { userId: ctx.userId });
     // The same answer whether the month has no run, a draft, or no line for the caller.
     if (!line) throw new AppError('NOT_FOUND', `no approved payslip for ${month}`, { month });
     return line;
+  }
+
+  /**
+   * What the month's insurance and tax lists report (ADR-0359 #11): a run's lines, and on a month's
+   * the approved turns that ended in it as well, one line a person.
+   */
+  async taxLines(id: number): Promise<PayrollLineView[]> {
+    const run = await this.runRow(this.db, id);
+    const turns =
+      run.kind === 'TURN'
+        ? []
+        : await this.db
+            .select()
+            .from(payrollRuns)
+            .where(
+              and(
+                eq(payrollRuns.kind, 'TURN'),
+                eq(payrollRuns.month, run.month),
+                eq(payrollRuns.status, 'APPROVED'),
+              ),
+            );
+    const byUser = new Map<number, PayrollLineView>();
+    for (const line of await this.lineViews(this.db, [run, ...turns], {})) {
+      const before = byUser.get(line.userId);
+      byUser.set(line.userId, before ? withTaxesOf(before, line) : line);
+    }
+    return [...byUser.values()];
   }
 
   /** The runs a scorer may open: counts only. */
@@ -414,6 +496,7 @@ export class PayrollRunsService {
         LEFT JOIN payroll_line_items i ON i.line_id = l.id
          AND i.source NOT IN (${sql.raw(BUILT_KPI_SOURCES.map((value) => `'${value}'`).join(', '))})
          AND NOT (i.source = 'MANUAL' AND i.frequency IN (${sql.raw(KPI_RATED_FREQUENCIES.map((value) => `'${value}'`).join(', '))}))
+       WHERE r.kind = 'MONTH'
        GROUP BY r.id
        ORDER BY r.month DESC`);
     return rows.map((row) => ({
@@ -478,13 +561,13 @@ export class PayrollRunsService {
       throw invalid('month', 'notFuture', 'a run is made for this month or an earlier one');
     }
     const note = cleanNote('note', input.note);
-    const facts = await this.facts(input.month);
+    const facts = await this.monthFacts(input.month);
     const id = await inTransaction(this.db, async (tx) => {
       await lockMonth(tx, input.month);
       const [taken] = await tx
         .select({ id: payrollRuns.id })
         .from(payrollRuns)
-        .where(eq(payrollRuns.month, input.month));
+        .where(and(isMonth, eq(payrollRuns.month, input.month)));
       if (taken) {
         throw new AppError('DUPLICATE_VALUE', `a payroll run for ${input.month} exists`, {
           field: 'month',
@@ -523,8 +606,7 @@ export class PayrollRunsService {
    */
   async recompute(ctx: AuthContext, id: number, refreshTerms: boolean): Promise<PayrollRunDetail> {
     assertPayroll(ctx, PAYROLL_MANAGE);
-    const { month } = await this.runRow(this.db, id);
-    const facts = await this.facts(month);
+    const facts = await this.facts(await this.runRow(this.db, id));
     await inTransaction(this.db, async (tx) => {
       const run = await this.editableInTx(tx, ctx, id);
       const changed = refreshTerms
@@ -543,6 +625,120 @@ export class PayrollRunsService {
       });
     });
     return this.get(id);
+  }
+
+  /**
+   * Opens the pay of one person's turn (ADR-0402): a run of one line for the days given, with the
+   * whole fixed salary and the KPIs of those days. Only a holder of a position paid outside the
+   * month, for days that have come and that no other turn of theirs pays.
+   */
+  async createTurn(ctx: AuthContext, input: PayrollTurnInput): Promise<PayrollRunDetail> {
+    assertPayroll(ctx, PAYROLL_MANAGE);
+    const note = cleanNote('note', input.note);
+    const days = await this.checkedTurn(input);
+    const facts = await this.facts(days);
+    const id = await inTransaction(this.db, async (tx) => {
+      await lockMonth(tx, days.month);
+      await this.assertFreeDays(tx, input, null);
+      const [run] = await tx
+        .insert(payrollRuns)
+        .values({
+          ...days,
+          note,
+          settings: facts.settings,
+          attendanceTo: facts.attendanceTo,
+          createdBy: ctx.userId,
+        })
+        .returning();
+      if (!run) throw new Error('payroll turn insert returned no row');
+      await this.syncTermsInTx(tx, run, facts);
+      await this.computeRunInTx(tx, run, facts);
+      await this.audit.record(tx, ctx, {
+        action: 'CREATE',
+        entity: 'payroll_run',
+        entityId: run.id,
+        after: { kind: 'TURN', userId: input.userId, from: input.from, to: input.to, note },
+      });
+      return run.id;
+    });
+    return this.get(id);
+  }
+
+  /** Other days of a turn not approved yet: everything is computed anew, typed scores stay. */
+  async changeTurn(
+    ctx: AuthContext,
+    id: number,
+    input: { from: string; to: string },
+  ): Promise<PayrollRunDetail> {
+    assertPayroll(ctx, PAYROLL_MANAGE);
+    const before = this.turnRow(await this.runRow(this.db, id));
+    const turn = { userId: before.turn.userId, ...input };
+    const days = await this.checkedTurn(turn);
+    const facts = await this.facts(days);
+    await inTransaction(this.db, async (tx) => {
+      for (const month of [...new Set([before.run.month, days.month])].sort()) {
+        await lockMonth(tx, month);
+      }
+      const run = await this.editableInTx(tx, ctx, id);
+      await this.assertFreeDays(tx, turn, id);
+      const [moved] = await tx
+        .update(payrollRuns)
+        .set({
+          month: days.month,
+          turnFrom: days.turnFrom,
+          turnTo: days.turnTo,
+          settings: facts.settings,
+          attendanceTo: facts.attendanceTo,
+          computedAt: sql`now()`,
+        })
+        .where(eq(payrollRuns.id, id))
+        .returning();
+      if (!moved) throw notFound('payroll run', id);
+      await this.syncTermsInTx(tx, moved, facts);
+      await this.computeRunInTx(tx, moved, facts);
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'payroll_run',
+        entityId: id,
+        before: { from: run.turnFrom, to: run.turnTo },
+        after: { from: days.turnFrom, to: days.turnTo },
+      });
+    });
+    return this.get(id);
+  }
+
+  /** A turn opened by mistake goes, unless it was approved once: then only its days change. */
+  async removeTurn(ctx: AuthContext, id: number): Promise<void> {
+    assertPayroll(ctx, PAYROLL_MANAGE);
+    await inTransaction(this.db, async (tx) => {
+      const { run, turn } = this.turnRow(await this.lockedInTx(tx, id));
+      if (run.status === 'APPROVED' || run.reopenedAt !== null) {
+        throw new AppError('DOC_STATE_INVALID', `payroll turn ${id} was approved`, {
+          status: 'APPROVED',
+        });
+      }
+      const lines = await tx
+        .select({ id: payrollLines.id })
+        .from(payrollLines)
+        .where(eq(payrollLines.runId, id));
+      for (const line of lines) await this.deleteLineInTx(tx, line.id);
+      await tx.delete(payrollRuns).where(eq(payrollRuns.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'DELETE',
+        entity: 'payroll_run',
+        entityId: id,
+        before: { kind: 'TURN', userId: turn.userId, from: turn.from, to: turn.to },
+      });
+    });
+  }
+
+  /** The people paid by the turn: the holders of a position off the month's run (ADR-0400). */
+  async turnPeople(): Promise<Set<number>> {
+    const [people, offRun] = await Promise.all([
+      this.people.all(),
+      this.positionKpis.offRunPositions(),
+    ]);
+    return new Set(people.flatMap((person) => (onMonth(person, offRun) ? [] : [person.userId])));
   }
 
   /** Scores MANUAL items of a DRAFT (ADR-0235 #4): a percent 0–100 with an optional note. */
@@ -570,9 +766,8 @@ export class PayrollRunsService {
       throw invalid('scores', 'unique', 'an item is scored once in a request');
     }
     // A hand-typed score taken back gives the ratings' own again.
-    const { month } = await this.runRow(this.db, id);
     const measured = wanted.some((entry) => entry.scorePercent === null)
-      ? await this.kpiScores.scoresOf(month)
+      ? await this.scoresFor(await this.runRow(this.db, id))
       : null;
     await inTransaction(this.db, async (tx) => {
       const run = await this.editableInTx(tx, ctx, id);
@@ -640,7 +835,7 @@ export class PayrollRunsService {
       for (const line of touched.values()) {
         await this.computeLineInTx(
           tx,
-          run.month,
+          run,
           line,
           settingsOf(run.settings),
           undefined,
@@ -696,7 +891,7 @@ export class PayrollRunsService {
           taxable: input.taxable,
         },
       });
-      await this.computeLineInTx(tx, run.month, line, settingsOf(run.settings));
+      await this.computeLineInTx(tx, run, line, settingsOf(run.settings));
     });
     return this.line(runId, lineId);
   }
@@ -735,7 +930,7 @@ export class PayrollRunsService {
           taxable: before.taxable,
         },
       });
-      await this.computeLineInTx(tx, run.month, line, settingsOf(run.settings));
+      await this.computeLineInTx(tx, run, line, settingsOf(run.settings));
     });
     return this.line(runId, lineId);
   }
@@ -747,8 +942,8 @@ export class PayrollRunsService {
    */
   async submit(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
     assertPayroll(ctx, PAYROLL_MANAGE);
-    const { month } = await this.runRow(this.db, id);
-    const facts = await this.facts(month);
+    const asked = await this.runRow(this.db, id);
+    const [facts, counts] = await Promise.all([this.facts(asked), this.handoverCounts(asked)]);
     await inTransaction(this.db, async (tx) => {
       const run = await this.draftInTx(tx, id);
       await tx
@@ -757,7 +952,7 @@ export class PayrollRunsService {
         .where(eq(payrollRuns.id, id));
       await this.computeRunInTx(tx, run, facts);
       const lines = await this.lineViews(tx, [run], {});
-      assertApprovable(run, lines);
+      assertApprovable(run, lines, counts);
       await tx
         .update(payrollRuns)
         .set({ status: 'REVIEW', submittedBy: ctx.userId, submittedAt: sql`now()` })
@@ -779,8 +974,8 @@ export class PayrollRunsService {
    */
   async approve(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
     assertPayroll(ctx, PAYROLL_APPROVE);
-    const { month } = await this.runRow(this.db, id);
-    const facts = await this.facts(month);
+    const asked = await this.runRow(this.db, id);
+    const [facts, counts] = await Promise.all([this.facts(asked), this.handoverCounts(asked)]);
     await inTransaction(this.db, async (tx) => {
       const run = await this.lockedInTx(tx, id);
       if (run.status !== 'REVIEW') {
@@ -794,8 +989,14 @@ export class PayrollRunsService {
         .where(eq(payrollRuns.id, id));
       const carries = await this.computeRunInTx(tx, run, facts);
       const lines = await this.lineViews(tx, [run], {});
-      assertApprovable(run, lines);
+      assertApprovable(run, lines, counts);
       await this.sources.settleInTx(tx, ctx, run, carries);
+      if (run.kind === 'TURN') {
+        await tx
+          .update(payrollAdvances)
+          .set({ settledRunId: run.id })
+          .where(this.openAdvances(run, [run.turnUserId!]));
+      }
       await tx
         .update(payrollRuns)
         .set({ status: 'APPROVED', approvedBy: ctx.userId, approvedAt: sql`now()` })
@@ -837,13 +1038,16 @@ export class PayrollRunsService {
         })
         .where(eq(payrollRuns.id, id));
       await this.sources.releaseInTx(tx, ctx, run);
+      await tx
+        .update(payrollAdvances)
+        .set({ settledRunId: null })
+        .where(eq(payrollAdvances.settledRunId, id));
       const lines = await tx
         .select()
         .from(payrollLines)
         .where(eq(payrollLines.runId, id))
         .orderBy(asc(payrollLines.id));
-      for (const line of lines)
-        await this.computeLineInTx(tx, run.month, line, settingsOf(run.settings));
+      for (const line of lines) await this.computeLineInTx(tx, run, line, settingsOf(run.settings));
       await this.audit.record(tx, ctx, {
         action: 'REOPEN',
         entity: 'payroll_run',
@@ -858,6 +1062,7 @@ export class PayrollRunsService {
   /**
    * For the advances (same transaction, the month's lock held by the caller): refuses when the
    * month's run is APPROVED, and brings the person's DRAFT line up to the advances as they now are.
+   * Someone paid by the turn is on no month's run: their open turn follows instead (ADR-0402).
    */
   async advanceChangedInTx(
     tx: Tx,
@@ -865,8 +1070,18 @@ export class PayrollRunsService {
     month: string,
     userId: number,
   ): Promise<void> {
+    if ((await this.turnPeople()).has(userId)) {
+      for (const run of await this.openTurnsInTx(tx, month, userId)) {
+        await this.toDraftInTx(tx, actor, run);
+        await this.recomputeUserInTx(tx, run, userId);
+      }
+      return;
+    }
     await this.returnToDraftInTx(tx, actor, month);
-    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
+    const [run] = await tx
+      .select()
+      .from(payrollRuns)
+      .where(and(isMonth, eq(payrollRuns.month, month)));
     if (!run) return;
     if (run.status === 'APPROVED') {
       throw new AppError('DOC_STATE_INVALID', `the payroll of ${month} is approved`, {
@@ -874,22 +1089,43 @@ export class PayrollRunsService {
         month,
       });
     }
-    const [line] = await tx
-      .select()
-      .from(payrollLines)
-      .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
-    if (line) await this.computeLineInTx(tx, month, line, settingsOf(run.settings));
+    await this.recomputeUserInTx(tx, run, userId);
   }
 
   /** For the payroll sources (same transaction, the month locked): recomputes a DRAFT line. */
   private async lineChangedInTx(tx: Tx, month: string, userId: number): Promise<void> {
-    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
-    if (!run || run.status !== 'DRAFT') return;
+    const [run] = await tx
+      .select()
+      .from(payrollRuns)
+      .where(and(isMonth, eq(payrollRuns.month, month)));
+    if (run?.status === 'DRAFT') await this.recomputeUserInTx(tx, run, userId);
+    for (const turn of await this.openTurnsInTx(tx, month, userId)) {
+      if (turn.status === 'DRAFT') await this.recomputeUserInTx(tx, turn, userId);
+    }
+  }
+
+  /** The person's turns that may still take something of a month, each month locked. */
+  private async openTurnsInTx(tx: Tx, month: string, userId: number): Promise<RunRow[]> {
+    const open = and(
+      eq(payrollRuns.kind, 'TURN'),
+      eq(payrollRuns.turnUserId, userId),
+      month <= businessDate().slice(0, 7) ? undefined : gte(payrollRuns.month, month),
+      ne(payrollRuns.status, 'APPROVED'),
+    );
+    const found = await tx.select({ month: payrollRuns.month }).from(payrollRuns).where(open);
+    for (const one of [...new Set(found.map((row) => row.month))].sort()) await lockMonth(tx, one);
+    return found.length === 0
+      ? []
+      : tx.select().from(payrollRuns).where(open).orderBy(asc(payrollRuns.month));
+  }
+
+  /** The line's figures from what is on it and what its advances and deductions now are. */
+  private async recomputeUserInTx(tx: Tx, run: RunRow, userId: number): Promise<void> {
     const [line] = await tx
       .select()
       .from(payrollLines)
       .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
-    if (line) await this.computeLineInTx(tx, month, line, settingsOf(run.settings));
+    if (line) await this.computeLineInTx(tx, run, line, settingsOf(run.settings));
   }
 
   /** Whether the month's pay is approved: nothing it was computed from changes any more. */
@@ -897,22 +1133,40 @@ export class PayrollRunsService {
     const [run] = await this.db
       .select({ status: payrollRuns.status })
       .from(payrollRuns)
-      .where(eq(payrollRuns.month, month));
+      .where(and(isMonth, eq(payrollRuns.month, month)));
     return run?.status === 'APPROVED';
   }
 
   /**
    * New ratings (ADR-0385) or a changed sales plan (ADR-0386) of a month that already has a run: its
    * open run takes the scores at once, and one under review returns to HR's draft like any edit. An
-   * approved run stays. Without `userIds`, everyone's.
+   * approved run stays. Without `userIds`, everyone's. The turns with a day in the month follow too.
    */
   async scoresChanged(ctx: AuthContext, month: string, userIds?: readonly number[]): Promise<void> {
-    const [open] = await this.db
-      .select({ id: payrollRuns.id, status: payrollRuns.status })
+    const range = payrollMonthRange(month);
+    const open = await this.db
+      .select()
       .from(payrollRuns)
-      .where(eq(payrollRuns.month, month));
-    if (!open || open.status === 'APPROVED') return;
-    const scores = await this.kpiScores.scoresOf(month);
+      .where(
+        and(
+          ne(payrollRuns.status, 'APPROVED'),
+          sql`CASE ${payrollRuns.kind} WHEN 'MONTH' THEN ${payrollRuns.month} = ${month}
+              ELSE ${payrollRuns.turnFrom} <= ${range.to} AND ${payrollRuns.turnTo} >= ${range.from} END`,
+        ),
+      )
+      .orderBy(asc(payrollRuns.month), asc(payrollRuns.id));
+    for (const run of open) {
+      if (run.turnUserId !== null && userIds && !userIds.includes(run.turnUserId)) continue;
+      await this.takeScores(ctx, run, userIds);
+    }
+  }
+
+  private async takeScores(
+    ctx: AuthContext,
+    open: RunRow,
+    userIds?: readonly number[],
+  ): Promise<void> {
+    const scores = await this.scoresFor(open);
     await inTransaction(this.db, async (tx) => {
       const run = await this.editableInTx(tx, ctx, open.id);
       const lines = await tx
@@ -928,7 +1182,7 @@ export class PayrollRunsService {
       for (const line of lines) {
         await this.computeLineInTx(
           tx,
-          month,
+          run,
           line,
           settingsOf(run.settings),
           undefined,
@@ -946,10 +1200,10 @@ export class PayrollRunsService {
     const open = await this.db
       .select({ id: payrollRuns.id, month: payrollRuns.month })
       .from(payrollRuns)
-      .where(ne(payrollRuns.status, 'APPROVED'))
+      .where(and(isMonth, ne(payrollRuns.status, 'APPROVED')))
       .orderBy(asc(payrollRuns.month));
     for (const { id, month } of open) {
-      const facts = await this.facts(month);
+      const facts = await this.monthFacts(month);
       await inTransaction(this.db, async (tx) => {
         const run = await this.editableInTx(tx, ctx, id);
         const changed = await this.syncTermsInTx(tx, run, facts, positionId);
@@ -961,7 +1215,7 @@ export class PayrollRunsService {
           for (const line of lines) {
             await this.computeLineInTx(
               tx,
-              month,
+              run,
               line,
               settingsOf(run.settings),
               this.lineFactsOf(facts, month, line.userId),
@@ -981,8 +1235,114 @@ export class PayrollRunsService {
 
   // ── inside ────────────────────────────────────────────────────────────────
 
+  /** What a run is computed from, read before the transaction opens. */
+  private facts(run: RunDays): Promise<MonthFacts> {
+    const turn = turnOf(run);
+    return turn ? this.turnFacts(turn) : this.monthFacts(run.month);
+  }
+
+  /**
+   * One person's turn (ADR-0402): the attendance and the scores of its days. No planned days and no
+   * missed hours, so the fixed salary is paid whole however long the turn was.
+   */
+  private async turnFacts(turn: PayrollTurnDays): Promise<MonthFacts> {
+    const today = businessDate();
+    const [settings, people, report, scores] = await Promise.all([
+      this.settings.get(),
+      this.people.byId(),
+      this.reports.days(turn),
+      this.kpiScores.scoresOfTurn(turn),
+    ]);
+    return {
+      settings,
+      people,
+      attendance: attendanceOfRows(report.rows),
+      attendanceTo: turn.to > today ? today : turn.to,
+      plans: new Map(),
+      scores: new Map([[turn.userId, scores]]),
+      missed: new Map(),
+    };
+  }
+
+  /** The scores Bto knows of a run's days, by user and item key. */
+  private async scoresFor(
+    run: RunDays,
+  ): Promise<ReadonlyMap<number, ReadonlyMap<string, MeasuredKpiScore>>> {
+    const turn = turnOf(run);
+    return turn
+      ? new Map([[turn.userId, await this.kpiScores.scoresOfTurn(turn)]])
+      : this.kpiScores.scoresOf(run.month);
+  }
+
+  private async handoverCounts(run: RunDays): Promise<TurnHandoverCount[]> {
+    const turn = turnOf(run);
+    return turn ? this.kpiScores.handoverCounts(turn) : [];
+  }
+
+  /** A turn's person and days as a run keeps them; refuses what is not a turn to pay. */
+  private async checkedTurn(turn: PayrollTurnDays): Promise<{
+    kind: 'TURN';
+    month: string;
+    turnUserId: number;
+    turnFrom: string;
+    turnTo: string;
+  }> {
+    const { userId, from, to } = turn;
+    if (!isIsoDate(from)) throw invalid('from', 'isDate', 'YYYY-MM-DD');
+    if (!isIsoDate(to)) throw invalid('to', 'isDate', 'YYYY-MM-DD');
+    if (to < from) throw invalid('to', 'afterFrom', 'on or after from');
+    if (to > businessDate()) throw invalid('to', 'notFuture', 'a turn is paid once it is over');
+    if (turnDays(from, to) > PAYROLL_TURN_LIMITS.maxDays) {
+      throw invalid('to', 'range', `at most ${PAYROLL_TURN_LIMITS.maxDays} days`);
+    }
+    const month = turnMonth(to);
+    const [people, offRun, own] = await Promise.all([
+      this.people.byId(),
+      this.positionKpis.offRunPositions(),
+      this.terms.activeFor(this.db, month, userId),
+    ]);
+    const person = people.get(userId);
+    if (!person || !employedIn(person, from, to)) {
+      throw invalid('userId', 'exists', `employee ${userId} does not work here in those days`);
+    }
+    if (onMonth(person, offRun)) {
+      throw invalid('userId', 'paidByTurn', 'the position is paid by the month');
+    }
+    if (!own) throw invalid('userId', 'hasTerms', 'no salary is set for this employee');
+    return { kind: 'TURN', month, turnUserId: userId, turnFrom: from, turnTo: to };
+  }
+
+  /** A day is paid once: no other turn of the person holds one of these. */
+  private async assertFreeDays(tx: Tx, turn: PayrollTurnDays, own: number | null): Promise<void> {
+    const [taken] = await tx
+      .select({ id: payrollRuns.id })
+      .from(payrollRuns)
+      .where(
+        and(
+          eq(payrollRuns.kind, 'TURN'),
+          eq(payrollRuns.turnUserId, turn.userId),
+          lte(payrollRuns.turnFrom, turn.to),
+          gte(payrollRuns.turnTo, turn.from),
+          own === null ? undefined : ne(payrollRuns.id, own),
+        ),
+      )
+      .limit(1);
+    if (taken) {
+      throw new AppError('DUPLICATE_VALUE', 'another turn of this employee holds these days', {
+        field: 'from',
+        id: taken.id,
+      });
+    }
+  }
+
+  private turnRow(run: RunRow): { run: RunRow; turn: PayrollTurnDays } {
+    const turn = turnOf(run);
+    if (!turn) throw notFound('payroll turn', run.id);
+    return { run, turn };
+  }
+
   /** The rates, the staff and the month's attendance, read before the transaction opens. */
-  private async facts(month: string): Promise<MonthFacts> {
+  private async monthFacts(month: string): Promise<MonthFacts> {
     const range = payrollMonthRange(month);
     const today = businessDate();
     const [settings, people, plans, report, scores, kpiFrom, cutting] = await Promise.all([
@@ -996,21 +1356,10 @@ export class PayrollRunsService {
       this.settings.kpiFrom(),
       this.positionKpis.deductingPositions(),
     ]);
-    const days = new Map<number, PayrollAttendanceDay[]>();
-    for (const row of report.rows) {
-      const list = days.get(row.userId) ?? [];
-      list.push({
-        status: row.status,
-        // A day the schedule plans: it asks for minutes, or the report already calls it missed.
-        planned: row.scheduledMinutes > 0 || row.status === 'ABSENT',
-        lateMinutes: row.lateMinutes,
-      });
-      days.set(row.userId, list);
-    }
     return {
       settings,
       people,
-      attendance: new Map([...days].map(([userId, list]) => [userId, attendanceCounts(list)])),
+      attendance: attendanceOfRows(report.rows),
       attendanceTo: range.from > today ? null : range.to > today ? today : range.to,
       plans,
       scores,
@@ -1056,6 +1405,7 @@ export class PayrollRunsService {
     facts: MonthFacts,
     positionId?: number,
   ): Promise<{ added: number[]; removed: number[] }> {
+    if (run.kind === 'TURN') return this.syncTurnInTx(tx, run, facts);
     const range = payrollMonthRange(run.month);
     const terms = await this.terms.activeByUser(tx, run.month);
     const kpis = await this.positionKpis.itemsByPosition(tx);
@@ -1070,9 +1420,7 @@ export class PayrollRunsService {
       const person = facts.people.get(line.userId);
       if (!asked(person)) continue;
       if (terms.has(line.userId) && person && onMonthlyRun(person, range, offRun)) continue;
-      await tx.delete(payrollLineItems).where(eq(payrollLineItems.lineId, line.id));
-      await tx.delete(payrollLineAdjustments).where(eq(payrollLineAdjustments.lineId, line.id));
-      await tx.delete(payrollLines).where(eq(payrollLines.id, line.id));
+      await this.deleteLineInTx(tx, line.id);
       byUser.delete(line.userId);
       removed.push(line.userId);
     }
@@ -1085,6 +1433,28 @@ export class PayrollRunsService {
       if (created) added.push(userId);
     }
     return { added, removed };
+  }
+
+  /** The one line of a turn, with the person's terms of the month it ends in (ADR-0402). */
+  private async syncTurnInTx(
+    tx: Tx,
+    run: RunRow,
+    facts: MonthFacts,
+  ): Promise<{ added: number[]; removed: number[] }> {
+    const { turn } = this.turnRow(run);
+    const person = facts.people.get(turn.userId);
+    const own = await this.terms.activeFor(tx, run.month, turn.userId);
+    if (!person || !own) return { added: [], removed: [] };
+    const [line] = await tx.select().from(payrollLines).where(eq(payrollLines.runId, run.id));
+    const kpis = await this.positionKpis.itemsByPosition(tx);
+    const created = await this.upsertLineInTx(tx, run, person, own, line, kpis);
+    return { added: created ? [turn.userId] : [], removed: [] };
+  }
+
+  private async deleteLineInTx(tx: Tx, lineId: number): Promise<void> {
+    await tx.delete(payrollLineItems).where(eq(payrollLineItems.lineId, lineId));
+    await tx.delete(payrollLineAdjustments).where(eq(payrollLineAdjustments.lineId, lineId));
+    await tx.delete(payrollLines).where(eq(payrollLines.id, lineId));
   }
 
   /** Writes one person's snapshot and KPI items onto the run; true when the line is new. */
@@ -1153,7 +1523,16 @@ export class PayrollRunsService {
    * and brings the person's DRAFT line up to the new salary.
    */
   async salaryChangedInTx(tx: Tx, month: string, userId: number): Promise<void> {
-    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
+    for (const turn of await this.openTurnsInTx(tx, month, userId)) {
+      if (turn.status !== 'DRAFT') continue;
+      const facts = await this.facts(turn);
+      await this.syncTurnInTx(tx, turn, facts);
+      await this.computeRunInTx(tx, turn, facts);
+    }
+    const [run] = await tx
+      .select()
+      .from(payrollRuns)
+      .where(and(isMonth, eq(payrollRuns.month, month)));
     if (!run) return;
     if (run.status === 'APPROVED') {
       throw new AppError('DOC_STATE_INVALID', `the payroll of ${month} is approved`, {
@@ -1162,7 +1541,7 @@ export class PayrollRunsService {
       });
     }
     const own = await this.terms.activeFor(tx, month, userId);
-    const facts = await this.facts(month);
+    const facts = await this.monthFacts(month);
     const person = facts.people.get(userId);
     const range = payrollMonthRange(month);
     const offRun = await this.positionKpis.offRunPositions(tx);
@@ -1180,7 +1559,7 @@ export class PayrollRunsService {
     if (line)
       await this.computeLineInTx(
         tx,
-        month,
+        run,
         line,
         settingsOf(run.settings),
         this.lineFactsOf(facts, month, userId),
@@ -1263,7 +1642,7 @@ export class PayrollRunsService {
     for (const line of lines) {
       const carry = await this.computeLineInTx(
         tx,
-        run.month,
+        run,
         line,
         facts.settings,
         this.lineFactsOf(facts, run.month, line.userId),
@@ -1282,27 +1661,22 @@ export class PayrollRunsService {
    */
   private async computeLineInTx(
     tx: Tx,
-    month: string,
+    run: RunRow,
     line: LineRow,
     settings: PayrollSettings,
     fresh?: LineFacts,
     scores: ReadonlyMap<string, MeasuredKpiScore> | undefined = fresh?.scores,
   ): Promise<PayrollCarryInput> {
     const attendance = fresh?.attendance;
-    const [items, adjustments, advances, sourceTotals] = await Promise.all([
+    const [items, adjustments, advances, sourceTotals, earlier] = await Promise.all([
       tx.select().from(payrollLineItems).where(eq(payrollLineItems.lineId, line.id)),
       tx.select().from(payrollLineAdjustments).where(eq(payrollLineAdjustments.lineId, line.id)),
       tx
         .select({ amount: payrollAdvances.amount })
         .from(payrollAdvances)
-        .where(
-          and(
-            eq(payrollAdvances.month, month),
-            eq(payrollAdvances.userId, line.userId),
-            isNull(payrollAdvances.voidedAt),
-          ),
-        ),
-      this.sources.totalsInTx(tx, month, line.userId),
+        .where(this.openAdvances(run, [line.userId])),
+      this.sources.totalsInTx(tx, run, line.userId),
+      this.earlierTaxesInTx(tx, run, line.userId),
     ]);
     const earned: Decimal[] = [];
     for (const item of items) {
@@ -1363,7 +1737,7 @@ export class PayrollRunsService {
     const cut = missed ? attendanceCut(line.baseSalary, salaryPaid, missed) : ZERO;
     // The pay before any deduction is the room the deductions are capped to (ADR-0359 #8): the
     // net never goes below zero because of them, the advance alone may still take it below.
-    const totals = payslipTotals(
+    const totals = laterPayslipTotals(
       {
         baseSalary: salaryPaid.minus(cut),
         kpiEarned: earned,
@@ -1374,6 +1748,7 @@ export class PayrollRunsService {
         paysSocialInsurance: line.paysSocialInsurance,
       },
       settings,
+      earlier,
     );
     const otherAdjustments = of('DEDUCTION', false);
     const capped = capDeductions(totals.net, {
@@ -1421,6 +1796,68 @@ export class PayrollRunsService {
     return { userId: line.userId, capped, otherAdjustments };
   }
 
+  /**
+   * The advances a run not approved yet deducts: a month's own; a turn's, every one due
+   * already that no approved turn and no month's payslip of the person has taken (ADR-0402).
+   */
+  private openAdvances(run: RunRow, userIds: readonly number[]) {
+    return and(
+      inArray(payrollAdvances.userId, [...userIds]),
+      isNull(payrollAdvances.voidedAt),
+      isNull(payrollAdvances.settledRunId),
+      run.kind === 'MONTH'
+        ? eq(payrollAdvances.month, run.month)
+        : and(
+            lte(payrollAdvances.month, lastMonthTaken(run)),
+            notExists(
+              this.db
+                .select({ one: sql`1` })
+                .from(payrollLines)
+                .innerJoin(payrollRuns, eq(payrollRuns.id, payrollLines.runId))
+                .where(
+                  and(
+                    isMonth,
+                    eq(payrollRuns.month, payrollAdvances.month),
+                    eq(payrollLines.userId, payrollAdvances.userId),
+                  ),
+                ),
+            ),
+          ),
+    );
+  }
+
+  /** What the person's other approved payslips of the month were already charged (ADR-0402). */
+  private async earlierTaxesInTx(tx: Tx, run: RunRow, userId: number): Promise<PayslipTaxes> {
+    const rows = await tx
+      .select({
+        gross: payrollLines.gross,
+        siBase: payrollLines.siBase,
+        employeeSi: payrollLines.employeeSi,
+        employerSi: payrollLines.employerSi,
+        pitCredit: payrollLines.pitCredit,
+        pit: payrollLines.pit,
+      })
+      .from(payrollLines)
+      .innerJoin(payrollRuns, eq(payrollRuns.id, payrollLines.runId))
+      .where(
+        and(
+          eq(payrollLines.userId, userId),
+          eq(payrollRuns.month, run.month),
+          eq(payrollRuns.status, 'APPROVED'),
+          ne(payrollRuns.id, run.id),
+        ),
+      );
+    const of = (key: keyof PayslipTaxes) => sum(rows.map((row) => row[key]));
+    return {
+      gross: of('gross'),
+      siBase: of('siBase'),
+      employeeSi: of('employeeSi'),
+      employerSi: of('employerSi'),
+      pitCredit: of('pitCredit'),
+      pit: of('pit'),
+    };
+  }
+
   private async runRow(executor: Db | Tx, id: number): Promise<RunRow> {
     const [run] = await executor.select().from(payrollRuns).where(eq(payrollRuns.id, id));
     if (!run) throw notFound('payroll run', id);
@@ -1439,8 +1876,15 @@ export class PayrollRunsService {
    * done. The caller holds the month's lock. An APPROVED month is left for the caller to refuse.
    */
   async returnToDraftInTx(tx: Tx, actor: AuthContext, month: string): Promise<void> {
-    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
-    if (run?.status !== 'REVIEW') return;
+    const [run] = await tx
+      .select()
+      .from(payrollRuns)
+      .where(and(isMonth, eq(payrollRuns.month, month)));
+    if (run) await this.toDraftInTx(tx, actor, run);
+  }
+
+  private async toDraftInTx(tx: Tx, actor: AuthContext, run: RunRow): Promise<void> {
+    if (run.status !== 'REVIEW') return;
     await tx
       .update(payrollRuns)
       .set({ status: 'DRAFT', submittedBy: null, submittedAt: null })
@@ -1456,9 +1900,7 @@ export class PayrollRunsService {
 
   /** A DRAFT to edit; one under REVIEW returns to DRAFT first. */
   private async editableInTx(tx: Tx, actor: AuthContext, id: number): Promise<RunRow> {
-    const { month } = await this.runRow(tx, id);
-    await lockMonth(tx, month);
-    await this.returnToDraftInTx(tx, actor, month);
+    await this.toDraftInTx(tx, actor, await this.lockedInTx(tx, id));
     return this.draftInTx(tx, id);
   }
 
@@ -1486,7 +1928,7 @@ export class PayrollRunsService {
     const lines = await this.lineViews(executor, runs, {});
     const names = await this.names.namesOf(
       runs.flatMap((run) =>
-        [run.createdBy, run.submittedBy, run.approvedBy, run.reopenedBy].filter(
+        [run.createdBy, run.submittedBy, run.approvedBy, run.reopenedBy, run.turnUserId].filter(
           (id): id is number => id !== null,
         ),
       ),
@@ -1497,7 +1939,9 @@ export class PayrollRunsService {
         const own = lines.filter((line) => line.runId === run.id);
         return {
           id: run.id,
+          kind: run.kind,
           month: run.month,
+          turn: turnView(run, names),
           status: run.status,
           note: run.note,
           settings: settingsOf(run.settings),
@@ -1513,9 +1957,8 @@ export class PayrollRunsService {
           submittedAt: run.submittedAt,
           submittedByName: run.submittedBy === null ? null : (names.get(run.submittedBy) ?? null),
           newDeductions:
-            run.status !== 'APPROVED'
-              ? await this.sources.newSinceCount(executor, run.month, run.computedAt)
-              : 0,
+            run.status !== 'APPROVED' ? await this.sources.newSinceCount(executor, run) : 0,
+          handoverCounts: [],
           lineCount: own.length,
           unscoredCount: own.reduce((count, line) => count + line.unscoredCount, 0),
           totals: totalsOf(own),
@@ -1546,7 +1989,6 @@ export class PayrollRunsService {
       .orderBy(asc(payrollLines.fullName), asc(payrollLines.id));
     if (lines.length === 0) return [];
     const lineIds = lines.map((line) => line.id);
-    const months = [...new Set(runs.map((run) => run.month))];
     const userIds = [...new Set(lines.map((line) => line.userId))];
     const sourceEntries = new Map<number, (PayrollSourcePayslipEntry & { userId: number })[]>();
     for (const run of runs)
@@ -1561,17 +2003,7 @@ export class PayrollRunsService {
       .from(payrollLineAdjustments)
       .where(inArray(payrollLineAdjustments.lineId, lineIds))
       .orderBy(asc(payrollLineAdjustments.id));
-    const advances = await executor
-      .select()
-      .from(payrollAdvances)
-      .where(
-        and(
-          inArray(payrollAdvances.month, months),
-          inArray(payrollAdvances.userId, userIds),
-          isNull(payrollAdvances.voidedAt),
-        ),
-      )
-      .orderBy(asc(payrollAdvances.paidOn), asc(payrollAdvances.id));
+    const advances = await this.advancesOf(executor, runs, userIds);
     const names = await this.names.namesOf(
       items.flatMap((item) =>
         [item.scoredBy, item.evaluatorUserId].filter((id): id is number => id !== null),
@@ -1587,7 +2019,10 @@ export class PayrollRunsService {
         return {
           id: line.id,
           runId: run.id,
+          kind: run.kind,
           month: run.month,
+          turnFrom: run.turnFrom,
+          turnTo: run.turnTo,
           runStatus: run.status,
           approvedAt: run.approvedAt,
           userId: line.userId,
@@ -1638,8 +2073,8 @@ export class PayrollRunsService {
               taxable: row.taxable,
               createdAt: row.createdAt,
             })),
-          advances: advances
-            .filter((row) => row.month === run.month && row.userId === line.userId)
+          advances: (advances.get(run.id) ?? [])
+            .filter((row) => row.userId === line.userId)
             .map((row) => ({
               id: row.id,
               amount: money(row.amount),
@@ -1671,18 +2106,106 @@ export class PayrollRunsService {
       })
       .sort((a, b) => (byRunOrder.get(a.runId) ?? 0) - (byRunOrder.get(b.runId) ?? 0));
   }
+
+  /** The advances each run deducts: a month's by the month, an approved turn's by its own mark. */
+  private async advancesOf(
+    executor: Db | Tx,
+    runs: readonly RunRow[],
+    userIds: readonly number[],
+  ): Promise<Map<number, AdvanceRow[]>> {
+    const read = (where: ReturnType<typeof and>) =>
+      executor
+        .select()
+        .from(payrollAdvances)
+        .where(where)
+        .orderBy(asc(payrollAdvances.paidOn), asc(payrollAdvances.id));
+    const result = new Map<number, AdvanceRow[]>();
+    const monthly = runs.filter((run) => run.kind === 'MONTH');
+    const byMonth = monthly.length
+      ? await read(
+          and(
+            inArray(payrollAdvances.month, [...new Set(monthly.map((run) => run.month))]),
+            inArray(payrollAdvances.userId, [...userIds]),
+            isNull(payrollAdvances.voidedAt),
+            isNull(payrollAdvances.settledRunId),
+          ),
+        )
+      : [];
+    for (const run of monthly) {
+      result.set(
+        run.id,
+        byMonth.filter((row) => row.month === run.month),
+      );
+    }
+    for (const run of runs) {
+      if (run.kind !== 'TURN') continue;
+      result.set(
+        run.id,
+        await read(
+          run.status === 'APPROVED'
+            ? eq(payrollAdvances.settledRunId, run.id)
+            : this.openAdvances(run, [run.turnUserId!]),
+        ),
+      );
+    }
+    return result;
+  }
 }
 
-/** A trimmed note, null when empty; refused above the limit. */
+function turnView(run: RunRow, names: ReadonlyMap<number, string>): PayrollTurnView | null {
+  const turn = turnOf(run);
+  return (
+    turn && {
+      ...turn,
+      fullName: names.get(turn.userId) ?? '',
+      days: turnDays(turn.from, turn.to),
+    }
+  );
+}
+
+/** Each person's attendance over the days of a time report. */
+function attendanceOfRows(rows: readonly ReportRow[]): Map<number, PayrollAttendanceCounts> {
+  const days = new Map<number, PayrollAttendanceDay[]>();
+  for (const row of rows) {
+    const list = days.get(row.userId) ?? [];
+    list.push({
+      status: row.status,
+      // A day the schedule plans: it asks for minutes, or the report already calls it missed.
+      planned: row.scheduledMinutes > 0 || row.status === 'ABSENT',
+      lateMinutes: row.lateMinutes,
+    });
+    days.set(row.userId, list);
+  }
+  return new Map([...days].map(([userId, list]) => [userId, attendanceCounts(list)]));
+}
+
+/** One person's insurance and tax of the month over two payslips. */
+function withTaxesOf(line: PayrollLineView, other: PayrollLineView): PayrollLineView {
+  const both = (key: 'gross' | 'siBase' | 'employeeSi' | 'employerSi' | 'pitCredit' | 'pit') =>
+    money(new Decimal(line[key]).plus(other[key]));
+  return {
+    ...line,
+    gross: both('gross'),
+    siBase: both('siBase'),
+    employeeSi: both('employeeSi'),
+    employerSi: both('employerSi'),
+    pitCredit: both('pitCredit'),
+    pit: both('pit'),
+  };
+}
+
+/** In a position the month's run pays: every one but those taken off it (ADR-0400). */
+const onMonth = (person: PayrollPerson, offRun: ReadonlySet<number>): boolean =>
+  person.positionId === null || !offRun.has(person.positionId);
+
 /** On a month's run: employed at some point of it, in a position the run pays (ADR-0400). */
 const onMonthlyRun = (
   person: PayrollPerson,
   range: { from: string; to: string },
   offRun: ReadonlySet<number>,
-): boolean =>
-  employedIn(person, range.from, range.to) &&
-  (person.positionId === null || !offRun.has(person.positionId));
+): boolean => employedIn(person, range.from, range.to) && onMonth(person, offRun);
 
+/** A trimmed note, null when empty; refused above the limit. */
 export function cleanNote(path: string, value: string | null): string | null {
   const text = value?.trim() ?? '';
   if (text.length === 0) return null;
@@ -1711,8 +2234,22 @@ function totalsOf(lines: readonly PayrollLineView[]): PayrollRunTotals {
   };
 }
 
-/** What approval and sending for review both ask (ADR-0235 #8): lines, every MANUAL item scored. */
-function assertApprovable(run: RunRow, lines: readonly PayrollLineView[]): void {
+/**
+ * What approval and sending for review both ask (ADR-0235 #8): lines, every MANUAL item scored, and
+ * for a turn the handover stocktake approved, because its shortage is part of the pay (ADR-0402).
+ */
+function assertApprovable(
+  run: RunRow,
+  lines: readonly PayrollLineView[],
+  counts: readonly TurnHandoverCount[],
+): void {
+  const openCounts = counts.filter((count) => !count.finished).length;
+  if (openCounts > 0) {
+    throw new AppError('DOC_STATE_INVALID', 'the handover stocktake is not approved', {
+      status: run.status,
+      openCounts,
+    });
+  }
   if (lines.length === 0) {
     throw new AppError('DOC_STATE_INVALID', 'a run without lines is not approved', {
       status: run.status,

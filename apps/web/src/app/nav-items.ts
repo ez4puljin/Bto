@@ -632,7 +632,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   {
-    // Payroll in one window (ADR-0359): the monthly runs, the KPI percent, each person's salary, the
+    // Payroll in one window (ADR-0359): the monthly runs, the turns' pay (ADR-0402), the KPI percent, each person's salary, the
     // advances and the rates; a manager who only scores sees the KPI entry alone. KPI templates are
     // history (no entry); their page stays reachable by address.
     label: 'payroll.web.nav.group',
@@ -641,6 +641,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: '/hr/payroll/runs',
         label: 'payroll.web.nav.runs',
         icon: Calculator,
+        permission: 'hr.payroll.view',
+      },
+      {
+        to: '/hr/payroll/turns',
+        label: 'payroll.web.nav.turns',
+        icon: ArrowLeftRight,
         permission: 'hr.payroll.view',
       },
       {

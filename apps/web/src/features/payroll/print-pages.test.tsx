@@ -80,6 +80,9 @@ const line = (
   over: Partial<Schemas['PayrollLine']> & { id: number; fullName: string; position: string },
 ): Schemas['PayrollLine'] => ({
   runId: 3,
+  kind: 'MONTH',
+  turnFrom: null,
+  turnTo: null,
   month: '2026-12',
   runStatus: 'DRAFT',
   approvedAt: null,
@@ -137,6 +140,9 @@ const SARAA = line({
 });
 const RUN: Schemas['PayrollRunDetail'] = {
   id: 3,
+  kind: 'MONTH',
+  turn: null,
+  handoverCounts: [],
   month: '2026-12',
   status: 'DRAFT',
   note: null,
@@ -250,5 +256,23 @@ describe('the payroll on paper', () => {
       .selectOptions(screen.getByRole('combobox', { name: text.position }), 'Жолооч');
     expect(await screen.findByRole('region', { name: title('Жолооч') })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: title('Кассчин') })).not.toBeInTheDocument();
+  });
+
+  it('prints a turn by the person and its days (ADR-0402)', async () => {
+    const turn = { userId: 1, fullName: 'Сараа', from: '2026-12-01', to: '2026-12-09', days: 9 };
+    const words = mn.payroll.web.turns;
+    renderApp(
+      '/hr/payroll/runs/3/print',
+      signedIn(ACCOUNTANT, {
+        ...routes,
+        'GET /api/v1/payroll/runs/3': () =>
+          json({ ...RUN, kind: 'TURN', turn, lines: [SARAA] } satisfies typeof RUN),
+      }),
+    );
+    const sheet = within(
+      await screen.findByRole('region', { name: words.printTitle.replace('{{name}}', 'Сараа') }),
+    );
+    expect(sheet.getByText('2026-12-01 – 2026-12-09')).toBeInTheDocument();
+    expect(sheet.queryByText(text.facts.month)).not.toBeInTheDocument();
   });
 });

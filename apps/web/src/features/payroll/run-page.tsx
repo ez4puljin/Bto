@@ -9,6 +9,7 @@ import {
 } from '@tugeel/shared/payroll';
 import {
   Calculator,
+  CalendarDays,
   CircleCheck,
   Download,
   FileSpreadsheet,
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react';
 import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormField } from '@/components/form';
@@ -82,6 +83,7 @@ import { BasisNote } from './basis-note';
 import { cleanPercent, money, percent, unplannedOf } from './payroll-helpers';
 import { RunStatusBadge } from './payroll-kit';
 import { PayslipSourceDeductions } from './source-deductions';
+import { TurnDaysDialog } from './turns-page';
 
 // 86rem with every column; narrower, the employer's share leaves first, then the fixed salary.
 // The name, what the person earns, the deductions and «Гарт олгох» always stay; below that the
@@ -270,7 +272,15 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
             <RunStatusBadge status={run.status} />
           </DialogTitle>
           <p className="text-[0.8125rem] text-muted-foreground">
-            {[line.position, line.divisionName, run.month].filter(Boolean).join(' · ')}
+            {[
+              line.position,
+              line.divisionName,
+              run.turn
+                ? t('payroll.web.turns.range', { from: run.turn.from, to: run.turn.to })
+                : run.month,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
         </DialogHeader>
 
@@ -626,12 +636,73 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
   );
 }
 
-/** «Сарын цалин» of one month: the whole sheet, its buttons and the line a row opens. */
+/**
+ * The handover stocktake of a turn (ADR-0402): its shortage is taken from this pay, so nobody sends
+ * or approves the pay before the count is finished.
+ */
+function HandoverCounts({ run }: { run: PayrollRunDetail }) {
+  const { t } = useTranslation();
+  const canOpen = useHasPermission('inventory.stocktakes.manage');
+  if (!run.turn) return null;
+  const waiting = run.handoverCounts.some((count) => !count.finished);
+  return (
+    <Alert className="mb-3" variant={waiting ? 'destructive' : 'default'}>
+      {run.handoverCounts.length > 0 && !waiting ? (
+        <CircleCheck aria-hidden />
+      ) : (
+        <TriangleAlert aria-hidden />
+      )}
+      <AlertDescription>
+        <p className={waiting ? 'font-medium' : undefined}>
+          {run.handoverCounts.length === 0
+            ? t('payroll.web.turns.noCount', { to: run.turn.to })
+            : waiting
+              ? t('payroll.web.turns.countWaiting')
+              : t('payroll.web.turns.countFinished')}
+        </p>
+        {run.handoverCounts.length > 0 ? (
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {run.handoverCounts.map((count) => {
+              const label = [
+                t('payroll.web.turns.count', { number: count.number ?? count.id }),
+                count.warehouseName,
+                count.day,
+                t(count.finished ? 'payroll.web.turns.finished' : 'payroll.web.turns.unfinished'),
+              ].join(' · ');
+              return (
+                <li key={count.id}>
+                  {canOpen ? (
+                    <Link
+                      to={`/inventory/counts/${count.id}`}
+                      className="font-medium underline-offset-2 hover:underline"
+                    >
+                      {label}
+                    </Link>
+                  ) : (
+                    label
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+type Confirm = 'recompute' | 'submit' | 'approve' | 'reopen' | 'remove';
+
+/**
+ * «Сарын цалин» of one month, or the pay of one person's turn («Ээлжийн тооцоо», ADR-0402): the
+ * whole sheet, its buttons and the line a row opens.
+ */
 export function PayrollRunPage() {
   const { t } = useTranslation();
   const params = useParams();
   const [search] = useSearchParams();
   const setParam = useSetParam();
+  const navigate = useNavigate();
   const id = Number(params.id);
   const canManage = useHasPermission('hr.payroll.manage');
   const canApprove = useHasPermission('hr.payroll.approve');
@@ -640,9 +711,8 @@ export function PayrollRunPage() {
   const download = useRunDownload();
   const reportDownload = useRunReportDownload();
   const action = useAction();
-  const [confirm, setConfirm] = useState<'recompute' | 'submit' | 'approve' | 'reopen' | null>(
-    null,
-  );
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [changingDays, setChangingDays] = useState(false);
   const [refreshTerms, setRefreshTerms] = useState(false);
   const [reason, setReason] = useState('');
   const data = run.data;
@@ -655,6 +725,11 @@ export function PayrollRunPage() {
   const draft = data?.status === 'DRAFT';
   const review = data?.status === 'REVIEW';
   const open = draft || review;
+  const turn = data?.turn ?? null;
+  const blocked =
+    unscored.length > 0 ||
+    lines.length === 0 ||
+    (data?.handoverCounts ?? []).some((count) => !count.finished);
 
   const closeConfirm = () => {
     action.clear();
@@ -671,19 +746,29 @@ export function PayrollRunPage() {
           ? mutations.submit.mutateAsync(data.id)
           : confirm === 'approve'
             ? mutations.approve.mutateAsync(data.id)
-            : mutations.reopen.mutateAsync({ id: data.id, reason: reason.trim() }),
+            : confirm === 'remove'
+              ? mutations.removeTurn.mutateAsync(data.id)
+              : mutations.reopen.mutateAsync({ id: data.id, reason: reason.trim() }),
     );
-    if (ok) {
-      toast.success(t(`payroll.web.run.done.${confirm}`));
-      closeConfirm();
+    if (!ok) return;
+    if (confirm === 'remove') {
+      toast.success(t('payroll.web.turns.removed'));
+      void navigate('/hr/payroll/turns', { replace: true });
+      return;
     }
+    toast.success(t(`payroll.web.run.done.${confirm}`));
+    closeConfirm();
   };
   const exportXlsx = async () => {
     if (!data) return;
     try {
       saveBlob(
         await download.mutateAsync(data.id),
-        `${t('payroll.web.run.fileName', { month: data.month })}.xlsx`,
+        `${
+          turn
+            ? t('payroll.web.turns.fileName', { name: turn.fullName, from: turn.from, to: turn.to })
+            : t('payroll.web.run.fileName', { month: data.month })
+        }.xlsx`,
       );
     } catch {
       toast.warning(t('common.retry'));
@@ -694,7 +779,9 @@ export function PayrollRunPage() {
     try {
       saveBlob(
         await reportDownload.mutateAsync({ id: data.id, report }),
-        `${t(`payroll.web.run.reports.file.${report}`, { month: data.month })}.xlsx`,
+        `${t(`payroll.web.run.reports.file.${report}`, {
+          month: turn ? `${turn.fullName}_${turn.to}` : data.month,
+        })}.xlsx`,
       );
     } catch {
       toast.warning(t('common.retry'));
@@ -702,15 +789,36 @@ export function PayrollRunPage() {
   };
 
   const totals = data?.totals;
+  // The insurance and the tax are reported by the month: its lists count the approved turns too.
+  const reports = PAYROLL_REPORTS.filter((report) => !turn || report === 'bankTransfer');
+  const confirmText = (part: 'title' | 'description' | 'action'): string => {
+    if (confirm === null) return '';
+    if (confirm === 'remove') return t(`payroll.web.turns.remove.${part}`);
+    return turn && part === 'description'
+      ? t(`payroll.web.turns.confirm.${confirm}`, { name: turn.fullName })
+      : t(`payroll.web.run.confirm.${confirm}.${part}`, { month: data?.month ?? '' });
+  };
   return (
     <div>
       <PageHeader
-        title={t('payroll.web.run.title', { month: data?.month ?? '' })}
+        title={
+          turn
+            ? t('payroll.web.turns.runTitle', { name: turn.fullName })
+            : t('payroll.web.run.title', { month: data?.month ?? '' })
+        }
         meta={
           data ? (
             <span className="flex flex-wrap items-center gap-2">
               <RunStatusBadge status={data.status} />
-              <span>{t('payroll.web.run.count', { count: data.lineCount })}</span>
+              <span>
+                {turn
+                  ? t('payroll.web.turns.rangeDays', {
+                      from: turn.from,
+                      to: turn.to,
+                      days: turn.days,
+                    })
+                  : t('payroll.web.run.count', { count: data.lineCount })}
+              </span>
               <span>
                 {t('payroll.web.run.computedAt', { at: formatUbMinute(data.computedAt) })}
               </span>
@@ -746,13 +854,25 @@ export function PayrollRunPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {PAYROLL_REPORTS.map((report) => (
+                    {reports.map((report) => (
                       <DropdownMenuItem key={report} onSelect={() => void exportReport(report)}>
                         {t(`payroll.web.run.reports.${report}`)}
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
+              ) : null}
+              {canManage && turn && draft && !data.reopenedAt ? (
+                <Button variant="outline" size="sm" onClick={() => setConfirm('remove')}>
+                  <Trash2 />
+                  {t('payroll.web.turns.remove.action')}
+                </Button>
+              ) : null}
+              {canManage && turn && open ? (
+                <Button variant="outline" size="sm" onClick={() => setChangingDays(true)}>
+                  <CalendarDays />
+                  {t('payroll.web.turns.changeDays')}
+                </Button>
               ) : null}
               {canManage && open ? (
                 <Button variant="outline" size="sm" onClick={() => setConfirm('recompute')}>
@@ -761,21 +881,13 @@ export function PayrollRunPage() {
                 </Button>
               ) : null}
               {canManage && draft ? (
-                <Button
-                  size="sm"
-                  disabled={unscored.length > 0 || lines.length === 0}
-                  onClick={() => setConfirm('submit')}
-                >
+                <Button size="sm" disabled={blocked} onClick={() => setConfirm('submit')}>
                   <Send />
                   {t('payroll.web.run.submit')}
                 </Button>
               ) : null}
               {canApprove && review ? (
-                <Button
-                  size="sm"
-                  disabled={unscored.length > 0 || lines.length === 0}
-                  onClick={() => setConfirm('approve')}
-                >
+                <Button size="sm" disabled={blocked} onClick={() => setConfirm('approve')}>
                   <CircleCheck />
                   {t('payroll.web.run.approve')}
                 </Button>
@@ -809,13 +921,14 @@ export function PayrollRunPage() {
         <Alert className="mb-3">
           <CircleCheck aria-hidden />
           <AlertDescription>
-            {t('payroll.web.run.approvedBanner', {
+            {t(turn ? 'payroll.web.turns.approvedBanner' : 'payroll.web.run.approvedBanner', {
               at: data.approvedAt ? formatUbMinute(data.approvedAt) : '',
               name: data.approvedByName ?? t('common.none'),
             })}
           </AlertDescription>
         </Alert>
       ) : null}
+      {data && turn && open ? <HandoverCounts run={data} /> : null}
       {data && draft && data.reopenedAt ? (
         <Alert className="mb-3">
           <LockOpen aria-hidden />
@@ -973,7 +1086,7 @@ export function PayrollRunPage() {
                 );
               })}
             </TableBody>
-            {totals && lines.length > 0 ? (
+            {totals && lines.length > 0 && !turn ? (
               <TableFooter>
                 <TableRow>
                   <TableCell className="font-semibold">{t('payroll.web.run.totals')}</TableCell>
@@ -1016,23 +1129,24 @@ export function PayrollRunPage() {
         />
       ) : null}
 
+      {data && turn && changingDays ? (
+        <TurnDaysDialog run={{ ...data, turn }} onClose={() => setChangingDays(false)} />
+      ) : null}
+
       <ConfirmDialog
         open={confirm !== null}
-        variant={confirm === 'reopen' ? 'destructive' : 'default'}
+        variant={confirm === 'reopen' || confirm === 'remove' ? 'destructive' : 'default'}
         initialFocus={confirm === 'reopen' ? 'first' : 'confirm'}
-        title={confirm ? t(`payroll.web.run.confirm.${confirm}.title`) : ''}
-        description={
-          confirm
-            ? t(`payroll.web.run.confirm.${confirm}.description`, { month: data?.month ?? '' })
-            : undefined
-        }
-        confirmLabel={confirm ? t(`payroll.web.run.confirm.${confirm}.action`) : ''}
+        title={confirmText('title')}
+        description={confirm ? confirmText('description') : undefined}
+        confirmLabel={confirmText('action')}
         disabled={confirm === 'reopen' && reason.trim() === ''}
         pending={
           mutations.recompute.isPending ||
           mutations.submit.isPending ||
           mutations.approve.isPending ||
-          mutations.reopen.isPending
+          mutations.reopen.isPending ||
+          mutations.removeTurn.isPending
         }
         problem={action.problem}
         onConfirm={() => void doConfirm()}
@@ -1055,10 +1169,12 @@ export function PayrollRunPage() {
         ) : null}
         {confirm === 'approve' && totals ? (
           <p className="text-[0.8125rem] text-muted-foreground">
-            {t('payroll.web.run.approveSummary', {
-              count: data?.lineCount ?? 0,
-              net: money(totals.net),
-            })}
+            {turn
+              ? t('payroll.web.turns.approveSummary', { net: money(totals.net) })
+              : t('payroll.web.run.approveSummary', {
+                  count: data?.lineCount ?? 0,
+                  net: money(totals.net),
+                })}
           </p>
         ) : null}
         {confirm === 'reopen' ? (

@@ -7,9 +7,17 @@ import {
   planFulfilment,
   planMet,
   raceResults,
+  turnPlanTarget,
 } from '@tugeel/shared/payroll';
-import { businessDate } from '@tugeel/shared/time';
-import type { KpiMeasured, KpiMeasureRequest, KpiMeasures } from '../../payroll';
+import { addDays, addMonths, businessDate } from '@tugeel/shared/time';
+import { StockCountsReaderService } from '../../inventory';
+import type {
+  KpiMeasured,
+  KpiMeasureRequest,
+  KpiMeasures,
+  PayrollTurnDays,
+  TurnHandoverCount,
+} from '../../payroll';
 import { PosSalesFiguresService, PosTillsService, type TillDaySales } from '../../pos';
 import { salesBetween, salesByDay } from '../plan-figures';
 import { basisOf } from '../measure-basis';
@@ -30,6 +38,7 @@ export class StoreKpiMeasuresService implements KpiMeasures {
     private readonly figures: PosSalesFiguresService,
     private readonly tills: PosTillsService,
     private readonly records: RecordMeasuresService,
+    private readonly counts: StockCountsReaderService,
   ) {}
 
   async measure(month: string, requests: readonly KpiMeasureRequest[]): Promise<KpiMeasured[]> {
@@ -41,6 +50,90 @@ export class StoreKpiMeasuresService implements KpiMeasures {
       this.records.measure(requests),
     ]);
     return [...sales, ...records];
+  }
+
+  /**
+   * One person's turn (ADR-0402): its records are read as a month's are, and its sales against the
+   * share of the approved plans its counted days take. A day without a plan leaves the item without a
+   * score, so a person types it before the turn is approved.
+   */
+  async measureTurn(
+    turn: PayrollTurnDays,
+    requests: readonly KpiMeasureRequest[],
+  ): Promise<KpiMeasured[]> {
+    const [sales, records] = await Promise.all([
+      this.measureTurnSales(
+        turn,
+        requests.filter(({ source }) => source === 'SALES_PLAN'),
+      ),
+      this.records.measure(requests),
+    ]);
+    return [...sales, ...records];
+  }
+
+  /**
+   * The product counts of the halls the person sold in, begun on the turn's last day or the day
+   * after: the next cashier takes the goods over by them, and their shortage is the person's.
+   */
+  async handoverCounts(turn: PayrollTurnDays): Promise<TurnHandoverCount[]> {
+    const tills = await this.tills.list();
+    const sold = new Set(
+      (
+        await this.figures.byDay({
+          from: turn.from,
+          to: turn.to,
+          tillIds: tills.map((till) => till.id),
+        })
+      )
+        .filter((row) => row.cashierUserId === turn.userId)
+        .map((row) => row.tillId),
+    );
+    const halls = new Map(
+      tills
+        .filter((till) => sold.has(till.id))
+        .map((till) => [till.warehouseId, till.warehouseName ?? till.name]),
+    );
+    const counts = await this.counts.begun([...halls.keys()], {
+      from: turn.to,
+      to: addDays(turn.to, 1),
+    });
+    return counts.map((count) => ({
+      id: count.id,
+      number: count.number,
+      day: count.day,
+      warehouseName: halls.get(count.warehouseId) ?? '',
+      finished: count.status === 'APPROVED',
+    }));
+  }
+
+  private async measureTurnSales(
+    turn: PayrollTurnDays,
+    requests: readonly KpiMeasureRequest[],
+  ): Promise<KpiMeasured[]> {
+    if (requests.length === 0) return [];
+    const months: string[] = [];
+    for (let day = `${turn.from.slice(0, 7)}-01`; day <= turn.to; day = addMonths(day, 1)) {
+      months.push(day.slice(0, 7));
+    }
+    const [tills, ...approved] = await Promise.all([
+      this.tills.list(),
+      ...months.map((month) => this.plans.approved(month)),
+    ]);
+    const names = new Map(tills.map((till) => [till.id, till.name]));
+    const sales = await this.figures.byDay({
+      from: turn.from,
+      to: turn.to,
+      tillIds: [...names.keys()],
+    });
+    return requests.map((request) =>
+      turnPlanScore(
+        request,
+        approved.flatMap((plans) => plans.planOf(request.userId, request.positionId) ?? []),
+        names,
+        sales,
+        businessDate(),
+      ),
+    );
   }
 
   private async measureSales(
@@ -119,6 +212,71 @@ function planScore(
         amount: plan.amount.toFixed(2),
         actual: actual.toFixed(2),
         percent: planFulfilment(actual, plan.amount).toFixed(2),
+        met,
+      },
+    }),
+  };
+}
+
+/** The plans' share of the counted days of a turn, all or nothing as a month's plan is. */
+function turnPlanScore(
+  request: KpiMeasureRequest,
+  plans: readonly SalesPlanRow[],
+  tills: ReadonlyMap<number, string>,
+  sales: readonly TillDaySales[],
+  today: string,
+): KpiMeasured {
+  const { userId, itemKey, span } = request;
+  const { from, to } = span;
+  const target =
+    from === null
+      ? null
+      : turnPlanTarget(
+          plans.map((plan) => ({ from: plan.fromDate, to: plan.toDate, amount: plan.amount })),
+          from,
+          to,
+        );
+  if (from === null || target === null) {
+    return {
+      userId,
+      itemKey,
+      scorePercent: from === null ? FULL : null,
+      basis: basisOf('SALES_PLAN', request, null, { plan: null }),
+    };
+  }
+  const inTurn = plans.filter((plan) => plan.fromDate <= to && plan.toDate >= from);
+  const actual = inTurn.reduce<Decimal>(
+    (sum, plan) =>
+      sum.plus(
+        salesBetween(
+          salesByDay(sales, plan.tillId, plan.userId),
+          plan.fromDate > from ? plan.fromDate : from,
+          plan.toDate < to ? plan.toDate : to,
+        ),
+      ),
+    new Decimal(0),
+  );
+  const met = planMet({
+    actual,
+    plan: target.amount,
+    thresholdPercent: request.thresholdPercent,
+    to,
+    today,
+  });
+  const worth = met === null ? null : met ? 100 : 0;
+  return {
+    userId,
+    itemKey,
+    scorePercent: worth === null ? null : kpiPersonScore(worth, span, null),
+    basis: basisOf('SALES_PLAN', request, worth === null ? null : worth.toFixed(2), {
+      plan: {
+        place: tills.get(inTurn[0]!.tillId) ?? '',
+        own: inTurn.every((plan) => plan.userId !== null),
+        from,
+        to,
+        amount: target.amount.toFixed(2),
+        actual: actual.toFixed(2),
+        percent: planFulfilment(actual, target.amount).toFixed(2),
         met,
       },
     }),

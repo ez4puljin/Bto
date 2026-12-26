@@ -53,6 +53,7 @@ import { ReceiptPrintedRepairService } from './services/receipt-printed-repair.s
 import { StockQueryService } from './services/stock-query.service';
 import { StockCountParticipantsService } from './services/stock-count-participants.service';
 import { StockCountRefreshService } from './services/stock-count-refresh.service';
+import { StockCountsReaderService } from './services/stock-counts-reader.service';
 import { StockCountsService } from './services/stock-counts.service';
 import { StocktakesService } from './services/stocktakes.service';
 import { ReceivingFiguresService } from './services/receiving-figures.service';
@@ -87,6 +88,7 @@ const CORE_SERVICES = [
   StocktakesService,
   StockCountParticipantsService,
   StockCountRefreshService,
+  StockCountsReaderService,
   StockCountsService,
   StoreReceivingsService,
   StoreReceivingBatchesService,

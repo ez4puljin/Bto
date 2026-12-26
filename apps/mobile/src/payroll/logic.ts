@@ -24,6 +24,14 @@ export function monthParts(month: string): { year: string; month: number } {
   return { year, month: Number.parseInt(mon, 10) };
 }
 
+/** Which payslip a screen opens: a month's by its month, a turn's by its run (ADR-0402). */
+export function payslipKey(slip: { kind: string; month: string; runId: number }): string {
+  return slip.kind === 'TURN' ? `turn-${slip.runId}` : slip.month;
+}
+
+/** «2026-12-07» → «12-07», the days of a turn beside its month's year. */
+export const shortDay = (date: string | null): string => date?.slice(5) ?? '';
+
 /** A percent for reading: «86.90» → «86.9», «100.00» → «100»; null stays null. */
 export function percentText(value: string | null): string | null {
   if (value === null) return null;

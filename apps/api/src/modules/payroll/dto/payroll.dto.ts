@@ -21,8 +21,10 @@ import {
   PAYROLL_LIMITS,
   PAYROLL_MONTH_PATTERN,
   PAYROLL_PERCENT_PATTERN,
+  PAYROLL_RUN_KINDS,
   PAYROLL_RUN_STATUSES,
   PAYROLL_SALARY_EFFECTIVE,
+  type PayrollRunKind,
   type PayrollRunStatus,
   type PayrollSalaryEffective,
 } from '@tugeel/shared/payroll';
@@ -45,6 +47,10 @@ import {
 } from 'class-validator';
 import { queryBoolean, queryInteger } from '../../../common/pagination/page';
 import { IsDateOnly } from '../../../common/validation/date-only';
+import {
+  PAYROLL_SOURCE_STATES,
+  type PayrollSourceState,
+} from '../services/payroll-source-deductions.service';
 
 const trimmed = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -752,9 +758,10 @@ export class PayrollSourceDeductionDto extends PayrollSourcePayslipEntryDto {
   @ApiProperty({ type: String, nullable: true }) assignedMonth: string | null;
   @ApiProperty({ type: Number, nullable: true }) reversesId: number | null;
   @ApiProperty({
-    enum: ['NEEDS_MONTH', 'WAITING_RUN', 'MONTH_CLOSED', 'MISSING_LINE', 'READY', 'SETTLED'],
+    enum: PAYROLL_SOURCE_STATES,
+    description: 'WAITING_TURN: the person is paid by the turn, the next one takes it (ADR-0402)',
   })
-  state: 'NEEDS_MONTH' | 'WAITING_RUN' | 'MONTH_CLOSED' | 'MISSING_LINE' | 'READY' | 'SETTLED';
+  state: PayrollSourceState;
   @ApiProperty({ format: 'date-time' }) createdAt: string;
   @ApiProperty({ type: [PayrollSourceSettlementDto] }) settlements: PayrollSourceSettlementDto[];
 }
@@ -800,7 +807,16 @@ export class PayrollAttendanceCutDto {
 export class PayrollPayslipDto {
   @ApiProperty() id: number;
   @ApiProperty() runId: number;
-  @ApiProperty({ example: '2026-10' }) month: string;
+  @ApiProperty({
+    enum: PAYROLL_RUN_KINDS,
+    enumName: 'PayrollRunKind',
+    description: 'TURN: the pay of one turn, turnFrom to turnTo (ADR-0402)',
+  })
+  kind: PayrollRunKind;
+  @ApiProperty({ example: '2026-10', description: 'A turn’s: the month it ended in' })
+  month: string;
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-07' }) turnFrom: string | null;
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-15' }) turnTo: string | null;
   @ApiProperty({ enum: PAYROLL_RUN_STATUSES, enumName: 'PayrollRunStatus' })
   runStatus: PayrollRunStatus;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) approvedAt: string | null;
@@ -893,10 +909,24 @@ export class PayrollRunTotalsDto {
   @ApiProperty(AMOUNT) totalCost: string;
 }
 
+/** Whose turn a run pays, both days counted (ADR-0402). */
+@ApiSchema({ name: 'PayrollTurn' })
+export class PayrollTurnDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() fullName: string;
+  @ApiProperty({ example: '2026-12-07' }) from: string;
+  @ApiProperty({ example: '2026-12-15' }) to: string;
+  @ApiProperty() days: number;
+}
+
 @ApiSchema({ name: 'PayrollRun' })
 export class PayrollRunDto {
   @ApiProperty() id: number;
-  @ApiProperty({ example: '2026-10' }) month: string;
+  @ApiProperty({ enum: PAYROLL_RUN_KINDS, enumName: 'PayrollRunKind' }) kind: PayrollRunKind;
+  @ApiProperty({ example: '2026-10', description: 'A turn’s: the month it ended in' })
+  month: string;
+  @ApiProperty({ type: PayrollTurnDto, nullable: true, description: 'Null on a month’s run' })
+  turn: PayrollTurnDto | null;
   @ApiProperty({ enum: PAYROLL_RUN_STATUSES, enumName: 'PayrollRunStatus' })
   status: PayrollRunStatus;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
@@ -920,12 +950,25 @@ export class PayrollRunDto {
   @ApiProperty({ type: PayrollRunTotalsDto }) totals: PayrollRunTotalsDto;
 }
 
+/** A stocktake by which the next cashier takes the turn over (ADR-0402). */
+@ApiSchema({ name: 'PayrollTurnCount' })
+export class PayrollTurnCountDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty({ example: '2026-12-16' }) day: string;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty({ description: 'Approved; the turn’s approval waits for every one of them' })
+  finished: boolean;
+}
+
 @ApiSchema({ name: 'PayrollRunDetail' })
 export class PayrollRunDetailDto extends PayrollRunDto {
   @ApiProperty({
     description: 'Open deductions assigned to a DRAFT or REVIEW since it was computed',
   })
   newDeductions: number;
+  @ApiProperty({ type: [PayrollTurnCountDto], description: 'A turn’s; empty on a month’s run' })
+  handoverCounts: PayrollTurnCountDto[];
   @ApiProperty({ type: [PayrollLineDto] }) lines: PayrollLineDto[];
 }
 
@@ -937,6 +980,46 @@ export class PayrollRunCreateRequestDto {
   @IsString()
   @MaxLength(PAYROLL_LIMITS.maxNote)
   note?: string | null;
+}
+
+@ApiSchema({ name: 'PayrollTurnDaysRequest' })
+export class PayrollTurnDaysRequestDto {
+  @ApiProperty({ example: '2026-12-07' }) @IsDateOnly() from: string;
+  @ApiProperty({ example: '2026-12-15', description: 'The last day counted, not after today' })
+  @IsDateOnly()
+  to: string;
+}
+
+@ApiSchema({ name: 'PayrollTurnCreateRequest' })
+export class PayrollTurnCreateRequestDto extends PayrollTurnDaysRequestDto {
+  @ApiProperty() @IsInt() @Min(1) userId: number;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(PAYROLL_LIMITS.maxNote)
+  note?: string | null;
+}
+
+/** Days a person came to work one after another: what reads as one turn not paid yet. */
+@ApiSchema({ name: 'PayrollTurnStretch' })
+export class PayrollTurnStretchDto {
+  @ApiProperty() from: string;
+  @ApiProperty() to: string;
+  @ApiProperty({ description: 'Days with a punch' }) workedDays: number;
+  @ApiProperty({ description: 'The person was here yesterday or today: the turn may still run' })
+  running: boolean;
+}
+
+@ApiSchema({ name: 'PayrollTurnPerson' })
+export class PayrollTurnPersonDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() fullName: string;
+  @ApiProperty({ type: String, nullable: true }) position: string | null;
+  @ApiProperty({ description: 'False: no salary is set, so no turn can be opened' })
+  hasTerms: boolean;
+  @ApiProperty({ type: String, nullable: true, description: 'The last day a turn already holds' })
+  paidTo: string | null;
+  @ApiProperty({ type: [PayrollTurnStretchDto] }) unpaid: PayrollTurnStretchDto[];
 }
 
 @ApiSchema({ name: 'PayrollRecomputeRequest' })
