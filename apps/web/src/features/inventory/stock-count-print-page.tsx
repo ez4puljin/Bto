@@ -78,7 +78,12 @@ export function StockCountPrintPage() {
                   })}
                 </p>
               </div>
-              <p className="text-muted-foreground print:text-foreground">
+              <p className="text-right text-muted-foreground print:text-foreground">
+                <span className="block">
+                  {count.data.balanceDate
+                    ? t('inventory.counts.balanceDate.fact', { date: count.data.balanceDate })
+                    : t('inventory.counts.balanceDate.none')}
+                </span>
                 {t('inventory.counts.print.priceDate', { date: sheet.data.priceDate })}
               </p>
             </header>

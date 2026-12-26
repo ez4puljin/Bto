@@ -141,6 +141,11 @@ export function StockCountPage() {
             {approves && (counting || review) ? (
               <Button variant="outline" size="sm" onClick={() => setDateOpen(true)}>
                 {t('inventory.counts.balanceDate.open')}
+                {detail.balanceDate ? (
+                  <Badge variant="secondary" className="tabular-nums">
+                    {detail.balanceDate}
+                  </Badge>
+                ) : null}
               </Button>
             ) : null}
             {/* ADR-0372: late documents into the system's stock, before or after approval. */}
@@ -196,11 +201,11 @@ export function StockCountPage() {
                 lines: detail.lines,
               })}
             </span>
-            {detail.balanceDate ? (
-              <span className="text-foreground">
-                {t('inventory.counts.balanceDate.fact', { date: detail.balanceDate })}
-              </span>
-            ) : null}
+            <span className="text-foreground">
+              {detail.balanceDate
+                ? t('inventory.counts.balanceDate.fact', { date: detail.balanceDate })
+                : t('inventory.counts.balanceDate.none')}
+            </span>
             {detail.showStock ? <span>{t('inventory.counts.stockShown')}</span> : null}
             {detail.requireVideo ? <span>{t('inventory.counts.videoOn')}</span> : null}
             {detail.startedByName ? (
@@ -594,6 +599,11 @@ function ApproveDialog({ detail, onDone }: { detail: StockCountDetail; onDone: (
         <DialogHeader>
           <DialogTitle>{t('inventory.counts.approveTitle')}</DialogTitle>
           <DialogDescription>
+            <span className="block font-medium text-foreground">
+              {detail.balanceDate
+                ? t('inventory.counts.balanceDate.fact', { date: detail.balanceDate })
+                : t('inventory.counts.balanceDate.none')}
+            </span>
             {t('inventory.counts.approveText', { count: detail.different })}
           </DialogDescription>
         </DialogHeader>
