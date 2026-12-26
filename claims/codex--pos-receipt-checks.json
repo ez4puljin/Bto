@@ -3,7 +3,9 @@
   "slug": "pos-receipt-checks",
   "paths": [
     "apps/api/src/db/migrations/0252_pos_city_tax.sql",
+    "apps/api/src/db/migrations/0253_pos_city_tax.sql",
     "apps/api/src/db/migrations/meta/0252_snapshot.json",
+    "apps/api/src/db/migrations/meta/0253_snapshot.json",
     "apps/api/src/db/migrations/meta/_journal.json",
     "apps/api/src/db/schema.ts",
     "apps/api/src/edge/controllers/kiosk.controller.ts",
@@ -38,6 +40,7 @@
     "apps/web/src/pos/components/receipt-view.tsx",
     "apps/web/src/pos/kiosk-ebarimt.test.tsx",
     "docs/decisions/ADR-0405-pos-receipt-taxes.md",
+    "docs/decisions/ADR-0406-pos-receipt-taxes.md",
     "packages/shared/src/mn/ebarimt.test.ts",
     "packages/shared/src/mn/ebarimt.ts",
     "packages/shared/src/mn/index.ts",
