@@ -113,85 +113,86 @@ export function BatchCard({
       }}
       onDragEnd={onDragEnd}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div className="-my-1 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
           <Layers className="size-4 shrink-0 text-primary" aria-hidden />
           <span className="font-semibold">{title}</span>
-          <span className="text-xs text-muted-foreground">
+          <span className="truncate text-xs text-muted-foreground">
             {t('sales.batch.orders', { count: cards.length })}
           </span>
         </div>
-        <div className="-mt-1 -mr-1 flex shrink-0 items-center">
-          {onEdit ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="sm"
-              className="h-7 gap-1 px-1.5 text-xs text-muted-foreground"
-              title={t('sales.batch.edit.open')}
-              aria-label={`${t('sales.batch.edit.open')}: ${title}`}
-              onClick={onEdit}
+              size="icon-sm"
+              className="-mr-1 size-7 text-muted-foreground"
+              aria-label={`${t('sales.batch.menu')}: ${title}`}
+              title={`${t('sales.batch.menu')}: ${title}`}
             >
-              <PencilLine className="size-3.5" />
-              {t('sales.batch.edit.open')}
+              <ArrowRightLeft />
             </Button>
-          ) : null}
-          {/* The batch's picking sheet in sight, not only in the menu (owner 2026-12-07). */}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            {targets.length > 0 ? (
+              <>
+                <DropdownMenuLabel>{t('sales.boards.move')}</DropdownMenuLabel>
+                {targets.map((target) => (
+                  <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
+                    {target.name}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem onSelect={() => printBatchSheets(id, format)}>
+              <Printer />
+              {t('sales.batch.print')}
+            </DropdownMenuItem>
+            {canAdd ? (
+              <DropdownMenuItem onSelect={onAdd}>
+                <Plus />
+                {t('sales.batch.add')}
+              </DropdownMenuItem>
+            ) : null}
+            {canAdd ? (
+              <DropdownMenuItem variant="destructive" onSelect={onDissolve}>
+                <Unlink />
+                {t('sales.batch.dissolve')}
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {/* On their own row: beside the name they lay over it in a narrow column. */}
+      <div className="-mx-1.5 mt-1 flex flex-wrap items-center">
+        {onEdit ? (
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 gap-1 px-1.5 text-xs text-muted-foreground"
-            title={t('sales.batch.printSheet')}
-            aria-label={`${t('sales.batch.printSheet')}: ${title}`}
-            onClick={() => printBatchSheets(id, format)}
+            className="h-7 gap-0.5 px-1 text-xs text-muted-foreground"
+            title={t('sales.batch.edit.open')}
+            aria-label={`${t('sales.batch.edit.open')}: ${title}`}
+            onClick={onEdit}
           >
-            <Printer className="size-3.5" />
-            {t('sales.batch.printSheet')}
+            <PencilLine className="size-3.5" />
+            {t('sales.batch.edit.open')}
           </Button>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="size-7 text-muted-foreground"
-                aria-label={`${t('sales.batch.menu')}: ${title}`}
-                title={`${t('sales.batch.menu')}: ${title}`}
-              >
-                <ArrowRightLeft />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              {targets.length > 0 ? (
-                <>
-                  <DropdownMenuLabel>{t('sales.boards.move')}</DropdownMenuLabel>
-                  {targets.map((target) => (
-                    <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
-                      {target.name}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                </>
-              ) : null}
-              <DropdownMenuItem onSelect={() => printBatchSheets(id, format)}>
-                <Printer />
-                {t('sales.batch.print')}
-              </DropdownMenuItem>
-              {canAdd ? (
-                <DropdownMenuItem onSelect={onAdd}>
-                  <Plus />
-                  {t('sales.batch.add')}
-                </DropdownMenuItem>
-              ) : null}
-              {canAdd ? (
-                <DropdownMenuItem variant="destructive" onSelect={onDissolve}>
-                  <Unlink />
-                  {t('sales.batch.dissolve')}
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        ) : null}
+        {/* The batch's picking sheet in sight, not only in the menu (owner 2026-12-07). */}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-0.5 px-1 text-xs text-muted-foreground"
+          title={t('sales.batch.printSheet')}
+          aria-label={`${t('sales.batch.printSheet')}: ${title}`}
+          onClick={() => printBatchSheets(id, format)}
+        >
+          <Printer className="size-3.5" />
+          {t('sales.batch.printSheet')}
+        </Button>
       </div>
-      <ul className="mt-2 divide-y divide-border/60 rounded-md border border-border/70">
+      <ul className="mt-1 divide-y divide-border/60 rounded-md border border-border/70">
         {cards.map((card) => (
           <li key={card.id} className="flex items-start gap-1 px-2 py-1.5">
             <button
