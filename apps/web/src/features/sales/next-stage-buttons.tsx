@@ -1,4 +1,4 @@
-import { ArrowRight, Printer } from 'lucide-react';
+import { ArrowRight, Printer, Undo2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -9,11 +9,13 @@ import { issuesStock, type MovingOrder, printsOnArrival, unfinishedFor } from '.
  * «Дараагийн шат» (ADR-0404): the order goes on with one press, the button named after the stage
  * it goes to, with a printer when that stage prints and green where the goods leave. Two VAT
  * stages side by side are two buttons. A sale waits, grey, until every warehouse is done; the hint
- * names those still preparing.
+ * names those still preparing. A draft that came there unconfirmed is sent back to the stage that
+ * does it, with an arrow the other way.
  */
 export function NextStageButtons({
   name,
   orders,
+  from,
   stages,
   disabled = false,
   onMove,
@@ -23,7 +25,9 @@ export function NextStageButtons({
   name: string;
   /** The order, or the orders of a batch. */
   orders: readonly MovingOrder[];
-  /** `nextStages` of the stage they stand on. */
+  /** The stage they stand on. */
+  from: SalesStage;
+  /** Its `nextStages`. */
   stages: readonly SalesStage[];
   disabled?: boolean;
   onMove: (stage: SalesStage) => void;
@@ -38,9 +42,11 @@ export function NextStageButtons({
           .map((order) => unfinishedFor(stage, order))
           .filter((names) => names !== null);
         const names = [...new Set(waiting.flat())].join(', ');
+        const back = stage.position < from.position;
         const label = t('sales.boards.next.label', { stage: stage.name, name });
-        const hint =
-          waiting.length === 0
+        const hint = back
+          ? t('sales.boards.next.unconfirmed', { stage: stage.name })
+          : waiting.length === 0
             ? label
             : names
               ? t('sales.boards.next.waits', { names })
@@ -52,7 +58,7 @@ export function NextStageButtons({
               variant="outline"
               size="sm"
               disabled={disabled || waiting.length > 0}
-              aria-label={waiting.length > 0 ? `${label}. ${hint}` : label}
+              aria-label={hint === label ? label : `${label}. ${hint}`}
               className={cn(
                 'h-auto min-h-7 w-full justify-between gap-1.5 rounded-xl px-2.5 py-0.5 text-left leading-tight whitespace-normal',
                 issuesStock(stage) &&
@@ -61,10 +67,11 @@ export function NextStageButtons({
               onClick={() => onMove(stage)}
             >
               <span className="flex min-w-0 items-center gap-1.5">
-                {printsOnArrival(stage) ? <Printer aria-hidden /> : null}
+                {back ? <Undo2 aria-hidden /> : null}
+                {printsOnArrival(stage) && !back ? <Printer aria-hidden /> : null}
                 <span className="line-clamp-2 min-w-0 break-words">{stage.name}</span>
               </span>
-              <ArrowRight aria-hidden className="opacity-70" />
+              {back ? null : <ArrowRight aria-hidden className="opacity-70" />}
             </Button>
           </span>
         );

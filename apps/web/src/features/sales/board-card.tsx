@@ -71,6 +71,7 @@ function sentShort(minute: string): string {
  */
 export function BoardCard({
   card,
+  stage,
   next,
   targets,
   elsewhere,
@@ -87,7 +88,9 @@ export function BoardCard({
   onDragEnd,
 }: {
   card: OrderCard;
-  /** The stage after its own; the two VAT ones side by side; empty where it may not go on. */
+  /** The stage it stands on. */
+  stage: SalesStage;
+  /** Where one press takes it (`nextStages`); empty where it may not go on. */
   next: readonly SalesStage[];
   /** The stages this card may move into. */
   targets: readonly SalesStage[];
@@ -303,6 +306,7 @@ export function BoardCard({
         className="mt-1.5"
         name={title}
         orders={[card]}
+        from={stage}
         stages={next}
         disabled={moving}
         onMove={onNext}

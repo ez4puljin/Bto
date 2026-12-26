@@ -218,6 +218,7 @@ export const orderOf = (card: Schemas['SalesOrderCard']): Schemas['SalesOrderDet
   number: card.number,
   status: card.status,
   customerName: card.customerName,
+  customerOverdue: card.customerOverdue,
   deliveryDate: card.deliveryDate,
   paymentMethod: card.paymentMethod,
   total: card.total,
@@ -302,7 +303,13 @@ export function liveBoard(
     const to = pipeline.stages.find((entry) => entry.id === stageId);
     const card = now.flatMap((column) => column.cards).find((entry) => entry.id === id);
     if (!to || !card) return problem('NOT_FOUND', 404);
-    const moved = { ...card, status: BECOMES[to.action] ?? card.status };
+    // ADR-0129: a draft is confirmed on the way past the stage that does it.
+    const onTheWay =
+      card.status === 'DRAFT' &&
+      pipeline.stages.some((entry) => entry.action === 'CONFIRM' && entry.position < to.position)
+        ? 'CONFIRMED'
+        : card.status;
+    const moved = { ...card, status: BECOMES[to.action] ?? onTheWay };
     now = now.map((column) => {
       const others = column.cards.filter((entry) => entry.id !== id);
       const cards = column.stageId === to.id ? [moved, ...others] : others;

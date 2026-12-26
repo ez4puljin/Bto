@@ -97,8 +97,15 @@ function printsOf(result: MoveResult, to: SalesStage): PrintKind[] {
     : result.print;
 }
 
-/** Requests of one press on their way together: stock is reserved and issued one order at a time. */
-const atOnce = (to: SalesStage) => (to.action === 'NONE' || to.action === 'PICK' ? 3 : 1);
+/**
+ * Requests of one press on their way together: stock is reserved and issued one order at a time,
+ * and a draft may be reserved on its way to any stage.
+ */
+const atOnce = (to: SalesStage, orders: readonly MovedOrder[]) =>
+  (to.action === 'NONE' || to.action === 'PICK') &&
+  orders.every((order) => order.status !== 'DRAFT')
+    ? 3
+    : 1;
 
 /** Works through the items in their order, `limit` at a time. */
 async function each<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>) {
@@ -109,6 +116,17 @@ async function each<T>(items: readonly T[], limit: number, work: (item: T) => Pr
     }),
   );
 }
+
+/** An order that moved: as it was before, and the server's answer. */
+interface Moved {
+  before: MovedOrder;
+  result: MoveResult;
+}
+
+/** The move priced the order and reserved its goods: on the stage that does it, or on the way past. */
+const wasConfirmed = ({ before, result }: Moved, to: SalesStage) =>
+  to.action === 'CONFIRM' ||
+  (before.status === 'DRAFT' && ['CONFIRMED', 'PICKING'].includes(result.order.status));
 
 /** Toasts about moves take each other's place: quick presses never stack a pile of them. */
 export const MOVE_TOASTS = 'sales-moves';
@@ -164,8 +182,9 @@ export function useMover() {
   };
 
   /** Owner 2026-12-08: what is unusual about a move is a reminder, never a refusal. */
-  const remind = (moved: readonly MoveResult['order'][], to: SalesStage) => {
-    const [late, ...later] = moved.filter(
+  const remind = (moved: readonly Moved[], to: SalesStage) => {
+    const orders = moved.map(({ result }) => result.order);
+    const [late, ...later] = orders.filter(
       (order) =>
         order.fulfilment === 'DELIVERY' &&
         order.deliveryDate < businessDate() &&
@@ -178,11 +197,12 @@ export function useMover() {
           : t('sales.boards.movedPastDelivery', { date: late.deliveryDate }),
       );
     }
-    if (to.action === 'CANCEL' && moved.some((order) => SOLD_STATUSES.includes(order.status))) {
+    if (to.action === 'CANCEL' && orders.some((order) => SOLD_STATUSES.includes(order.status))) {
       toast.warning(t('sales.boards.movedSoldToCancel'));
     }
-    if (to.action !== 'CONFIRM') return;
-    const [debt, ...debts] = moved.flatMap((order) => order.customerOverdue ?? []);
+    const [debt, ...debts] = moved
+      .filter((entry) => wasConfirmed(entry, to))
+      .flatMap(({ result }) => result.order.customerOverdue ?? []);
     if (debt) {
       toast.warning(
         debts.length > 0
@@ -232,7 +252,7 @@ export function useMover() {
       setPending((current) => (current === request ? null : current));
     }
     const results = new Map<number, MoveResult>();
-    await each(orders, many ? atOnce(to) : 1, async (order) => {
+    await each(orders, many ? atOnce(to, orders) : 1, async (order) => {
       try {
         if (many && stopped.current) return;
         const result = await cards.send({
@@ -265,17 +285,17 @@ export function useMover() {
     void cards.refresh();
 
     // In the order they stood on the board, whichever was answered first.
-    const moved = orders.flatMap((order) => results.get(order.id) ?? []);
+    const moved = orders.flatMap((before): Moved[] => {
+      const result = results.get(before.id);
+      return result ? [{ before, result }] : [];
+    });
     const [first] = moved;
     if (!first) return;
     // Only its own question closes: another card's may be open by now.
     setPending((current) => (current === request ? null : current));
     const back = from
       ? {
-          orders: orders.flatMap((order) => {
-            const result = results.get(order.id);
-            return result ? [{ ...order, status: result.order.status }] : [];
-          }),
+          orders: moved.map(({ before, result }) => ({ ...before, status: result.order.status })),
           to: from,
           from: to,
           live,
@@ -284,9 +304,9 @@ export function useMover() {
     const reversible =
       !takingBack &&
       back !== null &&
-      back.orders.every((order) => canTakeBack(live, back.to, to, moveAny, order));
+      moved.every(({ before }) => canTakeBack(live, back.to, to, moveAny, before));
     const said = {
-      number: first.order.number ?? t('sales.order.draftNo', { id: first.order.id }),
+      number: first.result.order.number ?? t('sales.order.draftNo', { id: first.before.id }),
       count: moved.length,
       stage: to.name,
     };
@@ -305,11 +325,11 @@ export function useMover() {
       },
     );
     if (takingBack) return;
-    remind(
-      moved.map((result) => result.order),
-      to,
+    remind(moved, to);
+    documents(
+      moved.map(({ result }) => result),
+      request,
     );
-    documents(moved, request);
   };
 
   return {

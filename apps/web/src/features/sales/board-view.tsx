@@ -230,7 +230,13 @@ export function BoardView({
   const tickedStage = live.find((stage) => stage.id === ticked.stageId) ?? null;
   const targetsOf = (stage: SalesStage) =>
     stages.filter((target) => canMoveTo(live, stage, target, moveAny));
-  const nextOf = (stage: SalesStage) => nextStages(live, stage, moveAny);
+  const nextOf = (stage: SalesStage, standing: readonly OrderCard[]) =>
+    nextStages(
+      live,
+      stage,
+      moveAny,
+      standing.every((card) => card.status === 'DRAFT'),
+    );
 
   return (
     <>
@@ -266,7 +272,6 @@ export function BoardView({
             const takesDrop = takes(stage);
             const dropRefused = dragging !== null && dragging.from.id !== stage.id && !takesDrop;
             const targets = targetsOf(stage);
-            const next = nextOf(stage);
             const items = columnItems(column?.cards ?? []);
             const open = (orderId: number) =>
               onOpen(
@@ -407,8 +412,9 @@ export function BoardView({
                               key={`batch-${item.id}`}
                               id={item.id}
                               cards={item.cards}
+                              stage={stage}
                               targets={targets}
-                              next={next}
+                              next={nextOf(stage, item.cards)}
                               moving={batchMover.movingId === item.id}
                               canAdd={stage.canMove}
                               onOpen={open}
@@ -465,7 +471,8 @@ export function BoardView({
                           <BoardCard
                             key={card.id}
                             card={card}
-                            next={next}
+                            stage={stage}
+                            next={nextOf(stage, [card])}
                             targets={targets}
                             elsewhere={elsewhere}
                             ticked={ticked.has(card.id)}
@@ -520,7 +527,7 @@ export function BoardView({
           from={tickedStage}
           live={live}
           cards={ticked.cards}
-          next={tickedStage ? nextOf(tickedStage) : []}
+          next={tickedStage ? nextOf(tickedStage, ticked.cards) : []}
           targets={tickedStage ? targetsOf(tickedStage) : []}
           mover={mover}
           onClear={ticked.clear}

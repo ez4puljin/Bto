@@ -21,8 +21,12 @@ const LOADED = stage(8, 'Ачигдсан');
 const LIVE = [ORDERED, CANCELLED, CHECKED, PRINTED, PICKED, COMPANY, CITIZEN, LOADED];
 
 const names = (stages: readonly SalesStage[]) => stages.map((entry) => entry.name);
-const next = (from: SalesStage, live: readonly SalesStage[] = LIVE, moveAny = true) =>
-  names(nextStages(live, from, moveAny));
+const next = (
+  from: SalesStage,
+  live: readonly SalesStage[] = LIVE,
+  moveAny = true,
+  draft = false,
+) => names(nextStages(live, from, moveAny, draft));
 
 const order = (
   status: MovingOrder['status'],
@@ -49,6 +53,16 @@ describe('nextStages: where one press takes a card (ADR-0404)', () => {
   it('never steps over a stage the user may not move cards into', () => {
     const live = LIVE.map((entry) => (entry.id === 3 ? { ...entry, canMove: false } : entry));
     expect(next(ORDERED, live)).toEqual([]);
+  });
+
+  it('sends a draft before the sale back to be confirmed, elsewhere on as any other', () => {
+    expect(next(PICKED, LIVE, true, true)).toEqual(['Нярав хяналт']);
+    expect(next(ORDERED, LIVE, true, true)).toEqual(['Нярав хяналт']);
+    expect(next(PRINTED, LIVE, true, true)).toEqual(['Бэлдсэн']);
+    // Without the right to jump, or without such a stage, it waits before the sale.
+    expect(next(PICKED, LIVE, false, true)).toEqual(['Бай/РД борлуулалт', 'Бэлэн НӨАТ-тэй']);
+    const plain = LIVE.filter((entry) => entry !== CHECKED);
+    expect(next(PICKED, plain, true, true)).toEqual(['Бай/РД борлуулалт', 'Бэлэн НӨАТ-тэй']);
   });
 
   it('leaves a cancelling stage in between to who may jump stages (ADR-0129)', () => {
@@ -83,6 +97,13 @@ describe('canTakeBack: what «Буцаах» is offered for', () => {
     expect(canTakeBack(LIVE, ORDERED, CHECKED, true, order('CONFIRMED', 'OPEN'))).toBe(false);
     expect(canTakeBack(LIVE, PICKED, CITIZEN, true, order('INVOICED', 'DONE'))).toBe(false);
     expect(canTakeBack(LIVE, ORDERED, CANCELLED, true, order('CANCELLED'))).toBe(false);
+  });
+
+  it('does not take back a draft that was reserved on the way (ADR-0129)', () => {
+    expect(canTakeBack(LIVE, ORDERED, PRINTED, true, order('DRAFT'))).toBe(false);
+    expect(canTakeBack(LIVE, ORDERED, PRINTED, true, order('CONFIRMED', 'OPEN'))).toBe(true);
+    const plain = LIVE.filter((entry) => entry !== CHECKED);
+    expect(canTakeBack(plain, ORDERED, PRINTED, true, order('DRAFT'))).toBe(true);
   });
 
   it('does not open again what a warehouse has confirmed', () => {
