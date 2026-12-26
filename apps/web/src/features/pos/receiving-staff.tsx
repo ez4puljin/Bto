@@ -1,9 +1,9 @@
 import { Award, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ListCard } from '@/components/list';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   Table,
@@ -47,6 +47,77 @@ export function LeaderBadges(props: {
   );
 }
 
+/** One seller of the day: what they took in, and once some of it is matched, what was fixed. */
+function StaffCard(props: { row: StoreReceivingDayStaff; onFixes: () => void }) {
+  const { t } = useTranslation();
+  const { row } = props;
+  const percent = cleanPercent(row.linesMatched, row.qtyErrorsMatched);
+  const fixed = row.qtyErrors + row.removed + row.priceFixes;
+  const results: [string, string][] = [
+    [t('pos.receivingDays.staff.matched'), formatCount(row.linesMatched)],
+    [t('pos.receivingDays.staff.errors'), formatCount(row.qtyErrors)],
+  ];
+  if (percent !== null) {
+    results.push([
+      t('pos.receivingDays.staff.clean'),
+      t('pos.receivingDays.staff.percent', { value: percent }),
+    ]);
+  }
+  if (row.removed > 0) {
+    results.push([t('pos.receivingDays.staff.removed'), formatCount(row.removed)]);
+  }
+  if (row.priceFixes > 0) {
+    results.push([t('pos.receivingDays.staff.priceFixes'), formatCount(row.priceFixes)]);
+  }
+  return (
+    <li className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate font-medium" title={row.name}>
+          {row.name}
+        </span>
+        <span className="shrink-0 font-mono font-semibold">{formatTugrik(row.amount)}</span>
+      </div>
+      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 text-[0.8125rem] text-muted-foreground">
+        <span>
+          {t('pos.receivingDays.staff.summary', {
+            lines: formatCount(row.lines),
+            qty: formatQty(row.qtyBase),
+          })}
+        </span>
+        {row.firstAt && row.lastAt ? (
+          <span className="font-mono">
+            {t('pos.receivingDays.staff.timeRange', {
+              from: formatUbTime(row.firstAt),
+              to: formatUbTime(row.lastAt),
+            })}
+          </span>
+        ) : null}
+      </div>
+      {row.linesMatched > 0 || fixed > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-2 text-[0.8125rem]">
+          {results.map(([label, value]) => (
+            <span key={label}>
+              <span className="text-muted-foreground">{label}</span>{' '}
+              <span className="font-mono font-medium">{value}</span>
+            </span>
+          ))}
+          {fixed > 0 ? (
+            <Button
+              variant="link"
+              size="sm"
+              className="ml-auto h-auto p-0"
+              aria-label={t('pos.receivingDays.staff.showFixes', { name: row.name })}
+              onClick={props.onFixes}
+            >
+              {t('pos.receivingDays.staff.fixesOpen')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
 /**
  * «Худалдагчаар» (owner 2026-12-13): inside a day, for the floor organizer, each seller's lines
  * (matched or not), base quantity and amount, and how many of them the organizer had to fix: an
@@ -66,98 +137,32 @@ export function DayStaffSection(props: { batchId: number }) {
   );
   const fixes = (work.data?.corrections ?? []).filter((fix) => fix.userId === showing?.userId);
   if (work.data && staff.length === 0) return null;
+  const anyMatched = staff.some((row) => row.linesMatched > 0);
   return (
-    <section className="mt-6 flex flex-col gap-3">
-      <h2 className="text-base font-semibold">{t('pos.receivingDays.staff.title')}</h2>
-      <p className="text-sm text-muted-foreground">{t('pos.receivingDays.staff.hint')}</p>
+    <section className="@container flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">{t('pos.receivingDays.staff.title')}</h2>
+        <LeaderBadges
+          most={most ? { name: most.name, count: most.lines } : null}
+          cleanest={
+            cleanest
+              ? {
+                  name: cleanest.name,
+                  percent: cleanPercent(cleanest.linesMatched, cleanest.qtyErrorsMatched) ?? '',
+                }
+              : null
+          }
+        />
+      </div>
       <ProblemAlert problem={problemFromError(work.error)} onRetry={work.refetch} />
-      <LeaderBadges
-        most={most ? { name: most.name, count: most.lines } : null}
-        cleanest={
-          cleanest
-            ? {
-                name: cleanest.name,
-                percent: cleanPercent(cleanest.linesMatched, cleanest.qtyErrorsMatched) ?? '',
-              }
-            : null
-        }
-      />
-      <ListCard scroll>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-full">{t('pos.receivingDays.staff.person')}</TableHead>
-              <TableHead className="text-right">{t('pos.receivingDays.staff.lines')}</TableHead>
-              <TableHead className="text-right">{t('pos.receivingDays.staff.qty')}</TableHead>
-              <TableHead className="text-right">{t('pos.receivingDays.staff.amount')}</TableHead>
-              <TableHead className="text-right">{t('pos.receivingDays.staff.matched')}</TableHead>
-              <TableHead className="text-right">{t('pos.receivingDays.staff.errors')}</TableHead>
-              <TableHead className="text-right">{t('pos.receivingDays.staff.clean')}</TableHead>
-              <TableHead className="text-right">{t('pos.receivingDays.staff.removed')}</TableHead>
-              <TableHead className="text-right">
-                {t('pos.receivingDays.staff.priceFixes')}
-              </TableHead>
-              <TableHead>{t('pos.receivingDays.staff.time')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {staff.map((row) => {
-              const percent = cleanPercent(row.linesMatched, row.qtyErrorsMatched);
-              const fixed = row.qtyErrors + row.removed + row.priceFixes;
-              return (
-                <TableRow key={row.userId}>
-                  <TableCell className="min-w-40 whitespace-normal font-medium">
-                    {row.name}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">{formatCount(row.lines)}</TableCell>
-                  <TableCell className="text-right font-mono">{formatQty(row.qtyBase)}</TableCell>
-                  <TableCell className="text-right font-mono">{formatTugrik(row.amount)}</TableCell>
-                  <TableCell className="text-right font-mono">
-                    {formatCount(row.linesMatched)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {fixed > 0 ? (
-                      <button
-                        type="button"
-                        className={
-                          row.qtyErrors > 0
-                            ? 'font-semibold text-warning underline underline-offset-2'
-                            : 'text-link underline underline-offset-2'
-                        }
-                        aria-label={t('pos.receivingDays.staff.showFixes', { name: row.name })}
-                        onClick={() => setShowing(row)}
-                      >
-                        {formatCount(row.qtyErrors)}
-                      </button>
-                    ) : (
-                      formatCount(0)
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {percent === null
-                      ? ''
-                      : t('pos.receivingDays.staff.percent', { value: percent })}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {row.removed > 0 ? formatCount(row.removed) : ''}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {row.priceFixes > 0 ? formatCount(row.priceFixes) : ''}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono">
-                    {row.firstAt && row.lastAt
-                      ? t('pos.receivingDays.staff.timeRange', {
-                          from: formatUbTime(row.firstAt),
-                          to: formatUbTime(row.lastAt),
-                        })
-                      : ''}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </ListCard>
+      <ul className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+        {staff.map((row) => (
+          <StaffCard key={row.userId} row={row} onFixes={() => setShowing(row)} />
+        ))}
+      </ul>
+      {anyMatched ? (
+        <p className="text-xs text-muted-foreground">{t('pos.receivingDays.staff.hint')}</p>
+      ) : null}
       <Dialog open={showing !== null} onOpenChange={(open) => !open && setShowing(null)}>
         {showing ? (
           <DialogContent size="lg" closeLabel={t('common.close')}>
