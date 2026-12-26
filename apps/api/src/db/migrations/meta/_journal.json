@@ -1653,6 +1653,13 @@
       "when": 1798149656310,
       "tag": "0250_payroll_turns",
       "breakpoints": true
+    },
+    {
+      "idx": 246,
+      "version": "7",
+      "when": 1798260711791,
+      "tag": "0251_receiving_notes",
+      "breakpoints": true
     }
   ]
 }

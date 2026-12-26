@@ -15,6 +15,15 @@ export interface LastReceivedPrice {
   postedAt: Date;
 }
 
+/** A matched delivery note of a receiving day and the receipt it posted. */
+export interface ReceivingDayReceipt {
+  batchId: number;
+  receivingId: number;
+  receiptId: number;
+  /** The accountant has checked the receipt's prices, so its price review has begun. */
+  checked: boolean;
+}
+
 /** SQL: the receipt still waits for the accountant's price check, so its prices do not count yet. */
 export function awaitsPriceCheck(receiptId: SQLWrapper): SQL {
   return sql`EXISTS (SELECT 1 FROM goods_receipts awaiting
@@ -121,5 +130,32 @@ export class ReceiptPriceQueryService {
     return new Map(
       rows.map((row) => [Number.parseInt(row.id, 10), Number.parseInt(row.supplier_id, 10)]),
     );
+  }
+
+  /** The matched delivery notes of the store's receiving days with their receipts (ADR-0403). */
+  async receiptsOfDays(
+    batchIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<ReceivingDayReceipt[]> {
+    if (batchIds.length === 0) return [];
+    const { rows } = await executor.execute<{
+      batch_id: string;
+      receiving_id: string;
+      receipt_id: string;
+      checked: boolean;
+    }>(sql`
+      SELECT s.batch_id, s.id AS receiving_id, s.receipt_id,
+             NOT ${awaitsPriceCheck(sql`s.receipt_id`)} AS checked
+      FROM store_receivings s
+      WHERE s.batch_id = ANY(${`{${[...new Set(batchIds)].join(',')}}`}::bigint[])
+        AND s.status = 'APPROVED' AND s.receipt_id IS NOT NULL
+      ORDER BY s.id
+    `);
+    return rows.map((row) => ({
+      batchId: Number.parseInt(row.batch_id, 10),
+      receivingId: Number.parseInt(row.receiving_id, 10),
+      receiptId: Number.parseInt(row.receipt_id, 10),
+      checked: row.checked,
+    }));
   }
 }

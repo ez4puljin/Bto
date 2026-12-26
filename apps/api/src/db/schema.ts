@@ -93,6 +93,7 @@ export {
   stocktakes,
   supplierReturnLocations,
   storeReceivingBatches,
+  storeReceivingHallRoles,
   storeReceivingLineCorrections,
   storeReceivingLines,
   storeReceivingStaffDaily,

@@ -9,6 +9,8 @@ import {
   PriceReviewListQueryDto,
   PriceReviewPageDto,
   ReceiptPriceReviewDto,
+  ReceivingPriceReviewDto,
+  ReceivingPriceReviewQueryDto,
 } from '../dto/price-reviews.dto';
 import { PriceReviewsService } from '../services/price-reviews.service';
 
@@ -57,6 +59,20 @@ export class PriceReviewsController {
       ...row,
       reviewedAt: row.reviewedAt?.toISOString() ?? null,
       previousAt: row.previousAt?.toISOString() ?? null,
+    }));
+  }
+
+  /** The price review of the store's receiving days, per matched note (ADR-0403). */
+  @Get('receiving-days')
+  @Authenticated()
+  @ApiOkResponse({ type: [ReceivingPriceReviewDto] })
+  async ofReceivingDays(
+    @Query() query: ReceivingPriceReviewQueryDto,
+  ): Promise<ReceivingPriceReviewDto[]> {
+    const batchIds = query.batchIds.split(',').map((id) => Number.parseInt(id, 10));
+    return (await this.reviews.ofReceivingDays(batchIds)).map((row) => ({
+      ...row,
+      lastReviewedAt: row.lastReviewedAt?.toISOString() ?? null,
     }));
   }
 
