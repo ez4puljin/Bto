@@ -263,7 +263,7 @@ export function SalesWorkPage() {
   // on a window without room for them.
   const tabbed = pipelines.length > 0 && (!prefs.panelOpen || showsOverview);
   // A laptop's width goes to the tabs: the settings keep their mark, and their name for a reader.
-  const settingsLabel = tabbed ? 'xl:max-2xl:sr-only' : undefined;
+  const settingsLabel = tabbed ? 'xl:max-[112rem]:sr-only' : undefined;
   const pipelineSelect = (
     <NativeSelect
       variant="filter"
