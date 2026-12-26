@@ -350,7 +350,15 @@ const MAX_DIFFS = 100;
 const notTakenByRefresh = sql`NOT EXISTS (
   SELECT 1 FROM stock_count_refresh_docs rd
    WHERE rd.stocktake_id = s.id AND rd.doc_type = g.doc_type AND rd.doc_id = g.doc_id
+     AND rd.refresh_id > coalesce(s.balance_refresh_id, 0)
      AND g.id <= rd.through_ledger_id)`;
+
+/**
+ * A ledger row `g` that came after what line `l` of count `s` is compared with: after its first
+ * count, or after the closing balance of the count's day (ADR-0405).
+ */
+const afterExpected = sql`g.id > l.ledger_mark
+  AND (s.balance_date IS NULL OR g.effective_date > s.balance_date)`;
 
 /** The number of the document of a ledger row `g`, as `number`. */
 const docNumberSql = sql`CASE g.doc_type
@@ -975,6 +983,45 @@ export class StockPostingService implements OnModuleInit {
   }
 
   /**
+   * What a warehouse held of each product when a business day closed, by the ledger, and the newest
+   * row inside it (ADR-0405). A row's day is the day it was posted, so a past day's balance no
+   * longer changes.
+   */
+  async closingBalances(
+    executor: Db | Tx,
+    warehouseId: number,
+    productIds: readonly number[],
+    date: string,
+  ): Promise<Map<number, { qty: Decimal; mark: number }>> {
+    const result = new Map<number, { qty: Decimal; mark: number }>();
+    for (const productId of productIds) result.set(productId, { qty: new Decimal(0), mark: 0 });
+    for (let at = 0; at < productIds.length; at += CHUNK) {
+      const rows = await executor
+        .select({
+          productId: stockLedger.productId,
+          qty: sql<string>`sum(${stockLedger.qtyBase})::text`,
+          mark: sql<string>`max(${stockLedger.id})::text`,
+        })
+        .from(stockLedger)
+        .where(
+          and(
+            eq(stockLedger.warehouseId, warehouseId),
+            inArray(stockLedger.productId, productIds.slice(at, at + CHUNK)),
+            lte(stockLedger.effectiveDate, date),
+          ),
+        )
+        .groupBy(stockLedger.productId);
+      for (const row of rows) {
+        result.set(row.productId, {
+          qty: new Decimal(row.qty),
+          mark: Number.parseInt(row.mark, 10),
+        });
+      }
+    }
+    return result;
+  }
+
+  /**
    * What moved a product count's products after each was first counted (ADR-0176 #9), other than
    * the count's own correction: the net quantity until the approval and after it, by product.
    */
@@ -995,7 +1042,7 @@ export class StockPostingService implements OnModuleInit {
       FROM stock_count_lines l
       JOIN stocktakes s ON s.id = l.stocktake_id
       JOIN stock_ledger g ON g.product_id = l.product_id
-        AND g.warehouse_id = s.warehouse_id AND g.id > l.ledger_mark
+        AND g.warehouse_id = s.warehouse_id AND ${afterExpected}
       WHERE l.stocktake_id = ${stocktakeId} AND l.ledger_mark IS NOT NULL
         AND NOT (g.doc_type = 'ST' AND g.doc_id = s.id)
         AND ${notTakenByRefresh}
@@ -1044,7 +1091,7 @@ export class StockPostingService implements OnModuleInit {
       FROM stock_count_lines l
       JOIN stocktakes s ON s.id = l.stocktake_id
       JOIN stock_ledger g ON g.product_id = l.product_id
-        AND g.warehouse_id = s.warehouse_id AND g.id > l.ledger_mark
+        AND g.warehouse_id = s.warehouse_id AND ${afterExpected}
       WHERE l.stocktake_id = ${stocktakeId} AND l.product_id = ${productId}
         AND l.ledger_mark IS NOT NULL
         AND NOT (g.doc_type = 'ST' AND g.doc_id = s.id)
@@ -1110,7 +1157,7 @@ export class StockPostingService implements OnModuleInit {
       FROM stock_count_lines l
       JOIN stocktakes s ON s.id = l.stocktake_id
       JOIN stock_ledger g ON g.product_id = l.product_id
-        AND g.warehouse_id = s.warehouse_id AND g.id > l.ledger_mark
+        AND g.warehouse_id = s.warehouse_id AND ${afterExpected}
       WHERE l.stocktake_id = ${stocktakeId} AND l.ledger_mark IS NOT NULL
         AND NOT (g.doc_type = 'ST' AND g.doc_id = s.id)
         AND ${notTakenByRefresh}

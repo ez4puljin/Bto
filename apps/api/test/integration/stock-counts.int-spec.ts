@@ -1,6 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Decimal } from '@tugeel/shared/money';
-import { businessDate } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { DB } from '../../src/common/db/db.tokens';
@@ -47,6 +47,7 @@ interface DetailJson {
   uncountedLines: number;
   uncounted: string | null;
   requireVideo: boolean;
+  balanceDate: string | null;
   recountAt: string | null;
   recountLeft: number;
   sessions: SessionJson[];
@@ -1140,5 +1141,178 @@ describe('stock counts', () => {
         requested_month: '2025-09',
       },
     ]);
+  });
+
+  describe("against a day's closing balance (ADR-0405)", () => {
+    const yesterday = addDays(businessDate(), -1);
+    let beer: ProductJson;
+    let tea: ProductJson;
+    let salt: ProductJson;
+    let juice: ProductJson;
+    let sale = 991_000;
+
+    const sell = async (product: ProductJson, qty: string) => {
+      const docId = (sale += 1);
+      const bin = await sql.query<{ bin_id: string }>(
+        `SELECT bin_id FROM bin_stock WHERE warehouse_id = $1 AND product_id = $2
+          ORDER BY on_hand DESC LIMIT 1`,
+        [wh.id, product.id],
+      );
+      await inTransaction(app.get<Db>(DB), (tx) =>
+        app
+          .get(StockPostingService)
+          .post(tx, { kind: 'SYSTEM', label: 'stock-counts.int-spec' } as const, {
+            docs: [{ docType: 'POS', docId, external: true }],
+            movements: [
+              {
+                docType: 'POS',
+                docId,
+                docLineId: docId,
+                movementType: 'POS_SALE',
+                leg: 1,
+                warehouseId: wh.id,
+                binId: Number(bin.rows[0]?.bin_id),
+                productId: product.id,
+                lotId: null,
+                qtyBase: new Decimal(qty).negated(),
+                enteredQty: new Decimal(qty),
+                productUnitId: unitOf(product, 'PCS').id,
+                factorSnapshot: new Decimal(1),
+              },
+            ],
+          }),
+      );
+    };
+    const setDate = (id: number, balanceDate: string, token = admin) =>
+      http().put(`${base}/${id}/balance-date`).set(bearer(token)).send({ balanceDate });
+
+    beforeAll(async () => {
+      const catalog = catalogApi(app, admin);
+      const categoryId = await catalog.category('Огноотой ТО');
+      const baseUomId = await catalog.uomId('PCS');
+      const make = async (sku: string, name: string) => {
+        const product = await catalog.product({ sku, name, categoryId, baseUomId });
+        await inventoryApi(app, admin).setHome(product.id, wh.id);
+        return product;
+      };
+      beer = await make('8911', 'Пиво ТО');
+      tea = await make('8912', 'Цай ТО');
+      salt = await make('8913', 'Давс ТО');
+      juice = await make('8914', 'Жүүс ТО');
+      // Yesterday closes with 10 beers, 6 teas, 4 salts and 3 juices short.
+      await receive(beer, '10', '10000');
+      await receive(tea, '6', '6000');
+      await receive(salt, '4', '4000');
+      await receive(juice, '2', '2000');
+      await sell(juice, '5');
+      // The posting dates a row by its own day; only the table's owner can move it back.
+      const owner = await connectAs('admin');
+      try {
+        await owner.query('ALTER TABLE stock_ledger DISABLE TRIGGER stock_ledger_no_update_delete');
+        await owner.query(
+          'UPDATE stock_ledger SET effective_date = $1 WHERE product_id = ANY($2)',
+          [yesterday, [beer.id, tea.id, salt.id, juice.id]],
+        );
+        await owner.query('ALTER TABLE stock_ledger ENABLE TRIGGER stock_ledger_no_update_delete');
+      } finally {
+        await owner.end();
+      }
+      // Today brings 7 beers, 5 teas and 5 salts, and sells 2 beers.
+      await receive(beer, '7', '7000');
+      await receive(tea, '5', '5000');
+      await receive(salt, '5', '5000');
+      await sell(beer, '2');
+    });
+
+    it('moves an open count to the day, and a refresh takes nothing after it unasked', async () => {
+      const counted = await create({ scopeMode: 'SCANNED' });
+      expect(counted.balanceDate).toBeNull();
+      await start(counter1, counted.id).expect(200);
+      await count(counter1, counted.id, beer, 'PCS', '9').expect(201);
+      await count(counter1, counted.id, juice, 'PCS', '1').expect(201);
+      expect(await lineOf(counted.id, beer)).toMatchObject({ expectedQty: '15' });
+      // Below zero as the stock is, not taken for an empty shelf.
+      expect(await lineOf(counted.id, juice)).toMatchObject({ expectedQty: '-3' });
+      const late = await receive(beer, '3', '3000', yesterday);
+      expect(
+        (await refresh(counted.id, (await preview(counted.id)).docs).expect(200)).body,
+      ).toEqual(expect.objectContaining({ products: 1 }));
+      expect(await lineOf(counted.id, beer)).toMatchObject({ expectedQty: '18' });
+
+      await setDate(counted.id, yesterday, keeper).expect(403);
+      await setDate(counted.id, businessDate()).expect(422);
+      const dated = (await setDate(counted.id, yesterday).expect(200)).body as DetailJson;
+      expect(dated.balanceDate).toBe(yesterday);
+      // Only yesterday's rows: neither today's nor what the refresh had taken.
+      await count(counter1, counted.id, tea, 'PCS', '6').expect(201);
+      await send(counter1, counted.id).expect(200);
+      expect(await lineOf(counted.id, beer)).toMatchObject({
+        expectedQty: '10',
+        countedQty: '9',
+        differenceQty: '-1',
+        movedDuring: '8',
+      });
+      expect(await lineOf(counted.id, tea)).toMatchObject({ expectedQty: '6', differenceQty: '0' });
+      expect(await lineOf(counted.id, juice)).toMatchObject({ differenceQty: '4' });
+
+      const view = await preview(counted.id);
+      expect(view.docs).toHaveLength(4);
+      expect(view.docs.filter((doc) => doc.takenByDefault)).toEqual([]);
+      // The receipt entered late is ticked by hand, and can be taken again after the day was set.
+      const ticked = view.docs.filter((doc) => doc.docType === 'GR' && doc.docId === late);
+      expect(ticked).toHaveLength(1);
+      await refresh(counted.id, ticked).expect(200);
+      expect(await lineOf(counted.id, beer)).toMatchObject({
+        expectedQty: '13',
+        differenceQty: '-4',
+        movedDuring: '5',
+      });
+      await setDate(counted.id, yesterday).expect(200);
+      expect(await lineOf(counted.id, beer)).toMatchObject({ expectedQty: '10' });
+
+      const history = (
+        await http().get(`${base}/${counted.id}/history`).set(bearer(keeper)).expect(200)
+      ).body as { events: { kind: string; to: string | null }[] };
+      expect(history.events).toEqual(
+        expect.arrayContaining([expect.objectContaining({ kind: 'BALANCE_DATE', to: yesterday })]),
+      );
+
+      await act(keeper, counted.id, 'close').expect(200);
+      await act(admin, counted.id, 'approve', { uncounted: 'LEAVE' }).expect(200);
+      // Today's movements stay: 18 held less the one missing yesterday.
+      expect(await onHand(beer.id)).toBe('17.000');
+      expect(await onHand(tea.id)).toBe('11.000');
+      expect(await onHand(juice.id)).toBe('1.000');
+      await setDate(counted.id, addDays(yesterday, -1)).expect(409);
+    });
+
+    it('takes an uncounted product down by what it held that day', async () => {
+      const colaNow = await onHand(cola.id);
+      await http()
+        .post(base)
+        .set(bearer(keeper))
+        .set(idempotency())
+        .send({ warehouseId: wh.id, scopeMode: 'ALL', balanceDate: businessDate() })
+        .expect(422);
+      const counted = await create({ scopeMode: 'ALL', balanceDate: yesterday, showStock: true });
+      expect(counted.balanceDate).toBe(yesterday);
+      await start(counter1, counted.id).expect(200);
+      expect(
+        (
+          await http()
+            .get(`${base}/${counted.id}/products/${salt.id}`)
+            .set(bearer(counter1))
+            .expect(200)
+        ).body,
+      ).toMatchObject({ expectedQty: '4' });
+      await count(counter1, counted.id, beer, 'PCS', '10').expect(201);
+      await send(counter1, counted.id).expect(200);
+      await act(keeper, counted.id, 'close').expect(200);
+      await act(admin, counted.id, 'approve', { uncounted: 'ZERO' }).expect(200);
+      // Four of the nine salts were there yesterday; today's five stay. The colas came today only.
+      expect(await onHand(salt.id)).toBe('5.000');
+      expect(await onHand(beer.id)).toBe('17.000');
+      expect(await onHand(cola.id)).toBe(colaNow);
+    });
   });
 });

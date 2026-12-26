@@ -1660,6 +1660,13 @@
       "when": 1798260711791,
       "tag": "0251_receiving_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1798268423570,
+      "tag": "0252_count_balance_date",
+      "breakpoints": true
     }
   ]
 }

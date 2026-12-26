@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { businessDate } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DialogFormFooter, FormField } from '@/components/form';
 import { ListTable, SegmentedControl, TruncateCell } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -78,6 +79,7 @@ export function StockCountPage() {
   const [refreshOpen, setRefreshOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
 
   const loadProblem = problemFromError(count.error);
   if (loadProblem) return <ProblemAlert problem={loadProblem} />;
@@ -135,6 +137,12 @@ export function StockCountPage() {
         crumbs={[{ label: t('inventory.counts.title'), to: '/inventory/counts' }]}
         actions={
           <>
+            {/* ADR-0405: the day whose closing balance the count is compared with. */}
+            {approves && (counting || review) ? (
+              <Button variant="outline" size="sm" onClick={() => setDateOpen(true)}>
+                {t('inventory.counts.balanceDate.open')}
+              </Button>
+            ) : null}
             {/* ADR-0372: late documents into the system's stock, before or after approval. */}
             {approves && (counting || review || detail.status === 'APPROVED') ? (
               <Button variant="outline" size="sm" onClick={() => setRefreshOpen(true)}>
@@ -188,6 +196,11 @@ export function StockCountPage() {
                 lines: detail.lines,
               })}
             </span>
+            {detail.balanceDate ? (
+              <span className="text-foreground">
+                {t('inventory.counts.balanceDate.fact', { date: detail.balanceDate })}
+              </span>
+            ) : null}
             {detail.showStock ? <span>{t('inventory.counts.stockShown')}</span> : null}
             {detail.requireVideo ? <span>{t('inventory.counts.videoOn')}</span> : null}
             {detail.startedByName ? (
@@ -221,6 +234,11 @@ export function StockCountPage() {
                 <Button onClick={() => setSharesOpen(false)}>{t('common.close')}</Button>
               </DialogFooter>
             </DialogContent>
+          ) : null}
+        </Dialog>
+        <Dialog open={dateOpen} onOpenChange={setDateOpen}>
+          {dateOpen ? (
+            <BalanceDateDialog detail={detail} onDone={() => setDateOpen(false)} />
           ) : null}
         </Dialog>
         <Dialog open={refreshOpen} onOpenChange={setRefreshOpen}>
@@ -334,6 +352,54 @@ export function StockCountPage() {
         </Dialog>
       </div>
     </>
+  );
+}
+
+/** The day whose closing balance the count is compared with (ADR-0405), while nothing is posted. */
+function BalanceDateDialog({ detail, onDone }: { detail: StockCountDetail; onDone: () => void }) {
+  const { t } = useTranslation();
+  const mutations = useStockCountMutations();
+  const action = useAction();
+  const [date, setDate] = useState(detail.balanceDate ?? '');
+  const pending = mutations.setBalanceDate.isPending;
+  const save = () =>
+    void action.run(async () => {
+      await mutations.setBalanceDate.mutateAsync({ id: detail.id, balanceDate: date });
+      toast.success(t('inventory.counts.balanceDate.done', { date }));
+      onDone();
+    });
+  return (
+    <DialogContent closeLabel={t('common.close')} size="sm">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (date !== '' && !pending) save();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{t('inventory.counts.balanceDate.open')}</DialogTitle>
+          <DialogDescription>{t('inventory.counts.balanceDate.text')}</DialogDescription>
+        </DialogHeader>
+        <ProblemAlert problem={action.problem} />
+        <FormField label={t('inventory.counts.balanceDate.label')} htmlFor="count-balance-date">
+          <Input
+            id="count-balance-date"
+            type="date"
+            required
+            max={addDays(businessDate(), -1)}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+          />
+        </FormField>
+        <DialogFormFooter
+          pending={pending}
+          onCancel={onDone}
+          submitLabel={t('inventory.counts.balanceDate.save')}
+          disabled={date === ''}
+        />
+      </form>
+    </DialogContent>
   );
 }
 

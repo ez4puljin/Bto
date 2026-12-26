@@ -221,9 +221,16 @@ export function RefreshDialog({
       <DialogHeader>
         <DialogTitle>{t('inventory.counts.refresh.title')}</DialogTitle>
         <DialogDescription>
-          {data?.approved
-            ? t('inventory.counts.refresh.textApproved', { date: data.createdOn })
-            : t('inventory.counts.refresh.text', { date: data?.createdOn ?? '' })}
+          {data?.balanceDate
+            ? t(
+                data.approved
+                  ? 'inventory.counts.refresh.textDatedApproved'
+                  : 'inventory.counts.refresh.textDated',
+                { date: data.balanceDate },
+              )
+            : data?.approved
+              ? t('inventory.counts.refresh.textApproved', { date: data.createdOn })
+              : t('inventory.counts.refresh.text', { date: data?.createdOn ?? '' })}
         </DialogDescription>
       </DialogHeader>
       <ProblemAlert problem={loadProblem ?? action.problem} />
@@ -238,7 +245,9 @@ export function RefreshDialog({
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-medium">{t('inventory.counts.refresh.docsHead')}</h3>
             <p className="text-xs text-muted-foreground">
-              {t('inventory.counts.refresh.docsHint')}
+              {data.balanceDate
+                ? t('inventory.counts.refresh.docsHintDated', { date: data.balanceDate })
+                : t('inventory.counts.refresh.docsHint')}
             </p>
             <Table>
               <TableHeader>
@@ -340,6 +349,8 @@ function EventText({ event }: { event: StockCountHistoryEvent }) {
       return <>{t('inventory.counts.history.kinds.LINE_SETTLEMENT', { product })}</>;
     case 'SENT_FOR':
       return <>{t('inventory.counts.history.kinds.SENT_FOR', { name: event.ref ?? '' })}</>;
+    case 'BALANCE_DATE':
+      return <>{t('inventory.counts.history.kinds.BALANCE_DATE', { date: event.to ?? '' })}</>;
     case 'APPROVED':
       return <>{t('inventory.counts.history.kinds.APPROVED', { number: event.ref ?? '' })}</>;
     case 'REFRESHED':

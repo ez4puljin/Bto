@@ -9,7 +9,7 @@ import {
   splitByPercent,
 } from '@tugeel/shared/inventory';
 import { Decimal, toWholeMnt } from '@tugeel/shared/money';
-import { businessDate } from '@tugeel/shared/time';
+import { businessDate, isIsoDate } from '@tugeel/shared/time';
 import {
   and,
   asc,
@@ -70,6 +70,7 @@ import {
   productLocations,
   stockCountEntries,
   stockCountLines,
+  stockCountRefreshes,
   stockCountSessions,
   stockCountShares,
   stocktakeLines,
@@ -149,6 +150,8 @@ export interface StockCountInput {
   showStock?: boolean;
   /** Every number from a phone comes with a short clip of the product (ADR-0282). */
   requireVideo?: boolean;
+  /** Compared with this past day's closing balance (ADR-0405); empty: with the first count. */
+  balanceDate?: string | null;
   /** Who is called to the count (ADR-0393). */
   participantIds?: readonly number[];
 }
@@ -175,6 +178,8 @@ export interface StockCountSummary {
   scopeLabel: string | null;
   showStock: boolean;
   requireVideo: boolean;
+  /** The day whose closing balance the count is compared with (ADR-0405); null: the first count. */
+  balanceDate: string | null;
   startedAt: Date | null;
   postedAt: Date | null;
   effectiveDate: string | null;
@@ -510,15 +515,22 @@ const shortageOf = (header: HeaderRow): CountSettlement =>
 const NO_SETTLEMENT: CountSettlement = { accountCode: null, party: null, charged: false };
 
 /**
- * What a line posts: counted less expected, whatever was sold since, or the stock held now taken
- * to zero for an uncounted line. A shortage above what is held leaves the balance below zero
- * (ADR-0341), as the sales after the count did.
+ * What a line posts: counted less expected, whatever was sold since, or for an uncounted line the
+ * stock taken to zero: `uncounted` is what is held now, or the closing balance of the count's day
+ * (ADR-0405). A shortage above what is held leaves the balance below zero (ADR-0341), as the sales
+ * after the count did.
  */
-const deltaOf = (line: LineRow, now: Decimal): Decimal =>
-  line.countedQty !== null ? line.countedQty.minus(line.expectedQty ?? ZERO) : now.negated();
+const deltaOf = (line: LineRow, uncounted: Decimal): Decimal =>
+  line.countedQty !== null ? line.countedQty.minus(line.expectedQty ?? ZERO) : uncounted.negated();
 
 /** A shelf count row's quantities are never below zero; the ledger carries the real difference. */
 const floored = (qty: Decimal): Decimal => (qty.lt(0) ? ZERO : qty);
+
+/** ADR-0405: a day that is over, whose closing balance no posting changes any more. */
+function assertBalanceDate(date: string): void {
+  if (!isIsoDate(date)) throw invalid('balanceDate', 'isDate', 'a date YYYY-MM-DD');
+  if (date >= businessDate()) throw invalid('balanceDate', 'max', 'a day before today');
+}
 
 /** ADR-0369: one to fifty distinct employees whose percents add up to exactly 100. */
 function assertShares(shares: readonly CountShareInput[]): void {
@@ -556,7 +568,8 @@ function assertState(header: HeaderRow, ...statuses: HeaderRow['status'][]): voi
  * Product counts (ADR-0176): a count of a warehouse's products, by many counters on their phones.
  * A count is created straight into COUNTING with its product list; each counter opens a session,
  * adds entries and sends it, which adds the entries to the count window. A line's expected quantity
- * is the warehouse's stock when the product is first counted, so movements go on during the count;
+ * is the warehouse's stock when the product is first counted, so movements go on during the count,
+ * or the closing balance of a day chosen for the count (ADR-0405);
  * the approval applies counted less expected to the stock as it is then, through the shelf count's
  * correction rows (`stocktake_lines`), each part of the difference to its account and party.
  */
@@ -619,6 +632,8 @@ export class StockCountsService implements OnModuleInit {
     } else if (scopeIds.length === 0 || scopeIds.length > MAX_SCOPE_IDS) {
       throw invalid('scopeIds', 'size', `1 to ${MAX_SCOPE_IDS} ids`);
     }
+    const balanceDate = input.balanceDate ?? null;
+    if (balanceDate !== null) assertBalanceDate(balanceDate);
     const within = await this.withinScope(mode, scopeIds);
     const id = await inTransaction(this.db, async (tx) => {
       const warehouse = await this.org.getWarehouse(input.warehouseId, tx);
@@ -649,6 +664,7 @@ export class StockCountsService implements OnModuleInit {
           scopeLabel: optionalText(input.scopeLabel) ?? null,
           showStock: input.showStock ?? false,
           requireVideo: input.requireVideo ?? false,
+          balanceDate,
         })
         .returning();
       if (!header) throw new Error('stock count insert returned no row');
@@ -781,6 +797,7 @@ export class StockCountsService implements OnModuleInit {
       scopeLabel: row.scopeLabel,
       showStock: row.showStock,
       requireVideo: row.requireVideo,
+      balanceDate: row.balanceDate,
       startedAt: row.startedAt,
       postedAt: row.postedAt,
       effectiveDate: row.effectiveDate,
@@ -1192,12 +1209,11 @@ export class StockCountsService implements OnModuleInit {
       const converted = await this.units.toBase(unit.unitId, qty, tx);
       if (line.firstCountedAt === null) {
         await this.stock.lockWarehouseBalances(tx, header.warehouseId, [line.productId]);
-        const onHand = await this.onHandOf(tx, header.warehouseId, line.productId);
+        const expected = await this.expectedAtFirstCount(tx, header, line.productId);
         await tx
           .update(stockCountLines)
           .set({
-            expectedQty: onHand.lt(0) ? ZERO : onHand,
-            ledgerMark: await this.posting.ledgerMark(tx),
+            ...expected,
             firstCountedAt: sql`now()`,
           })
           .where(eq(stockCountLines.id, line.id));
@@ -1579,14 +1595,12 @@ export class StockCountsService implements OnModuleInit {
       if (!line) throw new Error('stock count line is missing');
       if (inRecount(header, line)) await this.assertScanned(tx, input);
       if (line.firstCountedAt === null) {
-        // The stock the count is compared with: what the warehouse holds at the first entry.
         await this.stock.lockWarehouseBalances(tx, header.warehouseId, [input.productId]);
-        const onHand = await this.onHandOf(tx, header.warehouseId, input.productId);
+        const expected = await this.expectedAtFirstCount(tx, header, input.productId);
         await tx
           .update(stockCountLines)
           .set({
-            expectedQty: onHand.lt(0) ? ZERO : onHand,
-            ledgerMark: await this.posting.ledgerMark(tx),
+            ...expected,
             firstCountedAt: sql`now()`,
             updatedAt: sql`now()`,
           })
@@ -1739,17 +1753,51 @@ export class StockCountsService implements OnModuleInit {
         );
       counted = new Decimal(all?.qty ?? '0');
     }
+    let expected: Decimal | null = null;
+    if (shown) {
+      expected =
+        line?.expectedQty ??
+        (header.balanceDate === null
+          ? await this.onHandOf(executor, header.warehouseId, productId)
+          : ((
+              await this.posting.closingBalances(
+                executor,
+                header.warehouseId,
+                [productId],
+                header.balanceDate,
+              )
+            ).get(productId)?.qty ?? ZERO));
+    }
     return {
       productId,
       listed: line?.listed ?? false,
       myQty,
-      expectedQty: !shown
-        ? null
-        : (line?.expectedQty ?? (await this.onHandOf(executor, header.warehouseId, productId))),
+      expectedQty: expected,
       countedQty: counted,
       entryId: null,
       recount,
     };
+  }
+
+  /**
+   * What a product's count is compared with, frozen at its first entry: what the warehouse holds
+   * then, or the closing balance of the count's day (ADR-0405). Below zero as it is (ADR-0341).
+   */
+  private async expectedAtFirstCount(
+    tx: Tx,
+    header: HeaderRow,
+    productId: number,
+  ): Promise<{ expectedQty: Decimal; ledgerMark: number }> {
+    if (header.balanceDate === null) {
+      return {
+        expectedQty: await this.onHandOf(tx, header.warehouseId, productId),
+        ledgerMark: await this.posting.ledgerMark(tx),
+      };
+    }
+    const closing = (
+      await this.posting.closingBalances(tx, header.warehouseId, [productId], header.balanceDate)
+    ).get(productId);
+    return { expectedQty: closing?.qty ?? ZERO, ledgerMark: closing?.mark ?? 0 };
   }
 
   private async onHandOf(
@@ -1946,6 +1994,63 @@ export class StockCountsService implements OnModuleInit {
       before: { status: header.status },
       after: { status },
     });
+  }
+
+  // ───────────────────────────── the day compared with ─────────────────────────────
+
+  /**
+   * Compares the count with a past day's closing balance (ADR-0405): every counted product's
+   * expected quantity is read again from the ledger, and what earlier refreshes had taken leaves
+   * it. The counted quantities stay; nothing is posted.
+   */
+  async setBalanceDate(ctx: AuthContext, id: number, date: string): Promise<StockCountDetail> {
+    assertBalanceDate(date);
+    await inTransaction(this.db, async (tx) => {
+      const header = await this.lockCount(tx, id, 'update');
+      this.scope.assertCanWriteWarehouse(ctx, header.warehouseId);
+      assertState(header, 'COUNTING', 'REVIEW');
+      const [newest] = await tx
+        .select({ id: sql<string | null>`max(${stockCountRefreshes.id})::text` })
+        .from(stockCountRefreshes)
+        .where(eq(stockCountRefreshes.stocktakeId, id));
+      await tx
+        .update(stocktakes)
+        .set({
+          balanceDate: date,
+          balanceRefreshId: newest?.id ? Number.parseInt(newest.id, 10) : null,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(stocktakes.id, id));
+      const lines = await tx
+        .select()
+        .from(stockCountLines)
+        .where(and(eq(stockCountLines.stocktakeId, id), isNotNull(stockCountLines.firstCountedAt)))
+        .orderBy(asc(stockCountLines.productId))
+        .for('update');
+      const closing = await this.posting.closingBalances(
+        tx,
+        header.warehouseId,
+        lines.map((line) => line.productId),
+        date,
+      );
+      let changed = 0;
+      for (const line of lines) {
+        const { qty, mark } = closing.get(line.productId) ?? { qty: ZERO, mark: 0 };
+        if (line.expectedQty?.eq(qty) !== true) changed += 1;
+        await tx
+          .update(stockCountLines)
+          .set({ expectedQty: qty, ledgerMark: mark, updatedAt: sql`now()` })
+          .where(eq(stockCountLines.id, line.id));
+      }
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'stocktakes',
+        entityId: id,
+        before: { balanceDate: header.balanceDate },
+        after: { balanceDate: date, products: changed },
+      });
+    });
+    return this.get(id);
   }
 
   // ───────────────────────────── settlement ─────────────────────────────
@@ -2440,17 +2545,41 @@ export class StockCountsService implements OnModuleInit {
         header.warehouseId,
         wanted.map((line) => line.productId),
       );
+      const stock = await this.uncountedStock(tx, header, wanted, held);
       const items = wanted.flatMap((line) => {
-        const now = (held.get(line.productId) ?? []).reduce(
-          (sum, row) => sum.plus(row.onHand),
-          ZERO,
-        );
-        const delta = deltaOf(line, now);
+        const delta = deltaOf(line, stock.get(line.productId) ?? ZERO);
         return delta.isZero() ? [] : [{ productId: line.productId, delta }];
       });
       const values = await this.shareValues(tx, items);
       return { ...values, net: countShareNet(values.shortage, values.surplus) };
     });
+  }
+
+  /** The stock an uncounted line takes to zero, by product; see `deltaOf`. */
+  private async uncountedStock(
+    tx: Tx,
+    header: HeaderRow,
+    wanted: readonly LineRow[],
+    held: Map<number, HeldRow[]>,
+  ): Promise<Map<number, Decimal>> {
+    const productIds = wanted
+      .filter((line) => line.countedQty === null)
+      .map((line) => line.productId);
+    if (header.balanceDate !== null) {
+      const closing = await this.posting.closingBalances(
+        tx,
+        header.warehouseId,
+        productIds,
+        header.balanceDate,
+      );
+      return new Map([...closing].map(([productId, { qty }]) => [productId, qty]));
+    }
+    return new Map(
+      productIds.map((productId) => [
+        productId,
+        (held.get(productId) ?? []).reduce((sum, row) => sum.plus(row.onHand), ZERO),
+      ]),
+    );
   }
 
   /** What every line's difference does to which shelf. */
@@ -2460,12 +2589,10 @@ export class StockCountsService implements OnModuleInit {
     wanted: readonly LineRow[],
     held: Map<number, HeldRow[]>,
   ): Promise<Planned[]> {
+    const stock = await this.uncountedStock(tx, header, wanted, held);
     const deltas = wanted.flatMap((line) => {
       const rows = held.get(line.productId) ?? [];
-      const delta = deltaOf(
-        line,
-        rows.reduce((sum, row) => sum.plus(row.onHand), ZERO),
-      );
+      const delta = deltaOf(line, stock.get(line.productId) ?? ZERO);
       return delta.isZero() ? [] : [{ line, rows, delta }];
     });
     if (deltas.length === 0) return [];

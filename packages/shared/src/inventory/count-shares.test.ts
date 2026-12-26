@@ -54,8 +54,8 @@ describe('count refresh (ADR-0372)', () => {
     expect(countRefreshTakesByDefault('GR', null, '2026-12-10')).toBe(false);
   });
 
-  it('moves the expected quantity, never below zero', () => {
+  it('moves the expected quantity, below zero when the stock was', () => {
     expect(countRefreshExpected('10', '-4').toFixed()).toBe('6');
-    expect(countRefreshExpected('3', '-5').toFixed()).toBe('0');
+    expect(countRefreshExpected('3', '-5').toFixed()).toBe('-2');
   });
 });

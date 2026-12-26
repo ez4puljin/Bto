@@ -87,6 +87,8 @@ export interface CountRefreshPreview {
   approved: boolean;
   /** The business day the count was created: a receipt dated after it is not taken by default. */
   createdOn: string;
+  /** The day whose closing balance the count is compared with: nothing is taken by default. */
+  balanceDate: string | null;
   docs: CountRefreshDoc[];
   products: CountRefreshProduct[];
 }
@@ -136,6 +138,7 @@ export const COUNT_HISTORY_KINDS = [
   'APPROVED',
   'CANCELLED',
   'REFRESHED',
+  'BALANCE_DATE',
   'OTHER',
 ] as const;
 export type CountHistoryKind = (typeof COUNT_HISTORY_KINDS)[number];
@@ -148,7 +151,7 @@ export interface CountHistoryEvent {
   kind: CountHistoryKind;
   productId: number | null;
   productName: string | null;
-  /** STATUS: the old and new status; COUNTED: the old and new quantity; REASON: the new text. */
+  /** STATUS, BALANCE_DATE, COUNTED: the old and new value; REASON: the new text. */
   from: string | null;
   to: string | null;
   /** APPROVED: the number; REFRESHED: the refresh's id; SENT_FOR: the counter's name. */
@@ -182,7 +185,7 @@ interface Correction {
 
 /**
  * «Үлдэгдэл шинэчлэх» on a product count (ADR-0372). A product's expected quantity is what the
- * warehouse held when it was first counted; documents posted after that which belong before the
+ * warehouse held when it was first counted, or when the count's day closed (ADR-0405); documents posted after that which belong before the
  * count — a receipt entered late, a transfer missed — are taken into it. Before approval only the
  * expected quantity moves. After approval each changed product's correction is posted for the
  * change alone, under the count's own number: a product whose expected quantity did not move is
@@ -228,7 +231,7 @@ export class StockCountRefreshService implements OnModuleInit {
     assertRefreshable(header);
     const createdOn = businessDate(header.createdAt);
     const candidates = await this.posting.countRefreshCandidates(id);
-    const docs = docsOf(candidates, createdOn);
+    const docs = docsOf(candidates, createdOn, header.balanceDate !== null);
     const productIds = [...new Set(candidates.map((row) => row.productId))];
     const lines =
       productIds.length === 0
@@ -247,6 +250,7 @@ export class StockCountRefreshService implements OnModuleInit {
     return {
       approved,
       createdOn,
+      balanceDate: header.balanceDate,
       docs,
       products: lines
         .filter((line) => line.expectedQty !== null)
@@ -367,7 +371,7 @@ export class StockCountRefreshService implements OnModuleInit {
         .returning({ id: stockCountRefreshes.id });
       if (!refresh) throw new Error('stock count refresh was not created');
 
-      const docs = docsOf(taken, businessDate(header.createdAt));
+      const docs = docsOf(taken, businessDate(header.createdAt), header.balanceDate !== null);
       for (const part of chunksOf(docs)) {
         await tx.insert(stockCountRefreshDocs).values(
           part.map((doc) => ({
@@ -840,8 +844,15 @@ function assertRefreshable(header: HeaderRow): void {
   });
 }
 
-/** The candidates by document, oldest first, each with its products. */
-function docsOf(rows: readonly CountRefreshCandidate[], createdOn: string): CountRefreshDoc[] {
+/**
+ * The candidates by document, oldest first, each with its products. On a count compared with a
+ * day's closing balance (ADR-0405) every one of them came after that day: none is taken unasked.
+ */
+function docsOf(
+  rows: readonly CountRefreshCandidate[],
+  createdOn: string,
+  dated: boolean,
+): CountRefreshDoc[] {
   const docs = new Map<string, CountRefreshDoc>();
   for (const row of rows) {
     const key = `${row.docType}:${row.docId}`;
@@ -854,7 +865,7 @@ function docsOf(rows: readonly CountRefreshCandidate[], createdOn: string): Coun
       docDate: row.docDate,
       throughLedgerId: row.throughId,
       qty: ZERO,
-      takenByDefault: countRefreshTakesByDefault(row.docType, row.docDate, createdOn),
+      takenByDefault: !dated && countRefreshTakesByDefault(row.docType, row.docDate, createdOn),
       products: [],
     };
     doc.qty = doc.qty.plus(row.qty);
@@ -942,6 +953,15 @@ export function eventOf(row: AuditLike & { id: number; occurredAt: Date }): Coun
   }
   if (field(after, 'settlement') !== undefined) {
     return { ...base, kind: 'LINE_SETTLEMENT', productId: product };
+  }
+  // Not the creation, whose row holds the whole header.
+  if (field(after, 'balanceDate') !== undefined) {
+    return {
+      ...base,
+      kind: 'BALANCE_DATE',
+      from: text(field(before, 'balanceDate')),
+      to: text(field(after, 'balanceDate')),
+    };
   }
   if (field(after, 'surplus') !== undefined) return { ...base, kind: 'DEFAULTS' };
   if (field(after, 'sentSessionOf') !== undefined) {
