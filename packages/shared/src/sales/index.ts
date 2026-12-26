@@ -1,6 +1,6 @@
 import type { Decimal } from '../money';
 import { normalizeMnPhone } from '../phone';
-import { addDays, businessDate, isIsoDate } from '../time';
+import { addDays, businessDate, businessInstant, isIsoDate } from '../time';
 
 /**
  * Customer orders (architecture §5.6, ADR-0055): the states, how an order is fulfilled and paid,
@@ -223,6 +223,70 @@ export const FINISHED_STATUSES: readonly OrderStatus[] = [
 
 export function isFinished(status: OrderStatus): boolean {
   return FINISHED_STATUSES.includes(status);
+}
+
+/** The orders still prepared: only on them an urgent mark puts the order first (ADR-0409). */
+export const PREPARED_FOR_STATUSES: readonly OrderStatus[] = [
+  'DRAFT',
+  'SUBMITTED',
+  'APPROVAL_PENDING',
+  'CONFIRMED',
+  'PICKING',
+  'PACKED',
+];
+
+/** The order goes before the others of its list: marked urgent and not sold, moved or cancelled. */
+export function isUrgentNow(order: { urgent: boolean; status: OrderStatus }): boolean {
+  return order.urgent && PREPARED_FOR_STATUSES.includes(order.status);
+}
+
+/** The hour of the day a promise names (ADR-0409): «өглөө» by noon, «орой» by six. */
+const PROMISE_HOURS = { MORNING: '12:00:00', EVENING: '18:00:00' } as const;
+export const PROMISE_KEYS = [
+  'TODAY_MORNING',
+  'TODAY_EVENING',
+  'TOMORROW_MORNING',
+  'TOMORROW_EVENING',
+] as const;
+export type PromiseKey = (typeof PROMISE_KEYS)[number];
+
+/** A promise lies at most this many days ahead. */
+export const PROMISE_MAX_DAYS = 60;
+
+/**
+ * The promises a person may still give on `today` (Ulaanbaatar): an hour already past is left out.
+ * Without a time zone library, for the phone (ADR-0061): Ulaanbaatar is UTC+8 all year.
+ */
+export function promiseChoices(
+  today: string,
+  now: Date = new Date(),
+): { key: PromiseKey; date: string; at: Date }[] {
+  return PROMISE_KEYS.map((key) => {
+    const date = key.startsWith('TOMORROW') ? addDays(today, 1) : today;
+    const hour = PROMISE_HOURS[key.endsWith('MORNING') ? 'MORNING' : 'EVENING'];
+    return { key, date, at: new Date(`${date}T${hour}+08:00`) };
+  }).filter((choice) => choice.at > now);
+}
+
+/** An order without a promise is due this long after its confirmation. */
+export const UNPROMISED_HOURS = 24;
+
+/**
+ * When an order must be prepared (ADR-0409): the promised time; without one 24 hours after its
+ * confirmation (its entry while unconfirmed), and never before its delivery day ends.
+ */
+export function orderDueAt(order: {
+  promisedAt: Date | null;
+  confirmedAt: Date | null;
+  createdAt: Date;
+  /** YYYY-MM-DD. */
+  deliveryDate: string;
+}): Date {
+  if (order.promisedAt) return order.promisedAt;
+  const since = order.confirmedAt ?? order.createdAt;
+  const waited = new Date(since.getTime() + UNPROMISED_HOURS * 3_600_000);
+  const dayEnd = businessInstant(`${addDays(order.deliveryDate, 1)} 00:00:00`);
+  return waited > dayEnd ? waited : dayEnd;
 }
 
 /**

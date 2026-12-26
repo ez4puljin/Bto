@@ -1469,11 +1469,11 @@ describe('sales boards', () => {
       waiting: before.waiting + 1,
       open: before.open + 1,
     });
-    // Past its delivery day it is late and stands before every order of a later day.
-    await sql.query('UPDATE sales_orders SET delivery_date = $2 WHERE id = $1', [
-      order.id,
-      '2020-01-01',
-    ]);
+    // A day after its confirmation and past its delivery day it is late, and the first (ADR-0409).
+    await sql.query(
+      "UPDATE sales_orders SET delivery_date = $2, confirmed_at = now() - interval '25 hours' WHERE id = $1",
+      [order.id, '2020-01-01'],
+    );
     expect(await numbers()).toMatchObject({ late: before.late + 1 });
     expect((await overview()).next[0]).toMatchObject({
       id: order.id,

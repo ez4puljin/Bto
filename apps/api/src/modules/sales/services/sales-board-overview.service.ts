@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OrderStatus, PipelineKind } from '@tugeel/shared/sales';
-import { businessDate } from '@tugeel/shared/time';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
@@ -9,6 +8,7 @@ import { type AuthContext, OrgService } from '../../identity';
 import { CustomersService } from '../../partners';
 import { salesBoards, salesOrderPicks, salesOrders } from '../schema';
 import {
+  isLate,
   OVERVIEW_STATUSES,
   type OverviewOrder,
   overviewOf,
@@ -38,6 +38,8 @@ export interface OverviewOrderRow {
   stageName: string;
   customerName: string;
   deliveryDate: string;
+  urgent: boolean;
+  promisedAt: Date | null;
   late: boolean;
   since: Date;
   parts: PickPart[];
@@ -127,6 +129,8 @@ export class SalesBoardOverviewService {
         status: salesOrders.status,
         customerId: salesOrders.customerId,
         deliveryDate: salesOrders.deliveryDate,
+        urgent: salesOrders.urgent,
+        promisedAt: salesOrders.promisedAt,
         createdAt: salesOrders.createdAt,
         confirmedAt: salesOrders.confirmedAt,
       })
@@ -147,12 +151,12 @@ export class SalesBoardOverviewService {
       .innerJoin(salesOrders, eq(salesOrders.id, salesOrderPicks.orderId))
       .where(and(live, inArray(salesOrderPicks.status, ['OPEN', 'PICKING'])));
 
-    const today = businessDate();
+    const now = new Date();
     const overview = overviewOf(
       pipelines.map((pipeline) => pipeline.id),
       orders,
       parts,
-      today,
+      now,
     );
     const warehouses = await this.org.warehouseNames([
       ...new Set(parts.map((part) => part.warehouseId)),
@@ -183,7 +187,9 @@ export class SalesBoardOverviewService {
             stageName: place.stage.name,
             customerName: customers.get(order.customerId) ?? '',
             deliveryDate: order.deliveryDate,
-            late: order.deliveryDate < today,
+            urgent: order.urgent,
+            promisedAt: order.promisedAt,
+            late: isLate(order, now),
             since: waitingSince(order),
             parts: views.get(id) ?? [],
           },

@@ -12,10 +12,10 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBatchWork, usePickWork } from '../../../src/api/picking';
 import { problemFrom } from '../../../src/api/problem';
-import { shortDate } from '../../../src/dates/dates';
+import { promiseText, shortDate } from '../../../src/dates/dates';
 import { initialsOf } from '../../../src/format/format';
 import { HeaderSegments } from '../../../src/picking/header-segments';
-import { PickStatusPill } from '../../../src/picking/pills';
+import { PickStatusPill, UrgentPill } from '../../../src/picking/pills';
 import { WORK_SECTIONS, type WorkSection, workGroups } from '../../../src/picking/sections';
 import type { BatchWork, PickWork } from '../../../src/picking/types';
 import { isRep } from '../../../src/state/phase';
@@ -36,7 +36,8 @@ import { VoiceBar } from '../../../src/voice/voice-bar';
  * others', done today — one shown at a time, chosen on the header's segmented control whose labels
  * carry the counts (it opens on the first list that has rows). Each row is the order's number and
  * the part's pill, the customer, the warehouse, «N бараа» and the delivery date; a tap opens the
- * part. Pull to refresh; the list re-reads every 15 s. Opened from «Нүүр» or «Цэс» (ADR-0174); a
+ * part. An urgent one says so instead of its state, which the list it is in tells (ADR-0409).
+ * Pull to refresh; the list re-reads every 15 s. Opened from «Нүүр» or «Цэс» (ADR-0174); a
  * rep has the initials to the profile.
  */
 export default function PickingHomeScreen() {
@@ -130,7 +131,11 @@ export default function PickingHomeScreen() {
             <Text style={[type.rowStrong, styles.rowTitle]} numberOfLines={1}>
               {item.orderNumber ?? t('mobile.picking.draftNo', { id: item.orderId })}
             </Text>
-            <PickStatusPill status={item.status} />
+            {item.urgent && item.status !== 'DONE' ? (
+              <UrgentPill />
+            ) : (
+              <PickStatusPill status={item.status} />
+            )}
           </View>
           <Text style={type.row} numberOfLines={1}>
             {item.customerName}
@@ -139,7 +144,9 @@ export default function PickingHomeScreen() {
             {[
               item.warehouseName,
               t('mobile.picking.items', { n: item.lines }),
-              t('mobile.picking.deliver', { date: shortDate(item.deliveryDate) }),
+              item.promisedAt
+                ? t('sales.priority.promisedAt', { at: promiseText(item.promisedAt) })
+                : t('mobile.picking.deliver', { date: shortDate(item.deliveryDate) }),
               item.pickerName,
             ]
               .filter(Boolean)
@@ -216,7 +223,11 @@ export default function PickingHomeScreen() {
                         <Text style={[type.rowStrong, styles.rowTitle]} numberOfLines={1}>
                           {t('mobile.picking.batch.row', { id: item.batchId })}
                         </Text>
-                        <PickStatusPill status={item.status} />
+                        {item.urgent && item.status !== 'DONE' ? (
+                          <UrgentPill />
+                        ) : (
+                          <PickStatusPill status={item.status} />
+                        )}
                       </View>
                       <Text style={type.secondary} numberOfLines={2}>
                         {[

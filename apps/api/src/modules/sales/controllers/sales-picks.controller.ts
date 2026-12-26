@@ -22,6 +22,7 @@ export class SalesPicksController {
   ): Promise<SalesPickWorkDto[]> {
     return (await this.picks.work(ctx, { warehouseId: query.warehouseId ?? null })).map((row) => ({
       ...row,
+      promisedAt: iso(row.promisedAt),
       startedAt: iso(row.startedAt),
       doneAt: iso(row.doneAt),
     }));

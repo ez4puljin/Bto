@@ -31,6 +31,7 @@ import {
   SalesOrderLineEditRequestDto,
   SalesOrderRehomeRequestDto,
   SalesOrderPartyRequestDto,
+  SalesOrderPriorityRequestDto,
   SalesOrderListQueryDto,
   SalesOrderMoveRequestDto,
   SalesOrderPageDto,
@@ -104,6 +105,8 @@ function toDetail(order: OrderDetail): SalesOrderDetailDto {
     customerOverdue: overdueDto(order.customerOverdue),
     fulfilment: order.fulfilment,
     deliveryDate: order.deliveryDate,
+    urgent: order.urgent,
+    promisedAt: iso(order.promisedAt),
     addressId: order.addressId,
     addressText: order.addressText,
     addressLat: order.addressLat?.toFixed(6) ?? null,
@@ -392,6 +395,26 @@ export class SalesOrdersController {
         ...(body.fulfilment ? { fulfilment: body.fulfilment } : {}),
         ...(body.deliveryDate ? { deliveryDate: body.deliveryDate } : {}),
         addressId: body.addressId ?? null,
+      }),
+    );
+  }
+
+  /**
+   * The order's place in the work (ADR-0409): urgent, and the promised time. For the lead, the
+   * office and who may move any card, while the order is still prepared.
+   */
+  @Patch(':id/priority')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: SalesOrderDetailDto })
+  async setPriority(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: SalesOrderPriorityRequestDto,
+  ): Promise<SalesOrderDetailDto> {
+    return toDetail(
+      await this.orders.setPriority(ctx, id, {
+        urgent: body.urgent,
+        promisedAt: body.promisedAt === null ? null : new Date(body.promisedAt),
       }),
     );
   }

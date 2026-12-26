@@ -23,6 +23,8 @@ const order = (id: number, fields: Partial<Schemas['SalesOrderDetail']> = {}) =>
     customerOverdue: null,
     fulfilment: 'PICKUP',
     deliveryDate: '2026-10-16',
+    urgent: false,
+    promisedAt: null,
     addressId: null,
     addressText: null,
     addressLat: null,

@@ -23,6 +23,8 @@ const work = (fields: Partial<PickWork>): PickWork => ({
   orderNumber: '20261031_0001',
   orderStatus: 'CONFIRMED',
   customerName: 'Номин',
+  urgent: false,
+  promisedAt: null,
   deliveryDate: '2026-11-01',
   lines: 3,
   batchId: null,

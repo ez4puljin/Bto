@@ -64,7 +64,15 @@ export class SalesOverviewOrderDto {
   @ApiProperty() stageName: string;
   @ApiProperty() customerName: string;
   @ApiProperty({ format: 'date' }) deliveryDate: string;
-  @ApiProperty({ description: 'Its delivery day has passed' }) late: boolean;
+  @ApiProperty({ description: 'Prepared before the others (ADR-0409)' }) urgent: boolean;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the goods were promised (ADR-0409)',
+  })
+  promisedAt: string | null;
+  @ApiProperty({ description: 'Not prepared by when it was due (ADR-0409)' }) late: boolean;
   @ApiProperty({
     type: String,
     format: 'date-time',
@@ -79,7 +87,7 @@ export class SalesBoardOverviewDto {
   @ApiProperty({ type: [SalesOverviewPipelineDto] }) pipelines: SalesOverviewPipelineDto[];
   @ApiProperty({
     type: [SalesOverviewOrderDto],
-    description: 'Prepare these first: soonest delivery day, then the longest wait',
+    description: 'Prepare these first: the urgent, then the soonest due, then the longest wait',
   })
   next: SalesOverviewOrderDto[];
   @ApiProperty({

@@ -17,6 +17,7 @@ import { formatTugrik } from '@/lib/money';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
+import { PREPARED_FOR_STATUSES } from '@tugeel/shared/sales';
 import type { SalesOrder } from './api';
 import { OrderActivity } from './order-activity';
 import type { PanelTab } from './order-panel-tabs';
@@ -27,6 +28,8 @@ import {
   useBoardTree,
   useSalesMutations,
 } from './pipelines-api';
+import { promiseText, useSetsPriority } from './priority';
+import { PriorityMenu, UrgentBadge } from './priority-menu';
 import { canMoveTo } from './stage-moves';
 import { type Mover, orderOfDetail } from './use-mover';
 
@@ -89,7 +92,30 @@ export function OrderOverview({
   const erxesCreator = useErxesCreatorName(order.id);
   // The customer, the way the goods are taken, the day and the payment stand in the editable
   // cards below (owner 2026-12-08), not among these chips.
+  const setsPriority = useSetsPriority();
+  const prepared = PREPARED_FOR_STATUSES.includes(order.status);
   const facts: { label: string; value: ReactNode }[] = [
+    // Its place in the work (ADR-0409), set here as on the card.
+    ...(prepared && (setsPriority || order.urgent || order.promisedAt !== null)
+      ? [
+          {
+            label: t('sales.priority.place'),
+            value: (
+              <span className="flex flex-wrap items-center gap-2">
+                <UrgentBadge order={order} />
+                {order.promisedAt === null
+                  ? t('sales.priority.none')
+                  : t('sales.priority.promisedAt', { at: promiseText(order.promisedAt) })}
+                <PriorityMenu
+                  order={order}
+                  title={order.number ?? String(order.id)}
+                  className="-my-1"
+                />
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(branch ? [{ label: t('sales.panel.branch'), value: branch }] : []),
     ...(order.pipelineName
       ? [

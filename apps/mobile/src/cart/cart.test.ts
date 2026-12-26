@@ -86,6 +86,21 @@ describe('the cart (ADR-0061 #8)', () => {
     expect(cart).toMatchObject({ fulfilment: 'DELIVERY', addressId: 32 });
   });
 
+  it('sends the urgent mark and the promised hour only when they are set (ADR-0409)', () => {
+    expect(Object.keys(orderRequestOf(EMPTY_CART, 1))).not.toContain('urgent');
+    expect(Object.keys(orderRequestOf(EMPTY_CART, 1))).not.toContain('promisedAt');
+    const at = '2026-10-17T04:00:00.000Z';
+    let cart = cartReducer(EMPTY_CART, { type: 'urgent', urgent: true });
+    cart = cartReducer(cart, { type: 'promise', promise: { at, date: '2026-10-17' } });
+    // The goods go on the promised day; another day takes the promise off, the same one keeps it.
+    expect(cart.deliveryDate).toBe('2026-10-17');
+    expect(orderRequestOf(cart, 1)).toMatchObject({ urgent: true, promisedAt: at });
+    cart = cartReducer(cart, { type: 'deliveryDate', date: '2026-10-17' });
+    expect(cart.promisedAt).toBe(at);
+    expect(cartReducer(cart, { type: 'deliveryDate', date: '2026-10-18' }).promisedAt).toBeNull();
+    expect(cartReducer(cart, { type: 'sent' })).toMatchObject({ urgent: false, promisedAt: null });
+  });
+
   it('lists what keeps it from being sent, and builds the order body', () => {
     const today = '2026-10-15';
     expect(cartIssues(EMPTY_CART, today, null)).toEqual([

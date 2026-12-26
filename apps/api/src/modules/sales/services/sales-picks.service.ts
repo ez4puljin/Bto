@@ -39,6 +39,7 @@ import {
   salesOrders,
   salesPipelines,
 } from '../schema';
+import { byUrgency } from './board-overview';
 import { type Access, isContext, SalesAccessService } from './sales-access.service';
 import { SalesCardAdvanceService } from './sales-card-advance.service';
 
@@ -70,6 +71,8 @@ export interface PickWork extends PickPart {
   orderStatus: OrderStatus;
   customerName: string;
   deliveryDate: string;
+  urgent: boolean;
+  promisedAt: Date | null;
   /** The order's lines in this warehouse. */
   lines: number;
   /** «Ачилтаар бэлдэх» (ADR-0280): the batch the order is picked with; null alone. */
@@ -215,7 +218,8 @@ export class SalesPicksService {
   /** Who may pick in a warehouse: active users with the pick right and it in their write scope. */
   /**
    * The keeper's work (the staff app, ADR-0132): the parts of the open orders in the caller's
-   * warehouses (a lead: every warehouse), not done or done today; soonest delivery first.
+   * warehouses (a lead: every warehouse), not done or done today; in the order of the lead's list
+   * (`byUrgency`, ADR-0409), whatever version of the app asks.
    */
   async work(ctx: AuthContext, query: { warehouseId?: number | null }): Promise<PickWork[]> {
     const access = await this.access.load(ctx);
@@ -240,12 +244,14 @@ export class SalesPicksService {
         ),
       )
       .orderBy(
+        desc(salesOrders.urgent),
         asc(salesOrders.deliveryDate),
         desc(salesOrders.id),
         asc(salesOrderPicks.warehouseId),
       )
       .limit(500);
     if (rows.length === 0) return [];
+    rows.sort((a, b) => byUrgency(a.order, b.order) || a.part.warehouseId - b.part.warehouseId);
     const views = await this.views(
       rows.map((row) => row.part),
       this.db,
@@ -279,6 +285,8 @@ export class SalesPicksService {
         orderStatus: row.order.status,
         customerName: customers.get(row.order.customerId)?.name ?? '',
         deliveryDate: row.order.deliveryDate,
+        urgent: row.order.urgent,
+        promisedAt: row.order.promisedAt,
         lines: countOf.get(`${row.order.id}:${row.part.warehouseId}`) ?? 0,
         batchId: row.order.batchId,
       };

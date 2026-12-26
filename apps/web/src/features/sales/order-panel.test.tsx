@@ -130,6 +130,8 @@ const ORDER: Schemas['SalesOrderDetail'] = {
   customerName: 'Номин дэлгүүр',
   customerOverdue: null,
   fulfilment: 'PICKUP',
+  urgent: false,
+  promisedAt: null,
   deliveryDate: '2099-10-16',
   addressId: null,
   addressText: null,

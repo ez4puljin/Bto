@@ -19,13 +19,16 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
@@ -136,6 +139,21 @@ export class SalesOrderLineRestoreDto {
   @IsString()
   @Matches(QTY)
   qty?: string | null;
+}
+
+/** An order's place in the work (ADR-0409): both as they are to be, not a change of one. */
+@ApiSchema({ name: 'SalesOrderPriorityRequest' })
+export class SalesOrderPriorityRequestDto {
+  @ApiProperty({ description: 'Prepared before the others' }) @IsBoolean() urgent: boolean;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the goods were promised; null takes the promise off',
+  })
+  @ValidateIf((body: SalesOrderPriorityRequestDto) => body.promisedAt !== null)
+  @IsISO8601({ strict: true })
+  promisedAt: string | null;
 }
 
 /** The accountant's change of an order's customer and payment method (ADR-0180). */
@@ -558,6 +576,14 @@ export class SalesPickWorkDto extends SalesOrderPickPartDto {
   @ApiProperty({ enum: ORDER_STATUSES }) orderStatus: OrderStatus;
   @ApiProperty() customerName: string;
   @ApiProperty({ type: String, format: 'date' }) deliveryDate: string;
+  @ApiProperty({ description: 'Prepared before the others (ADR-0409)' }) urgent: boolean;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the goods were promised (ADR-0409)',
+  })
+  promisedAt: string | null;
   @ApiProperty({ description: "The order's lines in this warehouse" }) lines: number;
   @ApiProperty({ type: Number, nullable: true, description: 'The batch (ADR-0280)' })
   batchId: number | null;
@@ -627,6 +653,14 @@ export class SalesOrderDetailDto {
   customerOverdue: SalesCustomerOverdueDto | null;
   @ApiProperty({ enum: FULFILMENTS }) fulfilment: Fulfilment;
   @ApiProperty({ format: 'date' }) deliveryDate: string;
+  @ApiProperty({ description: 'Prepared before the others (ADR-0409)' }) urgent: boolean;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the goods were promised (ADR-0409)',
+  })
+  promisedAt: string | null;
   @ApiProperty({ type: Number, nullable: true }) addressId: number | null;
   @ApiProperty({ type: String, nullable: true }) addressText: string | null;
   @ApiProperty({ type: String, nullable: true }) addressLat: string | null;

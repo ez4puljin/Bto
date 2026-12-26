@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWarehouseName } from '@/features/inventory/helpers';
-import { formatUbDateTime } from '@/lib/dayjs';
+import { formatUbDateTime, formatUbMinute } from '@/lib/dayjs';
 import { formatTugrik } from '@/lib/money';
 import type { SalesOrder } from './api';
 
@@ -60,6 +60,8 @@ export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: num
       const none = t('common.none');
       const value = (field: string, raw: string | null) => {
         if (raw === null) return none;
+        if (field === 'urgent') return t('sales.priority.on');
+        if (field === 'promisedAt') return formatUbMinute(raw);
         if (field === 'fulfilment') return t(`sales.fulfilments.${raw}` as never);
         if (field === 'paymentMethod') return t(`sales.paymentMethods.${raw}` as never);
         return raw;

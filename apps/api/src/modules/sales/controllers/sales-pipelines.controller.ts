@@ -154,6 +154,7 @@ export class SalesPipelinesController {
       total: stage.total.toFixed(0),
       cards: stage.cards.map((card) => ({
         ...card,
+        promisedAt: card.promisedAt?.toISOString() ?? null,
         total: card.total?.toFixed(0) ?? null,
         subtotal: card.subtotal?.toFixed(0) ?? null,
         discountTotal: card.discountTotal?.toFixed(0) ?? null,
