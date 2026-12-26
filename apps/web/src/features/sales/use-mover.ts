@@ -84,7 +84,7 @@ export const takesMany = (stage: SalesStage) =>
   stage.action !== 'CANCEL' && !asksOrganization(stage);
 
 /** Those the move would sell or transfer now; one sold before only moves. */
-export const unsold = (orders: readonly MovedOrder[]) =>
+export const unsold = <T extends MovingOrder>(orders: readonly T[]) =>
   orders.filter((order) => !SOLD_STATUSES.includes(order.status));
 
 function questionOf({ orders, to, oneStep }: MoveRequest): MoveQuestion | null {

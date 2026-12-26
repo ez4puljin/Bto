@@ -118,7 +118,7 @@ export const CARD: Schemas['SalesOrderCard'] = {
   excluded: { count: 0, total: '0', lines: [] },
   loading: null,
   batchId: null,
-  batchOrders: null,
+  batchRest: [],
   preparedTotal: null,
 };
 export const CARDS: Schemas['SalesStageCards'][] = [

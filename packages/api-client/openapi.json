@@ -109342,6 +109342,38 @@
           "lines"
         ]
       },
+      "SalesBatchRestOrder": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "APPROVAL_PENDING",
+              "CONFIRMED",
+              "PICKING",
+              "PACKED",
+              "DISPATCHED",
+              "DELIVERED",
+              "DELIVERY_FAILED",
+              "INVOICED",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "picks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderCardPick"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "picks"
+        ]
+      },
       "SalesOrderCard": {
         "type": "object",
         "properties": {
@@ -109502,10 +109534,12 @@
             "nullable": true,
             "description": "«Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in"
           },
-          "batchOrders": {
-            "type": "number",
-            "nullable": true,
-            "description": "The live orders of that batch, also those the filters leave out: it moves whole"
+          "batchRest": {
+            "description": "The live orders of that batch which the filters leave out: it is prepared and moves whole",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesBatchRestOrder"
+            }
           }
         },
         "required": [
@@ -109535,7 +109569,7 @@
           "preparedTotal",
           "loading",
           "batchId",
-          "batchOrders"
+          "batchRest"
         ]
       },
       "SalesStageCards": {

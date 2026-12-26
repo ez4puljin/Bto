@@ -30,22 +30,21 @@ export function columnItems(cards: readonly OrderCard[]): ColumnItem[] {
   return items;
 }
 
-/** How many of a batch's orders the board does not show, a filter leaving them out. */
-export const hiddenOrders = (shown: readonly OrderCard[]) =>
-  Math.max(0, (shown[0]?.batchOrders ?? 0) - shown.length);
+/** The orders of a batch that the board does not show, a filter leaving them out. */
+export const hiddenOrders = (shown: readonly OrderCard[]) => shown[0]?.batchRest ?? [];
 
 /**
  * A warehouse's progress over the batch's orders: done when every order's part there is. The rows
  * stay once the goods were moved or sold: the warehouses' sheets are printed there too (owner
  * 2026-12-23).
  */
-export function warehouseProgress(cards: readonly OrderCard[]) {
+export function warehouseProgress(orders: readonly Pick<OrderCard, 'picks'>[]) {
   const byWarehouse = new Map<
     number,
     { name: string; statuses: OrderCard['picks'][number]['status'][]; pickers: Set<string> }
   >();
-  for (const card of cards) {
-    for (const part of card.picks) {
+  for (const order of orders) {
+    for (const part of order.picks) {
       const entry = byWarehouse.get(part.warehouseId) ?? {
         name: part.warehouseName,
         statuses: [],

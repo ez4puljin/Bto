@@ -242,23 +242,46 @@ describe('sales batches', () => {
     expect((await detail(second.id)).status).toBe('CONFIRMED');
     await moveBatch(id, 'Бэлдэх').expect(200);
 
-    // The board's cards carry the batch, and its whole count when a filter leaves an order out.
-    const cardsOf = async (query: Record<string, unknown> = {}) =>
+    // The board's cards carry the batch, and how far its orders are that a filter leaves out.
+    interface CardJson {
+      id: number;
+      batchId: number | null;
+      batchRest: { status: string; picks: { warehouseId: number; status: string }[] }[];
+    }
+    const cardsOf = async (query: Record<string, unknown> = {}, token = admin) =>
       (
         (
           await http()
             .get(`/api/v1/sales-pipelines/${pipeline.id}/cards`)
             .query(query)
-            .set(bearer(admin))
+            .set(bearer(token))
             .expect(200)
-        ).body as { cards: { id: number; batchId: number | null; batchOrders: number | null }[] }[]
+        ).body as { cards: CardJson[] }[]
       )
         .flatMap((entry) => entry.cards)
         .filter((card) => card.batchId === id);
-    expect((await cardsOf()).map((card) => card.id).sort()).toEqual([first.id, second.id].sort());
-    expect(
-      (await cardsOf({ customerId: floorA.id })).map((card) => [card.id, card.batchOrders]),
-    ).toEqual([[first.id, 2]]);
+    const everyone = await cardsOf();
+    expect(everyone.map((card) => card.id).sort()).toEqual([first.id, second.id].sort());
+    expect(everyone.flatMap((card) => card.batchRest)).toEqual([]);
+    const restFor = async (token: string) => {
+      const [card, ...others] = await cardsOf({ customerId: floorA.id }, token);
+      expect([card?.id, others.length]).toEqual([first.id, 0]);
+      return (card?.batchRest ?? []).map((order) => [
+        order.status,
+        order.picks.map((part) => [part.warehouseId, part.status]),
+      ]);
+    };
+    expect(await restFor(admin)).toEqual([
+      [
+        'PICKING',
+        [
+          [whA.id, 'OPEN'],
+          [whB.id, 'OPEN'],
+        ],
+      ],
+    ]);
+    // A keeper is told of their own warehouse's part.
+    expect(await restFor(keeperA)).toEqual([['PICKING', [[whA.id, 'OPEN']]]]);
 
     // Each warehouse: a product once, the total and every orderer's share; a keeper sees theirs.
     let sheet = await batch(admin, id);

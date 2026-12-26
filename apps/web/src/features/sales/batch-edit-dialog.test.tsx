@@ -96,7 +96,6 @@ async function openWindow(kind: Schemas['SalesPipeline']['kind'] = 'SALES') {
       createdByName: order.createdByName,
       total: order.total,
       batchId: 77,
-      batchOrders: 2,
     }),
   );
   const fetchMock = signedIn(

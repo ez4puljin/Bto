@@ -24,7 +24,7 @@ import { formatTugrik } from '@/lib/money';
 import { usePrintFormat } from '@/lib/print-format';
 import type { SalesStage } from './pipelines-api';
 import { printOrders } from './print-jobs';
-import { isVatSale, printsOnArrival } from './stage-moves';
+import { isVatSale, type MovingOrder, printsOnArrival } from './stage-moves';
 import { type MovedOrder, type Mover, unsold } from './use-mover';
 
 /**
@@ -173,14 +173,14 @@ export function SellDialog({
   onClose,
 }: {
   /**
-   * The orders and the SALE or TRANSFER stage they go to; null: nothing is asked. `hidden`: how
-   * many more go with them that this screen does not show (a batch under a filter).
+   * The orders and the SALE or TRANSFER stage they go to; null: nothing is asked. `rest`: those
+   * that go with them without being on the screen (a batch under a filter).
    */
   asked: {
     orders: readonly MovedOrder[];
     to: SalesStage;
     staying?: number;
-    hidden?: number;
+    rest?: readonly MovingOrder[];
   } | null;
   pending: boolean;
   problem: ProblemDetails | null;
@@ -194,7 +194,7 @@ export function SellDialog({
   if (asked && asked !== shown) setShown(asked);
   const orders = unsold(shown?.orders ?? []);
   const [first] = orders;
-  const hidden = shown?.hidden ?? 0;
+  const hidden = unsold(shown?.rest ?? []).length;
   const count = orders.length + hidden;
   const total = orders.reduce((sum, order) => sum.plus(order.amount ?? 0), new Decimal(0));
   const prints = shown !== null && printsOnArrival(shown.to);

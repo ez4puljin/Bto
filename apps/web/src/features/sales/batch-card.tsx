@@ -52,13 +52,13 @@ const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"
  * over all of them and the total. It goes to the next stage with the button at its foot
  * (ADR-0404), or is dragged or moved through its menu, as one; the menu also prints the A4 sheets,
  * adds orders of the stage, and dissolves it. Under a filter it lists the orders found and says how
- * many others go with them.
+ * many others go with them; how far it is stays told by all of them.
  */
 export function BatchCard({
   id,
   kind,
   cards,
-  hidden,
+  rest,
   stage,
   next,
   targets,
@@ -79,8 +79,8 @@ export function BatchCard({
   kind: PipelineKind;
   /** Those of its orders the board shows. */
   cards: OrderCard[];
-  /** How many more it holds. */
-  hidden: number;
+  /** Its other orders (`hiddenOrders`). */
+  rest: OrderCard['batchRest'];
   /** The stage it stands on. */
   stage: SalesStage;
   /** The stage after its own; the two VAT ones side by side; empty where it may not go on. */
@@ -107,7 +107,8 @@ export function BatchCard({
     (sum, card) => (card.total === null ? sum : sum.plus(card.total)),
     new Decimal(0),
   );
-  const parts = warehouseProgress(cards);
+  const whole = [...cards, ...rest];
+  const parts = warehouseProgress(whole);
   return (
     <article
       draggable={targets.length > 0 && !moving}
@@ -130,7 +131,7 @@ export function BatchCard({
           <Layers className="size-4 shrink-0 text-primary" aria-hidden />
           <span className="font-semibold">{title}</span>
           <span className="truncate text-xs text-muted-foreground">
-            {t('sales.batch.orders', { count: cards.length + hidden })}
+            {t('sales.batch.orders', { count: whole.length })}
           </span>
         </div>
         <DropdownMenu modal={false}>
@@ -243,9 +244,9 @@ export function BatchCard({
             </p>
           </li>
         ))}
-        {hidden > 0 ? (
+        {rest.length > 0 ? (
           <li className="px-2 py-1 text-xs text-muted-foreground">
-            {t('sales.batch.hidden', { count: hidden })}
+            {t('sales.batch.hidden', { count: rest.length })}
           </li>
         ) : null}
       </ul>
@@ -295,7 +296,7 @@ export function BatchCard({
         </ul>
       ) : null}
       {/* Not the batch's total while some of its orders are not shown. */}
-      {total.gt(0) && hidden === 0 ? (
+      {total.gt(0) && rest.length === 0 ? (
         <div className="mt-2 flex items-center justify-between text-xs">
           <span className="text-muted-foreground">{t('sales.boards.card.total')}</span>
           <span className="font-mono text-sm font-semibold">{formatTugrik(total.toFixed(0))}</span>
@@ -305,7 +306,7 @@ export function BatchCard({
       <NextStageButtons
         className="mt-2"
         name={title}
-        orders={cards}
+        orders={whole}
         from={stage}
         stages={next.filter((entry) => !asksOrganization(entry))}
         disabled={moving}
@@ -486,7 +487,7 @@ export function BatchMoveDialogs({ mover }: { mover: BatchMover }) {
         onConfirm={() => mover.confirm()}
         onClose={() => mover.cancel()}
       >
-        <HiddenOrders count={pending?.hidden ?? 0} />
+        <HiddenOrders count={pending?.rest.length ?? 0} />
         <FormField label={t('sales.order.cancelReason')} htmlFor="batch-cancel-reason">
           <Textarea
             id="batch-cancel-reason"

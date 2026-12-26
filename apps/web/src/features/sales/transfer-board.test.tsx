@@ -56,9 +56,32 @@ const BOARD = columns({
   1: [ordered(12, { createdByName: 'Болормаа', customerOverdue: DEBT }), ordered(11)],
 });
 
-async function openBoard(extra: Routes = {}, search = '') {
+/** A warehouse's part of an order. */
+const part = (warehouseId: number, warehouseName: string, status: 'OPEN' | 'DONE') => ({
+  warehouseId,
+  warehouseName,
+  status,
+  pickerName: null,
+});
+const BATCH: Schemas['SalesBatch'] = {
+  id: 77,
+  pipelineId: 11,
+  pipelineName: null,
+  stageId: 3,
+  stageName: null,
+  createdByName: null,
+  createdAt: '2026-12-26T06:00:00Z',
+  dissolvedAt: null,
+  orders: [],
+  warehouses: [],
+};
+const BATCH_NAME = batchTexts.title.replace('{{id}}', '77');
+const nextOfBatch = (stageName: string) =>
+  boards.next.label.replace('{{stage}}', stageName).replace('{{name}}', BATCH_NAME);
+
+async function openBoard(extra: Routes = {}, search = '', me = OFFICE_ME) {
   const fetchMock = signedIn(
-    OFFICE_ME,
+    me,
     boardRoutes({
       'GET /api/v1/sales-boards': () =>
         json([
@@ -170,36 +193,19 @@ describe('a transfer board (owner 2026-12-26)', () => {
 
   it('tells how many orders of a batch go along unseen', async () => {
     const printer = stubPrinter();
+    const packed = { status: 'PACKED' as const, picks: [part(1, 'Төв агуулах', 'DONE')] };
     const cards = [31, 33].map((id) =>
-      ordered(id, {
-        status: 'PACKED',
-        batchId: 77,
-        batchOrders: 5,
-        picks: [{ warehouseId: 1, warehouseName: 'Төв агуулах', status: 'DONE', pickerName: null }],
-      }),
+      ordered(id, { ...packed, batchId: 77, batchRest: [packed, packed, packed] }),
     );
-    const batch: Schemas['SalesBatch'] = {
-      id: 77,
-      pipelineId: 11,
-      pipelineName: null,
-      stageId: 3,
-      stageName: null,
-      createdByName: null,
-      createdAt: '2026-12-26T06:00:00Z',
-      dissolvedAt: null,
-      orders: [],
-      warehouses: [],
-    };
     const { fetchMock, user } = await openBoard(
       {
         'GET /api/v1/sales-pipelines/11/cards': () => json(columns({ 2: cards })),
         'POST /api/v1/sales-batches/77/move': () =>
-          json({ batch, print: ['DELIVERY_NOTE'], orderIds: [31, 32, 33, 34, 35] }),
+          json({ batch: BATCH, print: ['DELIVERY_NOTE'], orderIds: [31, 32, 33, 34, 35] }),
       },
       '&a=8',
     );
-    const name = batchTexts.title.replace('{{id}}', '77');
-    const shown = screen.getByRole('article', { name });
+    const shown = screen.getByRole('article', { name: BATCH_NAME });
     const all = batchTexts.orders.replace('{{count}}', '5');
     expect(within(shown).getByText(all)).toBeInTheDocument();
     expect(
@@ -208,11 +214,7 @@ describe('a transfer board (owner 2026-12-26)', () => {
     // The two orders' sum is not the batch's.
     expect(shown).not.toHaveTextContent('20,000₮');
     await user.click(
-      within(shown).getByRole('button', {
-        name: boards.next.label
-          .replace('{{stage}}', 'Хөдөлгөөний баримт')
-          .replace('{{name}}', name),
-      }),
+      within(shown).getByRole('button', { name: nextOfBatch('Хөдөлгөөний баримт') }),
     );
     const asked = await screen.findByRole('dialog', { name: boards.sell.TRANSFER.title });
     expect(within(asked).getByText(work.count.replace('{{count}}', '5'))).toBeInTheDocument();
@@ -229,4 +231,72 @@ describe('a transfer board (owner 2026-12-26)', () => {
     await waitFor(() => expect(printer.printed).toHaveLength(1));
     printer.restore();
   });
+
+  it('tells how far the whole batch is, whoever is chosen', async () => {
+    const theirs = ordered(31, {
+      status: 'PACKED',
+      batchId: 77,
+      picks: [part(1, 'Төв агуулах', 'DONE')],
+      batchRest: [
+        {
+          status: 'PICKING',
+          picks: [part(1, 'Төв агуулах', 'OPEN'), part(2, 'Архины агуулах', 'OPEN')],
+        },
+      ],
+    });
+    await openBoard(
+      { 'GET /api/v1/sales-pipelines/11/cards': () => json(columns({ 2: [theirs] })) },
+      '&a=8',
+      { ...OFFICE_ME, permissions: [...OFFICE_ME.permissions, 'sales.orders.pick'] },
+    );
+    const shown = within(screen.getByRole('article', { name: BATCH_NAME }));
+    const warehouse = (name: string) => shown.getByText(name).closest('li');
+    expect(warehouse('Төв агуулах')).toHaveTextContent(mn.sales.pick.card.PICKING);
+    expect(warehouse('Архины агуулах')).toHaveTextContent(mn.sales.pick.card.OPEN);
+    // There are counts to confirm, and the goods wait for them.
+    expect(
+      shown.getByRole('button', { name: `${batchTexts.edit.open}: ${BATCH_NAME}` }),
+    ).toBeInTheDocument();
+    const waits = boards.next.waits.replace('{{names}}', 'Төв агуулах, Архины агуулах');
+    expect(
+      shown.getByRole('button', { name: `${nextOfBatch('Хөдөлгөөний баримт')}. ${waits}` }),
+    ).toBeDisabled();
+  });
+
+  it.each(['OPEN', 'DONE'] as const)(
+    'takes a batch back only when nothing confirmed would open: an unseen part %s',
+    async (status) => {
+      const picking: Schemas['SalesPipeline'] = {
+        ...HALLS,
+        stages: HALLS.stages.map((entry) =>
+          entry.id === 1 ? { ...entry, action: 'PICK' } : entry,
+        ),
+      };
+      const theirs = ordered(31, {
+        status: 'PICKING',
+        batchId: 77,
+        picks: [part(1, 'Төв агуулах', 'OPEN')],
+        batchRest: [{ status: 'PICKING', picks: [part(1, 'Төв агуулах', status)] }],
+      });
+      const { user } = await openBoard(
+        {
+          'GET /api/v1/sales-pipelines/11': () => json(picking),
+          'GET /api/v1/sales-pipelines/11/cards': () => json(columns({ 1: [theirs] })),
+          'POST /api/v1/sales-batches/77/move': () =>
+            json({ batch: BATCH, print: [], orderIds: [31, 32] }),
+        },
+        '&a=8',
+      );
+      await user.click(screen.getByRole('button', { name: nextOfBatch('Бэлдсэн захиалга') }));
+      await screen.findByText(
+        batchTexts.moved
+          .replace('{{id}}', '77')
+          .replace('{{count}}', '2')
+          .replace('{{stage}}', 'Бэлдсэн захиалга'),
+      );
+      expect(screen.queryAllByRole('button', { name: boards.takeBack })).toHaveLength(
+        status === 'OPEN' ? 1 : 0,
+      );
+    },
+  );
 });
