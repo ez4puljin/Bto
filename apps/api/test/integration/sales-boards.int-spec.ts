@@ -1218,6 +1218,29 @@ describe('sales boards', () => {
     await orders.cancel(draft.id, 'Тест').expect(200);
   });
 
+  it('counts the unfinished orders of each board for whoever sees it (ADR-0404)', async () => {
+    const openIn = async (token: string) => {
+      const counts = (
+        await http().get('/api/v1/sales-boards/counts').set(bearer(token)).expect(200)
+      ).body as { pipelineId: number; open: number }[];
+      return counts.find((entry) => entry.pipelineId === pipeline.id)?.open ?? 0;
+    };
+    const before = await openIn(admin);
+    const orders = salesApi(app, office);
+    const order = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(water), qty: '1' }], { pipelineId: pipeline.id }),
+    );
+    expect(await openIn(admin)).toBe(before + 1);
+    // Reserved, it is still unfinished; cancelled, it no longer is.
+    await api(admin).move(order.id, stage('Нярав Хяналт').id).expect(200);
+    expect(await openIn(admin)).toBe(before + 1);
+    // A reader without the overview's right has the numbers too.
+    expect(await openIn(office)).toBeGreaterThan(0);
+    await orders.cancel(order.id, 'Тест').expect(200);
+    expect(await openIn(admin)).toBe(before);
+    await http().get('/api/v1/sales-boards/counts').expect(401);
+  });
+
   it('gives the lead the preparation numbers of every board (ADR-0388)', async () => {
     interface OverviewJson {
       pipelines: {

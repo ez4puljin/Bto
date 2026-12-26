@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OrderStatus, PipelineKind } from '@tugeel/shared/sales';
 import { businessDate } from '@tugeel/shared/time';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
@@ -43,6 +43,12 @@ export interface OverviewOrderRow {
   parts: PickPart[];
 }
 
+/** How many orders of a board are not sold, moved or cancelled yet. */
+export interface PipelineCount {
+  pipelineId: number;
+  open: number;
+}
+
 export interface OverviewView {
   pipelines: OverviewPipeline[];
   next: OverviewOrderRow[];
@@ -64,6 +70,33 @@ export class SalesBoardOverviewService {
     private readonly org: OrgService,
     private readonly customers: CustomersService,
   ) {}
+
+  /**
+   * The number beside each board's name (ADR-0404), for every reader of orders: one short grouped
+   * query over the unfinished orders they see. A board without any is left out.
+   */
+  async counts(ctx: AuthContext): Promise<PipelineCount[]> {
+    const access = await this.access.load(ctx);
+    const ids = access.pipelines
+      .filter((pipeline) => pipeline.archivedAt === null && access.pipelineRights(pipeline).view)
+      .map((pipeline) => pipeline.id);
+    if (ids.length === 0) return [];
+    const rows = await this.db
+      .select({ pipelineId: salesOrders.pipelineId, open: sql<number>`count(*)::int` })
+      .from(salesOrders)
+      .where(
+        and(
+          inArray(salesOrders.status, [...OVERVIEW_STATUSES]),
+          isNull(salesOrders.archivedAt),
+          idIn(salesOrders.pipelineId, ids),
+          access.visibleSql(),
+        ),
+      )
+      .groupBy(salesOrders.pipelineId);
+    return rows.flatMap(({ pipelineId, open }) =>
+      pipelineId === null ? [] : [{ pipelineId, open }],
+    );
+  }
 
   async overview(ctx: AuthContext): Promise<OverviewView> {
     const access = await this.access.load(ctx);

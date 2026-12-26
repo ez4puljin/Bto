@@ -18,7 +18,11 @@ import {
   SalesBoardTreeQueryDto,
   SalesCreatedDto,
 } from '../dto/sales-boards.dto';
-import { SalesBoardOverviewDto, SalesOverviewOrderDto } from '../dto/sales-board-overview.dto';
+import {
+  SalesBoardOverviewDto,
+  SalesOverviewOrderDto,
+  SalesPipelineCountDto,
+} from '../dto/sales-board-overview.dto';
 import { READ } from '../services/sales-access.service';
 import {
   type OverviewOrderRow,
@@ -37,6 +41,14 @@ export class SalesBoardsController {
     private readonly boards: SalesBoardsService,
     private readonly overviews: SalesBoardOverviewService,
   ) {}
+
+  /** The unfinished orders of every pipeline the caller sees: the number beside its name (ADR-0404). */
+  @Get('counts')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: [SalesPipelineCountDto] })
+  async counts(@CurrentUser() ctx: AuthContext): Promise<SalesPipelineCountDto[]> {
+    return this.overviews.counts(ctx);
+  }
 
   /** The preparation overview of every board the caller sees (ADR-0388). */
   @Get('overview')

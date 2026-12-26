@@ -8,9 +8,10 @@ import {
 } from '@tanstack/react-query';
 import { type components, idempotencyKey } from '@tugeel/api-client';
 import type { CardSort, OrderChannel, PrintKind } from '@tugeel/shared/sales';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useApiClient } from '@/app/api-client-context';
 import { ATTENTION_KEY } from '@/features/home/api';
+import type { ApiClient } from '@/lib/api';
 import { unwrap } from '@/lib/problem';
 import { type PrintFormat, printFormatParam } from '@/lib/print-format';
 import { randomUuid } from '@/lib/uuid';
@@ -57,6 +58,7 @@ export const SALES_KEYS = {
   boards: ['sales', 'boards'] as const,
   /** «Бэлтгэлийн хяналт» (ADR-0388); under `all`, so a move or a pick reads it again. */
   overview: ['sales', 'overview'] as const,
+  counts: ['sales', 'counts'] as const,
   pipelines: ['sales', 'pipelines'] as const,
   pipeline: (id: number) => ['sales', 'pipelines', id] as const,
   cards: (id: number, filters: FilterQuery) =>
@@ -83,19 +85,55 @@ export function useBoardTree(archived = false) {
   });
 }
 
+const pipelineQuery = (api: ApiClient, id: number) => ({
+  queryKey: SALES_KEYS.pipeline(id),
+  queryFn: async ({ signal }: { signal: AbortSignal }) =>
+    unwrap(await api.GET('/api/v1/sales-pipelines/{id}', { params: { path: { id } }, signal })),
+});
+
+const cardsQuery = (api: ApiClient, id: number, filters: FilterQuery) => ({
+  queryKey: SALES_KEYS.cards(id, filters),
+  queryFn: async ({ signal }: { signal: AbortSignal }) =>
+    unwrap(
+      await api.GET('/api/v1/sales-pipelines/{id}/cards', {
+        params: { path: { id }, query: filters },
+        signal,
+      }),
+    ),
+});
+
 export function usePipeline(id: number | null) {
   const api = useApiClient();
-  return useQuery({
-    queryKey: SALES_KEYS.pipeline(id ?? 0),
-    enabled: id !== null,
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET('/api/v1/sales-pipelines/{id}', {
-          params: { path: { id: id ?? 0 } },
-          signal,
-        }),
-      ),
+  return useQuery({ ...pipelineQuery(api, id ?? 0), enabled: id !== null });
+}
+
+/**
+ * How many orders of each pipeline are not finished (ADR-0404), read again every 30 s: the board
+ * where something came in shows it without being opened.
+ */
+export function usePipelineCounts(): ReadonlyMap<number, number> {
+  const api = useApiClient();
+  const { data } = useQuery({
+    queryKey: SALES_KEYS.counts,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/sales-boards/counts', { signal })),
   });
+  return useMemo(
+    () => new Map((data ?? []).map((entry) => [entry.pipelineId, entry.open] as const)),
+    [data],
+  );
+}
+
+/** Reads a pipeline and its cards ahead, as the pointer reaches its name: the press shows them. */
+export function usePrefetchPipeline(filters: FilterQuery) {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return (id: number) => {
+    const staleTime = 10_000;
+    void queryClient.prefetchQuery({ ...pipelineQuery(api, id), staleTime });
+    void queryClient.prefetchQuery({ ...cardsQuery(api, id, filters), staleTime });
+  };
 }
 
 /**
@@ -107,11 +145,7 @@ export function useMovementStages(pipelineIds: readonly (number | null)[]) {
   const api = useApiClient();
   const ids = [...new Set(pipelineIds.filter((id): id is number => id !== null))];
   return useQueries({
-    queries: ids.map((id) => ({
-      queryKey: SALES_KEYS.pipeline(id),
-      queryFn: async ({ signal }: { signal: AbortSignal }) =>
-        unwrap(await api.GET('/api/v1/sales-pipelines/{id}', { params: { path: { id } }, signal })),
-    })),
+    queries: ids.map((id) => pipelineQuery(api, id)),
     combine: (results) => ({
       isPending: results.some((result) => result.isPending && !result.isError),
       stageIds: new Set(
@@ -131,18 +165,12 @@ export function useMovementStages(pipelineIds: readonly (number | null)[]) {
 export function useStageCards(id: number | null, filters: FilterQuery) {
   const api = useApiClient();
   return useQuery({
-    queryKey: SALES_KEYS.cards(id ?? 0, filters),
+    ...cardsQuery(api, id ?? 0, filters),
     enabled: id !== null,
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
-    placeholderData: keepPreviousData,
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET('/api/v1/sales-pipelines/{id}/cards', {
-          params: { path: { id: id ?? 0 }, query: filters },
-          signal,
-        }),
-      ),
+    // While a filter changes the cards stand; another pipeline's would empty every column.
+    placeholderData: (previous, query) => (query?.queryKey[2] === id ? previous : undefined),
   });
 }
 

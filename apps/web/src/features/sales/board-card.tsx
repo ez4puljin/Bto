@@ -209,7 +209,7 @@ export function BoardCard({
         ) : null}
       </div>
       {/* A draft has no money: how it is paid and its products stand beside its status. */}
-      <div className="mt-1 flex flex-wrap items-center gap-1 *:data-[slot=badge]:h-5">
+      <div className="mt-1 flex flex-wrap items-center gap-1 *:data-[slot=badge]:h-5 *:data-[slot=badge]:px-1.5">
         <OrderStatusBadge status={card.status} />
         {card.status !== 'DRAFT' || card.stock !== 'NONE' ? (
           <StockLabel stock={card.stock} />
@@ -397,7 +397,11 @@ function PickParts({ picks }: { picks: OrderCard['picks'] }) {
     <section className="mt-1 text-xs" aria-label={t('sales.pick.cardParts')}>
       <button
         type="button"
-        className="-mx-1 flex w-[calc(100%+0.5rem)] flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md px-1 py-0.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          '-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-x-1.5 gap-y-0.5 rounded-md px-1 py-0.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+          // Two stay on one line, a long name cut; from the third on they wrap, whole.
+          picks.length > 2 && 'flex-wrap',
+        )}
         aria-expanded={open}
         title={`${progress}. ${t(open ? 'sales.pick.cardCollapse' : 'sales.pick.cardExpand')}`}
         onClick={() => setOpen((shown) => !shown)}
@@ -405,7 +409,11 @@ function PickParts({ picks }: { picks: OrderCard['picks'] }) {
         {picks.map((part) => {
           const tone = PICK_TONES[part.status];
           return (
-            <span key={part.warehouseId} className="inline-flex max-w-full items-center gap-1">
+            <span
+              key={part.warehouseId}
+              className="inline-flex max-w-full min-w-0 items-center gap-1"
+              title={part.warehouseName}
+            >
               <span className={cn('size-2 shrink-0 rounded-full', tone.dot)} aria-hidden />
               <span className={cn('truncate', tone.text)}>{part.warehouseName}</span>
               <span className="sr-only">{t(`sales.pick.card.${part.status}`)}</span>
@@ -528,7 +536,7 @@ function CardMoney({ card, lines }: { card: OrderCard; lines: string }) {
           ) : null}
         </dl>
       ) : null}
-      <div className="flex items-center gap-1.5 *:data-[slot=badge]:h-5">
+      <div className="flex items-center gap-1.5 *:data-[slot=badge]:h-5 *:data-[slot=badge]:px-1.5">
         <PaymentLabel method={card.paymentMethod} />
         <span className="min-w-0 truncate text-muted-foreground">{lines}</span>
         <span className="sr-only">{t('sales.boards.card.total')}</span>

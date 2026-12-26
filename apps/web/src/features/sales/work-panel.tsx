@@ -3,19 +3,23 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { PipelineCount } from './pipeline-count';
 import type { SalesBoard } from './pipelines-api';
 import { pipelinesByKind } from './pipeline-kinds';
 
 /**
- * The left panel of the warehouse sales page (ADR-0057 #7): the boards, each folding out into the
- * pipelines the user sees, the current one marked. The board holding the current pipeline starts
- * open. Inside a board the pipelines stand in two groups, «Борлуулалтын самбар» (sales) and
- * «Хөдөлгөөний самбар» (transfers to the halls). Whoever may see the overview (ADR-0388) has it
- * above the boards. Wide screens only; phones choose in the header.
+ * The left panel of the warehouse sales page (ADR-0057 #7): the boards, each with the pipelines
+ * the user sees and how many of their orders are not finished (ADR-0404), the current one marked.
+ * Every board stands open until it is folded, so any pipeline is one press away. Inside a board
+ * the pipelines stand in two groups, «Борлуулалтын самбар» (sales) and «Хөдөлгөөний самбар»
+ * (transfers to the halls). Whoever may see the overview (ADR-0388) has it above the boards. Wide
+ * screens only; the others choose in the header.
  */
 export function WorkPanel({
   boards,
   pipelineId,
+  counts,
+  onNear,
   onChoose,
   onHide,
   onOverview,
@@ -23,6 +27,9 @@ export function WorkPanel({
 }: {
   boards: readonly SalesBoard[];
   pipelineId: number | null;
+  counts: ReadonlyMap<number, number>;
+  /** The pointer has reached a pipeline: it is read ahead. */
+  onNear: (pipelineId: number) => void;
   onChoose: (pipelineId: number) => void;
   onHide: () => void;
   /** Opens «Бэлтгэлийн хяналт»; undefined for a user without its right. */
@@ -30,13 +37,9 @@ export function WorkPanel({
   className?: string;
 }) {
   const { t } = useTranslation();
-  const [toggled, setToggled] = useState<ReadonlySet<number>>(new Set());
-  const holding = boards.find((board) =>
-    board.pipelines.some((pipeline) => pipeline.id === pipelineId),
-  )?.id;
-  const isOpen = (id: number) => (id === holding) !== toggled.has(id);
+  const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
   const toggle = (id: number) =>
-    setToggled((current) => {
+    setFolded((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -72,7 +75,7 @@ export function WorkPanel({
       ) : null}
       <ul className="flex flex-col gap-0.5">
         {boards.map((board) => {
-          const open = isOpen(board.id);
+          const open = !folded.has(board.id);
           return (
             <li key={board.id}>
               <button
@@ -102,13 +105,17 @@ export function WorkPanel({
                               <button
                                 type="button"
                                 aria-current={current ? 'page' : undefined}
+                                title={pipeline.name}
                                 className={cn(
-                                  'w-full truncate rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent',
+                                  'flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent touch:min-h-11',
                                   current && 'bg-secondary font-medium text-secondary-foreground',
                                 )}
+                                onPointerEnter={() => onNear(pipeline.id)}
+                                onFocus={() => onNear(pipeline.id)}
                                 onClick={() => onChoose(pipeline.id)}
                               >
-                                {pipeline.name}
+                                <span className="min-w-0 flex-1 truncate">{pipeline.name}</span>
+                                <PipelineCount count={counts.get(pipeline.id) ?? 0} />
                               </button>
                             </li>
                           );

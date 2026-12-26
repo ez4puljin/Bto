@@ -8,27 +8,16 @@ export type WorkView = (typeof WORK_VIEWS)[number];
 export interface WorkPrefs {
   pipelineId: number | null;
   view: WorkView;
+  /**
+   * The list of boards on the left. Folded until the user opens it (ADR-0404): the pipelines are
+   * tabs on top then, and its width is one more column of cards.
+   */
   panelOpen: boolean;
 }
 
-/** What the browser keeps: the panel stays `null` until the user opens or closes it. */
-interface Stored extends Omit<WorkPrefs, 'panelOpen'> {
-  panelOpen: boolean | null;
-}
+const DEFAULTS: WorkPrefs = { pipelineId: null, view: 'BOARD', panelOpen: false };
 
-const DEFAULTS: Stored = { pipelineId: null, view: 'BOARD', panelOpen: null };
-
-/**
- * The folding panel of a user who never chose (ADR-0066): open from 1900px, a full-HD window; a
- * laptop gives its width to the board's columns. Open where the width cannot be asked (tests).
- */
-function widePanel(): boolean {
-  return typeof window.matchMedia === 'function'
-    ? window.matchMedia('(min-width: 1900px)').matches
-    : true;
-}
-
-function read(key: string): Stored {
+function read(key: string): WorkPrefs {
   try {
     const text = window.localStorage.getItem(key);
     if (text === null) return DEFAULTS;
@@ -36,7 +25,7 @@ function read(key: string): Stored {
     return {
       pipelineId: typeof value.pipelineId === 'number' ? value.pipelineId : null,
       view: WORK_VIEWS.find((view) => view === value.view) ?? 'BOARD',
-      panelOpen: typeof value.panelOpen === 'boolean' ? value.panelOpen : null,
+      panelOpen: value.panelOpen === true,
     };
   } catch {
     // Storage blocked or not JSON: the defaults.
@@ -44,7 +33,7 @@ function read(key: string): Stored {
   }
 }
 
-function write(key: string, prefs: Stored): void {
+function write(key: string, prefs: WorkPrefs): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(prefs));
   } catch {
@@ -58,10 +47,8 @@ export function useWorkPrefs() {
   const userId = auth.status === 'authenticated' ? auth.me.id : 0;
   const key = `tugeel.salesWork.v1:${userId}`;
   const stored = useMemo(() => read(key), [key]);
-  const [wide] = useState(widePanel);
-  const [chosen, setChosen] = useState<{ key: string; prefs: Stored } | null>(null);
-  const current = chosen?.key === key ? chosen.prefs : stored;
-  const prefs: WorkPrefs = { ...current, panelOpen: current.panelOpen ?? wide };
+  const [chosen, setChosen] = useState<{ key: string; prefs: WorkPrefs } | null>(null);
+  const prefs = chosen?.key === key ? chosen.prefs : stored;
   const update = useCallback(
     (patch: Partial<WorkPrefs>) => {
       setChosen((previous) => {
