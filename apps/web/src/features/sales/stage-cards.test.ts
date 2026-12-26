@@ -71,4 +71,14 @@ describe('compareCards: a column’s own order, as the server gives it', () => {
   ])('%s', (sort, ids) => {
     expect([...cards].sort(compareCards(sort)).map((card) => card.id)).toEqual(ids);
   });
+
+  it('puts the urgent first in every sort, until they are sold (ADR-0409)', () => {
+    const marked = [
+      cardOf(1, { status: 'CONFIRMED', urgent: true }),
+      cardOf(2, { status: 'INVOICED', urgent: true }),
+      cardOf(3, { status: 'CONFIRMED' }),
+    ];
+    const ids = [...marked].sort(compareCards('NEWEST')).map((card) => card.id);
+    expect(ids).toEqual([1, 3, 2]);
+  });
 });

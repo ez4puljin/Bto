@@ -472,4 +472,77 @@ describe('cards advancing by themselves', () => {
     expect(await printed(admin, [id])).toEqual([id]);
     expect((await detail(id)).status).toBe('PICKING');
   });
+
+  it('puts an urgent order first, then the soonest promised, for the board and the keepers (ADR-0409)', async () => {
+    interface PriorityJson {
+      id: number;
+      urgent: boolean;
+      promisedAt: string | null;
+      late: boolean;
+    }
+    const priority = (token: string, id: number, urgent: boolean, promisedAt: string | null) =>
+      http()
+        .patch(`/api/v1/sales-orders/${id}/priority`)
+        .set(bearer(token))
+        .send({ urgent, promisedAt });
+    const hours = (count: number) => new Date(Date.now() + count * 3_600_000).toISOString();
+    const [plain, promised, sooner, urgent] = [
+      await confirmed([[cola, '1']]),
+      await confirmed([[cola, '1']]),
+      await confirmed([[cola, '1']]),
+      await confirmed([[cola, '1']]),
+    ];
+    const ids = [plain, promised, sooner, urgent];
+    const mine = <T extends { id: number }>(rows: T[]) =>
+      rows.filter((row) => ids.includes(row.id));
+    const column = async () => {
+      const columns = (
+        await http()
+          .get(`/api/v1/sales-pipelines/${pipeline.id}/cards`)
+          .set(bearer(admin))
+          .expect(200)
+      ).body as { stageId: number; cards: PriorityJson[] }[];
+      return mine(columns.find((entry) => entry.stageId === stage('Нөөцлөх').id)?.cards ?? []);
+    };
+    const keeperList = async () => {
+      const rows = (await http().get('/api/v1/sales-picks').set(bearer(keeperA)).expect(200))
+        .body as { orderId: number }[];
+      return rows.map((row) => row.orderId).filter((id) => ids.includes(id));
+    };
+
+    // The lead and the office may, a keeper may not; nor an hour already past or a year ahead.
+    await priority(keeperA, urgent, true, null).expect(403);
+    await priority(lead, promised, false, hours(-1)).expect(422);
+    await priority(lead, promised, false, hours(24 * 90)).expect(422);
+    const { updatedAt } = (await detail(urgent)) as DetailJson & { updatedAt: string };
+    await priority(lead, urgent, true, null).expect(200);
+    await priority(lead, promised, false, hours(5)).expect(200);
+    const answer = (await priority(admin, sooner, false, hours(2)).expect(200))
+      .body as PriorityJson & { changes: { fields: { field: string; before: string | null }[] }[] };
+    expect(answer.promisedAt).not.toBeNull();
+    expect(answer.changes.at(-1)?.fields).toMatchObject([{ field: 'promisedAt', before: null }]);
+    // Nobody's open edit is refused for it.
+    expect(await detail(urgent)).toMatchObject({ urgent: true, updatedAt });
+
+    expect(await keeperList()).toEqual([urgent, sooner, promised, plain]);
+    const cards = await column();
+    expect(cards[0]).toMatchObject({ id: urgent, urgent: true, late: false });
+
+    // The promised hour passed: late.
+    await sql.query(
+      "UPDATE sales_orders SET promised_at = now() - interval '1 minute' WHERE id = $1",
+      [promised],
+    );
+    expect((await column()).find((card) => card.id === promised)).toMatchObject({ late: true });
+    // The mark comes off without touching the passed promise.
+    const { promisedAt } = (await detail(promised)) as DetailJson & PriorityJson;
+    await priority(lead, promised, true, promisedAt).expect(200);
+    await priority(lead, promised, false, null).expect(200);
+    await priority(lead, urgent, false, null).expect(200);
+    expect((await keeperList())[0]).toBe(sooner);
+
+    // A cancelled order has no place in the work any more.
+    await salesApi(app, admin).cancel(plain, 'Тест').expect(200);
+    await priority(lead, plain, true, null).expect(409);
+  });
 });

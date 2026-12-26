@@ -102,6 +102,8 @@ export interface BatchWork {
   mine: boolean;
   orders: number;
   products: number;
+  /** One of its orders is urgent (ADR-0409): it goes first. */
+  urgent: boolean;
   stageName: string | null;
 }
 
@@ -401,6 +403,7 @@ export class SalesBatchesService {
         status: salesOrderPicks.status,
         pickerId: salesOrderPicks.pickerId,
         doneAt: salesOrderPicks.doneAt,
+        urgent: salesOrders.urgent,
       })
       .from(salesOrderPicks)
       .innerJoin(salesOrders, eq(salesOrders.id, salesOrderPicks.orderId))
@@ -477,10 +480,11 @@ export class SalesBatchesService {
         mine: group.some((row) => row.status === 'PICKING' && row.pickerId === ctx.userId),
         orders: new Set(group.map((row) => row.orderId)).size,
         products: products.size,
+        urgent: group.some((row) => row.urgent),
         stageName: first.stageId === null ? null : (stageNames.get(first.stageId) ?? null),
       });
     }
-    return result;
+    return [...result.filter((row) => row.urgent), ...result.filter((row) => !row.urgent)];
   }
 
   /**

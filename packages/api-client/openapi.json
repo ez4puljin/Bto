@@ -33368,6 +33368,62 @@
         ]
       }
     },
+    "/api/v1/sales-orders/{id}/priority": {
+      "patch": {
+        "operationId": "SalesOrders_setPriority",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderPriorityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The order's place in the work (ADR-0409): urgent, and the promised time. For the lead, the\noffice and who may move any card, while the order is still prepared.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-orders/{id}/lines": {
       "patch": {
         "operationId": "SalesOrders_editLines",
@@ -107862,6 +107918,16 @@
             "type": "string",
             "format": "date"
           },
+          "urgent": {
+            "type": "boolean",
+            "description": "Prepared before the others (ADR-0409)"
+          },
+          "promisedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the goods were promised (ADR-0409)"
+          },
           "addressId": {
             "type": "number",
             "nullable": true
@@ -108059,6 +108125,8 @@
           "customerOverdue",
           "fulfilment",
           "deliveryDate",
+          "urgent",
+          "promisedAt",
           "addressId",
           "addressText",
           "addressLat",
@@ -108273,6 +108341,25 @@
           "expectedUpdatedAt",
           "customerId",
           "paymentMethod"
+        ]
+      },
+      "SalesOrderPriorityRequest": {
+        "type": "object",
+        "properties": {
+          "urgent": {
+            "type": "boolean",
+            "description": "Prepared before the others"
+          },
+          "promisedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the goods were promised; null takes the promise off"
+          }
+        },
+        "required": [
+          "urgent",
+          "promisedAt"
         ]
       },
       "SalesOrderLineQtyChange": {
@@ -108770,9 +108857,19 @@
             "type": "string",
             "format": "date"
           },
+          "urgent": {
+            "type": "boolean",
+            "description": "Prepared before the others (ADR-0409)"
+          },
+          "promisedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the goods were promised (ADR-0409)"
+          },
           "late": {
             "type": "boolean",
-            "description": "Its delivery day has passed"
+            "description": "Not prepared by when it was due (ADR-0409)"
           },
           "since": {
             "type": "string",
@@ -108795,6 +108892,8 @@
           "stageName",
           "customerName",
           "deliveryDate",
+          "urgent",
+          "promisedAt",
           "late",
           "since",
           "parts"
@@ -108810,7 +108909,7 @@
             }
           },
           "next": {
-            "description": "Prepare these first: soonest delivery day, then the longest wait",
+            "description": "Prepare these first: the urgent, then the soonest due, then the longest wait",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SalesOverviewOrder"
@@ -109450,6 +109549,20 @@
             "type": "string",
             "format": "date"
           },
+          "urgent": {
+            "type": "boolean",
+            "description": "Prepared before the others (ADR-0409)"
+          },
+          "promisedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the goods were promised (ADR-0409)"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Not prepared by when it was due (ADR-0409)"
+          },
           "total": {
             "type": "string",
             "nullable": true
@@ -109554,6 +109667,9 @@
           "fulfilment",
           "paymentMethod",
           "deliveryDate",
+          "urgent",
+          "promisedAt",
+          "late",
           "total",
           "subtotal",
           "discountTotal",
@@ -110765,6 +110881,16 @@
             "type": "number",
             "minimum": 1,
             "description": "The stage chosen in the app (one of GET /sales-rep/context)"
+          },
+          "urgent": {
+            "type": "boolean",
+            "description": "Prepared before the others (ADR-0409)"
+          },
+          "promisedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the goods were promised (ADR-0409)"
           }
         },
         "required": [
@@ -112294,6 +112420,16 @@
             "type": "string",
             "format": "date"
           },
+          "urgent": {
+            "type": "boolean",
+            "description": "Prepared before the others (ADR-0409)"
+          },
+          "promisedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the goods were promised (ADR-0409)"
+          },
           "lines": {
             "type": "number",
             "description": "The order's lines in this warehouse"
@@ -112317,6 +112453,8 @@
           "orderStatus",
           "customerName",
           "deliveryDate",
+          "urgent",
+          "promisedAt",
           "lines",
           "batchId"
         ]
@@ -113027,6 +113165,10 @@
           "products": {
             "type": "number"
           },
+          "urgent": {
+            "type": "boolean",
+            "description": "One of its orders is urgent (ADR-0409)"
+          },
           "stageName": {
             "type": "string",
             "nullable": true
@@ -113040,7 +113182,8 @@
           "pickerNames",
           "mine",
           "orders",
-          "products"
+          "products",
+          "urgent"
         ]
       },
       "SalesBatchCreateRequest": {

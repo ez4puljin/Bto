@@ -2,6 +2,7 @@ import { Decimal } from '@tugeel/shared/money';
 import { isFinished, type PipelineKind, PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
 import { businessDate } from '@tugeel/shared/time';
 import {
+  AlarmClock,
   AlertTriangle,
   ArrowRightLeft,
   Bot,
@@ -37,6 +38,8 @@ import { OrderStatusBadge, PaymentLabel, StockLabel } from './order-badges';
 import { ordererOf } from './orderer';
 import { PICK_TONES } from './pick-tones';
 import type { OrderCard, SalesStage } from './pipelines-api';
+import { promiseText } from './priority';
+import { PriorityMenu, UrgentBadge } from './priority-menu';
 
 const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"]';
 /** The orders whose parts are still worked on; afterwards the card drops them. */
@@ -123,6 +126,8 @@ export function BoardCard({
     card.fulfilment === 'DELIVERY' &&
     card.deliveryDate < businessDate() &&
     !isFinished(card.status);
+  const promised =
+    card.promisedAt !== null && !isFinished(card.status) ? promiseText(card.promisedAt) : null;
   const sent = formatUbMinute(card.createdAt);
   const channel = t(`sales.channels.${card.channel}`);
   const entered = card.createdByName
@@ -224,9 +229,16 @@ export function BoardCard({
             <AlertTriangle className="size-3.5" aria-hidden />
           </span>
         ) : null}
+        {/* Not beside the number: a narrow column would cut its last digits off. */}
+        <PriorityMenu
+          order={card}
+          title={title}
+          className="-my-1 -mr-1 ml-auto shrink-0 touch:-my-3"
+        />
       </div>
       {/* A draft has no money: how it is paid and its products stand beside its status. */}
       <div className="mt-1 flex flex-wrap items-center gap-1 *:data-[slot=badge]:h-5 *:data-[slot=badge]:px-1.5">
+        <UrgentBadge order={card} />
         <OrderStatusBadge status={card.status} />
         {card.status !== 'DRAFT' || card.stock !== 'NONE' ? (
           <StockLabel stock={card.stock} />
@@ -260,17 +272,34 @@ export function BoardCard({
         on a transfer board is its name already.
       */}
       <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-        <span
-          className={cn(
-            'inline-flex shrink-0 items-center gap-1',
-            pastDelivery && 'font-semibold text-warning',
-          )}
-          title={`${t(pastDelivery ? 'sales.boards.card.pastDelivery' : 'sales.order.deliveryDate')}: ${card.deliveryDate}`}
-        >
-          <CalendarDays className="size-3.5" aria-hidden />
-          <span className="sr-only">{t('sales.order.deliveryDate')}</span>
-          {withoutThisYear(card.deliveryDate)}
-        </span>
+        {promised ? (
+          // The promised hour stands for the day (ADR-0409): it says more, on the same line.
+          <span
+            className={cn(
+              'inline-flex shrink-0 items-center gap-1 font-semibold',
+              card.late ? 'text-destructive' : 'text-foreground',
+            )}
+            title={`${t(card.late ? 'sales.priority.late' : 'sales.priority.promised')}: ${promised}`}
+          >
+            <AlarmClock className="size-3.5" aria-hidden />
+            <span className="sr-only">
+              {t(card.late ? 'sales.priority.late' : 'sales.priority.promised')}
+            </span>
+            {promised}
+          </span>
+        ) : (
+          <span
+            className={cn(
+              'inline-flex shrink-0 items-center gap-1',
+              (pastDelivery || card.late) && 'font-semibold text-warning',
+            )}
+            title={`${t(pastDelivery ? 'sales.boards.card.pastDelivery' : 'sales.order.deliveryDate')}: ${card.deliveryDate}${card.late ? `. ${t('sales.priority.lateWaiting')}` : ''}`}
+          >
+            <CalendarDays className="size-3.5" aria-hidden />
+            <span className="sr-only">{t('sales.order.deliveryDate')}</span>
+            {withoutThisYear(card.deliveryDate)}
+          </span>
+        )}
         <span
           className="inline-flex shrink-0 items-center gap-1"
           title={`${t('sales.boards.card.sentTitle')}: ${sent}`}

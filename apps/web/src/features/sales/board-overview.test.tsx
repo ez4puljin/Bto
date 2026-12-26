@@ -2,6 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import mn from '@tugeel/shared/i18n/mn.json';
+import { promiseChoices } from '@tugeel/shared/sales';
+import { businessDate } from '@tugeel/shared/time';
 import { describe, expect, it } from 'vitest';
 import { calls, warehouses } from '@/test/inventory-fixtures';
 import { ADMIN_ME, json, type Me, renderApp, signedIn } from '@/test/render-app';
@@ -78,6 +80,8 @@ const OVERVIEW: Schemas['SalesBoardOverview'] = {
       stageName: 'Бэлдэх захиалга',
       customerName: 'Номин дэлгүүр',
       deliveryDate: '2026-12-22',
+      urgent: false,
+      promisedAt: null,
       late: true,
       since: hoursAgo(30),
       parts: [{ warehouseId: 5, warehouseName: 'Гэрээт', status: 'OPEN', pickerName: null }],
@@ -116,6 +120,37 @@ const routes = {
 };
 
 describe('«Бэлтгэлийн хяналт» (ADR-0388)', () => {
+  it('sets an order urgent and promises an hour from its row (ADR-0409)', async () => {
+    const sent: unknown[] = [];
+    const fetchMock = signedIn(LEAD, {
+      ...routes,
+      'PATCH /api/v1/sales-orders/7/priority': async (request: Request) => {
+        sent.push(await request.json());
+        return json({});
+      },
+    });
+    renderApp('/sales/boards', fetchMock);
+    const user = userEvent.setup();
+    const { priority } = mn.sales;
+    const flag = `${priority.menu}: 20261222_0007`;
+    await user.click(await screen.findByRole('button', { name: flag }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: priority.urgent }));
+    expect(await screen.findByText(priority.saved)).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: flag }));
+    // Tomorrow's hours are offered at any time of the day.
+    await user.click(
+      await screen.findByRole('menuitemcheckbox', { name: priority.choices.TOMORROW_MORNING }),
+    );
+    await waitFor(() => expect(sent).toHaveLength(2));
+    const tomorrow = promiseChoices(businessDate()).find(
+      (choice) => choice.key === 'TOMORROW_MORNING',
+    );
+    expect(sent).toEqual([
+      { urgent: true, promisedAt: null },
+      { urgent: false, promisedAt: tomorrow?.at.toISOString() },
+    ]);
+  });
+
   it('opens first for its holder and leads to a board, narrowed to the slow warehouse', async () => {
     const fetchMock = signedIn(LEAD, routes);
     renderApp('/sales/boards', fetchMock);

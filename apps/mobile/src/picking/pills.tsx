@@ -12,6 +12,12 @@ export function PickStatusPill({ status }: { status: PickStatus }) {
   return <Pill label={t(`mobile.picking.status.${status}`)} tone={PART_TONES[status]} />;
 }
 
+/** The order goes before the others (ADR-0409). */
+export function UrgentPill() {
+  const { t } = useTranslation();
+  return <Pill label={t('sales.priority.urgent')} tone="bad" />;
+}
+
 const LINE_TONES: Record<LineCountState['kind'], Tone> = {
   uncounted: 'neutral',
   out: 'bad',

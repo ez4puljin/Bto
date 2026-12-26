@@ -125,6 +125,23 @@ describe('sending cards on (ADR-0404)', () => {
   });
   afterEach(() => printer.restore());
 
+  it('shows an urgent order, its promised hour and that it is late (ADR-0409)', async () => {
+    await openBoard({
+      cards: columns({
+        1: [
+          { ...ordered(15), urgent: true, promisedAt: '2020-01-02T04:00:00.000Z', late: true },
+          ordered(14),
+        ],
+      }),
+    });
+    const { priority } = mn.sales;
+    const urgent = await screen.findByRole('article', { name: numberOf(15) });
+    expect(within(urgent).getByText(priority.urgent)).toBeVisible();
+    expect(within(urgent).getByTitle(`${priority.late}: 2020-01-02 12:00`)).toBeVisible();
+    const plain = screen.getByRole('article', { name: numberOf(14) });
+    expect(within(plain).queryByText(priority.urgent)).toBeNull();
+  });
+
   it('takes a card to the next stage with one press and prints what the stage prints', async () => {
     let answered = 0;
     const { board, fetchMock, user } = await openBoard({

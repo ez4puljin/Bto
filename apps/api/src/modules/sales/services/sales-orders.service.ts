@@ -15,6 +15,8 @@ import {
   MANAGER_EDITABLE_STATUSES,
   ORDER_LIMITS,
   PARTY_EDIT_STATUSES,
+  PREPARED_FOR_STATUSES,
+  PROMISE_MAX_DAYS,
   type OrderChannel,
   orderHeaderIssues,
   type OrderStatus,
@@ -89,6 +91,19 @@ import { type Placement, SalesPipelinesService } from './sales-pipelines.service
 import { SalesSettingsService } from './sales-settings.service';
 
 type OrderRow = typeof salesOrders.$inferSelect;
+
+/** Any of them orders the work (ADR-0409): the warehouse lead, the office, who moves any card. */
+const PRIORITY_RIGHTS = [
+  'sales.orders.pickLead',
+  'sales.orders.manage',
+  'sales.orders.moveAny',
+] as const;
+
+function assertPromise(at: Date): void {
+  if (at.getTime() > Date.now() + PROMISE_MAX_DAYS * 24 * 3_600_000) {
+    throw invalid('promisedAt', 'max', `at most ${PROMISE_MAX_DAYS} days ahead`);
+  }
+}
 type LineRow = typeof salesOrderLines.$inferSelect;
 
 export interface OrderLineInput {
@@ -113,6 +128,9 @@ export interface OrderInput {
   contactPhone: string | null;
   paymentMethod: PaymentMethod;
   note: string | null;
+  /** Of a new order (ADR-0409); a later save leaves them, `setPriority` changes them. */
+  urgent?: boolean;
+  promisedAt?: Date | null;
   lines: readonly OrderLineInput[];
 }
 
@@ -331,6 +349,8 @@ export class SalesOrdersService implements OnModuleInit {
     },
   ): Promise<number> {
     const header = await this.checkedHeader(tx, input);
+    // One sent late from a phone without the network may name an hour already past.
+    if (input.promisedAt) assertPromise(input.promisedAt);
     const placement = await options.placement();
     const [row] = await tx
       .insert(salesOrders)
@@ -341,6 +361,8 @@ export class SalesOrdersService implements OnModuleInit {
         // An app order names the store's account instead of a staff author (ADR-0079 #5).
         customerUserId: ctx.kind === 'CUSTOMER' ? ctx.customerUserId : null,
         autoReason: options.autoReason ?? null,
+        urgent: input.urgent ?? false,
+        promisedAt: input.promisedAt ?? null,
         ...(placement
           ? {
               pipelineId: placement.pipelineId,
@@ -377,6 +399,8 @@ export class SalesOrdersService implements OnModuleInit {
       entityId: row.id,
       after: {
         ...header,
+        ...(input.urgent ? { urgent: true } : {}),
+        ...(input.promisedAt ? { promisedAt: input.promisedAt.toISOString() } : {}),
         number,
         ...(options.channel === 'ADMIN' ? {} : { channel: options.channel }),
         lines: lines.length,
@@ -860,6 +884,49 @@ export class SalesOrdersService implements OnModuleInit {
           fulfilment,
           deliveryDate,
         },
+      });
+      await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
+    });
+    return this.queries.detail(ctx, id);
+  }
+
+  /**
+   * The order's place in the work (ADR-0409): urgent, and when the goods were promised, for the
+   * lead, the office and who may move any card, while it is still prepared. A version of the
+   * order's history; `updatedAt` stays, so nobody's open edit is refused for it.
+   */
+  async setPriority(
+    ctx: AuthContext,
+    id: number,
+    input: { urgent: boolean; promisedAt: Date | null },
+  ): Promise<OrderDetail> {
+    if (!PRIORITY_RIGHTS.some((right) => ctx.permissions.has(right))) {
+      throw new AppError('FORBIDDEN', 'the lead or the office orders the work', {
+        permission: 'sales.orders.pickLead',
+      });
+    }
+    await inTransaction(this.db, async (tx) => {
+      const { order } = await this.lockSeen(ctx, tx, id);
+      if (!PREPARED_FOR_STATUSES.includes(order.status)) throw stateError(order, 'PRIORITY');
+      const promised = input.promisedAt?.getTime() ?? null;
+      const promiseChanged = promised !== (order.promisedAt?.getTime() ?? null);
+      if (!promiseChanged && input.urgent === order.urgent) return;
+      if (promiseChanged && input.promisedAt) {
+        assertPromise(input.promisedAt);
+        if (input.promisedAt <= new Date())
+          throw invalid('promisedAt', 'notPast', 'a time to come');
+      }
+      const previous = await this.queries.detail(ctx, id, tx);
+      await tx
+        .update(salesOrders)
+        .set({ urgent: input.urgent, promisedAt: input.promisedAt })
+        .where(eq(salesOrders.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'sales_orders',
+        entityId: id,
+        before: { urgent: order.urgent, promisedAt: order.promisedAt?.toISOString() ?? null },
+        after: { urgent: input.urgent, promisedAt: input.promisedAt?.toISOString() ?? null },
       });
       await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
     });
@@ -1423,6 +1490,8 @@ export class SalesOrdersService implements OnModuleInit {
         contactPhone: order.contactPhone,
         paymentMethod: order.paymentMethod,
         note: order.note,
+        urgent: order.urgent ? 'true' : null,
+        promisedAt: order.promisedAt?.toISOString() ?? null,
       },
       lines: order.lines,
     });
