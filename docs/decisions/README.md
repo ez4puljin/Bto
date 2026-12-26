@@ -384,6 +384,8 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0404](ADR-0404-one-press-on-the-board.md) | The sales board works in one press: the next stage as a button on the card, many ticked cards at once, «Буцаах», paper printed over the page, the pipelines as tabs with their unfinished orders, the open order steps to the next one, a keeper confirms their own part without starting it | Accepted (amends ADR-0056 #3 #7, ADR-0057 #7, ADR-0126 #2) | 2026-12-26 |
 | [ADR-0405](ADR-0405-count-against-a-days-closing-balance.md) | A product count is compared with the closing balance of a past day chosen at its creation or while it is open; a refresh of such a count takes nothing unasked; the expected quantity may be below zero | Accepted (amends ADR-0176 #3, ADR-0372 #1) | 2026-12-26 |
 | [ADR-0406](ADR-0406-pos-receipt-taxes.md) | The till's city tax is kept per sale line and refunded at the sale's own rates; a company's receipt of the preceding month may be sent again on days 1–7; a citizen's card receipt carries the masked card details, dropped when PosAPI refuses them | Accepted | 2026-12-26 |
+| [ADR-0407](ADR-0407-count-posts-on-its-day.md) | A count compared with a day's closing balance posts on that day (ledger, header, books); open counts of the same day or later follow, and a count is refused once a later day's count of the same product is posted | Accepted (amends ADR-0405 #2, #5) | 2026-12-26 |
+| [ADR-0408](ADR-0408-till-credit-within-the-limit.md) | The till sells on credit up to the limit less the balance on 120101, online and offline, shows what is left, and helps the cashier take goods off until it fits | Accepted (amends ADR-0109 #3 #4, ADR-0060 #2) | 2026-12-26 |
 
 ## Template
 

@@ -405,25 +405,6 @@ export class SalesOrderQueryService {
     return new Map(rows.flatMap((row) => (row.binId === null ? [] : [[row.id, row.binId]])));
   }
 
-  /** The same sums for many customers at once, without a lock (the till's customer feed). */
-  async openExposures(customerIds: readonly number[]): Promise<Map<number, Decimal>> {
-    if (customerIds.length === 0) return new Map();
-    const rows = await this.db
-      .select({
-        customerId: salesOrders.customerId,
-        total: sql<string>`coalesce(sum(${salesOrders.total}), 0)`,
-      })
-      .from(salesOrders)
-      .where(
-        and(
-          inArray(salesOrders.customerId, [...customerIds]),
-          inArray(salesOrders.status, OPEN_EXPOSURE),
-        ),
-      )
-      .groupBy(salesOrders.customerId);
-    return new Map(rows.map((row) => [row.customerId, new Decimal(row.total)]));
-  }
-
   /**
    * Who made each order, by id (the ledger reports' «Үүсгэсэн», owner 2026-12-17): the staff
    * member who created it, the customer app, or the system (ADR-0330's minimums); no rights asked.

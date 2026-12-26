@@ -28,7 +28,11 @@ export interface CreditCheckInput {
 }
 
 export type CreditDecision =
-  | { ok: true }
+  | {
+      ok: true;
+      /** Balance + open orders + this order. */
+      exposure: Decimal;
+    }
   | {
       ok: false;
       /** The customer is on hold or would pass the limit; an overdue debt never refuses (ADR-0101). */

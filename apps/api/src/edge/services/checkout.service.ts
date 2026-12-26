@@ -953,7 +953,7 @@ export class CheckoutService {
       throw new AppError('POS_CUSTOMER_REQUIRED', 'a sale on credit names its customer', {});
     }
     const customer = this.customers.get(request.customerId);
-    await this.credit.assert(customer.id, credit, request.acceptOverLimit === true);
+    await this.credit.assert(customer.id, credit);
     return customer;
   }
 

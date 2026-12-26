@@ -3,6 +3,7 @@ import { cleanBarcode } from '@tugeel/shared/gtin';
 import { Decimal } from '@tugeel/shared/money';
 import {
   type EdgeApproval,
+  type EdgeCustomer,
   type EdgeMember,
   type EdgeParkedBasket,
   type EdgeProductHit,
@@ -75,6 +76,7 @@ import {
 import { type SavedSale, vaultOwner } from '../cart-vault';
 import { type ApprovalRequest, ApprovalDialog } from '../components/approval-dialog';
 import { CartTable } from '../components/cart-table';
+import { CreditTarget } from '../components/credit-standing';
 import { CardHistoryDialog } from '../components/card-history-dialog';
 import { ApprovalCodeDialog } from '../components/approval-code-dialog';
 import { DaySummaryDialog } from '../components/day-summary-dialog';
@@ -99,7 +101,14 @@ import { edgeProblemOf } from '../edge-client';
 import { useCredentials, useKiosk } from '../kiosk-context';
 import { isMinusKey, isPlusKey, keepFocus } from '../keys';
 import { useProblemText } from '../messages';
-import { kioskKeys, useHealth, useParked, useQuote, useNextSaleNumber } from '../queries';
+import {
+  kioskKeys,
+  useCreditStanding,
+  useHealth,
+  useNextSaleNumber,
+  useParked,
+  useQuote,
+} from '../queries';
 import { useVoucherAdd } from '../vouchers';
 
 type Dialogs =
@@ -172,6 +181,9 @@ export function SaleScreen(props: {
   const [codes, setCodes] = useState<string[]>([]);
   // ADR-0112: the bonus card attached to the sale, until it is paid or cancelled.
   const [member, setMember] = useState<EdgeMember | null>(null);
+  // ADR-0408: the credit customer goods are being taken off the cart for, until it is paid.
+  const [creditFor, setCreditFor] = useState<EdgeCustomer | null>(null);
+  const creditStanding = useCreditStanding(creditFor);
   const addCode = useVoucherAdd();
 
   // Owner 2026-12-14: the sale on screen is kept on this PC's disk at every change, for this
@@ -258,7 +270,9 @@ export function SaleScreen(props: {
   const quote = useQuote(cart.wire, codes);
   const empty = cart.lines.length === 0;
   useEffect(() => {
-    if (empty) setCodes([]);
+    if (!empty) return;
+    setCodes([]);
+    setCreditFor(null);
   }, [empty]);
   const quoted = useMemo(
     () =>
@@ -383,10 +397,11 @@ export function SaleScreen(props: {
         vouchers: data.vouchers ?? [],
         voucherApproval: given,
         member,
+        creditCustomer: creditFor,
       });
       setDialog('pay');
     },
-    [cart.wire, codes, member],
+    [cart.wire, codes, member, creditFor],
   );
 
   /**
@@ -973,6 +988,13 @@ export function SaleScreen(props: {
             ) : unpriced ? (
               <KioskAlert tone="warning">{t('posKiosk.sale.unpricedBlock')}</KioskAlert>
             ) : null}
+            {creditStanding ? (
+              <CreditTarget
+                customer={creditStanding}
+                total={fresh ? (quote.data.due ?? quote.data.total) : null}
+                onClear={() => setCreditFor(null)}
+              />
+            ) : null}
             <div className="grid grid-cols-3 gap-2">
               <ToolTile
                 icon={<LayoutGrid />}
@@ -1078,6 +1100,11 @@ export function SaleScreen(props: {
         }}
         onCloseAutoFocus={refocus}
         onPaid={paid}
+        onReduce={(customer) => {
+          setCreditFor(customer);
+          closeDialog();
+          if (attempt?.quoteKey) void quote.refetch();
+        }}
       />
       <ReceiptDialog
         open={dialog === 'receipt'}

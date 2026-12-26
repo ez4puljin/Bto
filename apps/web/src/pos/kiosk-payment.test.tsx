@@ -294,31 +294,43 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     expect(printed[0]?.split(k.receipt.creditSlip)).toHaveLength(3);
   });
 
-  it('offline past the limit: warns, then sells with the same client id when the cashier goes on', async () => {
-    let tries = 0;
+  it('shows what may be taken on credit and refuses more, until goods come off the cart (ADR-0408)', async () => {
+    const limited: EdgeCustomer = { ...SHOP, creditLimit: '600000.00', available: '9000.00' };
     const { edge, user, pay } = await openPayment({
-      'POST /sales': (call) => {
-        tries += 1;
-        return tries === 1
-          ? problem('POS_CREDIT_OFFLINE_OVER_LIMIT', 409, {
-              available: '4000.00',
-              excess: '3000.00',
-              limit: '50000.00',
-            })
-          : json(printable(answer(call.body as EdgeSaleRequest)));
-      },
+      'GET /customers': () => json([limited]),
+      // The centre's figure of this moment, not the list's.
+      'GET /customers/501': () => json({ ...limited, available: '4000.00', live: true }),
+      'POST /voids': () => json({ ok: true }),
     });
     await user.click(typeButton(pay, 'Зээл'));
-    await user.type(within(pay).getByLabelText(k.pay.credit.search), '10501{Enter}');
     await user.click(await within(pay).findByRole('button', { name: /Туршилтын дэлгүүр/ }));
-    await user.click(within(pay).getByRole('button', { name: k.pay.print }));
-    const warning = await within(pay).findByRole('alert');
-    expect(warning).toHaveTextContent(k.pay.credit.overLimitTitle);
-    await user.click(within(warning).getByRole('button', { name: k.pay.credit.overLimitConfirm }));
-    await screen.findByRole('dialog', { name: k.receipt.title });
-    const [first, second] = edge.callsTo('POST /sales').map((call) => call.body as EdgeSaleRequest);
-    expect(first?.acceptOverLimit).toBeUndefined();
-    expect(second).toMatchObject({ clientId: first?.clientId, acceptOverLimit: true });
+    const standing = await within(pay).findByTestId('credit-standing');
+    await waitFor(() => expect(standing).toHaveTextContent('4,000₮'));
+    expect(standing).toHaveTextContent('600,000₮');
+    expect(standing).toHaveTextContent('596,000₮');
+    // 7,000 on credit is 3,000 over: nothing is sent.
+    const over = within(pay).getByRole('alert');
+    expect(over).toHaveTextContent('3,000₮');
+    expect(within(pay).getByRole('button', { name: k.pay.print })).toBeDisabled();
+    // Less on credit, the rest in cash: it fits.
+    const credit = within(pay).getByLabelText(amountOf('Зээл'));
+    await user.clear(credit);
+    await user.type(credit, '4000');
+    expect(within(pay).queryByRole('alert')).toBeNull();
+    await user.clear(credit);
+    await user.type(credit, '7000');
+    // Or back to the cart, which says how much has to come off.
+    await user.click(within(pay).getByRole('button', { name: k.pay.credit.reduce }));
+    const target = await screen.findByRole('region', { name: k.pay.credit.targetTitle });
+    expect(target).toHaveTextContent('Туршилтын дэлгүүр');
+    await waitFor(() => expect(within(target).getByRole('status')).toHaveTextContent('3,000₮'));
+    expect(edge.callsTo('POST /sales')).toHaveLength(0);
+    // The payment opens on that customer's credit again.
+    await user.keyboard('{F12}');
+    const again = await screen.findByRole('dialog', { name: k.pay.title });
+    expect(within(again).getByLabelText(amountOf('Зээл'))).toHaveValue('7,000');
+    expect(within(again).getByText('Туршилтын дэлгүүр')).toBeInTheDocument();
+    expect(within(again).getByRole('button', { name: k.pay.print })).toBeDisabled();
   });
 
   it('says why the centre refused the credit, in the till’s words', async () => {

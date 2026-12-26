@@ -12,11 +12,12 @@ import type {
 } from '@tugeel/shared/pos';
 import { Decimal } from '@tugeel/shared/money';
 import request from 'supertest';
+import { businessDate } from '@tugeel/shared/time';
 import { ArLedgerService } from '../../src/modules/finance';
 import { CentralClient, CentralError } from '../../src/edge/services/central.client';
 import { SyncRunner } from '../../src/edge/services/sync.runner';
 import { createHttpApp } from '../harness/apps';
-import { type ProductJson, unitOf } from '../harness/catalog';
+import { idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { createEdgeApp, edgeDatabase, kioskApi } from '../harness/edge';
 import { FAKE_BUYER, FakePosapi } from '../harness/fake-posapi';
 import { financeApi } from '../harness/finance';
@@ -44,9 +45,8 @@ interface CreditSaleJson {
 /**
  * The till's payment step (ADR-0109) against a fake PosAPI and a listening centre: a sale wholly
  * or partly on a registered customer's credit — no e-Barimt, an invoice at the centre for the
- * customer's receivable, the supermarket's revenue; the credit check online (no tolerance) and
- * offline (the feed it pulled last: a hold refused, a passed limit warned, then sold and flagged
- * at the centre); a return of a credit sale off the debt first, the rest in cash; the receipt
+ * customer's receivable, the supermarket's revenue; the credit check online and offline (the feed
+ * it pulled last), both the limit less the balance on 120101 and no more (ADR-0408); a return of a credit sale off the debt first, the rest in cash; the receipt
  * type chosen by the cashier; and the shift's close leaving the invoiced sales to their invoices.
  * Synthetic data only; never a real PosAPI.
  */
@@ -291,17 +291,79 @@ describe('pos credit sales and the payment step', () => {
     });
   });
 
-  it('offline: warns past the limit, sells when the cashier goes on, the centre flags it', async () => {
+  it('leaves for the till the limit less the balance on 120101, wherever it was bought', async () => {
+    // Owner 2026-12-26: limit 600 000, 400 000 taken from the warehouse: 200 000 left at the till.
+    await setCredit(small, '600000');
+    const owes = async (accountId: number, amount: string) =>
+      request(central.getHttpServer())
+        .post('/api/v1/journal-entries/by-account')
+        .set(bearer(actors.admin))
+        .set(idempotency())
+        .send({
+          journal: 'RECEIVABLE_PAYABLE',
+          entryDate: businessDate(),
+          description: 'Агуулахаас зээлээр авсан',
+          accountId,
+          counterAccountId: (await finance.account('730101')).id,
+          side: 'DEBIT',
+          amount,
+          party: { customerId: small.id },
+        })
+        .expect(201);
+    await owes((await finance.account('120101')).id, '400000');
+    // A receivable kept on another account (a personal loan) is no part of the store's limit.
+    const loan = (
+      await finance
+        .createAccount({ code: '122779', name: 'Хувийн зээл', journal: 'RECEIVABLE_PAYABLE' })
+        .expect(201)
+    ).body as { id: number };
+    await owes(loan.id, '150000');
+    const standing = async () =>
+      (await kiosk.get(`/customers/${small.id}`).expect(200)).body as EdgeCustomer;
+    expect(await standing()).toMatchObject({
+      creditLimit: '600000.00',
+      available: '200000.00',
+      live: true,
+    });
+    await owes((await finance.account('120101')).id, '190000');
+    const sell = (qty: string, amount: string) =>
+      kiosk.post('/sales', {
+        clientId: randomUUID(),
+        lines: lines(qty),
+        tenders: [{ kind: 'CREDIT', amount }],
+        customerId: small.id,
+      });
+    const over = await sell('8', '10400').expect(409);
+    expect(over.body).toMatchObject({
+      code: 'CREDIT_BLOCKED',
+      params: { reason: 'LIMIT', excess: '400.00', available: '10000.00' },
+    });
+    await sell('2', '2600').expect(200);
+    // Counted at once, before the centre has the sale, and once after it.
+    expect((await standing()).available).toBe('7400.00');
+    await sync.pushOnce();
+    expect((await standing()).available).toBe('7400.00');
+  });
+
+  it('offline: refuses past the limit of the last feed, also from a kiosk that would go on', async () => {
+    await sync.pullCustomersOnce();
     offline();
-    const body = {
-      lines: lines('9'),
-      tenders: [{ kind: 'CREDIT', amount: '11700' }],
-      customerId: small.id,
-    };
-    const warned = await kiosk.post('/sales', { clientId: randomUUID(), ...body }).expect(409);
-    expect(warned.body).toMatchObject({
-      code: 'POS_CREDIT_OFFLINE_OVER_LIMIT',
-      params: { available: '10000.00', excess: '1700.00' },
+    expect((await kiosk.get(`/customers/${small.id}`).expect(200)).body).toMatchObject({
+      available: '7400.00',
+      live: false,
+    });
+    const over = await kiosk
+      .post('/sales', {
+        clientId: randomUUID(),
+        lines: lines('6'),
+        tenders: [{ kind: 'CREDIT', amount: '7800' }],
+        customerId: small.id,
+        acceptOverLimit: true,
+      })
+      .expect(409);
+    expect(over.body).toMatchObject({
+      code: 'CREDIT_BLOCKED',
+      params: { reason: 'LIMIT', available: '7400.00', excess: '400.00' },
     });
     await kiosk
       .post('/sales', {
@@ -312,14 +374,24 @@ describe('pos credit sales and the payment step', () => {
       })
       .expect(409)
       .expect((res) => expect(res.body.params.reason).toBe('HOLD'));
+  });
+
+  it('sold offline within the limit, lowered meanwhile: the centre keeps the sale and flags it', async () => {
+    offline();
     const sold = (
       await kiosk
-        .post('/sales', { clientId: randomUUID(), ...body, acceptOverLimit: true })
+        .post('/sales', {
+          clientId: randomUUID(),
+          lines: lines('3'),
+          tenders: [{ kind: 'CREDIT', amount: '3900' }],
+          customerId: small.id,
+        })
         .expect(200)
     ).body as EdgePrintableReceipt;
     jest.restoreAllMocks();
+    await setCredit(small, '594800');
     const sale = await centreSale(sold.receipt.number);
-    expect(sale).toMatchObject({ creditAmount: '11700.00', creditExcess: '1700.00' });
+    expect(sale).toMatchObject({ creditAmount: '3900.00', creditExcess: '1700.00' });
     expect((await store.pos.attention()) as unknown as { creditToCheck: number }).toMatchObject({
       creditToCheck: 1,
     });
@@ -381,7 +453,7 @@ describe('pos credit sales and the payment step', () => {
     // Float 10 000 + cash 1 000 (mixed) + 1 300 (company receipt) − 1 000 paid back.
     expect(session.shift).toMatchObject({
       expectedCash: '11300.00',
-      creditSales: '17200.00',
+      creditSales: '12000.00',
       creditRefunds: '4200.00',
     });
     const closed = (
@@ -397,7 +469,7 @@ describe('pos credit sales and the payment step', () => {
       status: 'CLOSED',
       expectedCash: '11300.00',
       variance: '0.00',
-      creditSales: '17200.00',
+      creditSales: '12000.00',
       creditRefunds: '4200.00',
     });
     expect(shift?.journalEntryId).not.toBeNull();

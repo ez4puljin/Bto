@@ -165,7 +165,7 @@ export class SaleDto {
   /** The customer a CREDIT tender charges. */
   @IsOptional() @IsInt() @Min(1) customerId?: number | null;
 
-  /** The cashier went on after the offline warning on the customer's limit. */
+  /** An older kiosk's «sell anyway» offline; ignored since ADR-0408. */
   @IsOptional() @IsBoolean() acceptOverLimit?: boolean;
 
   /** ADR-0110: the coupons and partner vouchers scanned, in order. */
