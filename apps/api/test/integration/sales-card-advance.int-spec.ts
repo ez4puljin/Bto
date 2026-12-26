@@ -391,6 +391,72 @@ describe('cards advancing by themselves', () => {
     expect(await both()).toEqual(['Бэлдсэн', 'Бэлдсэн']);
   });
 
+  it('brings a card taken out of a batch to where its own picking stands', async () => {
+    const batchOf = async (orderIds: number[]) =>
+      (
+        (
+          await http()
+            .post('/api/v1/sales-batches')
+            .set(bearer(admin))
+            .set(idempotency())
+            .send({ orderIds })
+            .expect(201)
+        ).body as { id: number }
+      ).id;
+    const takeOut = (batch: number, orderId: number) =>
+      http()
+        .post(`/api/v1/sales-batches/${batch}/remove`)
+        .set(bearer(admin))
+        .send({ orderId })
+        .expect(200);
+
+    const alone = async (orderId: number) => {
+      await part(keeperA, orderId, whA.id, 'take').expect(200);
+      await pick(keeperA, orderId, cola);
+    };
+
+    // The packed one leaves: it goes on alone, the rest still waits.
+    const [done, waiting, other] = [
+      await confirmed([[cola, '1']]),
+      await confirmed([[cola, '1']]),
+      await confirmed([[cola, '1']]),
+    ];
+    const first = await batchOf([done, waiting, other]);
+    const start = await place(waiting);
+    await alone(done);
+    expect(await place(done)).toBe(start);
+    await takeOut(first, done);
+    expect(await place(done)).toBe('Бэлдсэн');
+    expect([await place(waiting), await place(other)]).toEqual([start, start]);
+
+    // The one the batch waited for leaves: the rest goes on, it stays.
+    const third = await confirmed([[cola, '1']]);
+    await http()
+      .post(`/api/v1/sales-batches/${first}/add`)
+      .set(bearer(admin))
+      .send({ orderIds: [third] })
+      .expect(200);
+    await alone(waiting);
+    await alone(other);
+    expect([await place(waiting), await place(other)]).toEqual([start, start]);
+    await takeOut(first, third);
+    expect([await place(waiting), await place(other), await place(third)]).toEqual([
+      'Бэлдсэн',
+      'Бэлдсэн',
+      start,
+    ]);
+
+    // Dissolved: each by its own.
+    const [packed, open] = [await confirmed([[cola, '1']]), await confirmed([[cola, '1']])];
+    const second = await batchOf([packed, open]);
+    await alone(packed);
+    await http()
+      .post(`/api/v1/sales-batches/${second}/dissolve`)
+      .set(bearer(admin))
+      .expect((res) => expect(res.status).toBeLessThan(300));
+    expect([await place(packed), await place(open)]).toEqual(['Бэлдсэн', start]);
+  });
+
   it('starts the picking when the print stage is a picking stage, and keeps to its settings', async () => {
     // A stage that sells is never one a card moves into by itself.
     expect(
