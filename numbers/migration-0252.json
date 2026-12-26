@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0252",
+  "who": "codex",
+  "slug": "pos-receipt-checks",
+  "at": "2026-12-26T07:18:40.647Z"
+}
