@@ -44,7 +44,7 @@ Measured on the live boards from 2026-12-21 to 12-26 (728 orders, 4,709 moves by
 
 ## Consequences
 
-**Positive.** The usual step is one press where the card stands; a run of thirty cards is a tick and a press, with a yes before a sale. A window of the same size shows about half as many cards again (measured at 1920 and 1366, the list on the left folded).
+**Positive.** The usual step is one press where the card stands; a run of thirty cards is a tick and a press, with a yes before a sale. On a full board a window shows about 40% more cards at 1920×969 and a little under 30% more at 1536×730 and 1366×633 (the same 87 orders before and after, the list on the left folded).
 
 **Negative.** The print dialog holds the board while it is open. Sales still go one after another, about a second each; the bar counts them.
 
