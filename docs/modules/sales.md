@@ -431,6 +431,8 @@ ADR-0143: «Падааны загвар» `/sales/document-templates` (+ `/:id` 
 - `order-panel.test.tsx`: stage steps and a CANCEL stage's question, the activity with names, the products' search and filters, unsaved edits across sections and on closing, the pick section
 - `work-page.test.tsx`: the page, its tabs and left list, the board, the list
 - `board-moves.test.tsx`: the next-stage button, «Буцаах», the yes before a sale, many ticked cards, a stop, refusals (ADR-0404)
+- `board-drawing.test.tsx`: every card of a long column is drawn, and a tick draws no other card again
+- `work-search.test.tsx`, `use-gradual-cards.test.ts`: the search asked once after a pause; the cards added step by step
 - `order-steps.test.tsx`, `order-pick.test.tsx`: stepping through the orders, the last section; a keeper's one press, Enter through the counts
 - `print-host.test.tsx`: paper over the page, one job after another; `stage-moves.test.ts`, `stage-cards.test.ts`: the rules of a step and the card put into its column
 - `settings-page.test.tsx`

@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
-import { EmptyState, FilterBar, SearchField, SegmentedControl } from '@/components/list';
+import { EmptyState, FilterBar, SegmentedControl } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -70,6 +70,7 @@ import { orderTabOf, WORK_VIEWS, type WorkView, useWorkPrefs } from './work-pref
 import { pipelinesByKind } from './pipeline-kinds';
 import { PipelineTabs } from './pipeline-tabs';
 import { WorkPanel } from './work-panel';
+import { WorkSearch } from './work-search';
 
 /** The open order's section as the address names it: the first one is not named. */
 const tabParam = (section: PanelTab) => (section === 'overview' ? null : section);
@@ -579,15 +580,15 @@ export function SalesWorkPage() {
                     }
                   />
                 ) : null}
-                <SearchField
+                <WorkSearch
+                  key={current.id}
                   // A till PC's window keeps the bar on one row.
                   className={tabled ? 'sm:w-52' : 'sm:w-60 xl:w-72'}
-                  aria-label={t(searchLabel)}
-                  placeholder={t(searchLabel)}
+                  label={t(searchLabel)}
                   value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setMany({ q: event.target.value.trim() || null });
+                  onSearch={(text) => {
+                    setSearch(text);
+                    setMany({ q: text.trim() || null });
                   }}
                 />
                 <OrderFinder onOpen={(id) => openAlone(id)} />

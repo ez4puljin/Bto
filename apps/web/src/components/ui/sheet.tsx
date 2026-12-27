@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import { useReturnFocus } from "@/components/ui/dialog"
+import { usePageLoading } from "@/lib/page-loading"
 import { useScanEnterGuard } from "@/lib/scan/use-wedge-scanner"
 import { XIcon } from "lucide-react"
 
@@ -66,12 +67,15 @@ function SheetContent({
   // A barcode scan's Enter never presses the focused button (ADR-0047 #4).
   const scanGuard = useScanEnterGuard()
   const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
+  // Its button has led to another page: not pressed again while that page's code comes.
+  const left = usePageLoading()
   return (
     <SheetPortal>
       <SheetOverlay />
       {/* `*:shrink-0`: the sheet scrolls; a card's overflow-hidden would otherwise let the column squeeze it. */}
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        inert={left ? true : undefined}
         className={cn(
           "fixed z-50 flex flex-col gap-4 overflow-y-auto [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] bg-popover p-5 text-sm text-popover-foreground shadow-dialog ring-1 ring-black/[0.06] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] outline-none *:shrink-0 data-open:animate-in data-closed:animate-out data-closed:duration-200",
           side === "right" &&

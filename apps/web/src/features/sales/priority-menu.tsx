@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { useSalesOrderMutations } from './api';
+import { useOrderPriority } from './api';
 import { promiseText, useSetsPriority } from './priority';
 
 /** What the order of the work is set on (ADR-0409): a card, a row of the overview, the panel. */
@@ -59,7 +59,7 @@ export function PriorityMenu({
 }) {
   const { t } = useTranslation();
   const allowed = useSetsPriority();
-  const { setPriority } = useSalesOrderMutations();
+  const setPriority = useOrderPriority();
   if (!allowed || !PREPARED_FOR_STATUSES.includes(order.status)) return null;
   const label = `${t('sales.priority.menu')}: ${title}`;
   const promised = order.promisedAt === null ? null : Date.parse(order.promisedAt);

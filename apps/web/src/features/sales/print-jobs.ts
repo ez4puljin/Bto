@@ -1,6 +1,7 @@
 import { BOARD_LIMITS, type PrintKind } from '@tugeel/shared/sales';
 import { useSyncExternalStore } from 'react';
 import type { PrintFormat } from '@/lib/print-format';
+import { reportWork } from '@/lib/unfinished-work';
 import { batchSheetPath } from './batches-api';
 import { batchPrintPath, openPrint, orderPrintPath, orderReprintPath } from './pipelines-api';
 import type { TransferPaper } from './transfer-papers-api';
@@ -54,6 +55,7 @@ export type QueuedJob = PrintJob & {
 export type QueuedSheet = Exclude<QueuedJob, { sheet: 'MOVEMENTS' }>;
 
 let queue: readonly QueuedJob[] = [];
+reportWork(() => queue.length > 0);
 let nextId = 1;
 let hosts = 0;
 const listeners = new Set<() => void>();

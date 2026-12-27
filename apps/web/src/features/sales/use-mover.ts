@@ -9,6 +9,7 @@ import { formatTugrik } from '@/lib/money';
 import { usePrintFormat } from '@/lib/print-format';
 import { problemFromError, problemOf, unwrap } from '@/lib/problem';
 import { toast } from '@/lib/toast';
+import { reportWork } from '@/lib/unfinished-work';
 import type { SalesOrder } from './api';
 import { ordererOf } from './orderer';
 import {
@@ -111,14 +112,23 @@ const atOnce = (to: SalesStage, orders: readonly MovedOrder[]) =>
     ? 3
     : 1;
 
+/** Presses whose cards are on their way: their papers print after the last one. */
+let running = 0;
+reportWork(() => running > 0);
+
 /** Works through the items in their order, `limit` at a time. */
 async function each<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>) {
   const rest = items.values();
-  await Promise.all(
-    Array.from({ length: limit }, async () => {
-      for (const item of rest) await work(item);
-    }),
-  );
+  running += 1;
+  try {
+    await Promise.all(
+      Array.from({ length: limit }, async () => {
+        for (const item of rest) await work(item);
+      }),
+    );
+  } finally {
+    running -= 1;
+  }
 }
 
 /** An order that moved: as it was before, and the server's answer. */

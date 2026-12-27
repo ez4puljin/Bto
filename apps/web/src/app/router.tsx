@@ -1,233 +1,259 @@
-import type { ReactNode } from 'react';
-import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
+import { isValidElement, type ReactNode } from 'react';
+import { createBrowserRouter, matchRoutes, Navigate, type RouteObject } from 'react-router';
 import { AppShell } from '@/app/app-shell';
 import { NotFoundPage } from '@/app/not-found-page';
-import { RequireAuth, RequirePermission } from '@/app/require-auth';
-import { RouteErrorBoundary } from '@/app/route-error-boundary';
-import { ChatPage } from '@/features/chat/chat-page';
-import { ChatSettingsPage } from '@/features/chat/settings-page';
-import { FacebookInboxPage } from '@/features/facebook/inbox-page';
-import { FacebookPostsPage } from '@/features/facebook/posts-page';
-import { FacebookSettingsPage } from '@/features/facebook/settings-page';
-import { AccountPage } from '@/features/auth/account-page';
-import { AppDownloadPage } from '@/features/app-download/app-download-page';
-import { LoginPage } from '@/features/auth/login-page';
-import { SetPasswordPage } from '@/features/auth/set-password-page';
-import { BarcodeLookupPage } from '@/features/catalog/barcode-lookup-page';
-import { FreightClassesPage } from '@/features/catalog/freight-classes-page';
-import { CategoriesPage, UomsPage } from '@/features/catalog/masters-pages';
-import { ProductCreatePage } from '@/features/catalog/product-create-page';
-import { ProductPage } from '@/features/catalog/product-page';
-import { ProductsPage } from '@/features/catalog/products-page';
-import { ReadinessPage } from '@/features/catalog/readiness-page';
-import { AuditPage } from '@/features/identity/audit-page';
-import { CompanyPage } from '@/features/company/company-page';
-import { BranchesPage, WarehousesPage } from '@/features/identity/org-pages';
-import { SettingsPage } from '@/features/identity/settings-page';
-import { StructurePage } from '@/features/identity/structure-page';
-import { AdjustmentPage, AdjustmentsPage } from '@/features/inventory/adjustments-pages';
-import { BinsPage } from '@/features/inventory/bins-page';
-import { ExpiryPage } from '@/features/expiry/expiry-page';
-import { ExpiryPrintPage } from '@/features/expiry/expiry-print-page';
-import { StockProblemSheetPage } from '@/features/stock-problems/sheet-page';
-import { StockProblemSheetPrintPage } from '@/features/stock-problems/sheet-print-page';
-import { StockProblemsPage } from '@/features/stock-problems/stock-problems-page';
-import { ProductMovementsPrintPage } from '@/features/inventory/product-movements-print-page';
-import { StockCountPrintPage } from '@/features/inventory/stock-count-print-page';
-import { LowStockPage } from '@/features/inventory/low-stock-page';
-import { StockOutsPage } from '@/features/inventory/stock-outs-page';
-import { BinMovesPage } from '@/features/inventory/moves-page';
-import { IssueConfirmPage } from '@/features/inventory/issue-confirm-page';
-import { IssuePrintPage } from '@/features/inventory/issue-print-page';
-import { DoorLocksPage } from '@/features/inventory/door-locks-page';
-import { IssuePage, IssuesPage } from '@/features/inventory/issues-pages';
-import { CustomerReturnPage, CustomerReturnsPage } from '@/features/finance/customer-returns-page';
-import { CustomerReturnPrintPage } from '@/features/inventory/customer-return-print-page';
-import { SupplierReturnPrintPage } from '@/features/inventory/supplier-return-print-page';
 import {
-  SupplierReturnPage,
-  SupplierReturnsPage,
-} from '@/features/inventory/supplier-returns-pages';
-import { ReceiptPrintPage } from '@/features/inventory/receipt-print-page';
-import { ReceiptNotePage } from '@/features/inventory/receipt-note-page';
-import { ReceiptNoteStartPage } from '@/features/inventory/receipt-note-start-page';
-import { ArchivePage } from '@/features/inventory/archive-page';
-import { ReceiptPage, ReceiptsPage } from '@/features/inventory/receipts-pages';
-import { MovementsPage } from '@/features/inventory/movements-page';
-import { StockPage, StockProductPage } from '@/features/inventory/stock-pages';
-import { StockCountPage } from '@/features/inventory/stock-count-page';
-import { StockCountVariancePage, StockCountsPage } from '@/features/inventory/stock-counts-pages';
-import { StocktakePage, StocktakesPage } from '@/features/inventory/stocktakes-pages';
-import { ImportPage, ImportsPage } from '@/features/imports/imports-pages';
-import { AppNoticesPage } from '@/features/notifications/notice-pages';
-import {
+  AccountLedgerPage,
+  AccountPage,
+  AccountsPage,
+  AdjustmentPage,
+  AdjustmentsPage,
+  AgingPage,
+  AgingPrintPage,
+  AiPage,
+  AiReportsPage,
+  AppContactsPage,
+  AppDownloadPage,
+  AppGeneralPage,
+  AppHomePage,
+  AppNoticesPage,
+  AppOrdersPage,
+  AppProductsPage,
+  AppStaffMenusPage,
+  AppStoresPage,
+  ArchivePage,
+  AttendanceDashboardPage,
+  AttendanceDaysPage,
+  AttendanceSetupPage,
+  AuditPage,
+  BankStatementsPage,
+  BannersPage,
+  BarcodeLookupPage,
+  BatchSheetPrintPage,
+  BinMovesPage,
+  BinsPage,
+  BranchesPage,
+  CalendarPage,
+  CashPage,
+  CategoriesPage,
+  ChatPage,
+  ChatSettingsPage,
+  CleaningMonthPage,
+  CompanyPage,
+  CustomerBalancesPage,
+  CustomerCategoriesPage,
+  CustomerCreatePage,
+  CustomerLedgerPage,
+  CustomerPage,
+  CustomerReturnPage,
+  CustomerReturnPrintPage,
+  CustomerReturnsPage,
+  CustomersPage,
+  DashboardPage,
+  DashboardPrintPage,
   DiscountProgramCreatePage,
   DiscountProgramEditPage,
-} from '@/features/pricing/discount-form';
-import { DiscountProgramPage, DiscountProgramsPage } from '@/features/pricing/discount-pages';
-import { PendingProductsPage } from '@/features/pricing/pending-products-page';
-import { PriceChangesPage } from '@/features/pricing/price-changes-page';
-import { PriceReviewsPage } from '@/features/pricing/price-reviews-page';
-import { PriceProfileCreatePage, PriceProfileEditPage } from '@/features/pricing/profile-form';
-import { PriceProfilePage, PriceProfilesRedirect } from '@/features/pricing/profile-pages';
-import { PriceQuotePage } from '@/features/pricing/quote-page';
-import { SupplierPricingPage } from '@/features/pricing/supplier-pricing-page';
-import { SalesOrderNewPage, SalesOrderPage } from '@/features/sales/orders-pages';
-import { SalesBatchPrintPage, SalesOrderPrintPage } from '@/features/sales/print-page';
-import { BatchSheetPrintPage } from '@/features/sales/batch-sheet-page';
-import { DocumentTemplateEditorPage } from '@/features/sales/document-template-editor';
-import { DocumentTemplatesPage } from '@/features/sales/document-templates-page';
-import { SalesSettingsPage } from '@/features/sales/settings-page';
-import { SalesWorkPage } from '@/features/sales/work-page';
-import { SegmentEditorPage, SegmentPage, SegmentsPage } from '@/features/segments/segment-pages';
-import { LocationMovePage, LocationMovesPage } from '@/features/inventory/location-moves-pages';
-import { TransferCorrectionsPage } from '@/features/inventory/transfer-corrections-page';
-import { TransferCheckPage, TransferChecksPage } from '@/features/inventory/transfer-checks-pages';
-import { TransferPage, TransfersPage } from '@/features/inventory/transfers-pages';
-import { CustomerCreatePage } from '@/features/partners/customer-create-page';
-import { CustomerPage } from '@/features/partners/customer-page';
-import { CustomerCategoriesPage } from '@/features/partners/customer-categories-page';
-import { CustomersPage } from '@/features/partners/customers-page';
-import { SupplierCategoriesPage } from '@/features/partners/supplier-categories-page';
-import {
+  DiscountProgramPage,
+  DiscountProgramsPage,
+  DivisionsPage,
+  DocumentTemplateEditorPage,
+  DocumentTemplatesPage,
+  DocumentsPage,
+  DoorLocksPage,
+  EbarimtPage,
+  EbarimtReceiptPrintPage,
+  EbarimtReceiptsPage,
+  EmployeePage,
+  EquipmentPage,
+  ErkhetStockPage,
+  ErkhetSyncPage,
+  ErxesPage,
+  ExpiryPage,
+  ExpiryPrintPage,
+  FacebookInboxPage,
+  FacebookPostsPage,
+  FacebookSettingsPage,
+  FacilityMediaPage,
+  FeedbackPage,
+  FinanceSettingsPage,
+  FreightClassesPage,
+  GuideArticlePage,
+  GuidePage,
+  HandoverPage,
+  HomePage,
+  HrHomePage,
+  HrReportPage,
+  ImportPage,
+  ImportsPage,
+  InsightsPage,
+  InvoicePrintPage,
+  InvoicesPage,
+  IssueConfirmPage,
+  IssuePage,
+  IssuePrintPage,
+  IssuesPage,
+  JournalPage,
+  LocationMovePage,
+  LocationMovesPage,
+  LowStockPage,
+  MarketingPage,
+  MessagesPage,
+  ModulePage,
+  MoneyLedgerPage,
+  MovementsPage,
+  NewsPage,
+  OldUserRedirect,
+  OldUsersRedirect,
+  OpeningCheckPage,
+  OpeningCheckPrintPage,
+  PartyLedgerPage,
+  PaymentPrintPage,
+  PaymentsPage,
+  PayrollAdvancesPage,
+  PayrollPositionKpisPage,
+  PayrollRatingsPage,
+  PayrollRunPage,
+  PayrollRunPrintPage,
+  PayrollRunsPage,
+  PayrollScoringPage,
+  PayrollSettingsPage,
+  PayrollTemplatesPage,
+  PayrollTermsPage,
+  PayrollTurnsPage,
+  PendingProductsPage,
+  PeriodsPage,
+  PhoneCallPage,
+  PhoneCallsPage,
+  PhoneLinesPage,
+  PhotoPunchesPage,
+  PollsPage,
+  PosApprovalCodePage,
+  PosCashiersPage,
+  PosConversionDetailPage,
+  PosConversionsPage,
+  PosHandinsPage,
+  PosLoyaltyMembersPage,
+  PosOfficeReturnsPage,
+  PosQuickButtonsPage,
+  PosReceivingsPage,
+  PosSalePrintPage,
+  PosSalesPage,
+  PosSettingsPage,
+  PosShiftsPage,
+  PosTestTillPage,
+  PosTillSettingsPage,
+  PosVoidsPage,
+  PosVoucherPrintPage,
+  PosVouchersPage,
+  PositionKpisPrintPage,
+  PositionsPage,
+  PriceChangesPage,
+  PriceLabelsPage,
+  PriceProfileCreatePage,
+  PriceProfileEditPage,
+  PriceProfilePage,
+  PriceProfilesRedirect,
+  PriceQuotePage,
+  PriceReviewsPage,
+  PrintersPage,
+  ProductCreatePage,
+  ProductMovementsPrintPage,
+  ProductPage,
+  ProductSalesPage,
+  ProductsPage,
+  ProfitBoardPage,
+  ProfitPage,
+  ProfitPrintPage,
+  PurchaseOrderDetailPage,
+  PurchaseOrderHistoryPage,
+  PurchaseOrderOverviewPage,
+  PurchaseOrderPrintPage,
+  PurchaseOrdersPage,
+  PurchasePlanPage,
+  ReadinessPage,
+  ReceiptNotePage,
+  ReceiptNoteStartPage,
+  ReceiptPage,
+  ReceiptPrintPage,
+  ReceiptReceivePage,
+  ReceiptTemplateEditorPage,
+  ReceiptTemplatesPage,
+  ReceiptsPage,
+  ReceivedProductsPage,
+  ReceivingDayPage,
+  ReorderPage,
+  RepVisitsPage,
+  RequestsPage,
+  RosterPage,
+  SalesBatchPrintPage,
+  SalesOrderNewPage,
+  SalesOrderPage,
+  SalesOrderPrintPage,
+  SalesPlansPage,
+  SalesProgressPage,
+  SalesSettingsPage,
+  SalesWorkPage,
+  SchedulesPage,
+  SegmentEditorPage,
+  SegmentPage,
+  SegmentsPage,
+  SetPasswordPage,
+  SettingsPage,
+  SettlementSmsPage,
+  SharesPage,
+  SitesPage,
+  StaffPage,
+  StatementPrintPage,
+  StatementsPage,
+  StockBalancePage,
+  StockCountPage,
+  StockCountPrintPage,
+  StockCountVariancePage,
+  StockCountsPage,
+  StockDocumentsPage,
+  StockOutsPage,
+  StockPage,
+  StockPrintPage,
+  StockProblemSheetPage,
+  StockProblemSheetPrintPage,
+  StockProblemsPage,
+  StockProductPage,
+  StockReportPage,
+  StocktakePage,
+  StocktakesPage,
+  StructurePage,
+  SupplierBalancesPage,
+  SupplierCategoriesPage,
   SupplierCreatePage,
+  SupplierLedgerPage,
   SupplierPage,
+  SupplierPricingPage,
+  SupplierReturnPage,
+  SupplierReturnPrintPage,
+  SupplierReturnsPage,
+  SupplierSalesPage,
   SuppliersPage,
-} from '@/features/partners/supplier-pages';
-import { HomePage } from '@/features/home/home-page';
-import { PurchaseOrderPrintPage, PurchaseOrdersPage } from '@/features/procurement/orders-pages';
-import { PurchaseOrderDetailPage } from '@/features/procurement/order-detail-page';
-import { PurchaseOrderOverviewPage } from '@/features/procurement/order-overview-page';
-import { PurchaseOrderHistoryPage } from '@/features/procurement/order-history-page';
-import { TrucksPage } from '@/features/procurement/trucks-page';
-import { PurchasePlanPage } from '@/features/procurement/plan-page';
-import { ReorderPage } from '@/features/procurement/reorder-page';
-import { ReceiptReceivePage } from '@/features/inventory/receipt-receive-page';
-import { ModulePage } from '@/features/home/module-page';
-import { AiPage } from '@/features/ai/ai-page';
-import { AccountLedgerPage, AccountsPage } from '@/features/finance/accounts-page';
-import { OpeningCheckPage, OpeningCheckPrintPage } from '@/features/finance/opening-check-pages';
-import { PeriodsPage } from '@/features/finance/periods-page';
-import {
+  SuppliersPrintPage,
+  SuppliersReportPage,
+  SystemStatusPage,
+  TransactionsPage,
+  TransferCheckPage,
+  TransferChecksPage,
+  TransferCorrectionsPage,
+  TransferPage,
+  TransfersPage,
   TrialBalancePage,
   TrialBalancePrintPage,
+  TrucksPage,
+  UomsPage,
+  UsagePage,
   VatPrintPage,
   VatReportPage,
-} from '@/features/finance/reports-pages';
-import { CashPage } from '@/features/finance/cash-page';
-import { CustomerBalancesPage } from '@/features/finance/customer-balances-page';
-import { CustomerLedgerPage } from '@/features/finance/customer-ledger-page';
-import { SettlementSmsPage } from '@/features/sms/settlement-sms-page';
-import {
-  SupplierBalancesPage,
-  SupplierLedgerPage,
-} from '@/features/finance/supplier-payables-pages';
-import { EbarimtPage } from '@/features/ebarimt-check/ebarimt-page';
-import { ErkhetSyncPage } from '@/features/erkhet/erkhet-sync-page';
-import { ErkhetStockPage } from '@/features/erkhet-stock/erkhet-stock-page';
-import { ErxesPage } from '@/features/erxes/erxes-page';
-import { FinanceSettingsPage } from '@/features/finance/finance-settings-page';
-import { InvoicesPage } from '@/features/finance/invoices-page';
-import { BankStatementsPage } from '@/features/finance/bank-statements-page';
-import { StatementPrintPage, StatementsPage } from '@/features/finance/statements-page';
-import { RepVisitsPage } from '@/features/sales/visits-page';
-import { TransactionsPage } from '@/features/finance/transactions-page';
-import { JournalPage } from '@/features/finance/journal-page';
-import { PaymentsPage } from '@/features/finance/payments-page';
-import { EbarimtReceiptPrintPage } from '@/features/finance/ebarimt-receipt-print-page';
-import { EbarimtReceiptsPage } from '@/features/finance/ebarimt-receipts-page';
-import { InvoicePrintPage, PaymentPrintPage } from '@/features/finance/print-pages';
-import { AgingPage, AgingPrintPage } from '@/features/reports/aging-page';
-import { MoneyLedgerPage, PartyLedgerPage } from '@/features/reports/books/ledger-pages';
-import { ProductSalesPage } from '@/features/reports/books/product-sales-page';
-import { StockBalancePage } from '@/features/reports/books/stock-balance-page';
-import { StockDocumentsPage } from '@/features/reports/books/stock-documents-page';
-import { DashboardPage, DashboardPrintPage } from '@/features/reports/dashboard-page';
-import { ProfitBoardPage } from '@/features/reports/profit-board-page';
-import { ProfitPage, ProfitPrintPage } from '@/features/reports/profit-page';
-import { StockPrintPage, StockReportPage } from '@/features/reports/stock-page';
-import { ReceivedProductsPage } from '@/features/reports/received-products-page';
-import { SupplierSalesPage } from '@/features/reports/supplier-sales-page';
-import { SuppliersPrintPage, SuppliersReportPage } from '@/features/reports/suppliers-page';
-import { AiReportsPage } from '@/features/ai/reports-page';
-import { MarketingPage } from '@/features/marketing/marketing-page';
-import { AppContactsPage } from '@/features/app-settings/contacts-page';
-import { AppGeneralPage } from '@/features/app-settings/general-page';
-import { AppHomePage } from '@/features/app-settings/home-page';
-import { AppOrdersPage } from '@/features/app-settings/orders-page';
-import { AppProductsPage } from '@/features/app-settings/products-page';
-import { AppStaffMenusPage } from '@/features/app-settings/staff-menus-page';
-import { AppStoresPage } from '@/features/app-settings/stores-page';
-import { AttendanceDashboardPage } from '@/features/hr/dashboard-page';
-import { AttendanceDaysPage } from '@/features/hr/days-page';
-import { AttendanceSetupPage } from '@/features/hr/setup-page';
-import { DivisionsPage } from '@/features/hr/divisions-page';
-import { HrReportPage } from '@/features/hr/report-page';
-import { CleaningMonthPage } from '@/features/facility/cleaning-month-page';
-import { EquipmentPage } from '@/features/facility/equipment-page';
-import { HandoverPage } from '@/features/facility/handover-page';
-import { FacilityMediaPage } from '@/features/facility/media-page';
-import { PhotoPunchesPage } from '@/features/hr/photo-punches-page';
-import { RequestsPage } from '@/features/hr/requests-page';
-import { RosterPage } from '@/features/hr/roster-page';
-import { SchedulesPage } from '@/features/hr/schedules-page';
-import { StaffPage } from '@/features/hr/staff-page';
-import { PositionsPage } from '@/features/hr/positions-page';
-import { CalendarPage } from '@/features/hr/community/calendar-page';
-import { FeedbackPage } from '@/features/hr/community/feedback-page';
-import { MessagesPage } from '@/features/hr/community/messages-page';
-import { PollsPage } from '@/features/hr/community/polls-page';
-import { SharesPage } from '@/features/hr/community/shares-page';
-import { SitesPage } from '@/features/hr/community/sites-page';
-import { HrHomePage } from '@/features/hr/home-page';
-import { PayrollAdvancesPage } from '@/features/payroll/advances-page';
-import { PayrollPositionKpisPage } from '@/features/payroll/position-kpis-page';
-import { PositionKpisPrintPage } from '@/features/payroll/positions-print-page';
-import { PayrollRunPage } from '@/features/payroll/run-page';
-import { PayrollRunPrintPage } from '@/features/payroll/run-print-page';
-import { PayrollRunsPage } from '@/features/payroll/runs-page';
-import { PayrollTurnsPage } from '@/features/payroll/turns-page';
-import { PayrollRatingsPage } from '@/features/payroll/ratings-page';
-import { PayrollScoringPage } from '@/features/payroll/scoring-page';
-import { PayrollSettingsPage } from '@/features/payroll/settings-page';
-import { PayrollTemplatesPage } from '@/features/payroll/templates-page';
-import { PayrollTermsPage } from '@/features/payroll/terms-page';
-import { InsightsPage } from '@/features/hr/insights/insights-page';
-import { EmployeePage, OldUserRedirect, OldUsersRedirect } from '@/features/hr/employee-page';
-import { BannersPage } from '@/features/customer-app/banners-page';
-import { PosCashiersPage } from '@/features/pos/cashiers-page';
-import { PosLoyaltyMembersPage } from '@/features/pos/loyalty-members-page';
-import { PosQuickButtonsPage } from '@/features/pos/quick-buttons-page';
-import { ReceiptTemplateEditorPage } from '@/features/pos/receipt-template-editor';
-import { ReceiptTemplatesPage } from '@/features/pos/receipt-templates-page';
-import { PosSalesPage } from '@/features/pos/sales-page';
-import { PosSalePrintPage } from '@/features/pos/sale-print-page';
-import { PriceLabelsPage } from '@/features/pricing/price-labels-page';
-import { PosSettingsPage } from '@/features/pos/settings-page';
-import { PosTillSettingsPage } from '@/features/pos/till-settings-page';
-import { PosHandinsPage } from '@/features/pos/handins-page';
-import { SalesPlansPage } from '@/features/pos/plans-page';
-import { SalesProgressPage } from '@/features/pos/progress-page';
-import { PosShiftsPage } from '@/features/pos/shifts-page';
-import { PosTestTillPage } from '@/features/pos/test-till-page';
-import { PosConversionDetailPage } from '@/features/pos/conversion-detail-page';
-import { PosConversionsPage } from '@/features/pos/conversions-page';
-import { PosOfficeReturnsPage } from '@/features/pos/office-returns-page';
-import { PosReceivingsPage } from '@/features/pos/receivings-page';
-import { ReceivingDayPage } from '@/features/pos/receiving-day-page';
-import { PosVoidsPage } from '@/features/pos/voids-page';
-import { PosApprovalCodePage } from '@/features/pos/approval-code-page';
-import { PosVoucherPrintPage } from '@/features/pos/voucher-print-page';
-import { PosVouchersPage } from '@/features/pos/vouchers-page';
-import { GuideArticlePage, GuidePage } from '@/features/guide/guide-pages';
-import { NewsPage } from '@/features/news/news-pages';
-import { PhoneCallPage } from '@/features/phone-agent/phone-call-page';
-import { PhoneCallsPage } from '@/features/phone-agent/phone-calls-page';
-import { PhoneLinesPage } from '@/features/phone-agent/phone-lines-page';
-import { PrintersPage } from '@/features/printing/printers-page';
-import { DocumentsPage } from '@/features/documents/documents-page';
-import { SystemStatusPage } from '@/features/system/system-status-page';
-import { UsagePage } from '@/features/system/usage-page';
+  WarehousesPage,
+} from '@/app/pages';
+import { RequireAuth, RequirePermission } from '@/app/require-auth';
+import { RouteErrorBoundary } from '@/app/route-error-boundary';
+import { LoginPage } from '@/features/auth/login-page';
 
 /** «НӨАТ-ын баримт» opens to «Санхүү»'s readers and to its own right alone (ADR-0344). */
 const EBARIMT_READERS = ['finance.read', 'finance.ebarimt.read'] as const;
@@ -1293,6 +1319,21 @@ export const routes: RouteObject[] = [
     ],
   },
 ];
+
+/** The page an element shows, inside what guards it. */
+function pageIn(node: ReactNode): (() => Promise<void>) | null {
+  if (!isValidElement<{ children?: ReactNode }>(node)) return null;
+  const { preload } = node.type as { preload?: () => Promise<void> };
+  return preload ?? pageIn(node.props.children);
+}
+
+/** Starts reading an address's page beside the sign-in check, not after it. */
+export function preloadPageAt(pathname: string): void {
+  for (const { route } of matchRoutes(routes, pathname) ?? []) {
+    // Code that does not come is asked for again, and its absence handled, when the page renders.
+    pageIn(route.element)?.().catch(() => undefined);
+  }
+}
 
 export function createAppRouter() {
   return createBrowserRouter(routes);

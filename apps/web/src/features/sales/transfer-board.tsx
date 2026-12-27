@@ -6,7 +6,7 @@ import {
   PackageCheck,
   Printer,
 } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
 import { EmptyState, ListCard } from '@/components/list';
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { PrinterHealthBadge } from '@/features/printing/printer-health';
 import { useWarehousePrinterList, type WarehousePrinter } from '@/features/printing/printing-api';
 import { formatUbTime } from '@/lib/dayjs';
+import { useStableActions } from '@/lib/use-stable-actions';
 import { usePrintFormat } from '@/lib/print-format';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
@@ -64,6 +65,8 @@ function peopleOf(row: TransferRow) {
  * warehouses' counts and leaves the table when the last of them is done. Beside it the main load
  * waits to be sent with one press.
  */
+const NO_PAPERS: readonly TransferPaper[] = [];
+
 export function TransferBoard({
   board,
   filters,
@@ -77,7 +80,7 @@ export function TransferBoard({
 }) {
   const { t } = useTranslation();
   const oversees = useHasPermission('sales.boards.overview');
-  const papers = useTransferPapers({ enabled: oversees }).data ?? [];
+  const papers = useTransferPapers({ enabled: oversees }).data ?? NO_PAPERS;
   const printers = useWarehousePrinterList({ enabled: oversees }).data ?? [];
   const [format] = usePrintFormat();
   const print = usePrintPapers(format);
@@ -85,12 +88,16 @@ export function TransferBoard({
   const [cell, setCell] = useState<{ key: string; warehouseId: number } | null>(null);
   const [batch, setBatch] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ batchId: number; warehouseId: number } | null>(null);
-  const shown = narrowBoard(board, filters);
-  const rows = [
-    ...shown.open,
-    ...shown.doneToday.filter((row) => showsDone || waitsForPaper(row, papers)),
-  ];
-  const columns = columnsOf(board, rows);
+  const { hall, author, q } = filters;
+  const shown = useMemo(() => narrowBoard(board, { hall, author, q }), [board, hall, author, q]);
+  const rows = useMemo(
+    () => [
+      ...shown.open,
+      ...shown.doneToday.filter((row) => showsDone || waitsForPaper(row, papers)),
+    ],
+    [shown, showsDone, papers],
+  );
+  const columns = useMemo(() => columnsOf(board, rows), [board, rows]);
   const halls = new Map(board.halls.map((hall) => [hall.pipelineId, hall.name]));
   const hallOf = (row: TransferRow) =>
     filters.hall === null && board.halls.length > 1 ? (halls.get(row.pipelineId) ?? null) : null;
@@ -99,6 +106,13 @@ export function TransferBoard({
     ...rows.flatMap((row) => row.orders.map((order) => order.id)),
   ];
   const open = (id: number, section?: PanelTab) => onOpenOrder(id, around, section);
+  const actions = useStableActions({
+    open: (row: TransferRow) => {
+      if (row.batchId !== null) setBatch(keyOf(row));
+      else if (row.orders[0]) open(row.orders[0].id);
+    },
+    cell: (row: TransferRow, warehouseId: number) => setCell({ key: keyOf(row), warehouseId }),
+  });
   // The row as it is now: the dialog follows the warehouse while it stands open.
   const every = [...board.open, ...board.doneToday];
   const chosen = cell && every.find((row) => keyOf(row) === cell.key);
@@ -178,12 +192,7 @@ export function TransferBoard({
                         hall={hallOf(row)}
                         busy={print.isPending}
                         onPrint={print.mutate}
-                        onOpen={() =>
-                          row.batchId === null
-                            ? row.orders[0] && open(row.orders[0].id)
-                            : setBatch(keyOf(row))
-                        }
-                        onCell={(warehouseId) => setCell({ key: keyOf(row), warehouseId })}
+                        actions={actions}
                       />
                     ))}
                   </tbody>
@@ -284,15 +293,21 @@ function WarehouseHead({
   );
 }
 
-function Row({
+/** What a row lets its reader do. */
+interface RowActions {
+  open: (row: TransferRow) => void;
+  cell: (row: TransferRow, warehouseId: number) => void;
+}
+
+/** Drawn again only when its own movement, the columns or the papers change (docs/ui.md). */
+const Row = memo(function Row({
   row,
   columns,
   papers,
   hall,
   busy,
   onPrint,
-  onOpen,
-  onCell,
+  actions,
 }: {
   row: TransferRow;
   columns: readonly { id: number; name: string }[];
@@ -302,8 +317,7 @@ function Row({
   /** Papers are on their way to this PC's printer. */
   busy: boolean;
   onPrint: (papers: readonly TransferPaper[]) => void;
-  onOpen: () => void;
-  onCell: (warehouseId: number) => void;
+  actions: RowActions;
 }) {
   const { t } = useTranslation();
   const name = nameOf(row) ?? t('sales.batch.title', { id: row.batchId });
@@ -321,7 +335,7 @@ function Row({
           type="button"
           className="flex max-w-full items-center gap-1.5 text-left font-semibold text-link hover:underline touch:min-h-11"
           aria-label={t('sales.transferBoard.openRow', { name })}
-          onClick={onOpen}
+          onClick={() => actions.open(row)}
         >
           {row.batchId === null ? null : <Layers className="size-4 shrink-0" aria-hidden />}
           <span className={cn('break-all', row.batchId === null && 'font-mono')}>{name}</span>
@@ -365,7 +379,7 @@ function Row({
                 papers={papers}
                 busy={busy}
                 onPrint={onPrint}
-                onOpen={() => onCell(warehouse.id)}
+                onOpen={() => actions.cell(row, warehouse.id)}
               />
             ) : (
               <span
@@ -380,7 +394,7 @@ function Row({
       })}
     </tr>
   );
-}
+});
 
 function Cell({
   row,
