@@ -89,17 +89,24 @@ describe('integrity: segments', () => {
     // The catalogue in bulk, straight into the owners' tables: every product has a base unit (in
     // the same statement, as the deferred guard wants), a main supplier and a home; a third have no
     // weight, a fifth a minimum, three in four prices.
-    await owner.query(
-      `WITH made AS (
-         INSERT INTO products (sku, name, search_text, search_phonetic, search_version, category_id, weight_kg)
-         SELECT (100000 + g)::text, 'Бараа ' || g, 'бараа ' || g, 'бара ' || g, 1,
-                ($1::bigint[])[1 + g % 10], CASE WHEN g % 3 = 0 THEN NULL ELSE 0.5 END
-           FROM generate_series(1, $2::int) g
-         RETURNING id)
-       INSERT INTO product_units (product_id, uom_id, factor_to_base, is_base, is_default_sales, is_default_purchase)
-       SELECT id, $3, 1, true, true, true FROM made`,
-      [leaves, COUNT, pcs],
-    );
+    // Autovacuum stays away meanwhile: an ANALYZE inside this insert sees the table still empty, the
+    // foreign key check then reads all of it for each of the 20,000 rows and passes the 5 s limit.
+    await owner.query('ALTER TABLE products SET (autovacuum_enabled = false)');
+    try {
+      await owner.query(
+        `WITH made AS (
+           INSERT INTO products (sku, name, search_text, search_phonetic, search_version, category_id, weight_kg)
+           SELECT (100000 + g)::text, 'Бараа ' || g, 'бараа ' || g, 'бара ' || g, 1,
+                  ($1::bigint[])[1 + g % 10], CASE WHEN g % 3 = 0 THEN NULL ELSE 0.5 END
+             FROM generate_series(1, $2::int) g
+           RETURNING id)
+         INSERT INTO product_units (product_id, uom_id, factor_to_base, is_base, is_default_sales, is_default_purchase)
+         SELECT id, $3, 1, true, true, true FROM made`,
+        [leaves, COUNT, pcs],
+      );
+    } finally {
+      await owner.query('ALTER TABLE products RESET (autovacuum_enabled)');
+    }
     await owner.query(
       `INSERT INTO product_suppliers (product_id, supplier_id, is_main)
        SELECT id, CASE WHEN id % 2 = 0 THEN $1::bigint ELSE $2::bigint END, true FROM products`,
