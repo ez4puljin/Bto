@@ -402,6 +402,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
     'which printer serves a warehouse (ADR-0410): set again with the printers on «Систем → Принтер»',
   ),
   'public.print_jobs': empty(HISTORY),
+  'public.transfer_papers': empty(HISTORY),
   'public.price_label_prints': empty(HISTORY),
   'public.phone_lines': empty(
     'a station key is shown once and its PC is installed anew; added again on «Систем → Утасны AI шугам» (ADR-0232)',

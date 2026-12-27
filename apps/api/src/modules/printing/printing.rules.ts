@@ -15,6 +15,21 @@ export type PrintJobStatus = (typeof PRINT_JOB_STATUSES)[number];
 export const PRINT_JOB_KINDS = ['LABEL', 'PICK_LIST'] as const;
 export type PrintJobKind = (typeof PRINT_JOB_KINDS)[number];
 
+/**
+ * The papers of a hall movement that print by themselves (ADR-0411): a warehouse's pick list of an
+ * urgent one, and the movement document of a part that is prepared.
+ */
+export const TRANSFER_PAPER_KINDS = ['PICK_LIST', 'MOVEMENT'] as const;
+export type TransferPaperKind = (typeof TRANSFER_PAPER_KINDS)[number];
+
+/** Who prints it: the warehouse's own printer, or the warehouse lead's PC. */
+export const TRANSFER_PAPER_TARGETS = ['WAREHOUSE', 'LEAD'] as const;
+export type TransferPaperTarget = (typeof TRANSFER_PAPER_TARGETS)[number];
+
+/** Why a warehouse's printer was not even asked: none or switched off; or it is not answering. */
+export const TRANSFER_PAPER_MISSES = ['NO_PRINTER', 'NOT_READY'] as const;
+export type TransferPaperMiss = (typeof TRANSFER_PAPER_MISSES)[number];
+
 /** What the bridge says of its Windows printer (ADR-0410 #4), in the header `X-Printer-State`. */
 export const PRINTER_STATES = ['OK', 'OFFLINE', 'NO_PAPER', 'ERROR', 'MISSING'] as const;
 export type PrinterState = (typeof PRINTER_STATES)[number];
@@ -58,6 +73,12 @@ export const PRINT_LIMITS = {
   /** The api's TCP send to a NETWORK printer. */
   socketTimeoutMs: 8_000,
   defaultPort: 9100,
+  /** A paper the worker did not print within this many seconds is the lead's to print. */
+  paperLateSeconds: 60,
+  /** A paper nobody printed is forgotten after this many hours. */
+  paperHours: 48,
+  /** Papers the lead's list answers, newest first. */
+  paperList: 200,
   /** How long the lead's screen waits for a LAN printer to answer. */
   probeTimeoutMs: 1_500,
   /** Picking slips in one job: a longer print goes as several, one after another. */

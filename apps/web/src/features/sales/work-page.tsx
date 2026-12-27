@@ -60,6 +60,7 @@ import {
 } from './pipelines-api';
 import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
+import { WaitingPapersStrip } from './transfer-papers';
 import { useMover } from './use-mover';
 import { orderTabOf, WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
 import { pipelinesByKind } from './pipeline-kinds';
@@ -451,6 +452,7 @@ export function SalesWorkPage() {
             </div>
           ) : (
             <div className="min-w-0 flex-1">
+              <WaitingPapersStrip />
               <FilterBar
                 end={
                   <>

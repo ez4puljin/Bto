@@ -6,7 +6,7 @@ import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { SALES_KEYS, useReportPickListsPrinted } from './pipelines-api';
-import { finishPrintJob, printLeftParts, type PrintPart, type QueuedJob } from './print-jobs';
+import { finishPrintJob, printLeftParts, type PrintPart, type QueuedSheet } from './print-jobs';
 
 type Schemas = components['schemas'];
 type PickPrintJob = Schemas['PickPrintJob'];
@@ -57,7 +57,7 @@ export type PrinterStep =
  * printer takes, or one does not print, are left for the browser; when the server cannot be asked
  * the browser prints everything, as before there were such printers.
  */
-export function useWarehousePrinters(job: QueuedJob): PrinterStep {
+export function useWarehousePrinters(job: QueuedSheet): PrinterStep {
   const { t } = useTranslation();
   const api = useApiClient();
   const report = useReportPickListsPrinted();

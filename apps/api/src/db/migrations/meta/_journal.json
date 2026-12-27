@@ -1702,6 +1702,13 @@
       "when": 1798381502944,
       "tag": "0257_warehouse_printers",
       "breakpoints": true
+    },
+    {
+      "idx": 253,
+      "version": "7",
+      "when": 1798385241772,
+      "tag": "0258_transfer_papers",
+      "breakpoints": true
     }
   ]
 }

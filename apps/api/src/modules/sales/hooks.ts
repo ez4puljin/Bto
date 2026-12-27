@@ -202,6 +202,26 @@ export interface OrderListener {
 
 export const ORDER_LISTENER = Symbol('ORDER_LISTENER');
 
+/**
+ * A paper a hall movement (a TRANSFER pipeline's order) calls for by itself (ADR-0411): a warehouse's
+ * PICK_LIST when the order is sent urgent, its MOVEMENT document once its part is prepared.
+ */
+export interface TransferPaperNotice {
+  orderId: number;
+  warehouseId: number;
+  kind: 'PICK_LIST' | 'MOVEMENT';
+  /** The order was urgent then: the warehouse's own printer prints; else the lead's PC. */
+  urgent: boolean;
+}
+
+/** Printing binds it; without it (sales alone, the worker) no paper is printed by itself. */
+export interface TransferPaperPrinter {
+  /** Inside the change's transaction; the printing itself follows the commit. */
+  request(tx: Tx, userId: number, papers: readonly TransferPaperNotice[]): Promise<void>;
+}
+
+export const TRANSFER_PAPER_PRINTER = Symbol('TRANSFER_PAPER_PRINTER');
+
 /** Optional feature binding, required synchronously whenever a line has an expiry barcode.
  * It shares the caller's transaction and fails closed if application composition omitted it. */
 export const EXPIRY_SALE_POSTING = Symbol('EXPIRY_SALE_POSTING');

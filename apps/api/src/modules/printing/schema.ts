@@ -15,6 +15,7 @@ import { products } from '../catalog/schema';
 import { money } from '../../common/db/types';
 import { users, warehouses } from '../identity/schema';
 import { posTills } from '../pos/schema';
+import { salesOrders } from '../sales/schema';
 import {
   PRINT_JOB_KINDS,
   PRINT_JOB_STATUSES,
@@ -23,6 +24,9 @@ import {
   PRINT_STATION_STATUSES,
   PRINT_WIDTHS,
   PRINTER_STATES,
+  TRANSFER_PAPER_KINDS,
+  TRANSFER_PAPER_MISSES,
+  TRANSFER_PAPER_TARGETS,
 } from './printing.rules';
 
 // The tables owned by the printing module (docs/modules/printing.md, ADR-0226). Migration
@@ -194,5 +198,45 @@ export const priceLabelPrints = pgTable(
     ),
     check('price_label_prints_price', sql`${t.price} >= 0 AND ${t.price} < 'Infinity'::numeric`),
     index('price_label_prints_product_idx').on(t.productId, t.printedAt),
+  ],
+);
+
+/**
+ * A paper of a hall movement that prints by itself (ADR-0411), one row per order and warehouse each
+ * time it is called for: written with the change that calls for it. A WAREHOUSE one is claimed once by
+ * the worker (`claimed_at`) and either has its `job_id` or says in `miss` why no printer took it; a
+ * LEAD one, and a WAREHOUSE one whose printer failed, waits for the warehouse lead's PC, which takes
+ * it once (`taken_at`) and prints it in the browser. Never deleted: migration 0258 revokes DELETE.
+ */
+export const transferPapers = pgTable(
+  'transfer_papers',
+  {
+    id: id(),
+    orderId: ref('order_id')
+      .notNull()
+      .references(() => salesOrders.id),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    kind: text('kind', { enum: TRANSFER_PAPER_KINDS }).notNull(),
+    target: text('target', { enum: TRANSFER_PAPER_TARGETS }).notNull(),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    jobId: ref('job_id').references(() => printJobs.id),
+    miss: text('miss', { enum: TRANSFER_PAPER_MISSES }),
+    takenAt: timestamp('taken_at', { withTimezone: true }),
+    takenBy: ref('taken_by').references(() => users.id),
+  },
+  (t) => [
+    check('transfer_papers_kind', inList(t.kind, TRANSFER_PAPER_KINDS)),
+    check('transfer_papers_target', inList(t.target, TRANSFER_PAPER_TARGETS)),
+    check(
+      'transfer_papers_miss',
+      sql`${t.miss} IS NULL OR (${inList(t.miss, TRANSFER_PAPER_MISSES)} AND ${t.jobId} IS NULL)`,
+    ),
+    check('transfer_papers_taken', sql`(${t.takenAt} IS NULL) = (${t.takenBy} IS NULL)`),
+    index('transfer_papers_order_idx').on(t.orderId),
+    index('transfer_papers_created_idx').on(t.createdAt),
   ],
 );

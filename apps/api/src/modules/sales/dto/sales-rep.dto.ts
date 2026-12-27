@@ -9,6 +9,8 @@ import {
   type OrderStatus,
   PAYMENT_METHODS,
   type PaymentMethod,
+  PIPELINE_KINDS,
+  type PipelineKind,
   REP_ORDER_STATES,
   REP_PRODUCT_SORTS,
   type RepOrderState,
@@ -67,6 +69,11 @@ export class SalesRepStageDto {
 export class SalesRepPipelineDto {
   @ApiProperty() id: number;
   @ApiProperty() name: string;
+  @ApiProperty({
+    enum: PIPELINE_KINDS,
+    description: 'TRANSFER: a hall movement; sent `urgent` its pick lists print at once (ADR-0411)',
+  })
+  kind: PipelineKind;
   @ApiProperty({ type: [SalesRepStageDto] }) stages: SalesRepStageDto[];
 }
 

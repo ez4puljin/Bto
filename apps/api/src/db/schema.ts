@@ -407,6 +407,7 @@ export {
   printJobs,
   printStations,
   printStationWarehouses,
+  transferPapers,
 } from '../modules/printing/schema';
 export {
   stockProblemResolutions,

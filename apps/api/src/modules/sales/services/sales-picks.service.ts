@@ -42,6 +42,7 @@ import {
 import { byUrgency } from './board-overview';
 import { type Access, isContext, SalesAccessService } from './sales-access.service';
 import { SalesCardAdvanceService } from './sales-card-advance.service';
+import { TransferPapersService } from './transfer-papers.service';
 
 type OrderRow = typeof salesOrders.$inferSelect;
 type LineRow = typeof salesOrderLines.$inferSelect;
@@ -113,6 +114,7 @@ export class SalesPicksService {
     private readonly locations: ProductLocationsService,
     private readonly transfers: TransfersService,
     private readonly advance: SalesCardAdvanceService,
+    private readonly papers: TransferPapersService,
   ) {}
 
   /**
@@ -889,6 +891,10 @@ export class SalesPicksService {
       entityId: order.id,
       after: { number: order.number, warehouseId, transfer: transfer.number },
     });
+    // ADR-0411: its movement document prints by itself, the goods leave with it.
+    await this.papers.requestInTx(tx, ctx.userId, [
+      { orderId: order.id, warehouseId, kind: 'MOVEMENT', urgent: order.urgent },
+    ]);
   }
 
   /**
