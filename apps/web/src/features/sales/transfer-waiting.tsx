@@ -222,7 +222,7 @@ function WaitingOrder({
         <p className="text-muted-foreground">
           <button
             type="button"
-            className="font-mono text-link hover:underline touch:min-h-11"
+            className="relative font-mono text-link after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline"
             onClick={onOpen}
           >
             {number}

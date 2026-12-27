@@ -36,6 +36,7 @@ import {
   columnsOf,
   narrowBoard,
   type TransferFilters,
+  waitsForPaper,
 } from './transfer-rows';
 import { TransferWaitingPanel } from './transfer-waiting';
 import { type TransferPaper, usePrintPapers, useTransferPapers } from './transfer-papers-api';
@@ -85,7 +86,10 @@ export function TransferBoard({
   const [batch, setBatch] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ batchId: number; warehouseId: number } | null>(null);
   const shown = narrowBoard(board, filters);
-  const rows = showsDone ? [...shown.open, ...shown.doneToday] : shown.open;
+  const rows = [
+    ...shown.open,
+    ...shown.doneToday.filter((row) => showsDone || waitsForPaper(row, papers)),
+  ];
   const columns = columnsOf(board, rows);
   const halls = new Map(board.halls.map((hall) => [hall.pipelineId, hall.name]));
   const hallOf = (row: TransferRow) =>
@@ -131,10 +135,10 @@ export function TransferBoard({
                 <table
                   className="w-full table-fixed border-separate border-spacing-0 text-sm"
                   aria-label={t('sales.transferBoard.title')}
-                  style={{ minWidth: `${13 + columns.length * 9}rem` }}
+                  style={{ minWidth: `${12 + columns.length * 8.5}rem` }}
                 >
                   <colgroup>
-                    <col className="w-52" />
+                    <col className="w-48" />
                     {columns.map((warehouse) => (
                       <col key={warehouse.id} />
                     ))}
@@ -152,6 +156,13 @@ export function TransferBoard({
                           <WarehouseHead
                             name={warehouse.name}
                             printer={printers.find((entry) => entry.warehouseId === warehouse.id)}
+                            waiting={rows.flatMap((row) =>
+                              row.cells
+                                .filter((entry) => entry.warehouseId === warehouse.id)
+                                .flatMap((entry) => cellView(row, entry, papers).waiting),
+                            )}
+                            busy={print.isPending}
+                            onPrint={print.mutate}
                           />
                         </th>
                       ))}
@@ -234,11 +245,41 @@ const keyOf = (row: TransferRow) =>
 const nameOf = (row: TransferRow) =>
   row.batchId === null ? (row.orders[0]?.number ?? String(row.orders[0]?.id ?? '')) : null;
 
-function WarehouseHead({ name, printer }: { name: string; printer: WarehousePrinter | undefined }) {
+/** A warehouse, its printer, and at one press everything that printer did not print. */
+function WarehouseHead({
+  name,
+  printer,
+  waiting,
+  busy,
+  onPrint,
+}: {
+  name: string;
+  printer: WarehousePrinter | undefined;
+  waiting: readonly TransferPaper[];
+  busy: boolean;
+  onPrint: (papers: readonly TransferPaper[]) => void;
+}) {
+  const { t } = useTranslation();
   return (
     <span className="flex flex-col items-start gap-1">
       <span className="text-[0.8125rem] font-semibold text-foreground">{name}</span>
       {printer ? <PrinterHealthBadge health={printer.health} /> : null}
+      {waiting.length > 1 ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-auto min-h-8 py-1 text-left whitespace-normal touch:min-h-11"
+          disabled={busy}
+          aria-label={t('sales.papers.printWarehouse', {
+            warehouse: name,
+            count: waiting.length,
+          })}
+          onClick={() => onPrint(waiting)}
+        >
+          <Printer />
+          {t('sales.transferBoard.printColumn', { count: waiting.length })}
+        </Button>
+      ) : null}
     </span>
   );
 }
@@ -412,7 +453,7 @@ function Cell({
         <Button
           size="sm"
           variant="outline"
-          className="m-1 h-auto min-h-8 justify-start py-1 text-left whitespace-normal touch:min-h-11"
+          className="m-1 self-start"
           disabled={busy}
           aria-label={t('sales.transferBoard.printHereLabel', { name, warehouse: warehouseName })}
           onClick={() => onPrint(waiting)}

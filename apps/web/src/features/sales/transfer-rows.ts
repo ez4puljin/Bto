@@ -92,6 +92,10 @@ export interface CellView {
   waiting: TransferPaper[];
 }
 
+/** A movement that ended, with a document of it still to be printed: it stays in sight. */
+export const waitsForPaper = (row: TransferRow, papers: readonly TransferPaper[]) =>
+  row.cells.some((cell) => cellView(row, cell, papers).waiting.length > 0);
+
 export function cellView(
   row: TransferRow,
   cell: TransferCell,

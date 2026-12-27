@@ -7261,8 +7261,10 @@
       "finished": "Хөдөлгөөн дууслаа",
       "doneToday": "Өнөөдөр дууссан: {{count}}",
       "doneTitle": "Өнөөдөр дууссан",
-      "printHere": "Миний принтер дээр хэвлэх",
+      "search": "Дугаар, ажилтан",
+      "printHere": "Энд хэвлэх",
       "printHereLabel": "{{name}}, {{warehouse}}: миний принтер дээр хэвлэх",
+      "printColumn": "{{count}} падааныг энд хэвлэх",
       "openCell": "{{name}}, {{warehouse}}: {{state}}",
       "openRow": "{{name}}: дэлгэрэнгүй",
       "states": {

@@ -311,7 +311,11 @@ export function SalesWorkPage() {
     : view === 'BOARD'
       ? (cards.data ?? []).reduce((sum, stage) => sum + stage.count, 0)
       : listCount;
-  const searchLabel = transfers ? 'sales.work.searchNumber' : 'sales.work.search';
+  const searchLabel = tabled
+    ? 'sales.transferBoard.search'
+    : transfers
+      ? 'sales.work.searchNumber'
+      : 'sales.work.search';
   // One pill more than a sales board has: a till PC's bar stays on its row without the count, which
   // the pill and the pipeline's name say, and with the file's mark alone.
   const crowded = transfers && view === 'BOARD';
@@ -489,7 +493,8 @@ export function SalesWorkPage() {
             </div>
           ) : (
             <div className="min-w-0 flex-1">
-              <WaitingPapersStrip />
+              {/* The table has them in its cells and heads. */}
+              {tabled ? null : <WaitingPapersStrip />}
               <FilterBar
                 end={
                   <>
@@ -576,7 +581,7 @@ export function SalesWorkPage() {
                 ) : null}
                 <SearchField
                   // A till PC's window keeps the bar on one row.
-                  className="sm:w-60 xl:w-72"
+                  className={tabled ? 'sm:w-52' : 'sm:w-60 xl:w-72'}
                   aria-label={t(searchLabel)}
                   placeholder={t(searchLabel)}
                   value={search}
