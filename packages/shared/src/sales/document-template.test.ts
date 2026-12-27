@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   checkDocumentLayout,
   defaultDocumentLayout,
+  type DocumentLayout,
   documentBlockShown,
   documentLayoutFor,
   newDocumentBlock,
   type PublishedDocumentTemplate,
+  rollPickLayout,
 } from './document-template';
 
 describe('wholesale document templates (ADR-0143)', () => {
@@ -119,5 +121,28 @@ describe('wholesale document templates (ADR-0143)', () => {
     expect(documentLayoutFor(templates, 'DELIVERY_NOTE', 2)?.size).toBe('SM');
     expect(documentLayoutFor(templates, 'DELIVERY_NOTE', null)).toBe(base);
     expect(documentLayoutFor(templates, 'PICK_LIST', 2)).toBeNull();
+  });
+
+  it('keeps the order’s facts and the picked column off an 80 mm pick list', () => {
+    const layout = defaultDocumentLayout('PICK_LIST');
+    const infoOf = (blocks: DocumentLayout['blocks']) =>
+      blocks.flatMap((block) => (block.type === 'ORDER_INFO' ? [block.fields] : []))[0];
+    const roll = rollPickLayout(layout);
+    expect(Object.values(infoOf(roll.blocks) ?? {}).some(Boolean)).toBe(false);
+    const keys = roll.blocks.flatMap((block) =>
+      block.type === 'LINES' ? block.columns.map((column) => column.key) : [],
+    );
+    expect(keys).toContain('QTY');
+    expect(keys).not.toContain('PICKED');
+    // Without the warehouses' sections nothing else names the store.
+    const whole = rollPickLayout({
+      ...layout,
+      blocks: layout.blocks.map((block) =>
+        block.type === 'LINES' ? { ...block, byWarehouse: false } : block,
+      ),
+    });
+    expect(infoOf(whole.blocks)).toMatchObject({ customer: true, address: false });
+    // The template itself, A4's, is untouched.
+    expect(infoOf(layout.blocks)?.address).toBe(true);
   });
 });

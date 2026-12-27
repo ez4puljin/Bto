@@ -12,6 +12,7 @@ import {
   type DocumentColumn,
   type DocumentLayout,
   type DocumentTemplateKind,
+  rollPickLayout,
 } from '@tugeel/shared/sales';
 import { businessDate } from '@tugeel/shared/time';
 import { cn } from 'cn';
@@ -150,7 +151,8 @@ export function DocumentView(props: {
   ebarimt?: OrderEbarimt | null;
 }) {
   const { t } = useTranslation();
-  const layout = props.layout ?? defaultDocumentLayout(props.kind);
+  const template = props.layout ?? defaultDocumentLayout(props.kind);
+  const layout = props.kind === 'PICK_LIST' && props.narrow ? rollPickLayout(template) : template;
   const day = businessDate(new Date(props.printedAt));
   const printed = formatUbDateTime(props.printedAt);
   const context: Context = {

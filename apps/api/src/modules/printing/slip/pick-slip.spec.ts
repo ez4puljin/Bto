@@ -62,7 +62,7 @@ const texts = (blocks: readonly SlipBlock[]) =>
   blocks
     .map((block) =>
       block.kind === 'text'
-        ? `${block.label ?? ''}${block.text}`
+        ? block.text
         : block.kind === 'row'
           ? `${block.left} | ${block.right}`
           : '',
@@ -87,6 +87,10 @@ describe('picking slip (ADR-0410)', () => {
     expect(said.join('\n')).toContain('Шар айраг Туршилт');
     expect(said.join('\n')).not.toContain('Ундаа');
     expect(said).toContain('101007 | 4 хайрцаг');
+    // The order's facts and a line to write on stay off the roll (owner 2026-12-27).
+    for (const off of ['2026-12-28', '8-р баг', 'Болдоо', 'Борлуулагч', '10 цагаас', 'Бэлдсэн']) {
+      expect(said.join('\n')).not.toContain(off);
+    }
 
     const bitmap = await sample('order', blocks ?? []);
     expect(bitmap.width).toBe(576);
@@ -107,23 +111,21 @@ describe('picking slip (ADR-0410)', () => {
     ).toBeNull();
   });
 
-  it('follows the pipeline’s template: its facts, columns and texts', () => {
+  it('follows the pipeline’s template: its columns and texts', () => {
     const pick = defaultDocumentLayout('PICK_LIST');
     const layout: DocumentLayout = {
       ...pick,
-      blocks: pick.blocks
-        .filter((block) => block.type !== 'ORDER_INFO')
-        .map((block): DocumentBlock =>
-          block.type === 'LINES'
-            ? {
-                ...block,
-                columns: block.columns.map((column) => ({
-                  ...column,
-                  on: column.key === 'NO' || (column.on && column.key !== 'SKU'),
-                })),
-              }
-            : block,
-        ),
+      blocks: pick.blocks.map((block): DocumentBlock =>
+        block.type === 'LINES'
+          ? {
+              ...block,
+              columns: block.columns.map((column) => ({
+                ...column,
+                on: column.key === 'NO' || (column.on && column.key !== 'SKU'),
+              })),
+            }
+          : block,
+      ),
     };
     const said = texts(
       orderSlip({ order: ORDER, warehouse: WAREHOUSE, layout, at: AT }) ?? [],
@@ -131,7 +133,6 @@ describe('picking slip (ADR-0410)', () => {
     expect(said).toContain('1. Архи «Туршилт»');
     expect(said).toContain('2. Шар айраг');
     expect(said).not.toContain('101007');
-    expect(said).not.toContain('Болдоо');
   });
 
   it('draws a batch’s sheet with each product once and every orderer’s share', async () => {
@@ -169,6 +170,8 @@ describe('picking slip (ADR-0410)', () => {
     expect(said).toContain('101007 | 1,236 ш');
     expect(said).toContain('36 ш');
     expect(said).toContain('1,000 ш');
+    // The signature at the foot stays, the products' own lines to write on do not.
+    expect(said).not.toMatch(/Бэлдсэн: _{6}(?!_)/);
     await sample('batch', blocks);
   });
 

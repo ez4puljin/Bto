@@ -95,7 +95,7 @@ describe('printing orders', () => {
     print.mockRestore();
   });
 
-  it('prints the pick list per warehouse on the 80 mm roll, with the payment and the author', async () => {
+  it('prints the pick list per warehouse on the 80 mm roll, without the order’s facts', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const fetchMock = signedIn(ADMIN_ME, {
       'GET /api/v1/warehouses': () => list([WH1, WH2]),
@@ -132,8 +132,11 @@ describe('printing orders', () => {
         `Номин дэлгүүр${warehouse.name} · ${lineCount(count)}`,
       );
     }
-    expect(screen.getByText(mn.sales.paymentMethods.CREDIT)).toBeInTheDocument();
-    expect(screen.getByText('Систем Админ')).toBeInTheDocument();
+    // The order's facts and «Бэлдсэн» are for A4 alone (owner 2026-12-27).
+    const picked = mn.sales.documentTemplates.columns.PICKED;
+    expect(screen.queryByText(mn.sales.paymentMethods.CREDIT)).toBeNull();
+    expect(screen.queryByText('Систем Админ')).toBeNull();
+    expect(screen.queryByText(new RegExp(`${picked}:`))).toBeNull();
     expect(screen.getByText(`${mn.sales.pick.bin}: A-01-01`)).toBeInTheDocument();
     // The roll: no margins and no size of its own, the printer's driver gives them.
     expect(document.querySelector('[data-format]')).toHaveAttribute('data-format', 'MM80');
@@ -148,6 +151,9 @@ describe('printing orders', () => {
     await user.click(screen.getByRole('tab', { name: mn.sales.print.formats.A4 }));
     expect(document.querySelector('[data-format]')).toHaveAttribute('data-format', 'A4');
     expect(localStorage.getItem(PAPER_KEY)).toBe('a4');
+    expect(screen.getByText(mn.sales.paymentMethods.CREDIT)).toBeInTheDocument();
+    expect(screen.getByText('Систем Админ')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader', { name: picked })).toHaveLength(2);
     // The A4 sheet is not torn: the store stands once, in the order's facts.
     expect(screen.queryByText('Номин дэлгүүр')).toBeNull();
     expect(
