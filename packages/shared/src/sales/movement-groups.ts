@@ -1,4 +1,4 @@
-import { Decimal } from '../money';
+import { Decimal, type DecimalInput } from '../money';
 
 /** A batch's order as its movement document names it. */
 export interface MovementOrder {
@@ -15,8 +15,8 @@ export interface MovementProduct {
   baseUnitName: string;
   shares: readonly {
     orderId: number;
-    qtyBase: Decimal.Value;
-    qtyPicked: Decimal.Value | null;
+    qtyBase: DecimalInput;
+    qtyPicked: DecimalInput | null;
   }[];
 }
 

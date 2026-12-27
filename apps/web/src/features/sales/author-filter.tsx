@@ -18,11 +18,24 @@ export function AuthorFilter({
   everyone: boolean;
   onChange: (author: number | undefined) => void;
 }) {
-  const { t } = useTranslation();
   const authors = usePipelineAuthors(pipelineId);
   const offered = (authors.data ?? []).filter(
     (author) => everyone || author.orders > 0 || author.id === value,
   );
+  return <AuthorSelect authors={offered} value={value} onChange={onChange} />;
+}
+
+/** The same pill over the people given. */
+export function AuthorSelect({
+  authors: offered,
+  value,
+  onChange,
+}: {
+  authors: readonly { id: number; name: string; orders: number }[];
+  value: number | undefined;
+  onChange: (author: number | undefined) => void;
+}) {
+  const { t } = useTranslation();
   return (
     <NativeSelect
       variant="filter"

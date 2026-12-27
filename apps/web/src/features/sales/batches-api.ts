@@ -33,6 +33,22 @@ export function useSalesBatch(id: number | null, options: { fresh?: boolean } = 
   });
 }
 
+/** Several batches as the server has them now, to be printed. */
+export function useFreshBatches(ids: readonly number[]) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...SALES_KEYS.all, 'batches', 'print', ids],
+    enabled: ids.length > 0,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      Promise.all(
+        ids.map(async (id) =>
+          unwrap(await api.GET('/api/v1/sales-batches/{id}', { params: { path: { id } }, signal })),
+        ),
+      ),
+  });
+}
+
 /** The shelves of each warehouse's products (the sheet's «Байршил»), per warehouse, all at once. */
 export function useBatchShelves(id: number | null, warehouseIds: readonly number[]) {
   const api = useApiClient();

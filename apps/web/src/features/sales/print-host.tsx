@@ -7,7 +7,8 @@ import { toast } from '@/lib/toast';
 import { type SalesOrder, useSalesOrderReprint } from './api';
 import { useBatchSheetData } from './batch-sheet-data';
 import { BatchSheets } from './batch-sheets';
-import { MovementPaper } from './movement-paper';
+import { useFreshBatches } from './batches-api';
+import { BatchMovementPaper, MovementPaper } from './movement-paper';
 import { useOrderSheetData } from './order-sheet-data';
 import { OrderSheets } from './order-sheets';
 import { useWarehousePrinters } from './pick-printers';
@@ -162,37 +163,50 @@ function BatchJob({ job, parts }: { job: JobOf<'BATCH'>; parts: Parts }) {
   );
 }
 
-/** Hall movements' documents, each warehouse's part on a sheet of its own (ADR-0411). */
+/**
+ * Hall movements' documents, each warehouse's part on a sheet of its own (ADR-0411): an order's, or a
+ * batch's by who ordered the goods (ADR-0413).
+ */
 function MovementsJob({ job }: { job: JobOf<'MOVEMENTS'> }) {
   const { t } = useTranslation();
   const [printedAt] = useState(() => Date.now());
-  const read = useOrderBatch([...new Set(job.papers.map((paper) => paper.orderId))]);
-  const orders = new Map(read.data?.map((order) => [order.id, order]));
-  const sheets = job.papers.flatMap((paper) => {
-    const order = orders.get(paper.orderId);
-    return order ? [{ paper, order }] : [];
-  });
-  const nothing = read.data !== undefined && sheets.length === 0;
+  const orderIds = [
+    ...new Set(job.papers.flatMap((paper) => (paper.batchId === null ? [paper.orderId] : []))),
+  ];
+  const batchIds = [...new Set(job.papers.flatMap((paper) => paper.batchId ?? []))];
+  const single = useOrderBatch(orderIds);
+  const together = useFreshBatches(batchIds);
+  const orders = new Map(single.data?.map((order) => [order.id, order]));
+  const batches = new Map(together.data?.map((batch) => [batch.id, batch]));
+  const read =
+    (orderIds.length === 0 || single.data !== undefined) &&
+    (batchIds.length === 0 || together.data !== undefined);
+  const sheets = !read
+    ? []
+    : job.papers.flatMap((paper) => {
+        const batch = paper.batchId === null ? null : (batches.get(paper.batchId) ?? null);
+        const order = paper.batchId === null ? (orders.get(paper.orderId) ?? null) : null;
+        return batch || order ? [{ paper, batch, order }] : [];
+      });
+  const look = { narrow: job.format === 'MM80', printedAt };
+  const nothing = read && sheets.length === 0;
   useEffect(() => {
     if (nothing) finishPrintJob(job.id);
   }, [nothing, job.id]);
-  const narrow = job.format === 'MM80';
   return (
     <PrintInPlace
       ready={sheets.length > 0}
       status={t('sales.print.preparing')}
-      problem={problemFromError(read.error)}
-      onRetry={read.refetch}
+      problem={problemFromError(single.error ?? together.error)}
+      onRetry={() => (single.error ? single.refetch() : together.refetch())}
       title={t('sales.movementPaper.title')}
       format={job.format}
       onDone={() => finishPrintJob(job.id)}
     >
-      {sheets.map(({ paper, order }, index) => (
-        <section
-          key={paper.id}
-          className={index < sheets.length - 1 ? 'break-after-page' : undefined}
-        >
-          <MovementPaper paper={paper} order={order} narrow={narrow} printedAt={printedAt} />
+      {sheets.map(({ paper, batch, order }, index) => (
+        <section key={index} className={index < sheets.length - 1 ? 'break-after-page' : undefined}>
+          {batch ? <BatchMovementPaper batch={batch} paper={paper} {...look} /> : null}
+          {order ? <MovementPaper order={order} paper={paper} {...look} /> : null}
         </section>
       ))}
     </PrintInPlace>

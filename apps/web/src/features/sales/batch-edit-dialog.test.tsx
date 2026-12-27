@@ -43,6 +43,7 @@ const BATCH: Schemas['SalesBatch'] = {
     number: numberOf(id),
     status: 'PICKING',
     customerName: id === 31 ? 'Номин дэлгүүр' : 'Хан дэлгүүр',
+    createdById: id,
     createdByName: id === 31 ? 'Болормаа' : 'Отгонбаяр',
     total: '20000',
   })),

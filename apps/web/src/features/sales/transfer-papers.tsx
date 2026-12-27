@@ -153,7 +153,8 @@ export function TransferPapersSection({
   const [format] = usePrintFormat();
   const list = useTransferPapers();
   const print = usePrintPapers(format);
-  const papers = list.data ?? [];
+  // A movement that ended leaves the list, unless a paper of it is still to be printed.
+  const papers = (list.data ?? []).filter((paper) => !paper.closed || paperWaits(paper));
   const waiting = papers.filter(paperWaits);
   // What needs a hand stands first.
   const rows = [...waiting, ...papers.filter((paper) => !paperWaits(paper))];
@@ -232,16 +233,20 @@ function PaperRow({
   onOpenOrder: (order: { id: number; number: string | null; pipelineId: number }) => void;
 }) {
   const { t } = useTranslation();
-  const number = paper.orderNumber ?? String(paper.orderId);
-  const { pipelineId } = paper;
+  const { pipelineId, batchId } = paper;
+  const number =
+    batchId === null
+      ? (paper.orderNumber ?? String(paper.orderId))
+      : t('sales.batch.title', { id: batchId });
   const label = t(paperWaits(paper) ? 'sales.papers.print' : 'sales.papers.printAgain', { number });
   return (
     <TableRow>
       <TruncateCell text={`${number} ${paper.orderedByName ?? ''}`}>
         <button
           type="button"
-          className="block max-w-full truncate font-mono text-link hover:underline"
-          disabled={pipelineId === null}
+          className="block max-w-full truncate font-mono text-link enabled:hover:underline disabled:text-foreground"
+          // A batch is opened on its board: it is no one order.
+          disabled={pipelineId === null || batchId !== null}
           onClick={() => {
             if (pipelineId !== null) {
               onOpenOrder({ id: paper.orderId, number: paper.orderNumber, pipelineId });
@@ -253,7 +258,14 @@ function PaperRow({
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {paper.urgent ? <Badge variant="destructive">{t('sales.priority.urgent')}</Badge> : null}
           <span className="truncate">
-            {[paper.orderedByName, paper.hallName].filter(Boolean).join(' · ')}
+            {[
+              batchId === null
+                ? paper.orderedByName
+                : t('sales.batch.orders', { count: paper.orders }),
+              paper.hallName,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         </span>
       </TruncateCell>
