@@ -16,7 +16,10 @@ import {
   isCancellable,
   isFinished,
   ORDER_NUMBER_DEFAULTS,
+  orderDueAt,
   orderHeaderIssues,
+  PROMISE_KEYS,
+  promiseChoices,
   orderNumberPatternIssues,
   ORDER_STATUSES,
   orderNumberPrefix,
@@ -241,5 +244,35 @@ describe('home section keys (ADR-0092 #1)', () => {
     for (const key of ['segment', 'SEGMENT-1', 'segment-0', 'segment-x', 'popular', '']) {
       expect(parseHomeSectionKey(key)).toBeNull();
     }
+  });
+});
+
+describe('promises (ADR-0409)', () => {
+  const at = (wall: string) => new Date(`${wall}:00+08:00`);
+
+  it('offers only the hours still to come', () => {
+    const keys = (now: string) =>
+      promiseChoices(now.slice(0, 10), at(now)).map((choice) => choice.key);
+    expect(keys('2026-12-26T09:00')).toEqual([...PROMISE_KEYS]);
+    expect(keys('2026-12-26T12:00')).toEqual(PROMISE_KEYS.slice(1));
+    expect(keys('2026-12-26T19:00')).toEqual(PROMISE_KEYS.slice(2));
+    expect(promiseChoices('2026-12-31', at('2026-12-31T19:00'))[0]?.at).toEqual(
+      at('2027-01-01T12:00'),
+    );
+  });
+
+  it('is due when promised, else a day after the confirmation or when its day ends', () => {
+    const order = {
+      promisedAt: null,
+      confirmedAt: at('2026-12-26T10:00'),
+      createdAt: at('2026-12-26T09:00'),
+      deliveryDate: '2026-12-26',
+    };
+    expect(orderDueAt(order)).toEqual(at('2026-12-27T10:00'));
+    expect(orderDueAt({ ...order, confirmedAt: null })).toEqual(at('2026-12-27T09:00'));
+    expect(orderDueAt({ ...order, deliveryDate: '2026-12-28' })).toEqual(at('2026-12-29T00:00'));
+    expect(orderDueAt({ ...order, promisedAt: at('2026-12-26T18:00') })).toEqual(
+      at('2026-12-26T18:00'),
+    );
   });
 });

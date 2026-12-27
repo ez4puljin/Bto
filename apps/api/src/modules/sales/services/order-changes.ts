@@ -10,7 +10,10 @@ export interface OrderFieldChange {
     | 'contactName'
     | 'contactPhone'
     | 'paymentMethod'
-    | 'note';
+    | 'note'
+    /** ADR-0409: 'true' or null; the promised instant (ISO) or null. */
+    | 'urgent'
+    | 'promisedAt';
   before: string | null;
   after: string | null;
 }

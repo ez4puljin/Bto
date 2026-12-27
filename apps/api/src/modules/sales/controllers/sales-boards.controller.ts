@@ -142,6 +142,7 @@ export class SalesBoardsController {
 function toOverviewOrder(row: OverviewOrderRow): SalesOverviewOrderDto {
   return {
     ...row,
+    promisedAt: row.promisedAt?.toISOString() ?? null,
     since: row.since.toISOString(),
     parts: row.parts.map(({ warehouseId, warehouseName, status, pickerName }) => ({
       warehouseId,

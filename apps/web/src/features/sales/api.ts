@@ -19,6 +19,7 @@ export type SalesOrderRequest = Schemas['SalesOrderRequest'];
 export type SalesOrderLineEditRequest = Schemas['SalesOrderLineEditRequest'];
 export type SalesOrderRehomeRequest = Schemas['SalesOrderRehomeRequest'];
 export type SalesOrderPartyRequest = Schemas['SalesOrderPartyRequest'];
+export type SalesOrderPriorityRequest = Schemas['SalesOrderPriorityRequest'];
 export type SalesOrderExcludedLine = Schemas['SalesOrderExcludedLine'];
 export type ProductOrderInfo = Schemas['SalesOrderProductInfo'];
 export type OrderStatus = SalesOrder['status'];
@@ -177,6 +178,14 @@ export function useSalesOrderMutations() {
       onError: (error) => {
         if (problemFromError(error)?.code === 'ORDER_CHANGED') void changed();
       },
+    }),
+    /** Urgent and the promised time (ADR-0409), from a card, the overview or the open order. */
+    setPriority: useMutation({
+      mutationFn: async ({ id, body }: { id: number; body: SalesOrderPriorityRequest }) =>
+        unwrap(
+          await api.PATCH('/api/v1/sales-orders/{id}/priority', { params: { path: { id } }, body }),
+        ),
+      onSettled: () => changed(),
     }),
     submit: useMutation({
       mutationFn: async ({ id, key }: { id: number; key: string }) =>

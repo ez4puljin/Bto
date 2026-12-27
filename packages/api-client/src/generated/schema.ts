@@ -8534,6 +8534,26 @@ export interface paths {
         patch: operations["SalesOrders_changeParty"];
         trace?: never;
     };
+    "/api/v1/sales-orders/{id}/priority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * The order's place in the work (ADR-0409): urgent, and the promised time. For the lead, the
+         *     office and who may move any card, while the order is still prepared.
+         */
+        patch: operations["SalesOrders_setPriority"];
+        trace?: never;
+    };
     "/api/v1/sales-orders/{id}/lines": {
         parameters: {
             query?: never;
@@ -29024,6 +29044,13 @@ export interface components {
             fulfilment: "PICKUP" | "DELIVERY";
             /** Format: date */
             deliveryDate: string;
+            /** @description Prepared before the others (ADR-0409) */
+            urgent: boolean;
+            /**
+             * Format: date-time
+             * @description When the goods were promised (ADR-0409)
+             */
+            promisedAt: string | null;
             addressId: number | null;
             addressText: string | null;
             addressLat: string | null;
@@ -29145,6 +29172,15 @@ export interface components {
             deliveryDate?: string;
             /** @description One of the customer's addresses; required when a delivery changes customer or a pickup becomes a delivery */
             addressId?: number | null;
+        };
+        SalesOrderPriorityRequest: {
+            /** @description Prepared before the others */
+            urgent: boolean;
+            /**
+             * Format: date-time
+             * @description When the goods were promised; null takes the promise off
+             */
+            promisedAt: string | null;
         };
         SalesOrderLineQtyChange: {
             lineId: number;
@@ -29299,7 +29335,14 @@ export interface components {
             customerName: string;
             /** Format: date */
             deliveryDate: string;
-            /** @description Its delivery day has passed */
+            /** @description Prepared before the others (ADR-0409) */
+            urgent: boolean;
+            /**
+             * Format: date-time
+             * @description When the goods were promised (ADR-0409)
+             */
+            promisedAt: string | null;
+            /** @description Not prepared by when it was due (ADR-0409) */
             late: boolean;
             /**
              * Format: date-time
@@ -29310,7 +29353,7 @@ export interface components {
         };
         SalesBoardOverview: {
             pipelines: components["schemas"]["SalesOverviewPipeline"][];
-            /** @description Prepare these first: soonest delivery day, then the longest wait */
+            /** @description Prepare these first: the urgent, then the soonest due, then the longest wait */
             next: components["schemas"]["SalesOverviewOrder"][];
             /** @description Being prepared, in the same order */
             watch: components["schemas"]["SalesOverviewOrder"][];
@@ -29479,6 +29522,15 @@ export interface components {
             paymentMethod: "CASH" | "BANK_TRANSFER" | "CREDIT";
             /** Format: date */
             deliveryDate: string;
+            /** @description Prepared before the others (ADR-0409) */
+            urgent: boolean;
+            /**
+             * Format: date-time
+             * @description When the goods were promised (ADR-0409)
+             */
+            promisedAt: string | null;
+            /** @description Not prepared by when it was due (ADR-0409) */
+            late: boolean;
             total: string | null;
             /** @description Before the discount, whole MNT */
             subtotal: string | null;
@@ -29865,6 +29917,13 @@ export interface components {
             lines: components["schemas"]["SalesOrderLineRequest"][];
             /** @description The stage chosen in the app (one of GET /sales-rep/context) */
             stageId: number;
+            /** @description Prepared before the others (ADR-0409) */
+            urgent?: boolean;
+            /**
+             * Format: date-time
+             * @description When the goods were promised (ADR-0409)
+             */
+            promisedAt?: string | null;
         };
         SalesRepOrderPart: {
             uomName: string;
@@ -30294,6 +30353,13 @@ export interface components {
             customerName: string;
             /** Format: date */
             deliveryDate: string;
+            /** @description Prepared before the others (ADR-0409) */
+            urgent: boolean;
+            /**
+             * Format: date-time
+             * @description When the goods were promised (ADR-0409)
+             */
+            promisedAt: string | null;
             /** @description The order's lines in this warehouse */
             lines: number;
             /** @description The batch (ADR-0280) */
@@ -30489,6 +30555,8 @@ export interface components {
             mine: boolean;
             orders: number;
             products: number;
+            /** @description One of its orders is urgent (ADR-0409) */
+            urgent: boolean;
             stageName?: string | null;
         };
         SalesBatchCreateRequest: {
@@ -63910,6 +63978,40 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SalesOrderPartyRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOrderDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesOrders_setPriority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesOrderPriorityRequest"];
             };
         };
         responses: {

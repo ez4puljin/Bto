@@ -28,6 +28,8 @@ import {
   waitOf,
   warehouseRows,
 } from './board-overview-api';
+import { promiseText } from './priority';
+import { PriorityMenu, UrgentBadge } from './priority-menu';
 
 const TILES: Record<OverviewCount, { icon: LucideIcon; tone: string }> = {
   waiting: { icon: ClipboardList, tone: 'bg-warning-soft text-warning' },
@@ -308,10 +310,10 @@ function OrderRows({
   return (
     <ul className="divide-y divide-border/80">
       {orders.map((order) => (
-        <li key={order.id}>
+        <li key={order.id} className="flex items-start hover:bg-accent">
           <button
             type="button"
-            className="flex w-full flex-col gap-1 px-4 py-2.5 text-left hover:bg-accent focus-visible:bg-accent"
+            className="flex min-w-0 flex-1 flex-col gap-1 py-2.5 pl-4 text-left focus-visible:bg-accent"
             onClick={() => onOpenOrder(order)}
           >
             <span className="flex w-full items-baseline justify-between gap-3">
@@ -328,12 +330,15 @@ function OrderRows({
               </span>
             </span>
             <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <UrgentBadge order={order} />
               <span className="font-mono">{order.number}</span>
               <span>
                 {t('sales.overview.place', { board: order.pipelineName, stage: order.stageName })}
               </span>
               <span className={cn(order.late && 'text-destructive')}>
-                {t('sales.overview.due', { date: order.deliveryDate })}
+                {order.promisedAt === null
+                  ? t('sales.overview.due', { date: order.deliveryDate })
+                  : t('sales.priority.promisedAt', { at: promiseText(order.promisedAt) })}
               </span>
             </span>
             {order.parts.length > 0 ? (
@@ -344,6 +349,7 @@ function OrderRows({
               </span>
             ) : null}
           </button>
+          <PriorityMenu order={order} title={order.number ?? String(order.id)} className="m-2" />
         </li>
       ))}
     </ul>

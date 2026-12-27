@@ -41,6 +41,7 @@ import { OrdererNames, OrderStatusBadge } from './order-badges';
 import { PICK_TONES } from './pick-tones';
 import type { OrderCard, SalesStage } from './pipelines-api';
 import { printBatchSheets } from './print-jobs';
+import { UrgentBadge } from './priority-menu';
 import type { BatchMover } from './use-batch-mover';
 import { asksOrganization } from './use-mover';
 
@@ -237,7 +238,8 @@ export function BatchCard({
             </div>
             {/* The names take the row's whole width: beside the total they wrapped line by line. */}
             <p className="leading-snug break-words">
-              <span className="mr-1 inline-block align-middle *:data-[slot=badge]:h-4.5 *:data-[slot=badge]:px-1.5">
+              <span className="mr-1 inline-flex gap-1 align-middle *:data-[slot=badge]:h-4.5 *:data-[slot=badge]:px-1.5">
+                <UrgentBadge order={card} />
                 <OrderStatusBadge status={card.status} />
               </span>
               <OrdererNames order={card} kind={kind} />

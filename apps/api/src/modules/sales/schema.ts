@@ -84,6 +84,10 @@ export const salesOrders = pgTable(
     fulfilment: text('fulfilment', { enum: FULFILMENTS }).notNull(),
     /** The Ulaanbaatar day the customer expects the goods. */
     deliveryDate: date('delivery_date', { mode: 'string' }).notNull(),
+    /** Prepared before the others (ADR-0409). */
+    urgent: boolean('urgent').notNull().default(false),
+    /** When the customer was promised the goods (ADR-0409); null: no hour was given. */
+    promisedAt: timestamp('promised_at', { withTimezone: true }),
     addressId: ref('address_id').references(() => customerAddresses.id),
     addressText: text('address_text'),
     addressLat: coordinate('address_lat'),

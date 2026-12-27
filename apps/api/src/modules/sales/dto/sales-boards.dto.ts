@@ -475,6 +475,15 @@ export class SalesOrderCardDto {
   @ApiProperty({ enum: PAYMENT_METHODS, description: "The card's label (ADR-0058)" })
   paymentMethod: PaymentMethod;
   @ApiProperty({ format: 'date' }) deliveryDate: string;
+  @ApiProperty({ description: 'Prepared before the others (ADR-0409)' }) urgent: boolean;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the goods were promised (ADR-0409)',
+  })
+  promisedAt: string | null;
+  @ApiProperty({ description: 'Not prepared by when it was due (ADR-0409)' }) late: boolean;
   @ApiProperty({ type: String, nullable: true }) total: string | null;
   @ApiProperty({ type: String, nullable: true, description: 'Before the discount, whole MNT' })
   subtotal: string | null;
