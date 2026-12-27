@@ -38,6 +38,7 @@ export function OrderSheets({
           kind={kind}
           reprint={reprint}
           doorCode={data.makesMovement(order)}
+          showsPayment={data.showsPayment(order)}
           order={order}
           layout={data.layoutOf(kind, order.pipelineId)}
           narrow={narrow}

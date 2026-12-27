@@ -2,10 +2,11 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import mn from '@tugeel/shared/i18n/mn.json';
+import { PRINT_KINDS } from '@tugeel/shared/sales';
 import { describe, expect, it, vi } from 'vitest';
 import { calls, list, WH1, warehouses } from '@/test/inventory-fixtures';
 import { ADMIN_ME, json, renderApp, signedIn } from '@/test/render-app';
-import { lineOf, linePart } from '@/test/sales-fixtures';
+import { lineOf, linePart, PIPELINE } from '@/test/sales-fixtures';
 
 type Schemas = components['schemas'];
 const STAMP = '2026-10-15T02:00:00.000Z';
@@ -159,6 +160,28 @@ describe('printing orders', () => {
     expect(
       screen.getByRole('heading', { name: `${WH2.name} · ${lineCount(1)}` }),
     ).toBeInTheDocument();
+    print.mockRestore();
+  });
+
+  it.each(PRINT_KINDS)('says how a sale is paid and nothing of it on a hall’s %s', async (kind) => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/warehouses': warehouses,
+      'GET /api/v1/sales-pipelines/10': () => json(PIPELINE),
+      'GET /api/v1/sales-pipelines/11': () => json({ ...PIPELINE, id: 11, kind: 'TRANSFER' }),
+      'GET /api/v1/sales-orders/batch': () => json([order(5, { pipelineId: 11 }), order(6)]),
+    });
+    renderApp(`/sales/print/${kind}?ids=5,6&format=a4`, fetchMock);
+    const sheetOf = async (id: number) => {
+      const name = `${mn.sales.printKinds[kind]} · 20261015_000${id}`;
+      return (await screen.findByRole('heading', { name })).closest('section');
+    };
+    const { customer, paymentMethod } = mn.sales.order;
+    const hall = await sheetOf(5);
+    expect(hall).toHaveTextContent(customer);
+    expect(hall).not.toHaveTextContent(paymentMethod);
+    expect(await sheetOf(6)).toHaveTextContent(`${paymentMethod}${mn.sales.paymentMethods.CASH}`);
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     print.mockRestore();
   });
 

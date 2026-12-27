@@ -32,20 +32,23 @@ import { DateInput } from '@/components/date-input';
 /**
  * «Мэдээлэл» (ADR-0059, erxes's Properties): the order's header read first, edited in place while
  * the order may change (a draft, or confirmed before picking, by the stage's EDIT holders). The
- * customer stays; saving sends the lines as they are stored.
+ * customer stays; saving sends the lines as they are stored, and so the payment method where it is
+ * neither shown nor asked (a transfer board's order, `takesPayment`).
  */
 export function OrderProperties({
   order,
+  showsPayment,
   onDirty,
 }: {
   order: SalesOrder;
+  showsPayment: boolean;
   onDirty: (dirty: boolean) => void;
 }) {
   const { t } = useTranslation();
   const contact = [order.contactName, order.contactPhone].filter(Boolean).join(' · ');
   return (
     <div className="flex flex-col gap-4">
-      <PartyCard order={order} onDirty={onDirty} />
+      <PartyCard order={order} showsPayment={showsPayment} onDirty={onDirty} />
       <DetailCard
         title={t('sales.order.header')}
         canEdit={order.canEdit && isEditable(order.status)}
@@ -60,7 +63,14 @@ export function OrderProperties({
             ]}
           />
         }
-        edit={(close) => <PropertiesForm order={order} onDone={close} onDirty={onDirty} />}
+        edit={(close) => (
+          <PropertiesForm
+            order={order}
+            showsPayment={showsPayment}
+            onDone={close}
+            onDirty={onDirty}
+          />
+        )}
       />
     </div>
   );
@@ -72,7 +82,15 @@ export function OrderProperties({
  * a new customer passes the credit check, a delivery takes one of the customer's addresses, and a
  * past day is a reminder. Prices stay.
  */
-function PartyCard({ order, onDirty }: { order: SalesOrder; onDirty: (dirty: boolean) => void }) {
+function PartyCard({
+  order,
+  showsPayment,
+  onDirty,
+}: {
+  order: SalesOrder;
+  showsPayment: boolean;
+  onDirty: (dirty: boolean) => void;
+}) {
   const { t } = useTranslation();
   const party = useHasPermission('sales.orders.party');
   return (
@@ -94,24 +112,32 @@ function PartyCard({ order, onDirty }: { order: SalesOrder; onDirty: (dirty: boo
             ...(order.fulfilment === 'DELIVERY'
               ? [{ label: t('sales.order.deliveryDate'), value: order.deliveryDate }]
               : []),
-            {
-              label: t('sales.order.paymentMethod'),
-              value: <PaymentLabel method={order.paymentMethod} />,
-            },
+            ...(showsPayment
+              ? [
+                  {
+                    label: t('sales.order.paymentMethod'),
+                    value: <PaymentLabel method={order.paymentMethod} />,
+                  },
+                ]
+              : []),
           ]}
         />
       }
-      edit={(close) => <PartyForm order={order} onDone={close} onDirty={onDirty} />}
+      edit={(close) => (
+        <PartyForm order={order} showsPayment={showsPayment} onDone={close} onDirty={onDirty} />
+      )}
     />
   );
 }
 
 function PartyForm({
   order,
+  showsPayment,
   onDone,
   onDirty,
 }: {
   order: SalesOrder;
+  showsPayment: boolean;
   onDone: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -191,22 +217,24 @@ function PartyForm({
             invalid={checked && !customer}
           />
         </FormField>
-        <FormField label={t('sales.order.paymentMethod')} htmlFor={`${id}-payment`}>
-          <NativeSelect
-            id={`${id}-payment`}
-            value={paymentMethod}
-            onChange={(event) => {
-              const value = PAYMENT_METHODS.find((entry) => entry === event.target.value);
-              if (value) setPaymentMethod(value);
-            }}
-          >
-            {PAYMENT_METHODS.map((value) => (
-              <option key={value} value={value}>
-                {t(`sales.paymentMethods.${value}`)}
-              </option>
-            ))}
-          </NativeSelect>
-        </FormField>
+        {showsPayment ? (
+          <FormField label={t('sales.order.paymentMethod')} htmlFor={`${id}-payment`}>
+            <NativeSelect
+              id={`${id}-payment`}
+              value={paymentMethod}
+              onChange={(event) => {
+                const value = PAYMENT_METHODS.find((entry) => entry === event.target.value);
+                if (value) setPaymentMethod(value);
+              }}
+            >
+              {PAYMENT_METHODS.map((value) => (
+                <option key={value} value={value}>
+                  {t(`sales.paymentMethods.${value}`)}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+        ) : null}
         <FormField label={t('sales.order.fulfilment')} htmlFor={`${id}-fulfilment`}>
           <NativeSelect
             id={`${id}-fulfilment`}
@@ -278,10 +306,12 @@ function PartyForm({
 
 function PropertiesForm({
   order,
+  showsPayment,
   onDone,
   onDirty,
 }: {
   order: SalesOrder;
+  showsPayment: boolean;
   onDone: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -448,22 +478,24 @@ function PropertiesForm({
             onChange={(event) => setContactPhone(event.target.value)}
           />
         </FormField>
-        <FormField label={t('sales.order.paymentMethod')} htmlFor={`${id}-payment`}>
-          <NativeSelect
-            id={`${id}-payment`}
-            value={paymentMethod}
-            onChange={(event) => {
-              const value = PAYMENT_METHODS.find((entry) => entry === event.target.value);
-              if (value) setPaymentMethod(value);
-            }}
-          >
-            {PAYMENT_METHODS.map((value) => (
-              <option key={value} value={value}>
-                {t(`sales.paymentMethods.${value}`)}
-              </option>
-            ))}
-          </NativeSelect>
-        </FormField>
+        {showsPayment ? (
+          <FormField label={t('sales.order.paymentMethod')} htmlFor={`${id}-payment`}>
+            <NativeSelect
+              id={`${id}-payment`}
+              value={paymentMethod}
+              onChange={(event) => {
+                const value = PAYMENT_METHODS.find((entry) => entry === event.target.value);
+                if (value) setPaymentMethod(value);
+              }}
+            >
+              {PAYMENT_METHODS.map((value) => (
+                <option key={value} value={value}>
+                  {t(`sales.paymentMethods.${value}`)}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+        ) : null}
         <div className="md:col-span-2">
           <FormField label={t('sales.order.note')} htmlFor={`${id}-note`}>
             <Textarea

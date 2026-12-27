@@ -1,4 +1,9 @@
-import { FULFILMENTS, ORDER_CHANNELS, PAYMENT_METHODS } from '@tugeel/shared/sales';
+import {
+  FULFILMENTS,
+  ORDER_CHANNELS,
+  PAYMENT_METHODS,
+  type PipelineKind,
+} from '@tugeel/shared/sales';
 import type { TFunction } from 'i18next';
 import { Check, ListFilter } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -31,6 +36,7 @@ import {
   type OrderFilters,
   withoutField,
 } from './order-filters';
+import { takesPayment } from './pipeline-kinds';
 import { DateInput } from '@/components/date-input';
 
 const CHANNELS = ORDER_CHANNELS.filter((channel) => channel !== 'POS');
@@ -41,9 +47,11 @@ const SHELF_KINDS = ['WHOLESALE', 'STORE'] as const;
  * «Шүүлтүүр» of the warehouse sales page (ADR-0057 #7, the product list's pattern): the menu lists
  * every field with a tick on the active ones; a field opens a small dialog («Миний оруулсан»
  * switches at once); each active filter is a chip that reopens its dialog and clears with its
- * button. The customer filter needs `partners.customers.read`.
+ * button. The customer filter needs `partners.customers.read`; a transfer board has no payment one.
  */
 export function OrderFilterMenu(props: {
+  /** The board's. */
+  kind: PipelineKind;
   filters: OrderFilters;
   onChange: (next: OrderFilters) => void;
 }) {
@@ -52,7 +60,10 @@ export function OrderFilterMenu(props: {
   const [open, setOpen] = useState<OrderFilterField | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const active = activeOrderFilters(props.filters);
-  const fields = ORDER_FILTER_FIELDS.filter((field) => field !== 'customer' || canCustomers);
+  const fields = ORDER_FILTER_FIELDS.filter(
+    (field) =>
+      (field !== 'customer' || canCustomers) && (field !== 'payment' || takesPayment(props.kind)),
+  );
   const close = () => {
     setOpen(null);
     window.setTimeout(() => trigger.current?.focus(), 0);

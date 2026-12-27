@@ -5,8 +5,10 @@ import {
   type OrderChannel,
   PAYMENT_METHODS,
   type PaymentMethod,
+  type PipelineKind,
 } from '@tugeel/shared/sales';
 import { isIsoDate } from '@tugeel/shared/time';
+import { takesPayment } from './pipeline-kinds';
 
 /**
  * The filters of the warehouse sales page (ADR-0057 #7), shared by the board and the list. The
@@ -91,6 +93,19 @@ export function writeOrderFilters(params: URLSearchParams, filters: OrderFilters
   if (filters.fulfilment) next.set(KEYS.fulfilment, filters.fulfilment);
   if (filters.payment) next.set(KEYS.payment, filters.payment);
   return next;
+}
+
+/**
+ * Those of the filters a board of this kind is narrowed by: who entered the orders is a transfer
+ * board's alone, how they are paid a sales board's.
+ */
+export function boardFilters(filters: OrderFilters, kind: PipelineKind): OrderFilters {
+  const { author, payment, ...shared } = filters;
+  return {
+    ...shared,
+    ...(kind === 'TRANSFER' && author ? { author } : {}),
+    ...(takesPayment(kind) && payment ? { payment } : {}),
+  };
 }
 
 export function activeOrderFilters(filters: OrderFilters): OrderFilterField[] {

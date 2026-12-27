@@ -37,6 +37,7 @@ import { NextStageButtons } from './next-stage-buttons';
 import { OrderStatusBadge, PaymentLabel, StockLabel } from './order-badges';
 import { ordererOf } from './orderer';
 import { PICK_TONES } from './pick-tones';
+import { takesPayment } from './pipeline-kinds';
 import type { OrderCard, SalesStage } from './pipelines-api';
 import { promiseText } from './priority';
 import { PriorityMenu, UrgentBadge } from './priority-menu';
@@ -72,7 +73,7 @@ function sentShort(minute: string): string {
  * (ADR-0404). The «Зөөх» menu moves it without dragging — to its neighbours, or anywhere for the
  * holder of sales.orders.moveAny, whose menu also lists the other pipelines (ADR-0129) — and
  * prints its documents again. On a transfer board it names the employee who entered it and says
- * nothing of the customer (owner 2026-12-26).
+ * nothing of the customer (owner 2026-12-26) nor of a payment (`takesPayment`).
  */
 export function BoardCard({
   card,
@@ -134,6 +135,7 @@ export function BoardCard({
     ? `${t('sales.work.cardCreatedBy', { name: card.createdByName })} · ${channel}`
     : channel;
   const transfer = kind === 'TRANSFER';
+  const showsPayment = takesPayment(kind);
   return (
     <article
       draggable={targets.length > 0 && !moving}
@@ -245,7 +247,7 @@ export function BoardCard({
         ) : null}
         {card.total === null ? (
           <>
-            <PaymentLabel method={card.paymentMethod} />
+            {showsPayment ? <PaymentLabel method={card.paymentMethod} /> : null}
             <span className="ml-1 text-xs text-muted-foreground">{lines}</span>
           </>
         ) : null}
@@ -266,7 +268,7 @@ export function BoardCard({
       {PICKING_STATUSES.includes(card.status) && card.picks.length > 0 ? (
         <PickParts picks={card.picks} />
       ) : null}
-      <CardMoney card={card} lines={lines} />
+      <CardMoney card={card} lines={lines} showsPayment={showsPayment} />
       {/*
         On one line: the delivery day, when the order was sent (owner 2026-12-08) and by whom, who
         on a transfer board is its name already.
@@ -536,7 +538,15 @@ function ExcludedBlock({ excluded }: { excluded: OrderCard['excluded'] }) {
  * discount, and goods cut or added while preparing (owner 2026-12-10), stand above it. A draft has
  * no prices and shows nothing here.
  */
-function CardMoney({ card, lines }: { card: OrderCard; lines: string }) {
+function CardMoney({
+  card,
+  lines,
+  showsPayment,
+}: {
+  card: OrderCard;
+  lines: string;
+  showsPayment: boolean;
+}) {
   const { t } = useTranslation();
   if (card.total === null) return null;
   const discount = card.discountTotal === null ? null : new Decimal(card.discountTotal);
@@ -582,7 +592,7 @@ function CardMoney({ card, lines }: { card: OrderCard; lines: string }) {
         </dl>
       ) : null}
       <div className="flex items-center gap-1.5 *:data-[slot=badge]:h-5 *:data-[slot=badge]:px-1.5">
-        <PaymentLabel method={card.paymentMethod} />
+        {showsPayment ? <PaymentLabel method={card.paymentMethod} /> : null}
         <span className="min-w-0 truncate text-muted-foreground">{lines}</span>
         <span className="sr-only">{t('sales.boards.card.total')}</span>
         <span className="ml-auto shrink-0 font-mono text-sm font-semibold text-foreground">

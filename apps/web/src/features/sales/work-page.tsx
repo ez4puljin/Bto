@@ -39,6 +39,7 @@ import { OrderCreateDialog } from './order-create-dialog';
 import { OrderFilterMenu } from './order-filter-menu';
 import {
   activeOrderFilters,
+  boardFilters,
   orderFilterQuery,
   type OrderFilters,
   readOrderFilters,
@@ -117,8 +118,8 @@ export function SalesWorkPage() {
   const showsOverview = canOverview && (viewParam === 'overview' || params.size === 0);
   // The transfer boards alone name their orders by who entered them, and are filtered by it.
   const transfers = current?.kind === 'TRANSFER';
-  const { author, ...shared } = readOrderFilters(params);
-  const filters: OrderFilters = transfers && author ? { ...shared, author } : shared;
+  const asked = readOrderFilters(params);
+  const filters = boardFilters(asked, current?.kind ?? 'SALES');
   const listFilters = readListFilters(params);
   const [search, setSearch] = useState(params.get('q') ?? '');
   const q = useDeferredValue(search.trim());
@@ -128,8 +129,12 @@ export function SalesWorkPage() {
     query,
   );
   const counts = usePipelineCounts();
-  // Another board opens without this one's employee (`choose`).
-  const readAhead = usePrefetchPipeline(orderFilterQuery(shared, q));
+  const prefetch = usePrefetchPipeline();
+  /** Another board, as it will open: without this one's employee (`choose`). */
+  const readAhead = (id: number) => {
+    const kind = pipelines.find((entry) => entry.id === id)?.kind ?? 'SALES';
+    prefetch(id, orderFilterQuery(boardFilters({ ...asked, author: undefined }, kind), q));
+  };
   const [listCount, setListCount] = useState<number | null>(null);
   const orderParam = params.get('order') ?? '';
   // Digits: an id (an old link); anything else: the order's number.
@@ -544,7 +549,7 @@ export function SalesWorkPage() {
                     onChange={(next) => setFilters({ ...filters, author: next })}
                   />
                 ) : null}
-                <OrderFilterMenu filters={filters} onChange={setFilters} />
+                <OrderFilterMenu kind={current.kind} filters={filters} onChange={setFilters} />
                 {view === 'LIST' ? (
                   <ListFilterPills
                     pipeline={pipeline.data ?? null}

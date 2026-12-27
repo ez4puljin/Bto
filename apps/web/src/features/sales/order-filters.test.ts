@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeOrderFilters,
+  boardFilters,
   orderFilterQuery,
   readOrderFilters,
   withoutField,
@@ -66,5 +67,12 @@ describe('order filters', () => {
     expect(writeOrderFilters(new URLSearchParams('pipeline=6&a=8'), {}).toString()).toBe(
       'pipeline=6',
     );
+  });
+
+  it('narrow a transfer board by who entered the orders, a sales board by how they are paid', () => {
+    const filters = { warehouse: 3, author: 8, payment: 'CREDIT' as const };
+    expect(boardFilters(filters, 'TRANSFER')).toEqual({ warehouse: 3, author: 8 });
+    expect(boardFilters(filters, 'SALES')).toEqual({ warehouse: 3, payment: 'CREDIT' });
+    expect(boardFilters({ mine: true }, 'TRANSFER')).toEqual({ mine: true });
   });
 });
