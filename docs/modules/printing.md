@@ -1,4 +1,4 @@
-# Module `printing` — contract (price labels and picking slips on 80 mm printers, ADR-0226, ADR-0410)
+# Module `printing` — contract (price labels, picking slips and movement documents on 80 mm printers, ADR-0226, ADR-0410, ADR-0411)
 
 A staff member a till names as its cashier prints supermarket price labels from the staff app: the till's «Үнэ шалгах» label (ADR-0342 #5; the old system's until 2026-12-22), drawn by the server, at the price and bulk price that till charges today. The bytes go back to the phone (its Bluetooth printer), to an 80 mm printer on the LAN, or to a printer on a Windows PC through its print bridge.
 
@@ -25,6 +25,7 @@ printing depends on these modules, always through their `index.ts`; only notific
 | `print_stations` | A printer: `name` (1–80), `kind` BRIDGE / NETWORK, `host` and `port` (NETWORK: both), `key_hash` (BRIDGE: the sha-256 of the whole key `bps_<id>_<secret>`), `printer_name` (the Windows printer the bridge last named), `width_dots` 576 / 384, `status` ACTIVE / DISABLED, `last_seen_at`, `printer_state` OK / OFFLINE / NO_PAPER / ERROR / MISSING (what the bridge last said; null: it does not say), `created_by`, `created_at`, `updated_at` |
 | `print_station_warehouses` | `0257_warehouse_printers`: whose picking slips a station prints; `warehouse_id` is the key (one printer a warehouse), `station_id`, `created_by`, `created_at`. Settings: rows are replaced |
 | `print_jobs` | A print: `kind` LABEL / PICK_LIST (then `warehouse_id`, and `labels` counts slips), `station_id`, `till_id` (the till whose prices; null for the office's test label), `payload` (the ESC/POS bytes, null once ended), `labels` 1–100, `status` QUEUED / PRINTING / DONE / FAILED, `error` (exactly when FAILED: a code, optionally «: » and the printer side's words), `created_by`, `created_at`, `picked_at`, `finished_at` (exactly when ended). Partial index of the QUEUED ones per station |
+| `transfer_papers` | `0258_transfer_papers`: the papers of hall movements that print by themselves (§9); an operational log, app may not DELETE |
 
 The app's role may not DELETE or TRUNCATE stations or jobs. The store seed leaves all empty.
 
@@ -94,3 +95,13 @@ The app's role may not DELETE or TRUNCATE stations or jobs. The store seed leave
 - **Routes.** `POST /printing/pick-lists` (`sales.orders.read`, Idempotency-Key) `{ orderIds (≤ 100) } | { batchId, warehouseId? }` → `{ jobs, left }`, 201; `GET /printing/warehouses` (`sales.boards.overview`). `POST` and `PUT /printing/stations` take `warehouseIds` (all of them; left out of a PUT: unchanged).
 - **The web.** `features/sales/pick-printers.ts` sends an 80 mm pick list, waits up to 15 s, has the browser print the rest and tells the board once (ADR-0399). «Бэлтгэлийн хяналт» shows the printers.
 - **Tests.** `slip/pick-slip.spec.ts` (writes `tmp/slips/*.png`), `test/integration/pick-prints.int-spec.ts`, `print-host.test.tsx`, `printers-page.test.tsx`.
+
+## 9. A hall movement's papers by themselves (ADR-0411)
+
+- **Table** `transfer_papers` (migration `0258_transfer_papers`): `order_id`, `warehouse_id`, `kind` PICK_LIST / MOVEMENT, `target` WAREHOUSE / LEAD, `claimed_at` (the worker began), `job_id` or `miss` NO_PRINTER / NOT_READY, `taken_at`, `taken_by`. App may not DELETE.
+- **`TransferPapersPrintService`** is bound to sales' hook `TRANSFER_PAPER_PRINTER`: `request(tx, userId, papers)` inside sales' transaction closes the older paper of the same part and kind, writes the rows and enqueues `printing.transferPapers` for the warehouses' own; `print(ids)` (the worker) claims each row once, so a repeated job prints nothing twice; `list(ctx, waiting?)`; `take(ctx, ids)`: the papers nobody took before, the caller prints them.
+- **States:** `lead`, `no_printer`, `not_ready`, `failed`, `late` (nothing for a minute) wait for the lead's PC; `printing`, `printed`, `taken` do not. A pick list is listed until its part is DONE, a movement document from then on; both while the order is CONFIRMED, PICKING or PACKED, for 48 hours, at most 200.
+- **The movement document** is `slip/movement-slip.ts`: what was prepared, in base units, with the ordered count under a shorted line, the door lock's barcode and two signatures. The browser's is `features/sales/movement-paper.tsx`.
+- **Routes** (`sales.boards.overview`). `GET /printing/transfer-papers?waiting=true`, `POST /printing/transfer-papers/take` `{ ids }`.
+- **The web.** `features/sales/transfer-papers.tsx`: the section on «Бэлтгэлийн хяналт», the strip above the boards, and `AutoPaperPrinter` in the shell for the PC where the switch is on (`tugeel.autoPapers.v1`).
+- **Tests.** `test/integration/transfer-papers.int-spec.ts`, `slip/movement-slip.spec.ts`, `transfer-papers.test.tsx`.

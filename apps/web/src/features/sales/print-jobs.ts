@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { PrintFormat } from '@/lib/print-format';
 import { batchSheetPath } from './batches-api';
 import { batchPrintPath, openPrint, orderPrintPath, orderReprintPath } from './pipelines-api';
+import type { TransferPaper } from './transfer-papers-api';
 
 /** A warehouse's part of a pick list: its goods of these orders, or its sheet of a batch (no orders). */
 export interface PrintPart {
@@ -26,6 +27,12 @@ export type PrintJob =
       /** One warehouse's sheet; null: every warehouse's. */
       warehouseId: number | null;
       format: PrintFormat;
+    }
+  | {
+      /** The hall movements' documents, a warehouse's part each (ADR-0411). */
+      sheet: 'MOVEMENTS';
+      papers: readonly TransferPaper[];
+      format: PrintFormat;
     };
 
 export type QueuedJob = PrintJob & {
@@ -33,6 +40,9 @@ export type QueuedJob = PrintJob & {
   /** These parts alone, and by the browser: what a warehouse's printer did not print (ADR-0410). */
   parts?: readonly PrintPart[];
 };
+
+/** A queued job of the documents that have a page of their own. */
+export type QueuedSheet = Exclude<QueuedJob, { sheet: 'MOVEMENTS' }>;
 
 let queue: readonly QueuedJob[] = [];
 let nextId = 1;
@@ -43,8 +53,10 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
+type PlainJob = Exclude<PrintJob, { sheet: 'MOVEMENTS' }>;
+
 /** The same paper as a page of its own, where nothing prints in place. */
-function pathOf(job: PrintJob): string {
+function pathOf(job: PlainJob): string {
   if (job.sheet === 'BATCH') {
     return batchSheetPath(job.batchId, job.format, job.warehouseId ?? undefined);
   }
@@ -64,7 +76,8 @@ function pathOf(job: PrintJob): string {
  */
 function enqueue(job: PrintJob, parts?: readonly PrintPart[]) {
   if (hosts === 0) {
-    openPrint(pathOf(job));
+    // The movement documents are asked for in the shell alone.
+    if (job.sheet !== 'MOVEMENTS') openPrint(pathOf(job));
     return;
   }
   queue = [...queue, { ...job, id: nextId++, ...(parts ? { parts } : {}) }];
@@ -97,6 +110,17 @@ export function printBatchSheets(batchId: number, format: PrintFormat, warehouse
 /** The parts of a printout its warehouses' printers did not print, printed by the browser. */
 export function printLeftParts(job: PrintJob, parts: readonly PrintPart[]) {
   enqueue(job, parts);
+}
+
+/** Hall movements' documents, a hundred to a printout (ADR-0411). */
+export function printMovementPapers(papers: readonly TransferPaper[], format: PrintFormat) {
+  for (let start = 0; start < papers.length; start += BOARD_LIMITS.maxPrint) {
+    enqueue({
+      sheet: 'MOVEMENTS',
+      papers: papers.slice(start, start + BOARD_LIMITS.maxPrint),
+      format,
+    });
+  }
 }
 
 /** Printed or given up: the next one's turn. */

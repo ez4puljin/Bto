@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { OrderStatus } from '@tugeel/shared/sales';
+import type { OrderStatus, StageAction } from '@tugeel/shared/sales';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
@@ -21,6 +21,11 @@ type OrderRow = typeof salesOrders.$inferSelect;
 /** What the warehouse did to an order: its pick list printed, a part begun, every part done. */
 export type AdvanceStep = 'PRINTED' | 'PICKING' | 'PREPARED';
 
+type StageRow = Pick<typeof salesStages.$inferSelect, 'id' | 'action' | 'printPickList'>;
+
+/** The stages a card may pass or enter by itself: none that sells, transfers or cancels. */
+const PASSABLE: ReadonlySet<StageAction> = new Set<StageAction>(['NONE', 'CONFIRM', 'PICK']);
+
 /** The orders a warehouse works on: confirmed, not sold yet. */
 const OPEN_ORDERS: readonly OrderStatus[] = ['CONFIRMED', 'PICKING', 'PACKED'];
 
@@ -41,6 +46,21 @@ export class SalesCardAdvanceService {
   /** One order's card. A batch's order moves with its batch (`batchInTx`), never alone. */
   async advanceInTx(tx: Tx, ctx: AuthContext, order: OrderRow, step: AdvanceStep): Promise<void> {
     if (order.batchId === null) await this.move(tx, ctx, order, step);
+  }
+
+  /**
+   * An urgent hall movement, sent and confirmed at once (ADR-0411): its pick lists print by
+   * themselves, so its card stands where a printed order does: the pipeline's printed stage, else the
+   * first stage ahead that prints pick lists, else the one that confirms.
+   */
+  async urgentInTx(tx: Tx, ctx: AuthContext, order: OrderRow): Promise<void> {
+    await this.move(tx, ctx, order, 'PRINTED', (stages, from) => {
+      const ahead = stages.slice(from + 1);
+      return (
+        ahead.find((stage) => stage.printPickList && PASSABLE.has(stage.action)) ??
+        ahead.find((stage) => stage.action === 'CONFIRM')
+      )?.id;
+    });
   }
 
   /**
@@ -151,6 +171,8 @@ export class SalesCardAdvanceService {
     ctx: AuthContext,
     order: OrderRow,
     step: AdvanceStep,
+    /** Where to when the pipeline names no stage for the step. */
+    otherwise?: (stages: readonly StageRow[], from: number) => number | undefined,
   ): Promise<boolean> {
     if (order.pipelineId === null || order.stageId === null || order.archivedAt) return false;
     if (!OPEN_ORDERS.includes(order.status)) return false;
@@ -163,21 +185,24 @@ export class SalesCardAdvanceService {
       .from(salesPipelines)
       .where(eq(salesPipelines.id, order.pipelineId))
       .for('share');
-    const targetId = pipeline?.[step] ?? null;
-    if (targetId === null) return false;
+    if (!pipeline || (pipeline[step] === null && !otherwise)) return false;
     const stages = await tx
-      .select({ id: salesStages.id, action: salesStages.action })
+      .select({
+        id: salesStages.id,
+        action: salesStages.action,
+        printPickList: salesStages.printPickList,
+      })
       .from(salesStages)
       .where(and(eq(salesStages.pipelineId, order.pipelineId), isNull(salesStages.archivedAt)))
       .orderBy(asc(salesStages.position), asc(salesStages.id));
     const from = stages.findIndex((stage) => stage.id === order.stageId);
+    const targetId = pipeline[step] ?? otherwise?.(stages, from);
+    if (targetId === undefined) return false;
     const to = stages.findIndex((stage) => stage.id === targetId);
     if (from < 0 || to <= from) return false;
     // A confirmed order passes a confirming or picking stage with nothing left for it to do.
     const passed = stages.slice(from, to + 1).map((stage) => stage.action);
-    if (passed.some((action) => action !== 'NONE' && action !== 'CONFIRM' && action !== 'PICK')) {
-      return false;
-    }
+    if (passed.some((action) => !PASSABLE.has(action))) return false;
     // A picking stage starts the picking, as a card moved into it by hand does.
     if (stages[to]?.action === 'PICK' && order.status === 'CONFIRMED') {
       await tx.insert(orderStatusEvents).values({

@@ -23,6 +23,7 @@ import { InventoryWorkerModule } from './modules/inventory';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PhoneAgentWorkerModule } from './modules/phone-agent';
 import { PosWorkerModule } from './modules/pos';
+import { PrintingWorkerModule } from './modules/printing';
 import { ReportingWorkerModule } from './modules/reporting';
 import { FacilityWorkerModule } from './modules/facility';
 import { PartnersWorkerModule } from './modules/partners';
@@ -70,6 +71,8 @@ import { StoreKpiModule } from './modules/store-kpi';
     PhoneAgentWorkerModule,
     // The halls' automatic orders from their minimums (ADR-0330), hourly 09:05–21:05.
     PosWorkerModule,
+    // A hall movement's papers on the warehouses' own printers (ADR-0411).
+    PrintingWorkerModule,
   ],
   providers: [WorkerHealthServer],
 })

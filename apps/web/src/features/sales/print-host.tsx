@@ -7,6 +7,7 @@ import { toast } from '@/lib/toast';
 import { type SalesOrder, useSalesOrderReprint } from './api';
 import { useBatchSheetData } from './batch-sheet-data';
 import { BatchSheets } from './batch-sheets';
+import { MovementPaper } from './movement-paper';
 import { useOrderSheetData } from './order-sheet-data';
 import { OrderSheets } from './order-sheets';
 import { useWarehousePrinters } from './pick-printers';
@@ -17,6 +18,7 @@ import {
   type PrintJob,
   type PrintPart,
   type QueuedJob,
+  type QueuedSheet,
   useCurrentPrintJob,
 } from './print-jobs';
 
@@ -29,6 +31,7 @@ export function PrintHost() {
   const job = useCurrentPrintJob();
   useEffect(() => attachPrintHost(), []);
   if (!job) return null;
+  if (job.sheet === 'MOVEMENTS') return <MovementsJob key={job.id} job={job} />;
   // A pick list on the roll goes to each warehouse's own printer first (ADR-0410).
   const toWarehouses =
     job.format === 'MM80' && !job.parts && (job.sheet === 'BATCH' || job.kind === 'PICK_LIST');
@@ -43,7 +46,7 @@ type JobOf<S extends PrintJob['sheet']> = Extract<QueuedJob, { sheet: S }>;
 /** What the browser prints of a pick list; null: all of it. */
 type Parts = readonly PrintPart[] | null;
 
-function BrowserJob({ job, parts }: { job: QueuedJob; parts: Parts }) {
+function BrowserJob({ job, parts }: { job: QueuedSheet; parts: Parts }) {
   return job.sheet === 'BATCH' ? (
     <BatchJob job={job} parts={parts} />
   ) : (
@@ -51,7 +54,7 @@ function BrowserJob({ job, parts }: { job: QueuedJob; parts: Parts }) {
   );
 }
 
-function WarehousePrintersJob({ job }: { job: QueuedJob }) {
+function WarehousePrintersJob({ job }: { job: QueuedSheet }) {
   const { t } = useTranslation();
   const state = useWarehousePrinters(job);
   return state.step === 'browser' ? (
@@ -155,6 +158,43 @@ function BatchJob({ job, parts }: { job: JobOf<'BATCH'>; parts: Parts }) {
       onDone={() => finishPrintJob(job.id)}
     >
       <BatchSheets data={data} narrow={job.format === 'MM80'} printedAt={printedAt} />
+    </PrintInPlace>
+  );
+}
+
+/** Hall movements' documents, each warehouse's part on a sheet of its own (ADR-0411). */
+function MovementsJob({ job }: { job: JobOf<'MOVEMENTS'> }) {
+  const { t } = useTranslation();
+  const [printedAt] = useState(() => Date.now());
+  const read = useOrderBatch([...new Set(job.papers.map((paper) => paper.orderId))]);
+  const orders = new Map(read.data?.map((order) => [order.id, order]));
+  const sheets = job.papers.flatMap((paper) => {
+    const order = orders.get(paper.orderId);
+    return order ? [{ paper, order }] : [];
+  });
+  const nothing = read.data !== undefined && sheets.length === 0;
+  useEffect(() => {
+    if (nothing) finishPrintJob(job.id);
+  }, [nothing, job.id]);
+  const narrow = job.format === 'MM80';
+  return (
+    <PrintInPlace
+      ready={sheets.length > 0}
+      status={t('sales.print.preparing')}
+      problem={problemFromError(read.error)}
+      onRetry={read.refetch}
+      title={t('sales.movementPaper.title')}
+      format={job.format}
+      onDone={() => finishPrintJob(job.id)}
+    >
+      {sheets.map(({ paper, order }, index) => (
+        <section
+          key={paper.id}
+          className={index < sheets.length - 1 ? 'break-after-page' : undefined}
+        >
+          <MovementPaper paper={paper} order={order} narrow={narrow} printedAt={printedAt} />
+        </section>
+      ))}
     </PrintInPlace>
   );
 }

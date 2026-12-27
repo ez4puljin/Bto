@@ -1,3 +1,4 @@
+import { code128Modules } from '@tugeel/shared/gtin';
 import type { OverlayOptions } from 'sharp';
 import {
   CSS_WIDTH,
@@ -37,6 +38,8 @@ export type SlipBlock =
       leftWeight?: SlipWeight;
       rightWeight?: SlipWeight;
     }
+  /** A document's number as Code 128 bars across the middle (printable ASCII only). */
+  | { kind: 'barcode'; text: string }
   | { kind: 'rule'; rule: 'solid' | 'thick' | 'dashed' }
   | { kind: 'space'; px: number };
 
@@ -44,6 +47,9 @@ export type SlipBlock =
 const TEXT_PX = 13;
 /** Between two blocks, and above and below an inverted band's text. */
 const GAP_PX = 4;
+/** How tall a barcode's bars stand; its quiet zone is ten modules a side. */
+const BARCODE_PX = 44;
+const QUIET_MODULES = 10;
 /** Clear of the paper's edges. */
 const EDGE_PX = 3;
 
@@ -160,6 +166,26 @@ export async function renderSlip(
         const shown = cut(right, limit);
         putRun(shown, widthDots - edge - shown.width, line);
         top += (line === from ? step : 2 * step) + Math.round(gap / 2);
+        break;
+      }
+      case 'barcode': {
+        const widths = code128Modules(block.text);
+        const modules = widths.reduce((sum, one) => sum + one, 0);
+        // Whole dots a module: a scanner reads no blurred bars.
+        const dot = Math.max(1, Math.min(3, Math.floor(limit / (modules + 2 * QUIET_MODULES))));
+        const height = dots(BARCODE_PX);
+        let x = 0;
+        const bars = widths.map((width, index) => {
+          const bar =
+            index % 2 === 0
+              ? `<rect x="${x}" y="0" width="${width * dot}" height="${height}" fill="#000"/>`
+              : '';
+          x += width * dot;
+          return bar;
+        });
+        if (x > limit) break;
+        put(shape(x, height, bars.join('')), Math.round((widthDots - x) / 2), top + gap, height);
+        top += height + 2 * gap;
         break;
       }
       case 'rule': {

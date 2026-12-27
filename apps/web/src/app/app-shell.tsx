@@ -9,6 +9,7 @@ import { Sidebar } from '@/app/sidebar';
 import { TopBar } from '@/app/top-bar';
 import { NewsDialog } from '@/features/news/news-pages';
 import { PrintHost } from '@/features/sales/print-host';
+import { AutoPaperPrinter } from '@/features/sales/transfer-papers';
 import { useScreenUsage } from '@/features/system/use-screen-usage';
 import { rememberRecentPage } from '@/lib/recent-pages';
 import { cn } from '@/lib/utils';
@@ -122,6 +123,8 @@ export function AppShell() {
       <NewsDialog />
       {/* What a sales screen prints without leaving it (ADR-0404). */}
       <PrintHost />
+      {/* The hall movements' papers on the warehouse lead's PC (ADR-0411). */}
+      <AutoPaperPrinter />
     </div>
   );
 }

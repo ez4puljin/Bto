@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { NO_SHELF_CODE } from '@tugeel/shared/inventory';
 import { documentLayoutFor } from '@tugeel/shared/sales';
-import type { AuthContext } from '../../identity';
+import type { Actor, AuthContext } from '../../identity';
 import { OrgService } from '../../identity';
 import {
   SalesAccessService,
@@ -10,7 +10,8 @@ import {
   SalesOrderQueryService,
 } from '../../sales';
 import { labelEscPos } from '../label/escpos';
-import { PRINT_LIMITS } from '../printing.rules';
+import { PRINT_LIMITS, type TransferPaperKind, type TransferPaperMiss } from '../printing.rules';
+import { movementSlip } from '../slip/movement-slip';
 import { batchSlip, orderSlip } from '../slip/pick-slip';
 import { renderSlip, type SlipBlock } from '../slip/slip-render';
 import { PrintJobsService } from './print-jobs.service';
@@ -128,6 +129,56 @@ export class PickPrintsService {
       });
     }
     return { jobs, left };
+  }
+
+  /**
+   * One paper of a hall movement on its warehouse's printer (ADR-0411), asked by the system on behalf
+   * of whoever sent the order or prepared the part: the queued job, or why no printer takes it; null
+   * when there is nothing to print.
+   */
+  async printPaper(
+    by: { userId: number },
+    paper: { orderId: number; warehouseId: number; kind: TransferPaperKind },
+  ): Promise<{ jobId: number } | { miss: TransferPaperMiss } | null> {
+    const actor: Actor = { kind: 'STAFF', userId: by.userId };
+    const station = (await this.stations.byWarehouse()).get(paper.warehouseId);
+    const reason = refusal(station);
+    if (!station || reason) return { miss: reason === 'not_ready' ? 'NOT_READY' : 'NO_PRINTER' };
+    const order = await this.orders.detail(actor, paper.orderId);
+    const [access, names] = await Promise.all([
+      this.access.load(actor),
+      this.org.warehouseNames([paper.warehouseId]),
+    ]);
+    const warehouse = {
+      id: paper.warehouseId,
+      name: names.get(paper.warehouseId) ?? String(paper.warehouseId),
+    };
+    const pipeline = order.pipelineId === null ? undefined : access.pipeline(order.pipelineId);
+    const at = new Date();
+    let blocks: SlipBlock[] | null;
+    if (paper.kind === 'MOVEMENT') {
+      const hallId = pipeline?.transferWarehouseId ?? null;
+      const hallName =
+        hallId === null ? null : ((await this.org.warehouseNames([hallId])).get(hallId) ?? null);
+      blocks = movementSlip({ order, warehouse, hallName, at });
+    } else {
+      const { templates } = await this.templates.forPrint(pipeline ? [pipeline.id] : []);
+      blocks = orderSlip({
+        order,
+        warehouse,
+        layout: documentLayoutFor(templates, 'PICK_LIST', pipeline?.pickListTemplateId),
+        at,
+      });
+    }
+    if (!blocks) return null;
+    const job = await this.jobs.create(by, {
+      station,
+      tillId: null,
+      warehouseId: paper.warehouseId,
+      payload: labelEscPos(await renderSlip(blocks, station.widthDots)),
+      labels: 1,
+    });
+    return { jobId: job.id };
   }
 
   /** The orders cut by warehouse, in the order asked, and the parts whose paper opens a door. */

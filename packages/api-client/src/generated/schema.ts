@@ -17980,6 +17980,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printing/transfer-papers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The hall movements' papers of the open orders, newest first, and where each stands (ADR-0411);
+         *     `waiting`: the ones the warehouse lead's PC is to print: the main load's movement documents, and
+         *     what an urgent order's warehouse printer did not print.
+         */
+        get: operations["PickPrints_transferPapers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printing/transfer-papers/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The caller prints these: answers the ones nobody took before, so none comes out twice. */
+        post: operations["PickPrints_takeTransferPapers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printing/stations": {
         parameters: {
             query?: never;
@@ -29911,6 +29949,11 @@ export interface components {
         SalesRepPipeline: {
             id: number;
             name: string;
+            /**
+             * @description TRANSFER: a hall movement; sent `urgent` its pick lists print at once (ADR-0411)
+             * @enum {string}
+             */
+            kind: "SALES" | "TRANSFER";
             stages: components["schemas"]["SalesRepStage"][];
         };
         SalesRepBoard: {
@@ -41898,6 +41941,37 @@ export interface components {
             failedToday: number;
             /** Format: date-time */
             lastPrintedAt: string | null;
+        };
+        /**
+         * @description Waiting for the lead's PC: lead (its own), or the warehouse's printer did not print it: no_printer, not_ready, failed, late (nothing in a minute). Else printing or printed there, or taken by the lead's PC
+         * @enum {string}
+         */
+        TransferPaperState: "lead" | "no_printer" | "not_ready" | "failed" | "late" | "printing" | "printed" | "taken";
+        TransferPaper: {
+            id: number;
+            /**
+             * @description PICK_LIST: what to prepare; MOVEMENT: what the warehouse prepared
+             * @enum {string}
+             */
+            kind: "PICK_LIST" | "MOVEMENT";
+            orderId: number;
+            orderNumber: string | null;
+            pipelineId: number | null;
+            urgent: boolean;
+            warehouseId: number;
+            warehouseName: string;
+            /** @description The hall the goods go to */
+            hallName: string | null;
+            orderedByName: string | null;
+            /** @description Waiting for the lead's PC: lead (its own), or the warehouse's printer did not print it: no_printer, not_ready, failed, late (nothing in a minute). Else printing or printed there, or taken by the lead's PC */
+            state: components["schemas"]["TransferPaperState"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            printedAt: string | null;
+        };
+        TransferPapersTake: {
+            ids: number[];
         };
         PrintStationWarehouse: {
             id: number;
@@ -85013,6 +85087,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WarehousePrinter"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PickPrints_transferPapers: {
+        parameters: {
+            query?: {
+                /** @description Only the papers waiting for the lead's PC */
+                waiting?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferPaper"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PickPrints_takeTransferPapers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferPapersTake"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferPaper"][];
                 };
             };
             /** @description RFC 9457 problem details */

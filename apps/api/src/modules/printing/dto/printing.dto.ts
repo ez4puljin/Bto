@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -24,7 +24,10 @@ import {
   PRINTER_HEALTHS,
   type PrinterHealth,
   type PrintWidth,
+  TRANSFER_PAPER_KINDS,
+  type TransferPaperKind,
 } from '../printing.rules';
+import { PAPER_STATES, type PaperState } from '../services/transfer-papers.service';
 
 // Price labels and their printers (ADR-0226): the staff app's routes (`price-labels/*`,
 // `print-stations`, `print-jobs/*`), the office's (`printing/stations/*`) and the bridge's
@@ -422,6 +425,57 @@ export class PrintBridgeDoneRequestDto {
 export class PrintBridgeNextDto {
   @ApiProperty({ type: PrintBridgeJobDto, nullable: true, description: 'null: no job came' })
   job: PrintBridgeJobDto | null;
+}
+
+// A hall movement's papers that print by themselves (ADR-0411).
+
+@ApiSchema({ name: 'TransferPaper' })
+export class TransferPaperDto {
+  @ApiProperty() id: number;
+  @ApiProperty({
+    enum: TRANSFER_PAPER_KINDS,
+    description: 'PICK_LIST: what to prepare; MOVEMENT: what the warehouse prepared',
+  })
+  kind: TransferPaperKind;
+  @ApiProperty() orderId: number;
+  @ApiProperty({ type: String, nullable: true }) orderNumber: string | null;
+  @ApiProperty({ type: Number, nullable: true }) pipelineId: number | null;
+  @ApiProperty() urgent: boolean;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty({ type: String, nullable: true, description: 'The hall the goods go to' })
+  hallName: string | null;
+  @ApiProperty({ type: String, nullable: true }) orderedByName: string | null;
+  @ApiProperty({
+    enum: PAPER_STATES,
+    enumName: 'TransferPaperState',
+    description:
+      "Waiting for the lead's PC: lead (its own), or the warehouse's printer did not print it: no_printer, not_ready, failed, late (nothing in a minute). Else printing or printed there, or taken by the lead's PC",
+  })
+  state: PaperState;
+  @ApiProperty({ format: 'date-time' }) createdAt: Date;
+  @ApiProperty({ type: Date, format: 'date-time', nullable: true }) printedAt: Date | null;
+}
+
+@ApiSchema({ name: 'TransferPapersQuery' })
+export class TransferPapersQueryDto {
+  @ApiPropertyOptional({ description: "Only the papers waiting for the lead's PC" })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  waiting?: boolean;
+}
+
+@ApiSchema({ name: 'TransferPapersTake' })
+export class TransferPapersTakeRequestDto {
+  @ApiProperty({ type: [Number], minItems: 1, maxItems: PRINT_LIMITS.paperList })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(PRINT_LIMITS.paperList)
+  @IsInt({ each: true })
+  ids: number[];
 }
 
 // «Үнийн өөрчлөлт» (ADR-0288): the products whose price changed and their labels.

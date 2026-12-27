@@ -64,6 +64,8 @@ declare module './job-catalog' {
     'ebarimtcheck.pull': ScheduledPayload;
     /** Hourly 09:05–21:05: the halls' automatic orders from their minimums (ADR-0330). */
     'pos.hallMin': ScheduledPayload;
+    /** Prints a hall movement's papers on the warehouses' own printers (ADR-0411). */
+    'printing.transferPapers': { ids: number[] };
     /** Mornings at 07:00: each warehouse's sheet of its problem products (ADR-0230 #6). */
     'stockproblems.morningSheets': ScheduledPayload;
     /** Nights at 03:40: the cleaning photos past their days let go of their pictures (ADR-0271). */
@@ -162,6 +164,16 @@ const BTO_JOB_QUEUES = {
   'ebarimtcheck.pull': scheduledQueue(),
   'stockproblems.morningSheets': scheduledQueue(),
   'pos.hallMin': scheduledQueue(),
+  // Each paper is claimed once on its row, so a retry prints nothing twice; what is not printed is
+  // the lead's to print. Kept short: a paper hours late is of no use.
+  'printing.transferPapers': {
+    policy: 'standard',
+    retryLimit: 1,
+    retryDelay: 5,
+    expireInSeconds: 120,
+    retentionSeconds: 3_600,
+    deleteAfterSeconds: 86_400,
+  },
   'facility.purgePhotos': scheduledQueue(),
   'partners.monthHold': scheduledQueue(),
   // One job per batch (singletonKey = the batch id). A retry skips what is no longer QUEUED and

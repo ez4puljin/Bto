@@ -48,6 +48,9 @@ import {
   PrintStationCreateRequestDto,
   PrintStationDto,
   PrintStationUpdateRequestDto,
+  TransferPaperDto,
+  TransferPapersQueryDto,
+  TransferPapersTakeRequestDto,
   WarehousePrinterDto,
 } from '../dto/printing.dto';
 import {
@@ -63,6 +66,7 @@ import { PickPrintsService } from '../services/pick-prints.service';
 import { PriceLabelsService } from '../services/price-labels.service';
 import { PrintJobsService } from '../services/print-jobs.service';
 import { PrintStationsService } from '../services/print-stations.service';
+import { TransferPapersPrintService } from '../services/transfer-papers.service';
 import { WarehousePrintersService } from '../services/warehouse-printers.service';
 
 /**
@@ -230,6 +234,7 @@ export class PickPrintsController {
   constructor(
     private readonly prints: PickPrintsService,
     private readonly printers: WarehousePrintersService,
+    private readonly papers: TransferPapersPrintService,
   ) {}
 
   /**
@@ -259,6 +264,33 @@ export class PickPrintsController {
   @ApiOkResponse({ type: [WarehousePrinterDto] })
   async warehouses(): Promise<WarehousePrinterDto[]> {
     return (await this.printers.list()).map(warehousePrinterDto);
+  }
+
+  /**
+   * The hall movements' papers of the open orders, newest first, and where each stands (ADR-0411);
+   * `waiting`: the ones the warehouse lead's PC is to print: the main load's movement documents, and
+   * what an urgent order's warehouse printer did not print.
+   */
+  @Get('transfer-papers')
+  @RequirePermission('sales.boards.overview')
+  @ApiOkResponse({ type: [TransferPaperDto] })
+  transferPapers(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: TransferPapersQueryDto,
+  ): Promise<TransferPaperDto[]> {
+    return this.papers.list(ctx, query.waiting ?? false);
+  }
+
+  /** The caller prints these: answers the ones nobody took before, so none comes out twice. */
+  @Post('transfer-papers/take')
+  @HttpCode(200)
+  @RequirePermission('sales.boards.overview')
+  @ApiOkResponse({ type: [TransferPaperDto] })
+  takeTransferPapers(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: TransferPapersTakeRequestDto,
+  ): Promise<TransferPaperDto[]> {
+    return this.papers.take(ctx, body.ids);
   }
 }
 

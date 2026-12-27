@@ -33,6 +33,7 @@ import {
 } from './board-overview-api';
 import { promiseText } from './priority';
 import { PriorityMenu, UrgentBadge } from './priority-menu';
+import { TransferPapersSection } from './transfer-papers';
 
 const TILES: Record<OverviewCount, { icon: LucideIcon; tone: string }> = {
   waiting: { icon: ClipboardList, tone: 'bg-warning-soft text-warning' },
@@ -100,7 +101,7 @@ export function BoardOverview({
   onOpenOrder,
 }: {
   onOpenBoard: (pipelineId: number, warehouseId?: number) => void;
-  onOpenOrder: (order: OverviewOrder) => void;
+  onOpenOrder: (order: Pick<OverviewOrder, 'id' | 'number' | 'pipelineId'>) => void;
 }) {
   const { t } = useTranslation();
   const overview = useBoardOverview(true);
@@ -127,6 +128,7 @@ export function BoardOverview({
         ))}
       </div>
       <PrinterStrip />
+      <TransferPapersSection onOpenOrder={onOpenOrder} />
       <div className="grid items-start gap-4 2xl:grid-cols-2">
         <Section title={t('sales.overview.boards')} hint={t('sales.overview.boardsHint')}>
           <ListTable columns={BOARD_COLUMNS} aria-label={t('sales.overview.boards')}>
