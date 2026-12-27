@@ -395,7 +395,7 @@ The drawing above is the graph as `MODULE_DEPS` holds it today. The Finance Core
 
 - `bins.status`: ACTIVE or COUNTING. A stocktake sets the counted bins to COUNTING at freeze time; `StockPostingService` rejects any movement touching a COUNTING bin with `BIN_LOCKED_FOR_COUNT` (409); approval or cancellation of the stocktake returns them to ACTIVE in the same tx (D3). The integrity suite covers "posting into a COUNTING bin fails".
 - `bins.code` is the text of the shelf label (`A-01-03`: row letter, rack, level), unique per warehouse and normalised before every lookup (NFKC, no spaces, upper case, dash variants and Cyrillic look-alikes → Latin). System bins are created in the warehouse's creating transaction through identity's `WAREHOUSE_CREATED_HOOK` (and backfilled at boot); shelves are created one at a time or as a range with a preview; a used bin is archived, an unused one may be deleted.
-- `product_locations` (warehouse, product, home flag, fixed bin, min/max level): one home warehouse per product — the only WHOLESALE warehouse it is received into (ADR-0033) — and the fixed shelf that receipt lines default to; min/max drive the low-stock list (with the empty balances of a warehouse, ADR-0039) and come from the product page or the `LEVELS` import.
+- `product_locations` (warehouse, product, home flag, fixed bin, min/max level): one home warehouse per product — the only WHOLESALE warehouse it is received into unless a receipt line names another place (ADR-0033, ADR-0412) — and the fixed shelf that receipt lines default to; min/max drive the low-stock list (with the empty balances of a warehouse, ADR-0039) and come from the product page or the `LEVELS` import.
 
 ### 5.2 Catalog and units
 

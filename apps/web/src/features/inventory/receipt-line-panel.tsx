@@ -27,6 +27,7 @@ import { NativeSelect } from '@/components/native-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
 import { Label } from '@/components/ui/label';
@@ -58,8 +59,8 @@ import {
 } from './helpers';
 import { EMPTY_ENTRY, entryOfLine } from './receipt-prices';
 
-/** A home is a warehouse, or a hall whose goods come straight to it (ADR-0401). */
-const HOME_KINDS = ['WHOLESALE', 'STORE'] as const;
+/** Goods are received into a warehouse or a store's hall (ADR-0401, ADR-0412). */
+const RECEIVING_KINDS = ['WHOLESALE', 'STORE'] as const;
 /** A new line's price starts in «Нэгж үнэ» (the delivery note's price per unit). */
 const START: CostEntry = { ...EMPTY_ENTRY, source: 'unitPrice' };
 /** Matches shown under the search box (the owner found 8 too few, 2026-10-23). */
@@ -92,7 +93,7 @@ export interface PanelLine {
   price: CostEntry | null;
   /** The invoice reference on a free-goods line, per entered unit; never a payable amount. */
   printedUnitPrice?: string | null;
-  /** Only for a product without a home warehouse: the one it is received into. */
+  /** The place chosen by hand: not the product's home, or not where the edited line lay. */
   warehouseId?: number;
 }
 
@@ -140,9 +141,11 @@ function productOfLine(line: ReceiptLine): PanelProduct {
  * the last one, emptying the fields. The row under it is never empty, so nothing below moves: the
  * search's switch and the keys while idle, the product's stock, last receipt price, sale price,
  * markup and weight once chosen, what was refused. «Бараа засах» opens the product in a new tab, and
- * coming back reads its location and weight again. A product without a home warehouse asks for the
- * warehouse it goes into, which becomes its home. A line of the table opens here for editing (its
- * product and unit stay). With a supplier chosen the search shows that supplier's products, or all
+ * coming back reads its location and weight again. The location starts at the product's home and
+ * another warehouse or hall may be chosen for this line alone (ADR-0412); a product without a home
+ * asks for one, which becomes its home. «Урамшуулал» under the fields makes the line free goods,
+ * also as a receipt's first line. A line of the table opens here for editing (its product and unit
+ * stay). With a supplier chosen the search shows that supplier's products, or all
  * products at a switch (ADR-0103). The `free` variant is a form of its own for free goods: a product,
  * its unit, quantity and a separate printed reference price; no payable amount and no scanner.
  */
@@ -184,7 +187,7 @@ export function ReceiptLinePanel(props: {
   };
   const api = useApiClient();
   const lookupBarcode = useBarcodeLookup();
-  const warehouses = useWarehouseOptions(HOME_KINDS);
+  const warehouses = useWarehouseOptions(RECEIVING_KINDS);
   const warehouseName = useWarehouseName();
   const ids = useId();
   const cardRoot = useRef<HTMLDivElement>(null);
@@ -204,6 +207,7 @@ export function ReceiptLinePanel(props: {
   const [qty, setQty] = useState('1');
   const [entry, setEntry] = useState<CostEntry>(START);
   const [printedPrice, setPrintedPrice] = useState('');
+  /** The location chosen by hand; undefined follows the product's home (the edited line's own). */
   const [warehouseId, setWarehouseId] = useState<number | undefined>();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
@@ -283,9 +287,10 @@ export function ReceiptLinePanel(props: {
   const home = locations.data?.find((row) => row.isHome)?.warehouseId;
   const homeless = product !== null && locations.isSuccess && home === undefined && !editing;
   const homeRow = locations.data?.find((row) => row.isHome);
-  const homeName = editing ? editing.warehouseName : home === undefined ? '' : warehouseName(home);
-  const locationText =
-    !BINS_SOON && homeRow?.defaultBinCode ? `${homeName} · ${homeRow.defaultBinCode}` : homeName;
+  // Where the line goes unless another place is chosen, and where it goes as it stands.
+  const ownPlace = editing ? editing.warehouseId : home;
+  const place = warehouseId ?? ownPlace;
+  const placeName = place === undefined ? '' : warehouseName(place);
   // Back from «Бараа засах»: what the product says now.
   const editedProduct = useRef(false);
   useEffect(() => {
@@ -308,8 +313,8 @@ export function ReceiptLinePanel(props: {
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [api, locations, productId]);
-  const stock = useProductStock(productId, product !== null && home !== undefined);
-  const onHand = stock.data?.warehouses.find((row) => row.warehouseId === home)?.onHand ?? null;
+  const stock = useProductStock(productId, product !== null && place !== undefined);
+  const onHand = stock.data?.warehouses.find((row) => row.warehouseId === place)?.onHand ?? null;
   const last = useLastReceiptPrices(product ? [product.id] : [], canCost && product !== null);
   const erkhetLast = useErkhetLastReceiptPrices(
     product ? [product.id] : [],
@@ -332,6 +337,16 @@ export function ReceiptLinePanel(props: {
     unitWeight && qtyValue
       ? formatQty(unitWeight.times(qtyValue).toDecimalPlaces(3).toString())
       : null;
+
+  /** The next product's price: none yet, still free goods when «Урамшуулал» was ticked first. */
+  const startEntry = (before: CostEntry): CostEntry => ({ ...START, free: before.free });
+
+  /** «Урамшуулал»: the line costs nothing, so a price typed before goes. */
+  const chooseFree = (value: boolean) => {
+    setEntry({ ...START, free: value });
+    setMessage(null);
+    window.setTimeout(() => (product ? qtyRef : searchRef).current?.focus(), 0);
+  };
 
   const chooseProduct = (next: PanelProduct, unitPick?: number) => {
     setProduct(next);
@@ -377,7 +392,7 @@ export function ReceiptLinePanel(props: {
             : [{ id: base.id, uomName: base.uomName, factorToBase: '1', isBase: true }]),
         ];
         setQty('1');
-        setEntry(START);
+        setEntry(startEntry);
         chooseProduct(
           {
             id: resolved.product.id,
@@ -506,7 +521,7 @@ export function ReceiptLinePanel(props: {
       ...(canReference && (free || entry.free) && referenceChanged
         ? { printedUnitPrice: printedPrice.trim() === '' ? null : parseMoney(printedPrice) }
         : {}),
-      ...(homeless && warehouseId !== undefined ? { warehouseId } : {}),
+      ...(warehouseId !== undefined && warehouseId !== ownPlace ? { warehouseId } : {}),
     });
     if (saved && !editing) {
       setLanded(product.name);
@@ -518,26 +533,63 @@ export function ReceiptLinePanel(props: {
   const differentReferenceUnit =
     editing?.printedPriceFactor != null &&
     !new Decimal(editing.printedPriceFactor).eq(editing.factorSnapshot);
+  const printedHint = differentReferenceUnit
+    ? t('pricing.settings.printedPriceFactorHint', {
+        qty: formatQty(editing?.printedPriceFactor ?? '1'),
+      })
+    : t('pricing.settings.printedUnitPriceHint');
+  const printedPriceInput = (className: string) => (
+    <MoneyInput
+      ref={printedPriceRef}
+      id={`${ids}-printed-price`}
+      title={free ? undefined : printedHint}
+      value={printedPrice}
+      onValueChange={setPrintedPrice}
+      onKeyDown={onEnter}
+      disabled={props.pending || differentReferenceUnit}
+      className={cn('text-right font-mono', className)}
+    />
+  );
   const printedPriceControl =
-    canReference && (free || entry.free) ? (
+    canReference && free ? (
       <div className="flex min-w-0 flex-col gap-1.5">
         <Label htmlFor={`${ids}-printed-price`}>{t('pricing.settings.printedUnitPrice')}</Label>
-        <MoneyInput
-          ref={printedPriceRef}
-          id={`${ids}-printed-price`}
-          value={printedPrice}
-          onValueChange={setPrintedPrice}
-          onKeyDown={onEnter}
-          disabled={props.pending || differentReferenceUnit}
-          className="text-right font-mono"
-        />
-        <p className="text-xs text-muted-foreground">
-          {differentReferenceUnit && editing?.printedPriceFactor != null
-            ? t('pricing.settings.printedPriceFactorHint', {
-                qty: formatQty(editing.printedPriceFactor),
-              })
-            : t('pricing.settings.printedUnitPriceHint')}
-        </p>
+        {printedPriceInput('')}
+        <p className="text-xs text-muted-foreground">{printedHint}</p>
+      </div>
+    ) : null;
+  // «Урамшуулал» on the entry itself (ADR-0412, owner 2026-12-27): the row under the fields has it
+  // from the first line on, with the printed price beside it once ticked, at the row's one height.
+  // It stands at the row's end, where the search's open list never covers it.
+  const freeControl =
+    canCost && !free ? (
+      <div className="flex shrink-0 items-center gap-3">
+        <span className="flex items-center gap-1.5 touch:min-h-11">
+          <Checkbox
+            id={`${ids}-free`}
+            checked={entry.free}
+            disabled={props.pending}
+            onCheckedChange={(checked) => chooseFree(checked === true)}
+          />
+          <Label
+            htmlFor={`${ids}-free`}
+            className="text-[0.8125rem] font-normal whitespace-nowrap touch:py-2.5"
+          >
+            {t('inventory.receipt.panel.free')}
+          </Label>
+        </span>
+        {entry.free && product ? (
+          <span className="flex items-center gap-1.5">
+            <Label
+              htmlFor={`${ids}-printed-price`}
+              title={printedHint}
+              className="text-[0.8125rem] font-normal whitespace-nowrap text-muted-foreground"
+            >
+              {t('inventory.receipt.panel.printedPrice')}
+            </Label>
+            {printedPriceInput('h-6.5! w-24 rounded-md text-[0.8125rem] touch:h-10!')}
+          </span>
+        ) : null}
       </div>
     ) : null;
   const singleUnit = (product?.units.length ?? 0) < 2;
@@ -662,7 +714,7 @@ export function ReceiptLinePanel(props: {
                 const match = matches[active];
                 if (match) {
                   setQty('1');
-                  setEntry(START);
+                  setEntry(startEntry);
                   chooseProduct(match);
                 } else if (typed) {
                   // A code typed by hand: looked up as a barcode or product code.
@@ -735,7 +787,7 @@ export function ReceiptLinePanel(props: {
                   onMouseDown={(event) => {
                     event.preventDefault();
                     setQty('1');
-                    setEntry(START);
+                    setEntry(startEntry);
                     chooseProduct(match);
                   }}
                 >
@@ -763,38 +815,48 @@ export function ReceiptLinePanel(props: {
     </Popover.Root>
   );
 
-  const locationControl = homeless ? (
-    <NativeSelect
-      ref={warehouseRef}
-      id={`${ids}-home`}
-      aria-label={t('inventory.receipt.panel.homeLabel')}
-      className="min-w-0 flex-1"
-      value={warehouseId ?? ''}
-      // Out of Tab's way: the product goes straight on to its quantity (owner 2026-12-02).
-      tabIndex={-1}
-      onChange={(event) =>
-        setWarehouseId(event.target.value ? Number.parseInt(event.target.value, 10) : undefined)
-      }
-      onKeyDown={onEnter}
-    >
-      <option value="">{t('inventory.pickWarehouse')}</option>
-      {warehouses.options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.name}
-        </option>
-      ))}
-    </NativeSelect>
-  ) : (
-    <Input
-      id={`${ids}-location`}
-      aria-label={t('inventory.receipt.panel.location')}
-      readOnly
-      tabIndex={-1}
-      title={locationText || undefined}
-      className={cn('min-w-0 flex-1', free ? 'bg-muted/40' : PLAIN_FIELD)}
-      value={locationText}
-    />
-  );
+  // Until a product is chosen there is no place to show: plain text, no box (ADR-0156).
+  const locationControl =
+    product && (editing || locations.isSuccess) ? (
+      <NativeSelect
+        ref={warehouseRef}
+        id={homeless ? `${ids}-home` : `${ids}-location`}
+        aria-label={
+          homeless ? t('inventory.receipt.panel.homeLabel') : t('inventory.receipt.panel.location')
+        }
+        className="min-w-0 flex-1 truncate"
+        title={placeName || undefined}
+        value={place ?? ''}
+        // Out of Tab's way: the product goes straight on to its quantity (owner 2026-12-02).
+        tabIndex={-1}
+        onChange={(event) =>
+          setWarehouseId(event.target.value ? Number.parseInt(event.target.value, 10) : undefined)
+        }
+        onKeyDown={onEnter}
+      >
+        {homeless ? <option value="">{t('inventory.pickWarehouse')}</option> : null}
+        {/* A place no longer offered (an archived warehouse) still names itself. */}
+        {ownPlace !== undefined && !warehouses.options.some((option) => option.id === ownPlace) ? (
+          <option value={ownPlace}>{editing?.warehouseName ?? warehouseName(ownPlace)}</option>
+        ) : null}
+        {warehouses.options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {!BINS_SOON && option.id === home && homeRow?.defaultBinCode
+              ? `${option.name} · ${homeRow.defaultBinCode}`
+              : option.name}
+          </option>
+        ))}
+      </NativeSelect>
+    ) : (
+      <Input
+        id={`${ids}-location`}
+        aria-label={t('inventory.receipt.panel.location')}
+        readOnly
+        tabIndex={-1}
+        className={cn('min-w-0 flex-1', free ? 'bg-muted/40' : PLAIN_FIELD)}
+        value=""
+      />
+    );
 
   const unitControl = (
     <NativeSelect
@@ -870,7 +932,9 @@ export function ReceiptLinePanel(props: {
       disabled={entry.free}
       value={entry.source === 'amount' ? entry.value : ''}
       placeholder={
-        entry.source === 'unitPrice' && amount !== null ? formatMnt(amount.toString()) : undefined
+        (entry.source === 'unitPrice' || entry.free) && amount !== null
+          ? formatMnt(amount.toString())
+          : undefined
       }
       onValueChange={(value) => setEntry({ source: 'amount', value, free: false })}
       onKeyDown={(event) => {
@@ -889,7 +953,7 @@ export function ReceiptLinePanel(props: {
       )}
     >
       <Info label={t('inventory.receipt.panel.stock')}>
-        {home === undefined
+        {place === undefined
           ? locations.isSuccess
             ? t('inventory.receipt.panel.noHome')
             : none
@@ -897,7 +961,8 @@ export function ReceiptLinePanel(props: {
             ? none
             : formatQty(onHand)}
       </Info>
-      {canCost ? (
+      {canCost && !entry.free ? (
+        // Free goods have no price to compare, and the printed one takes its room.
         <Info label={t('inventory.receipt.panel.lastPrice')} gives>
           {lastPrice === null
             ? none
@@ -934,7 +999,6 @@ export function ReceiptLinePanel(props: {
 
   const feedback = (
     <div aria-live="polite" className="text-sm empty:-mr-4 has-data-[slot=alert]:basis-full">
-      {!free ? printedPriceControl : null}
       {message ? <p className="text-destructive">{message}</p> : null}
       {props.problem}
     </div>
@@ -1154,7 +1218,8 @@ export function ReceiptLinePanel(props: {
         </TableRow>
       )}
       <TableRow>
-        <TableCell colSpan={columnCount} className={ENTRY_SLOT_CELL}>
+        {/* A table cell with a checkbox gives its end padding up; this one keeps it. */}
+        <TableCell colSpan={columnCount} className={cn(ENTRY_SLOT_CELL, 'pr-4!')}>
           <div className={ENTRY_SLOT}>
             {editing ? (
               <Badge variant="secondary">{t('inventory.receipt.panel.editTitle')}</Badge>
@@ -1170,6 +1235,7 @@ export function ReceiptLinePanel(props: {
             ) : null}
             {shape.stacked ? null : facts}
             <div className="ml-auto flex shrink-0 items-center gap-3 text-xs">
+              {freeControl}
               {product && !editing ? (
                 // A shared button, for a finger's reach (ADR-0201); the row keeps its height.
                 <Button
@@ -1196,7 +1262,8 @@ export function ReceiptLinePanel(props: {
                     t('inventory.receipt.panel.hints.cancel'),
                   )
                 : null}
-              {product ? null : (
+              {/* A tablet has no keys, and its row is for the tick. */}
+              {product || shape.stacked ? null : (
                 <>
                   {hint(
                     t('inventory.receipt.panel.keys.search'),

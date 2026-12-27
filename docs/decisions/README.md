@@ -387,6 +387,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0407](ADR-0407-count-posts-on-its-day.md) | A count compared with a day's closing balance posts on that day (ledger, header, books); open counts of the same day or later follow, and a count is refused once a later day's count of the same product is posted | Accepted (amends ADR-0405 #2, #5) | 2026-12-26 |
 | [ADR-0408](ADR-0408-till-credit-within-the-limit.md) | The till sells on credit up to the limit less the balance on 120101, online and offline, shows what is left, and helps the cashier take goods off until it fits | Accepted (amends ADR-0109 #3 #4, ADR-0060 #2) | 2026-12-26 |
 | [ADR-0409](ADR-0409-urgent-orders-and-promised-hours.md) | An order may be urgent and may have a promised hour; «Хоцорсон» is measured from it (24 hours after the confirmation without one), and the lead's lists and the keepers' run in that order | Accepted (amends ADR-0388, ADR-0132) | 2026-12-27 |
+| [ADR-0412](ADR-0412-receipt-line-place.md) | A receipt line starts at its product's home and may go to any warehouse or hall chosen by hand; «Урамшуулал» is a tick on the entry from the first line on | Accepted (amends ADR-0033 #2, ADR-0099 #1, ADR-0103, ADR-0156, ADR-0401 #2) | 2026-12-28 |
 
 ## Template
 
