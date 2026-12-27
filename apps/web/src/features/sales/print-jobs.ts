@@ -4,6 +4,12 @@ import type { PrintFormat } from '@/lib/print-format';
 import { batchSheetPath } from './batches-api';
 import { batchPrintPath, openPrint, orderPrintPath, orderReprintPath } from './pipelines-api';
 
+/** A warehouse's part of a pick list: its goods of these orders, or its sheet of a batch (no orders). */
+export interface PrintPart {
+  warehouseId: number;
+  orderIds: readonly number[];
+}
+
 /** The paper a sales screen asked for: a document of some orders, or a batch's sheets (ADR-0280). */
 export type PrintJob =
   | {
@@ -22,7 +28,11 @@ export type PrintJob =
       format: PrintFormat;
     };
 
-export type QueuedJob = PrintJob & { id: number };
+export type QueuedJob = PrintJob & {
+  id: number;
+  /** These parts alone, and by the browser: what a warehouse's printer did not print (ADR-0410). */
+  parts?: readonly PrintPart[];
+};
 
 let queue: readonly QueuedJob[] = [];
 let nextId = 1;
@@ -52,12 +62,12 @@ function pathOf(job: PrintJob): string {
  * draws them, so a job goes on when its button, its dialog or its page is gone. Without a host (a
  * page outside the shell) the printable page opens in a new tab, as before.
  */
-function enqueue(job: PrintJob) {
+function enqueue(job: PrintJob, parts?: readonly PrintPart[]) {
   if (hosts === 0) {
     openPrint(pathOf(job));
     return;
   }
-  queue = [...queue, { ...job, id: nextId++ }];
+  queue = [...queue, { ...job, id: nextId++, ...(parts ? { parts } : {}) }];
   emit();
 }
 
@@ -82,6 +92,11 @@ export function reprintOrder(orderId: number, format: PrintFormat) {
 /** A batch's picking sheets, or one warehouse's (ADR-0280). */
 export function printBatchSheets(batchId: number, format: PrintFormat, warehouseId?: number) {
   enqueue({ sheet: 'BATCH', batchId, warehouseId: warehouseId ?? null, format });
+}
+
+/** The parts of a printout its warehouses' printers did not print, printed by the browser. */
+export function printLeftParts(job: PrintJob, parts: readonly PrintPart[]) {
+  enqueue(job, parts);
 }
 
 /** Printed or given up: the next one's turn. */

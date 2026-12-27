@@ -82,6 +82,13 @@ export {
   type PickLineInput,
   SalesOrdersService,
 } from './services/sales-orders.service';
+// A warehouse's picking slips on its own printer (ADR-0410): the batch's sheet and the templates.
+export {
+  type BatchDetail,
+  type BatchWarehouse,
+  SalesBatchesService,
+} from './services/sales-batches.service';
+export { SalesDocumentTemplatesService } from './services/sales-document-templates.service';
 export {
   type PipelineDetail,
   type PipelineInput,

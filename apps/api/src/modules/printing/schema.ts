@@ -13,14 +13,16 @@ import {
 } from 'drizzle-orm/pg-core';
 import { products } from '../catalog/schema';
 import { money } from '../../common/db/types';
-import { users } from '../identity/schema';
+import { users, warehouses } from '../identity/schema';
 import { posTills } from '../pos/schema';
 import {
+  PRINT_JOB_KINDS,
   PRINT_JOB_STATUSES,
   PRINT_LIMITS,
   PRINT_STATION_KINDS,
   PRINT_STATION_STATUSES,
   PRINT_WIDTHS,
+  PRINTER_STATES,
 } from './printing.rules';
 
 // The tables owned by the printing module (docs/modules/printing.md, ADR-0226). Migration
@@ -48,7 +50,8 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
  * LAN that the api writes to at `host:port` itself; `BRIDGE` is a printer on a Windows PC whose
  * bridge (`tools/print-bridge`) asks for its jobs with a key, kept here as a sha-256 of the whole
  * key. `printer_name` is the Windows printer the bridge last said it writes to; `last_seen_at`
- * the bridge's last call or the api's last successful send. `DISABLED` takes no jobs.
+ * the bridge's last call or the api's last successful send; `printer_state` how the bridge last found
+ * the Windows printer (null: it does not say, ADR-0410). `DISABLED` takes no jobs.
  */
 export const printStations = pgTable(
   'print_stations',
@@ -60,6 +63,7 @@ export const printStations = pgTable(
     port: integer('port'),
     keyHash: text('key_hash'),
     printerName: text('printer_name'),
+    printerState: text('printer_state', { enum: PRINTER_STATES }),
     widthDots: smallint('width_dots').notNull().default(576),
     status: text('status', { enum: PRINT_STATION_STATUSES }).notNull().default('ACTIVE'),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
@@ -84,7 +88,30 @@ export const printStations = pgTable(
       'print_stations_printer_name',
       sql`${t.printerName} IS NULL OR char_length(${t.printerName}) BETWEEN 1 AND 200`,
     ),
+    check(
+      'print_stations_printer_state',
+      sql`${t.printerState} IS NULL OR ${inList(t.printerState, PRINTER_STATES)}`,
+    ),
   ],
+);
+
+/**
+ * Whose picking slips a printer prints (ADR-0410): a warehouse has at most one printer, a printer
+ * may serve several warehouses. Rows are replaced as the office sets them.
+ */
+export const printStationWarehouses = pgTable(
+  'print_station_warehouses',
+  {
+    warehouseId: ref('warehouse_id')
+      .primaryKey()
+      .references(() => warehouses.id),
+    stationId: ref('station_id')
+      .notNull()
+      .references(() => printStations.id),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('print_station_warehouses_station_idx').on(t.stationId)],
 );
 
 /**
@@ -92,6 +119,7 @@ export const printStations = pgTable(
  * QUEUED → PRINTING (the bridge took it, or the api is sending it) → DONE or FAILED with an
  * `error` code; a job not taken in two minutes fails `PRINTER_OFFLINE`. The bytes are cleared
  * when it ends. `till_id` is the till whose prices the labels carry (null: the office's test label).
+ * A PICK_LIST job (ADR-0410) carries one warehouse's picking slips, `labels` of them.
  */
 export const printJobs = pgTable(
   'print_jobs',
@@ -101,6 +129,9 @@ export const printJobs = pgTable(
       .notNull()
       .references(() => printStations.id),
     tillId: ref('till_id').references(() => posTills.id),
+    kind: text('kind', { enum: PRINT_JOB_KINDS }).notNull().default('LABEL'),
+    /** PICK_LIST: the warehouse whose slips these are. */
+    warehouseId: ref('warehouse_id').references(() => warehouses.id),
     payload: bytea('payload'),
     labels: integer('labels').notNull(),
     status: text('status', { enum: PRINT_JOB_STATUSES }).notNull().default('QUEUED'),
@@ -112,6 +143,8 @@ export const printJobs = pgTable(
   },
   (t) => [
     check('print_jobs_status', inList(t.status, PRINT_JOB_STATUSES)),
+    check('print_jobs_kind', inList(t.kind, PRINT_JOB_KINDS)),
+    check('print_jobs_warehouse', sql`(${t.kind} = 'PICK_LIST') = (${t.warehouseId} IS NOT NULL)`),
     check('print_jobs_labels', sql`${t.labels} BETWEEN 1 AND ${lim(PRINT_LIMITS.maxLabels)}`),
     check(
       'print_jobs_error',
@@ -124,6 +157,9 @@ export const printJobs = pgTable(
     index('print_jobs_queued_idx')
       .on(t.stationId, t.id)
       .where(sql`${t.status} = 'QUEUED'`),
+    index('print_jobs_warehouse_idx')
+      .on(t.warehouseId, t.createdAt)
+      .where(sql`${t.warehouseId} IS NOT NULL`),
   ],
 );
 

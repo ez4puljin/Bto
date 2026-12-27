@@ -2,12 +2,14 @@ import type { LabelChange } from '../services/label-follow-up.service';
 import type { PrintJobView } from '../services/print-jobs.service';
 import type { PrintStation } from '../services/print-stations.service';
 import type { LabelItem } from '../services/till-prices.service';
+import type { WarehousePrinter } from '../services/warehouse-printers.service';
 import type {
   PriceLabelChangeDto,
   PriceLabelItemDto,
   PrintJobDto,
   PrintStationChoiceDto,
   PrintStationDto,
+  WarehousePrinterDto,
   WireJobStatus,
   WireLabelStatus,
   WirePriceCause,
@@ -50,7 +52,17 @@ export function stationDto(station: PrintStation): PrintStationDto {
     widthDots: station.widthDots,
     status: station.status === 'ACTIVE' ? 'active' : 'disabled',
     lastSeenAt: station.lastSeenAt?.toISOString() ?? null,
+    health: station.health,
+    warehouses: station.warehouses,
     createdAt: station.createdAt.toISOString(),
+  };
+}
+
+export function warehousePrinterDto(row: WarehousePrinter): WarehousePrinterDto {
+  return {
+    ...row,
+    lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
+    lastPrintedAt: row.lastPrintedAt?.toISOString() ?? null,
   };
 }
 

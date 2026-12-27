@@ -13,14 +13,25 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { BOARD_LIMITS } from '@tugeel/shared/sales';
 import { IsDateOnly } from '../../../common/validation/date-only';
-import { PRINT_LIMITS, PRINT_WIDTHS, type PrintWidth } from '../printing.rules';
+import {
+  PRINT_LIMITS,
+  PRINT_WIDTHS,
+  PRINTER_HEALTHS,
+  type PrinterHealth,
+  type PrintWidth,
+} from '../printing.rules';
 
 // Price labels and their printers (ADR-0226): the staff app's routes (`price-labels/*`,
 // `print-stations`, `print-jobs/*`), the office's (`printing/stations/*`) and the bridge's
 // (`print-bridge/*`). Kinds and statuses are lower case on the wire.
+
+const STATION_WAREHOUSES =
+  'The warehouses whose picking slips it prints (ADR-0410), all of them; one moves here from another printer';
 
 export const WIRE_STATION_KINDS = ['bridge', 'network'] as const;
 export type WireStationKind = (typeof WIRE_STATION_KINDS)[number];
@@ -202,6 +213,12 @@ export class PrintJobDto {
 
 // The office.
 
+@ApiSchema({ name: 'PrintStationWarehouse' })
+export class PrintStationWarehouseDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+}
+
 @ApiSchema({ name: 'PrintStation' })
 export class PrintStationDto extends PrintStationChoiceDto {
   @ApiProperty({ type: String, nullable: true, description: 'NETWORK: the printer’s address' })
@@ -216,6 +233,18 @@ export class PrintStationDto extends PrintStationChoiceDto {
   @ApiProperty({ enum: PRINT_WIDTHS }) widthDots: number;
   @ApiProperty({ enum: ['active', 'disabled'] }) status: 'active' | 'disabled';
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastSeenAt: string | null;
+  @ApiProperty({
+    enum: PRINTER_HEALTHS,
+    enumName: 'PrinterHealth',
+    description:
+      'ok; no_paper, printer_off, printer_error: as Windows sees the printer; offline: its PC (or the LAN printer) does not answer; disabled; none: no printer',
+  })
+  health: PrinterHealth;
+  @ApiProperty({
+    type: [PrintStationWarehouseDto],
+    description: 'The warehouses whose picking slips it prints (ADR-0410)',
+  })
+  warehouses: PrintStationWarehouseDto[];
   @ApiProperty({ format: 'date-time' }) createdAt: string;
 }
 
@@ -249,6 +278,13 @@ export class PrintStationCreateRequestDto {
   @IsOptional()
   @IsIn(PRINT_WIDTHS)
   widthDots?: PrintWidth;
+  @ApiPropertyOptional({ type: [Number], description: STATION_WAREHOUSES })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  warehouseIds?: number[];
 }
 
 @ApiSchema({ name: 'PrintStationUpdateRequest' })
@@ -273,6 +309,93 @@ export class PrintStationUpdateRequestDto {
   @IsOptional()
   @IsIn(['active', 'disabled'])
   status?: 'active' | 'disabled';
+  @ApiPropertyOptional({ type: [Number], description: STATION_WAREHOUSES })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  warehouseIds?: number[];
+}
+
+// The warehouses' picking slips (ADR-0410).
+
+@ApiSchema({ name: 'PickPrintRequest' })
+export class PickPrintRequestDto {
+  @ApiPropertyOptional({
+    type: [Number],
+    maxItems: BOARD_LIMITS.maxPrint,
+    description: 'The orders whose pick lists to print; without it `batchId` is needed',
+  })
+  @ValidateIf((body: PickPrintRequestDto) => body.batchId === undefined)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(BOARD_LIMITS.maxPrint)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  orderIds?: number[];
+
+  @ApiPropertyOptional({ description: 'A batch, whose sheets to print (ADR-0280)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  batchId?: number;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'With `batchId`: this warehouse’s sheet alone',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  warehouseId?: number | null;
+}
+
+@ApiSchema({ name: 'PickPrintJob' })
+export class PickPrintJobDto {
+  @ApiProperty({ description: 'GET /print-jobs/{id} says how it went' }) jobId: number;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty() stationName: string;
+  @ApiProperty({ type: [Number], description: 'Empty for a batch’s sheet' }) orderIds: number[];
+}
+
+export const PICK_PRINT_LEFT_REASONS = ['no_printer', 'not_ready', 'door'] as const;
+
+@ApiSchema({ name: 'PickPrintLeft' })
+export class PickPrintLeftDto {
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty({
+    enum: PICK_PRINT_LEFT_REASONS,
+    enumName: 'PickPrintLeftReason',
+    description:
+      'no_printer: none, or switched off; not_ready: it does not answer, is off or out of paper; door: the paper carries the door lock’s barcode',
+  })
+  reason: (typeof PICK_PRINT_LEFT_REASONS)[number];
+  @ApiProperty({ type: [Number], description: 'Empty for a batch’s sheet' }) orderIds: number[];
+}
+
+@ApiSchema({ name: 'PickPrintResult' })
+export class PickPrintResultDto {
+  @ApiProperty({ type: [PickPrintJobDto], description: 'Sent to the warehouses’ printers' })
+  jobs: PickPrintJobDto[];
+  @ApiProperty({ type: [PickPrintLeftDto], description: 'For the browser to print' })
+  left: PickPrintLeftDto[];
+}
+
+@ApiSchema({ name: 'WarehousePrinter' })
+export class WarehousePrinterDto {
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty({ enum: PRINTER_HEALTHS, enumName: 'PrinterHealth' }) health: PrinterHealth;
+  @ApiProperty({ type: String, nullable: true, description: 'The printer’s name in Bto' })
+  stationName: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastSeenAt: string | null;
+  @ApiProperty({ description: 'Slips printed today' }) printedToday: number;
+  @ApiProperty({ description: 'Slips its printer did not take today' }) failedToday: number;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastPrintedAt: string | null;
 }
 
 // The bridge.

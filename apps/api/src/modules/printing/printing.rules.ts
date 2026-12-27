@@ -11,6 +11,30 @@ export type PrintStationStatus = (typeof PRINT_STATION_STATUSES)[number];
 export const PRINT_JOB_STATUSES = ['QUEUED', 'PRINTING', 'DONE', 'FAILED'] as const;
 export type PrintJobStatus = (typeof PRINT_JOB_STATUSES)[number];
 
+/** What a job prints: price labels, or a warehouse's picking slips (ADR-0410). */
+export const PRINT_JOB_KINDS = ['LABEL', 'PICK_LIST'] as const;
+export type PrintJobKind = (typeof PRINT_JOB_KINDS)[number];
+
+/** What the bridge says of its Windows printer (ADR-0410 #4), in the header `X-Printer-State`. */
+export const PRINTER_STATES = ['OK', 'OFFLINE', 'NO_PAPER', 'ERROR', 'MISSING'] as const;
+export type PrinterState = (typeof PRINTER_STATES)[number];
+
+/**
+ * How a warehouse's printer stands (ADR-0410 #4): `ok`; `no_paper`, `printer_off` and
+ * `printer_error` as Windows sees it; `offline`: the PC's bridge (or the LAN printer) does not
+ * answer; `disabled`: switched off in the office; `none`: the warehouse has no printer.
+ */
+export const PRINTER_HEALTHS = [
+  'ok',
+  'no_paper',
+  'printer_off',
+  'printer_error',
+  'offline',
+  'disabled',
+  'none',
+] as const;
+export type PrinterHealth = (typeof PRINTER_HEALTHS)[number];
+
 /** Dots across the paper: 80 mm paper prints 72 mm at 203 dpi; 58 mm paper 48 mm. */
 export const PRINT_WIDTHS = [576, 384] as const;
 export type PrintWidth = (typeof PRINT_WIDTHS)[number];
@@ -34,6 +58,10 @@ export const PRINT_LIMITS = {
   /** The api's TCP send to a NETWORK printer. */
   socketTimeoutMs: 8_000,
   defaultPort: 9100,
+  /** How long the lead's screen waits for a LAN printer to answer. */
+  probeTimeoutMs: 1_500,
+  /** Picking slips in one job: a longer print goes as several, one after another. */
+  slipsPerJob: 20,
 } as const;
 
 /** The error codes a job ends with; the clients show `errors.<code>` of mn.json. */

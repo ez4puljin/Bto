@@ -1,6 +1,8 @@
-# Module `printing` — contract (price labels on 80 mm printers, ADR-0226)
+# Module `printing` — contract (price labels and picking slips on 80 mm printers, ADR-0226, ADR-0410)
 
 A staff member a till names as its cashier prints supermarket price labels from the staff app: the till's «Үнэ шалгах» label (ADR-0342 #5; the old system's until 2026-12-22), drawn by the server, at the price and bulk price that till charges today. The bytes go back to the phone (its Bluetooth printer), to an 80 mm printer on the LAN, or to a printer on a Windows PC through its print bridge.
+
+Since 2026-12-27 the board's 80 mm pick lists print here too, each warehouse's part on its own printer (§8).
 
 Status: the api side, the print bridge and the office's page, built 2026-11-20. The staff app's screen is the task `label-print-app`.
 
@@ -13,16 +15,18 @@ printing depends on these modules, always through their `index.ts`; only notific
 - `identity`: the route decorators, `AuditService` (the stations), the foreign key to `users`.
 - `catalog`: `CatalogService.posCatalogue` (what the store's snapshot sells), `CategoriesService.subtreeIds`.
 - `pricing`: `ProductPricesService.inForce`, `PriceProfilesService.versionsInForce`, `DiscountProgramsService.inForce`, `ProgramTargetsService.productSets`; the pure `resolveQuote` and `programServes` of `@tugeel/shared/pricing`.
+- `sales` (ADR-0410): `SalesOrderQueryService.batch`, `SalesBatchesService.detail` and `pickInfo`, `SalesDocumentTemplatesService.forPrint`, `SalesAccessService.load`: what the caller sees of the orders whose slips are drawn.
 - `pos`: `PosTillsService.list` (a till's lists and categories), `PosCashiersService.tillsByCashier`; the foreign key to `pos_tills`.
 
 ## 1. Owned tables (migration `0115_printing`)
 
 | Table | Holds |
 |---|---|
-| `print_stations` | A printer: `name` (1–80), `kind` BRIDGE / NETWORK, `host` and `port` (NETWORK: both), `key_hash` (BRIDGE: the sha-256 of the whole key `bps_<id>_<secret>`), `printer_name` (the Windows printer the bridge last named), `width_dots` 576 / 384, `status` ACTIVE / DISABLED, `last_seen_at`, `created_by`, `created_at`, `updated_at` |
-| `print_jobs` | A print: `station_id`, `till_id` (the till whose prices; null for the office's test label), `payload` (the ESC/POS bytes, null once ended), `labels` 1–100, `status` QUEUED / PRINTING / DONE / FAILED, `error` (exactly when FAILED: a code, optionally «: » and the printer side's words), `created_by`, `created_at`, `picked_at`, `finished_at` (exactly when ended). Partial index of the QUEUED ones per station |
+| `print_stations` | A printer: `name` (1–80), `kind` BRIDGE / NETWORK, `host` and `port` (NETWORK: both), `key_hash` (BRIDGE: the sha-256 of the whole key `bps_<id>_<secret>`), `printer_name` (the Windows printer the bridge last named), `width_dots` 576 / 384, `status` ACTIVE / DISABLED, `last_seen_at`, `printer_state` OK / OFFLINE / NO_PAPER / ERROR / MISSING (what the bridge last said; null: it does not say), `created_by`, `created_at`, `updated_at` |
+| `print_station_warehouses` | `0257_warehouse_printers`: whose picking slips a station prints; `warehouse_id` is the key (one printer a warehouse), `station_id`, `created_by`, `created_at`. Settings: rows are replaced |
+| `print_jobs` | A print: `kind` LABEL / PICK_LIST (then `warehouse_id`, and `labels` counts slips), `station_id`, `till_id` (the till whose prices; null for the office's test label), `payload` (the ESC/POS bytes, null once ended), `labels` 1–100, `status` QUEUED / PRINTING / DONE / FAILED, `error` (exactly when FAILED: a code, optionally «: » and the printer side's words), `created_by`, `created_at`, `picked_at`, `finished_at` (exactly when ended). Partial index of the QUEUED ones per station |
 
-The app's role may not DELETE or TRUNCATE either. The store seed leaves both empty.
+The app's role may not DELETE or TRUNCATE stations or jobs. The store seed leaves all empty.
 
 ## 2. Services
 
@@ -59,8 +63,9 @@ The app's role may not DELETE or TRUNCATE either. The store seed leaves both emp
 | `POST /printing/stations` | `pos.manage`, Idempotency-Key (the key is not stored in the replay) | `{ name, kind, host?, port?, widthDots? }` → `{ station, key }` (key: BRIDGE only), 201 |
 | `PUT /printing/stations/{id}` | `pos.manage` | `{ name?, host?, port?, widthDots?, status? }` |
 | `POST /printing/stations/{id}/key` | `pos.manage` | a BRIDGE's new key `{ station, key }`; the old one stops |
-| `POST /printing/stations/{id}/test` | `pos.manage`, Idempotency-Key | one sample label → the job |
-| `GET /print-bridge/next` | `@Public()` + `Authorization: Bearer bps_…`, optional `X-Printer-Name` | `{ job: { id, labels, data } | null }` after ≤ 25 s |
+| `POST /printing/stations/{id}/test` | `pos.manage`, Idempotency-Key | one sample (a warehouse's printer: a slip) → the job |
+| `GET /print-bridge/next` | `@Public()` + `Authorization: Bearer bps_…`, optional `X-Printer-Name`, `X-Printer-State` | `{ job: { id, labels, data } | null }` after ≤ 25 s |
+| `POST /print-bridge/test` | the same key | one sample on that printer → the job, 201 |
 | `POST /print-bridge/jobs/{id}/done` | the same key | `{ ok, message? }` → the job; a job not PRINTING at this station → `PRINT_JOB_STATE` (409) |
 
 ## 5. Error codes (the module's own catalog, `printing.errors.ts`)
@@ -80,3 +85,12 @@ The app's role may not DELETE or TRUNCATE either. The store seed leaves both emp
 - **Screens.** Web «Үнэ → Үнийн өөрчлөлт» (`/pricing/changes?from&to&view`); the staff app's «Үнийн шошго» shows «Үнэ өөрчлөгдсөн, шошго хэвлээгүй» with «Бүгдийг нэмэх».
 - **Notice.** notifications' job `notifications.labelFollowUp` (08:30) tells the holders yesterday's counts when a label waits (`docs/modules/notifications.md`).
 - **Tests.** `test/integration/label-follow-up.int-spec.ts`.
+
+## 8. Pick lists on the warehouses' printers (ADR-0410)
+
+- **`PickPrintsService.print(ctx, ask)`**: orders or a batch, cut by warehouse, drawn (`slip/pick-slip.ts` says what is on a slip, `slip/slip-render.ts` draws it) and queued on the warehouse's station, at most 20 slips a job. Everything is drawn before anything is queued. The answer's `left` names the parts for the browser: `no_printer`, `not_ready`, `door`.
+- **`PrintStationsService`**: `byWarehouse()`, `probe()` (LAN printers that serve a warehouse, 1.5 s, at most twice a minute), `health` on every station (§3 «Online», then the bridge's state).
+- **`WarehousePrintersService.list()`**: the active WHOLESALE warehouses with their printer, health and today's slips.
+- **Routes.** `POST /printing/pick-lists` (`sales.orders.read`, Idempotency-Key) `{ orderIds (≤ 100) } | { batchId, warehouseId? }` → `{ jobs, left }`, 201; `GET /printing/warehouses` (`sales.boards.overview`). `POST` and `PUT /printing/stations` take `warehouseIds` (all of them; left out of a PUT: unchanged).
+- **The web.** `features/sales/pick-printers.ts` sends an 80 mm pick list, waits up to 15 s, has the browser print the rest and tells the board once (ADR-0399). «Бэлтгэлийн хяналт» shows the printers.
+- **Tests.** `slip/pick-slip.spec.ts` (writes `tmp/slips/*.png`), `test/integration/pick-prints.int-spec.ts`, `print-host.test.tsx`, `printers-page.test.tsx`.

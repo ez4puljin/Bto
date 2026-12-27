@@ -47,6 +47,44 @@ function openDialog(title: string, done: () => void): () => void {
   return leave;
 }
 
+function NoteStatus({ text }: { text: string }) {
+  return (
+    <span role="status" className="flex min-w-0 items-center gap-2.5">
+      <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary" />
+      {text}
+    </span>
+  );
+}
+
+/** The corner's note; closing it gives the printout up. */
+function NoteBox({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <div className="pointer-events-auto fixed right-4 bottom-4 z-[60] flex max-w-sm items-center gap-2.5 rounded-xl bg-background py-2 pr-2 pl-3.5 text-[0.8125rem] font-medium shadow-popover ring-1 ring-black/[0.06] animate-in fade-in-0 print:hidden">
+      {children}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={t('common.close')}
+        title={t('common.close')}
+        onClick={onClose}
+      >
+        <X />
+      </Button>
+    </div>
+  );
+}
+
+/** The same note while something else prints than the browser (ADR-0410). */
+export function PrintNote({ status, onClose }: { status: string; onClose: () => void }) {
+  return createPortal(
+    <NoteBox onClose={onClose}>
+      <NoteStatus text={status} />
+    </NoteBox>,
+    document.body,
+  );
+}
+
 /**
  * Paper printed from the page that asked for it (ADR-0404), without a tab of its own: the sheets
  * stand unseen under the body until they are ready, then the browser's print dialog opens over the
@@ -68,7 +106,6 @@ export function PrintInPlace(props: {
   onDone: () => void;
   children: ReactNode;
 }) {
-  const { t } = useTranslation();
   const { ready, problem, format } = props;
   const latest = useRef(props);
   useEffect(() => {
@@ -97,25 +134,13 @@ export function PrintInPlace(props: {
   return createPortal(
     <>
       {ready ? null : (
-        <div className="pointer-events-auto fixed right-4 bottom-4 z-[60] flex max-w-sm items-center gap-2.5 rounded-xl bg-background py-2 pr-2 pl-3.5 text-[0.8125rem] font-medium shadow-popover ring-1 ring-black/[0.06] animate-in fade-in-0 print:hidden">
+        <NoteBox onClose={props.onDone}>
           {problem ? (
             <ProblemAlert problem={problem} onRetry={props.onRetry} />
           ) : (
-            <span role="status" className="flex min-w-0 items-center gap-2.5">
-              <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary" />
-              {props.status}
-            </span>
+            <NoteStatus text={props.status} />
           )}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('common.close')}
-            title={t('common.close')}
-            onClick={props.onDone}
-          >
-            <X />
-          </Button>
-        </div>
+        </NoteBox>
       )}
       <div data-print-job={format} aria-hidden className="hidden text-foreground print:block">
         <style>{`${PAGE_RULES[format]}\n${SHEETS_ONLY}`}</style>

@@ -398,6 +398,9 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.print_stations': empty(
     'a bridge key is shown once and its PC is installed anew; added again on «Систем → Принтер» (ADR-0226)',
   ),
+  'public.print_station_warehouses': empty(
+    'which printer serves a warehouse (ADR-0410): set again with the printers on «Систем → Принтер»',
+  ),
   'public.print_jobs': empty(HISTORY),
   'public.price_label_prints': empty(HISTORY),
   'public.phone_lines': empty(

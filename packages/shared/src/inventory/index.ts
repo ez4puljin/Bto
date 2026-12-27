@@ -106,6 +106,38 @@ export function isBinCode(code: string): boolean {
 /** Code of a warehouse's «Тавиургүй»: where goods without a shelf of their own lie (ADR-0036 #5). */
 export const NO_SHELF_CODE = 'NOSHELF';
 
+/**
+ * Named, not the reader's own: Chrome has no Mongolian collation and falls back on its own
+ * language, so a sheet printed on one PC ran in another order than the window on the next.
+ */
+const SHEET_COLLATOR = new Intl.Collator('en');
+
+/**
+ * A warehouse's products as its picking sheet lists them: shelf by shelf, then those without one,
+ * by name — on the browser's paper, on the warehouse's own printer (ADR-0410) and in «Бараа засах»
+ * alike, where the counts are typed down the sheet (owner 2026-12-26). The common «Тавиургүй» is
+ * no place to walk to: goods there stand with those that have no shelf, so stock running out
+ * between the print and the typing moves nothing.
+ */
+export function inSheetOrder<T extends { productId: number; productName: string }>(
+  products: readonly T[],
+  shelfOf: (productId: number) => string,
+): T[] {
+  const placed = products.map((product) => {
+    const shelf = shelfOf(product.productId);
+    return { product, shelf: shelf === NO_SHELF_CODE ? '' : shelf };
+  });
+  return placed
+    .sort(
+      (a, b) =>
+        (a.shelf === '' ? 1 : 0) - (b.shelf === '' ? 1 : 0) ||
+        SHEET_COLLATOR.compare(a.shelf, b.shelf) ||
+        SHEET_COLLATOR.compare(a.product.productName, b.product.productName) ||
+        a.product.productId - b.product.productId,
+    )
+    .map(({ product }) => product);
+}
+
 export interface BinCodeRange {
   /** Row letters, inclusive ("A" to "C"). */
   rows: { from: string; to: string };
