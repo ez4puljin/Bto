@@ -189,6 +189,44 @@ describe('«Бэлтгэлийн хяналт» (ADR-0388)', () => {
     expect(calls(fetchMock, 'GET', '/api/v1/sales-boards/overview')).toHaveLength(0);
   });
 
+  it('says which warehouse’s 80 mm printer does not answer (ADR-0410)', async () => {
+    const printer = (
+      warehouseId: number,
+      warehouseName: string,
+      fields: Partial<Schemas['WarehousePrinter']>,
+    ): Schemas['WarehousePrinter'] => ({
+      warehouseId,
+      warehouseName,
+      health: 'none',
+      stationName: null,
+      lastSeenAt: null,
+      printedToday: 0,
+      failedToday: 0,
+      lastPrintedAt: null,
+      ...fields,
+    });
+    const { overview } = mn.sales;
+    const fetchMock = signedIn(LEAD, {
+      ...routes,
+      'GET /api/v1/printing/warehouses': () =>
+        json([
+          printer(4, 'Архины агуулах', { health: 'ok', stationName: 'Архи 80', printedToday: 31 }),
+          printer(5, 'Ундааны агуулах', { health: 'offline', stationName: 'Ундаа 80' }),
+          printer(6, 'Ахуйн агуулах', {}),
+        ]),
+    });
+    renderApp('/sales/boards', fetchMock);
+    const table = await screen.findByRole('table', { name: overview.printers });
+    const [, first, second] = within(table).getAllByRole('row');
+    expect(first).toHaveTextContent(`Архины агуулахАрхи 80${mn.printing.health.ok}`);
+    expect(first).toHaveTextContent('31');
+    expect(second).toHaveTextContent(mn.printing.health.offline);
+    expect(screen.getByText(overview.printersBad.replace('{{count}}', '1'))).toBeInTheDocument();
+    expect(
+      screen.getByText(overview.printersMissing.replace('{{warehouses}}', 'Ахуйн агуулах')),
+    ).toBeInTheDocument();
+  });
+
   it('adds up the boards, sorts the warehouses and tells a wait', () => {
     expect(totalOf(OVERVIEW.pipelines, 'preparing')).toMatchObject({ total: 32, top: { id: 10 } });
     expect(totalOf([], 'late')).toEqual({ total: 0, top: null });

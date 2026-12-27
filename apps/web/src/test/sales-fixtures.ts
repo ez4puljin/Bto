@@ -217,6 +217,55 @@ export const cardOf = (
   ...fields,
 });
 
+export const linePart: Schemas['SalesOrderPart'] = {
+  productUnitId: 201,
+  uomName: 'хайрцаг',
+  basis: 'WAREHOUSE',
+  qty: '1',
+  factorSnapshot: '12',
+  qtyBase: '12',
+  listPrice: '12000',
+  unitPrice: '12000',
+  subtotal: '12000',
+  discountAmount: '0',
+  total: '12000',
+  applied: [],
+};
+
+/** A line of an order's own page: a box of twelve. */
+export const lineOf = (
+  id: number,
+  warehouseId: number,
+  fields: Partial<Schemas['SalesOrderLine']> = {},
+) =>
+  ({
+    id,
+    lineNo: id,
+    productId: 100 + id,
+    productSku: `90${id}`,
+    barcode: null,
+    productName: `Цэвэр ус ${id}л`,
+    productUnitId: 200 + id,
+    unitName: 'хайрцаг',
+    qty: '1',
+    originalQty: '1',
+    factorSnapshot: '12',
+    qtyBase: '12',
+    baseUnitName: 'ш',
+    warehouseId,
+    qtyApproved: '12',
+    qtyBackordered: '0',
+    qtyPicked: null,
+    pickBinId: null,
+    pickBinCode: null,
+    qtyDelivered: null,
+    subtotal: '12000',
+    discountAmount: '0',
+    total: '12000',
+    parts: [linePart],
+    ...fields,
+  }) satisfies Schemas['SalesOrderLine'];
+
 /** The whole order behind a card. */
 export const orderOf = (card: Schemas['SalesOrderCard']): Schemas['SalesOrderDetail'] => ({
   ...ORDER,
@@ -324,6 +373,7 @@ export const boardRoutes = (
       }),
     ),
   'POST /api/v1/sales-orders/pick-lists-printed': () => new Response(null, { status: 204 }),
+  'GET /api/v1/printing/warehouses': () => json([]),
   ...extra,
 });
 

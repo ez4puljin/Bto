@@ -1,19 +1,23 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray, or } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { invalid } from '../../../common/errors/app-error';
-import { type AuthContext, AuditService } from '../../identity';
+import { type AuthContext, AuditService, OrgService } from '../../identity';
+import { reaches } from '../label/raw-socket';
 import { PrintError } from '../printing.errors';
 import {
   PRINT_LIMITS,
+  PRINTER_STATES,
+  type PrinterHealth,
+  type PrinterState,
   type PrintStationKind,
   type PrintStationStatus,
   type PrintWidth,
 } from '../printing.rules';
-import { printStations } from '../schema';
+import { printStations, printStationWarehouses } from '../schema';
 
 export interface PrintStation {
   id: number;
@@ -26,6 +30,12 @@ export interface PrintStation {
   status: PrintStationStatus;
   lastSeenAt: Date | null;
   online: boolean;
+  /** How the bridge last found its Windows printer; null when it does not say (ADR-0410 #4). */
+  printerState: PrinterState | null;
+  health: PrinterHealth;
+  /** The warehouses whose picking slips it prints (ADR-0410), by name. */
+  warehouses: { id: number; name: string }[];
+  createdBy: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,6 +46,7 @@ export interface PrintStationInput {
   host?: string | null;
   port?: number | null;
   widthDots?: PrintWidth;
+  warehouseIds?: readonly number[];
 }
 
 export interface PrintStationPatch {
@@ -44,6 +55,8 @@ export interface PrintStationPatch {
   port?: number | null;
   widthDots?: PrintWidth;
   status?: PrintStationStatus;
+  /** Replaces the warehouses whose picking slips it prints; one moves here from another printer. */
+  warehouseIds?: readonly number[];
 }
 
 type StationRow = typeof printStations.$inferSelect;
@@ -58,13 +71,15 @@ const HOST_PATTERN = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/;
  * The printers price labels go to (ADR-0226 #4). The office (`pos.manage`) adds, edits and
  * disables them; a BRIDGE station gets a key, kept as a sha-256 and shown only when it is made or
  * made again. A station is online when its bridge called (or the api last reached it) within a
- * minute.
+ * minute. A station may print the picking slips of warehouses, each warehouse's on one station at
+ * most (ADR-0410).
  */
 @Injectable()
 export class PrintStationsService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly org: OrgService,
   ) {}
 
   async list(options: { activeOnly?: boolean } = {}): Promise<PrintStation[]> {
@@ -73,13 +88,44 @@ export class PrintStationsService {
       .from(printStations)
       .where(options.activeOnly ? eq(printStations.status, 'ACTIVE') : undefined)
       .orderBy(asc(printStations.name), asc(printStations.id));
-    return rows.map(view);
+    const warehouses = await this.warehousesOf(rows.map((row) => row.id));
+    return rows.map((row) => view(row, warehouses.get(row.id)));
   }
 
   async get(id: number, executor: Db | Tx = this.db): Promise<PrintStation> {
     const [row] = await executor.select().from(printStations).where(eq(printStations.id, id));
     if (!row) throw new PrintError('PRINT_STATION_NOT_FOUND', `print station ${id}`, { id });
-    return view(row);
+    return view(row, (await this.warehousesOf([id], executor)).get(id));
+  }
+
+  /** Each warehouse's printer, by the warehouse's id; a warehouse without one is left out. */
+  async byWarehouse(): Promise<Map<number, PrintStation>> {
+    const stations = await this.list();
+    return new Map(
+      stations.flatMap((station) =>
+        station.warehouses.map((warehouse): [number, PrintStation] => [warehouse.id, station]),
+      ),
+    );
+  }
+
+  /**
+   * Asks the warehouses' LAN printers not heard of lately whether they answer: nothing else calls
+   * in for them as a bridge does. Never inside a transaction.
+   */
+  async probe(): Promise<void> {
+    const quietSince = Date.now() - (PRINT_LIMITS.onlineSeconds * 1000) / 2;
+    const stations = (await this.list({ activeOnly: true })).filter(
+      (station) =>
+        station.kind === 'NETWORK' &&
+        station.warehouses.length > 0 &&
+        (station.lastSeenAt?.getTime() ?? 0) < quietSince,
+    );
+    await Promise.all(
+      stations.map(async ({ id, host, port }) => {
+        if (!host || !port) return;
+        if (await reaches(host, port, PRINT_LIMITS.probeTimeoutMs)) await this.touch(id);
+      }),
+    );
   }
 
   /** An active station, or PRINT_STATION_NOT_FOUND. */
@@ -124,13 +170,14 @@ export class PrintStationsService {
           .returning();
         if (updated) saved = updated;
       }
+      const warehouses = await this.setWarehouses(tx, ctx, row.id, input.warehouseIds ?? []);
       await this.audit.record(tx, ctx, {
         action: 'CREATE',
         entity: 'print_stations',
         entityId: row.id,
-        after: auditable(saved),
+        after: auditable(saved, warehouses),
       });
-      return { station: view(saved), key };
+      return { station: view(saved, warehouses), key };
     });
   }
 
@@ -160,14 +207,19 @@ export class PrintStationsService {
         .where(eq(printStations.id, id))
         .returning();
       if (!after) throw new Error('print station not updated');
+      const had = (await this.warehousesOf([id], tx)).get(id) ?? [];
+      const warehouses =
+        patch.warehouseIds === undefined
+          ? had
+          : await this.setWarehouses(tx, ctx, id, patch.warehouseIds);
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
         entity: 'print_stations',
         entityId: id,
-        before: auditable(before),
-        after: auditable(after),
+        before: auditable(before, had),
+        after: auditable(after, warehouses),
       });
-      return view(after);
+      return view(after, warehouses);
     });
   }
 
@@ -193,15 +245,19 @@ export class PrintStationsService {
         entity: 'print_stations',
         entityId: id,
       });
-      return { station: view(after), key };
+      return { station: view(after, (await this.warehousesOf([id], tx)).get(id)), key };
     });
   }
 
   /**
-   * The ACTIVE BRIDGE station whose key this is, marked seen now (with the Windows printer the
-   * bridge names, when it names one); PRINT_KEY_INVALID otherwise.
+   * The ACTIVE BRIDGE station whose key this is, marked seen now; PRINT_KEY_INVALID otherwise.
+   * `printer`: the Windows printer the bridge names, when it names one, and how it finds it (null
+   * from a bridge installed before ADR-0410).
    */
-  async authenticate(key: string, printerName?: string | null): Promise<PrintStation> {
+  async authenticate(
+    key: string,
+    printer?: { name: string | null; state: string | null },
+  ): Promise<PrintStation> {
     const match = KEY_PATTERN.exec(key.trim());
     const refuse = () => new PrintError('PRINT_KEY_INVALID', 'print bridge key refused');
     if (!match?.[1]) throw refuse();
@@ -211,10 +267,15 @@ export class PrintStationsService {
     const presented = Buffer.from(sha256(key.trim()), 'hex');
     const stored = Buffer.from(row.keyHash, 'hex');
     if (presented.length !== stored.length || !timingSafeEqual(presented, stored)) throw refuse();
-    const name = printerName?.trim().slice(0, 200) || null;
+    const name = printer?.name?.trim().slice(0, 200) || null;
+    const state = PRINTER_STATES.find((known) => known === printer?.state) ?? null;
     const [seen] = await this.db
       .update(printStations)
-      .set({ lastSeenAt: new Date(), ...(name ? { printerName: name } : {}) })
+      .set({
+        lastSeenAt: new Date(),
+        ...(name ? { printerName: name } : {}),
+        ...(printer ? { printerState: state } : {}),
+      })
       .where(eq(printStations.id, id))
       .returning();
     return view(seen ?? row);
@@ -226,6 +287,60 @@ export class PrintStationsService {
       .update(printStations)
       .set({ lastSeenAt: new Date() })
       .where(eq(printStations.id, id));
+  }
+
+  /** The warehouses of these stations, by name, by the station's id. */
+  private async warehousesOf(
+    stationIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, PrintStation['warehouses']>> {
+    const found = new Map<number, PrintStation['warehouses']>();
+    if (stationIds.length === 0) return found;
+    const rows = await executor
+      .select({
+        stationId: printStationWarehouses.stationId,
+        warehouseId: printStationWarehouses.warehouseId,
+      })
+      .from(printStationWarehouses)
+      .where(inArray(printStationWarehouses.stationId, [...stationIds]));
+    const names = await this.org.warehouseNames(
+      rows.map((row) => row.warehouseId),
+      executor,
+    );
+    for (const { stationId, warehouseId } of rows) {
+      found.set(stationId, [
+        ...(found.get(stationId) ?? []),
+        { id: warehouseId, name: names.get(warehouseId) ?? String(warehouseId) },
+      ]);
+    }
+    for (const list of found.values()) list.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+    return found;
+  }
+
+  private async setWarehouses(
+    tx: Tx,
+    ctx: AuthContext,
+    stationId: number,
+    warehouseIds: readonly number[],
+  ): Promise<PrintStation['warehouses']> {
+    const ids = [...new Set(warehouseIds)].sort((a, b) => a - b);
+    const known = await this.org.warehouseNames(ids, tx);
+    const unknown = ids.find((id) => !known.has(id));
+    if (unknown !== undefined) throw invalid('warehouseIds', 'exists', `warehouse ${unknown}`);
+    await tx
+      .delete(printStationWarehouses)
+      .where(
+        or(
+          eq(printStationWarehouses.stationId, stationId),
+          ids.length > 0 ? inArray(printStationWarehouses.warehouseId, ids) : undefined,
+        ),
+      );
+    if (ids.length > 0) {
+      await tx
+        .insert(printStationWarehouses)
+        .values(ids.map((warehouseId) => ({ warehouseId, stationId, createdBy: ctx.userId })));
+    }
+    return (await this.warehousesOf([stationId], tx)).get(stationId) ?? [];
   }
 }
 
@@ -250,14 +365,29 @@ function checkedAddress(
   return { host: trimmed, port: chosen };
 }
 
-/** The row without its key hash. */
-function auditable(row: StationRow): Record<string, unknown> {
+/** The row without its key hash, with the warehouses it prints for. */
+function auditable(
+  row: StationRow,
+  warehouses: PrintStation['warehouses'],
+): Record<string, unknown> {
   const { keyHash: _hash, ...rest } = row;
-  return rest;
+  return { ...rest, warehouses: warehouses.map((warehouse) => warehouse.name) };
 }
 
-export function view(row: StationRow): PrintStation {
+const STATE_HEALTHS: Record<PrinterState, PrinterHealth> = {
+  OK: 'ok',
+  OFFLINE: 'printer_off',
+  MISSING: 'printer_off',
+  NO_PAPER: 'no_paper',
+  ERROR: 'printer_error',
+};
+
+export function view(row: StationRow, warehouses: PrintStation['warehouses'] = []): PrintStation {
   const seen = row.lastSeenAt;
+  const online =
+    row.status === 'ACTIVE' &&
+    seen !== null &&
+    Date.now() - seen.getTime() < PRINT_LIMITS.onlineSeconds * 1000;
   return {
     id: row.id,
     name: row.name,
@@ -268,10 +398,18 @@ export function view(row: StationRow): PrintStation {
     widthDots: row.widthDots === 384 ? 384 : 576,
     status: row.status,
     lastSeenAt: seen,
-    online:
-      row.status === 'ACTIVE' &&
-      seen !== null &&
-      Date.now() - seen.getTime() < PRINT_LIMITS.onlineSeconds * 1000,
+    online,
+    printerState: row.printerState,
+    health:
+      row.status !== 'ACTIVE'
+        ? 'disabled'
+        : !online
+          ? 'offline'
+          : row.printerState === null
+            ? 'ok'
+            : STATE_HEALTHS[row.printerState],
+    warehouses,
+    createdBy: row.createdBy,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

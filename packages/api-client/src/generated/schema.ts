@@ -17942,6 +17942,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printing/pick-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sends each warehouse's part of the orders' pick lists (or of a batch's sheets) to its own
+         *     printer; the parts no printer takes come back in `left` for the browser. The caller prints what
+         *     they see of the orders, as on their own paper.
+         */
+        post: operations["PickPrints_pickLists"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printing/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The warehouse lead's «Агуулахын принтер»: every warehouse, its printer and today's slips. */
+        get: operations["PickPrints_warehouses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printing/stations": {
         parameters: {
             query?: never;
@@ -18001,7 +18039,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** «Туршилтын шошго»: one sample label; poll GET /print-jobs/{id}. */
+        /** «Туршиж хэвлэх»: one sample; poll GET /print-jobs/{id}. */
         post: operations["PrintStations_test"];
         delete?: never;
         options?: never;
@@ -18020,6 +18058,23 @@ export interface paths {
         get: operations["PrintBridge_next"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-bridge/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One sample on the bridge's own printer: the installer shows that paper comes out (ADR-0410). */
+        post: operations["PrintBridge_test"];
         delete?: never;
         options?: never;
         head?: never;
@@ -41787,6 +41842,63 @@ export interface components {
             detail: string | null;
             labels: number;
         };
+        PickPrintRequest: {
+            /** @description The orders whose pick lists to print; without it `batchId` is needed */
+            orderIds?: number[];
+            /** @description A batch, whose sheets to print (ADR-0280) */
+            batchId?: number;
+            /** @description With `batchId`: this warehouse’s sheet alone */
+            warehouseId?: number | null;
+        };
+        PickPrintJob: {
+            /** @description GET /print-jobs/{id} says how it went */
+            jobId: number;
+            warehouseId: number;
+            warehouseName: string;
+            stationName: string;
+            /** @description Empty for a batch’s sheet */
+            orderIds: number[];
+        };
+        /**
+         * @description no_printer: none, or switched off; not_ready: it does not answer, is off or out of paper; door: the paper carries the door lock’s barcode
+         * @enum {string}
+         */
+        PickPrintLeftReason: "no_printer" | "not_ready" | "door";
+        PickPrintLeft: {
+            warehouseId: number;
+            warehouseName: string;
+            /** @description no_printer: none, or switched off; not_ready: it does not answer, is off or out of paper; door: the paper carries the door lock’s barcode */
+            reason: components["schemas"]["PickPrintLeftReason"];
+            /** @description Empty for a batch’s sheet */
+            orderIds: number[];
+        };
+        PickPrintResult: {
+            /** @description Sent to the warehouses’ printers */
+            jobs: components["schemas"]["PickPrintJob"][];
+            /** @description For the browser to print */
+            left: components["schemas"]["PickPrintLeft"][];
+        };
+        /** @enum {string} */
+        PrinterHealth: "ok" | "no_paper" | "printer_off" | "printer_error" | "offline" | "disabled" | "none";
+        WarehousePrinter: {
+            warehouseId: number;
+            warehouseName: string;
+            health: components["schemas"]["PrinterHealth"];
+            /** @description The printer’s name in Bto */
+            stationName: string | null;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            /** @description Slips printed today */
+            printedToday: number;
+            /** @description Slips its printer did not take today */
+            failedToday: number;
+            /** Format: date-time */
+            lastPrintedAt: string | null;
+        };
+        PrintStationWarehouse: {
+            id: number;
+            name: string;
+        };
         PrintStation: {
             id: number;
             name: string;
@@ -41804,6 +41916,10 @@ export interface components {
             status: "active" | "disabled";
             /** Format: date-time */
             lastSeenAt: string | null;
+            /** @description ok; no_paper, printer_off, printer_error: as Windows sees the printer; offline: its PC (or the LAN printer) does not answer; disabled; none: no printer */
+            health: components["schemas"]["PrinterHealth"];
+            /** @description The warehouses whose picking slips it prints (ADR-0410) */
+            warehouses: components["schemas"]["PrintStationWarehouse"][];
             /** Format: date-time */
             createdAt: string;
         };
@@ -41816,6 +41932,8 @@ export interface components {
             port: number | null;
             /** @enum {number} */
             widthDots?: 576 | 384;
+            /** @description The warehouses whose picking slips it prints (ADR-0410), all of them; one moves here from another printer */
+            warehouseIds?: number[];
         };
         PrintStationCreated: {
             station: components["schemas"]["PrintStation"];
@@ -41830,6 +41948,8 @@ export interface components {
             widthDots?: 576 | 384;
             /** @enum {string} */
             status?: "active" | "disabled";
+            /** @description The warehouses whose picking slips it prints (ADR-0410), all of them; one moves here from another printer */
+            warehouseIds?: number[];
         };
         PrintBridgeJob: {
             id: number;
@@ -84839,6 +84959,69 @@ export interface operations {
             };
         };
     };
+    PickPrints_pickLists: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickPrintRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickPrintResult"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PickPrints_warehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehousePrinter"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     PrintStations_list: {
         parameters: {
             query?: never;
@@ -85003,6 +85186,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description How the bridge finds that printer: OK, OFFLINE, NO_PAPER, ERROR or MISSING */
+                "X-Printer-State"?: string;
                 /** @description The Windows printer the bridge writes to (shown in the office) */
                 "X-Printer-Name"?: string;
                 /** @description Bearer bps_<station>_<secret> */
@@ -85019,6 +85204,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrintBridgeNext"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PrintBridge_test: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bearer bps_<station>_<secret> */
+                Authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJob"];
                 };
             };
             /** @description RFC 9457 problem details */

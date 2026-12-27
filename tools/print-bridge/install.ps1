@@ -1,4 +1,5 @@
-# Installs the Bto print bridge on the Windows PC the label printer is attached to (ADR-0226).
+# Installs the Bto print bridge on the Windows PC an 80 mm printer is attached to: a warehouse's
+# printer for its picking slips (ADR-0410) or one for price labels (ADR-0226).
 # Run in a PowerShell window opened with "Run as administrator" (Windows 10 or later). The office
 # page "Sistem -> Printer" shows the whole line with the server and the key, like:
 #
@@ -7,11 +8,11 @@
 # or, from a copy of this folder:   powershell -ExecutionPolicy Bypass -File install.ps1 -Server ... -Key ...
 #
 # What it does, each step safe to repeat:
-#   1. asks which Windows printer the labels go to (or takes -Printer)
+#   1. asks which Windows printer it is, the likely one offered for Enter (or takes -Printer)
 #   2. copies print-bridge.ps1 to C:\ProgramData\BtoPrint and writes its settings there, readable
 #      only by the signed-in user and the administrators (the key is a password)
 #   3. starts the bridge now and at every sign-in of that user (a scheduled task)
-#   4. waits for the bridge's first word with the server and says what it heard
+#   4. waits for the bridge's first word with the server, prints one test slip and says what it heard
 # Plain ASCII on purpose (see print-bridge.ps1).
 
 param(
@@ -53,10 +54,19 @@ function Install-Bridge {
       Write-Host 'NOT INSTALLED: Windows shows no printer. Install the printer (its USB driver) first.' -ForegroundColor Red
       return
     }
+    # The likely 80 mm printer, by the names their drivers give; Enter takes it.
+    $likely = 0
     for ($index = 0; $index -lt $printers.Count; $index++) {
-      Write-Host ("     {0}. {1}" -f ($index + 1), $printers[$index])
+      if (-not $likely -and $printers[$index] -match '80\s?mm|XP-?[A-Z0-9]*80|POS-?80|TM-T|thermal|receipt') { $likely = $index + 1 }
     }
-    $choice = Read-Host '     The number of the label printer'
+    if (-not $likely -and $printers.Count -eq 1) { $likely = 1 }
+    for ($index = 0; $index -lt $printers.Count; $index++) {
+      $mark = ''
+      if ($index + 1 -eq $likely) { $mark = '   <- press Enter for this one' }
+      Write-Host ("     {0}. {1}{2}" -f ($index + 1), $printers[$index], $mark)
+    }
+    $choice = Read-Host '     The number of the 80 mm printer'
+    if (-not $choice -and $likely) { $choice = [string]$likely }
     $number = 0
     if (-not [int]::TryParse($choice, [ref]$number) -or $number -lt 1 -or $number -gt $printers.Count) {
       Write-Host 'NOT INSTALLED: no such number. Run the same line again.' -ForegroundColor Red
@@ -67,7 +77,7 @@ function Install-Bridge {
     Write-Host "NOT INSTALLED: Windows has no printer named '$Printer'." -ForegroundColor Red
     return
   }
-  Write-Host "     labels go to '$Printer'"
+  Write-Host "     Bto will print on '$Printer'"
 
   Write-Host "2/4  copying the bridge to $Folder (it will run as $user)"
   New-Item -ItemType Directory -Force -Path $Folder | Out-Null
@@ -113,7 +123,15 @@ function Install-Bridge {
 
   Write-Host ''
   if ($heard -eq 'OK') {
-    Write-Host "INSTALLED. Labels sent to this printer in Bto print on '$Printer'." -ForegroundColor Green
+    Write-Host "INSTALLED. What Bto sends to this printer prints on '$Printer'." -ForegroundColor Green
+    # One slip at once, so the person sees paper come out. A failure here changes nothing installed.
+    try {
+      Invoke-RestMethod -Method Post -Uri "$($Server.TrimEnd('/'))/api/v1/print-bridge/test" `
+        -Headers @{ Authorization = "Bearer $Key" } -TimeoutSec 30 | Out-Null
+      Write-Host 'A test slip is on its way to the printer. No paper? Check its power, its cable and its roll.'
+    } catch {
+      Write-Host 'The test slip was not sent. Print one from Bto: "Sistem -> Printer".'
+    }
     Write-Host 'In Bto, "Sistem -> Printer" shows the printer as online within a minute.'
   } elseif ($heard) {
     Write-Host 'INSTALLED, BUT:' -ForegroundColor Yellow

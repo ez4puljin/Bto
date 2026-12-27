@@ -69972,6 +69972,103 @@
         ]
       }
     },
+    "/api/v1/printing/pick-lists": {
+      "post": {
+        "operationId": "PickPrints_pickLists",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickPrintRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickPrintResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sends each warehouse's part of the orders' pick lists (or of a batch's sheets) to its own\nprinter; the parts no printer takes come back in `left` for the browser. The caller prints what\nthey see of the orders, as on their own paper.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/printing/warehouses": {
+      "get": {
+        "operationId": "PickPrints_warehouses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WarehousePrinter"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The warehouse lead's «Агуулахын принтер»: every warehouse, its printer and today's slips.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
     "/api/v1/printing/stations": {
       "get": {
         "operationId": "PrintStations_list",
@@ -70216,7 +70313,7 @@
             "bearer": []
           }
         ],
-        "summary": "«Туршилтын шошго»: one sample label; poll GET /print-jobs/{id}.",
+        "summary": "«Туршиж хэвлэх»: one sample; poll GET /print-jobs/{id}.",
         "tags": [
           "printing"
         ]
@@ -70226,6 +70323,15 @@
       "get": {
         "operationId": "PrintBridge_next",
         "parameters": [
+          {
+            "name": "X-Printer-State",
+            "in": "header",
+            "description": "How the bridge finds that printer: OK, OFFLINE, NO_PAPER, ERROR or MISSING",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "X-Printer-Name",
             "in": "header",
@@ -70267,6 +70373,47 @@
           }
         },
         "summary": "The station's next job, waiting up to about 25 s for one; `job: null` when none came.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print-bridge/test": {
+      "post": {
+        "operationId": "PrintBridge_test",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Bearer bps_<station>_<secret>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintJob"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "One sample on the bridge's own printer: the installer shows that paper comes out (ADR-0410).",
         "tags": [
           "printing"
         ]
@@ -153270,6 +153417,206 @@
           "labels"
         ]
       },
+      "PickPrintRequest": {
+        "type": "object",
+        "properties": {
+          "orderIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "The orders whose pick lists to print; without it `batchId` is needed",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "batchId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "A batch, whose sheets to print (ADR-0280)"
+          },
+          "warehouseId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "With `batchId`: this warehouse’s sheet alone"
+          }
+        }
+      },
+      "PickPrintJob": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "number",
+            "description": "GET /print-jobs/{id} says how it went"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "stationName": {
+            "type": "string"
+          },
+          "orderIds": {
+            "description": "Empty for a batch’s sheet",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "jobId",
+          "warehouseId",
+          "warehouseName",
+          "stationName",
+          "orderIds"
+        ]
+      },
+      "PickPrintLeftReason": {
+        "type": "string",
+        "enum": [
+          "no_printer",
+          "not_ready",
+          "door"
+        ],
+        "description": "no_printer: none, or switched off; not_ready: it does not answer, is off or out of paper; door: the paper carries the door lock’s barcode"
+      },
+      "PickPrintLeft": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "no_printer: none, or switched off; not_ready: it does not answer, is off or out of paper; door: the paper carries the door lock’s barcode",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PickPrintLeftReason"
+              }
+            ]
+          },
+          "orderIds": {
+            "description": "Empty for a batch’s sheet",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "reason",
+          "orderIds"
+        ]
+      },
+      "PickPrintResult": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "description": "Sent to the warehouses’ printers",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickPrintJob"
+            }
+          },
+          "left": {
+            "description": "For the browser to print",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickPrintLeft"
+            }
+          }
+        },
+        "required": [
+          "jobs",
+          "left"
+        ]
+      },
+      "PrinterHealth": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "no_paper",
+          "printer_off",
+          "printer_error",
+          "offline",
+          "disabled",
+          "none"
+        ]
+      },
+      "WarehousePrinter": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "health": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrinterHealth"
+              }
+            ]
+          },
+          "stationName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The printer’s name in Bto"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "printedToday": {
+            "type": "number",
+            "description": "Slips printed today"
+          },
+          "failedToday": {
+            "type": "number",
+            "description": "Slips its printer did not take today"
+          },
+          "lastPrintedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "health",
+          "stationName",
+          "lastSeenAt",
+          "printedToday",
+          "failedToday",
+          "lastPrintedAt"
+        ]
+      },
+      "PrintStationWarehouse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "PrintStation": {
         "type": "object",
         "properties": {
@@ -153323,6 +153670,21 @@
             "nullable": true,
             "format": "date-time"
           },
+          "health": {
+            "description": "ok; no_paper, printer_off, printer_error: as Windows sees the printer; offline: its PC (or the LAN printer) does not answer; disabled; none: no printer",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrinterHealth"
+              }
+            ]
+          },
+          "warehouses": {
+            "description": "The warehouses whose picking slips it prints (ADR-0410)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrintStationWarehouse"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -153339,6 +153701,8 @@
           "widthDots",
           "status",
           "lastSeenAt",
+          "health",
+          "warehouses",
           "createdAt"
         ]
       },
@@ -153375,6 +153739,15 @@
               384
             ],
             "type": "number"
+          },
+          "warehouseIds": {
+            "maxItems": 50,
+            "description": "The warehouses whose picking slips it prints (ADR-0410), all of them; one moves here from another printer",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
           }
         },
         "required": [
@@ -153431,6 +153804,15 @@
               "disabled"
             ],
             "type": "string"
+          },
+          "warehouseIds": {
+            "maxItems": 50,
+            "description": "The warehouses whose picking slips it prints (ADR-0410), all of them; one moves here from another printer",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
           }
         }
       },

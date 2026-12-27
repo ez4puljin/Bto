@@ -49,22 +49,22 @@ type SharpFactory = (input?: Buffer | Uint8Array | SharpOptions, options?: Sharp
 let factory: SharpFactory | undefined;
 
 /** libvips, loaded at the first label and not when the api starts (as common/images does). */
-async function vips(): Promise<SharpFactory> {
+export async function vips(): Promise<SharpFactory> {
   factory ??= (await import('sharp')).default as SharpFactory;
   return factory;
 }
 
-const CSS_WIDTH = 272;
+export const CSS_WIDTH = 272;
 /**
  * Inter, the till's and the web's font (Debian's `fonts-inter`: Cyrillic and ₮); then Liberation
  * Sans and any sans, which may lack ₮.
  */
-const FONT = 'Inter, Liberation Sans, DejaVu Sans, sans-serif';
+export const FONT = 'Inter, Liberation Sans, DejaVu Sans, sans-serif';
 /** Invisible glyphs taller and deeper than any text, so every run's image has the same frame. */
 const STRUT = 'ÉЙqу|';
 const NBSP = ' ';
 
-interface Segment {
+export interface Segment {
   text: string;
   px: number;
   bold?: boolean;
@@ -73,7 +73,7 @@ interface Segment {
   strike?: boolean;
 }
 
-interface Run {
+export interface Run {
   /** RGBA pixels of the visible part, full frame height. */
   rgba: Buffer;
   width: number;
@@ -82,7 +82,7 @@ interface Run {
   baseline: number;
 }
 
-const escapeMarkup = (value: string) =>
+export const escapeMarkup = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const span = (segment: Segment, scale: number) =>
@@ -125,7 +125,7 @@ async function strutBaseline(sizeDots: number): Promise<number> {
 }
 
 /** One line of text in spans, cut to its visible columns, with its baseline. */
-async function run(segments: readonly Segment[], scale: number): Promise<Run> {
+export async function run(segments: readonly Segment[], scale: number): Promise<Run> {
   const largest = Math.max(...segments.map((segment) => segment.px)) * scale;
   const strutSize = Math.round(largest * 1024);
   const image = await rasterise(

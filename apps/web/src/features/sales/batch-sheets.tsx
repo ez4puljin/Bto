@@ -150,9 +150,12 @@ function Sheet({
             <th className="px-1 py-1 text-right font-semibold">
               {t('sales.batch.sheet.columns.total')}
             </th>
-            <th className="w-[16%] px-1 py-1 text-left font-semibold">
-              {t('sales.batch.sheet.columns.picked')}
-            </th>
+            {/* The roll carries no «Бэлдсэн» (owner 2026-12-27, ADR-0410 #8). */}
+            {narrow ? null : (
+              <th className="w-[16%] px-1 py-1 text-left font-semibold">
+                {t('sales.batch.sheet.columns.picked')}
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -198,9 +201,11 @@ function Sheet({
               <td className="px-1 py-1.5 text-right font-mono text-sm font-semibold whitespace-nowrap">
                 {`${formatQty(product.qtyBase)} ${product.baseUnitName}`}
               </td>
-              <td className="border-l border-foreground/40 px-1 py-1.5 font-mono">
-                {product.qtyPicked !== null ? formatQty(product.qtyPicked) : ''}
-              </td>
+              {narrow ? null : (
+                <td className="border-l border-foreground/40 px-1 py-1.5 font-mono">
+                  {product.qtyPicked !== null ? formatQty(product.qtyPicked) : ''}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

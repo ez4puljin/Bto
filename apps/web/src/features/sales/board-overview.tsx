@@ -12,7 +12,10 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { PrinterHealthBadge } from '@/features/printing/printer-health';
+import { useWarehousePrinterList } from '@/features/printing/printing-api';
 import type { ColumnSpec } from '@/lib/column-layout';
+import { formatUbMinute } from '@/lib/dayjs';
 import { formatCount } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { cn } from '@/lib/utils';
@@ -59,6 +62,16 @@ const WAREHOUSE_COLUMNS: readonly ColumnSpec[] = [
   { key: 'chevron', kind: 'chevron' },
 ];
 
+/** In rem: 9 + 9 + 9.5 + 5.5 + 5.5 = 38.5; the last contact joins them on a wider card. */
+const PRINTER_COLUMNS: readonly ColumnSpec[] = [
+  { key: 'warehouse', kind: 'text', weight: 2, min: 9 },
+  { key: 'printer', kind: 'text', weight: 2, min: 9 },
+  { key: 'health', kind: 'status', width: 9.5 },
+  { key: 'seen', kind: 'datetime', width: 10, drop: 1 },
+  { key: 'printed', kind: 'count', width: 6.5 },
+  { key: 'failed', kind: 'count', width: 5.5 },
+];
+
 /** A number of a table's cell: nothing to do reads as a faint 0, a late one in red. */
 function CountCell({ value, late }: { value: number; late?: boolean }) {
   return (
@@ -79,7 +92,8 @@ function CountCell({ value, late }: { value: number; late?: boolean }) {
  * boards' page — how many orders wait, are being prepared and stand ready on every board, which
  * warehouse's goods take the longest, whom to prepare first and which open work to look after.
  * Everything on it opens its board, a warehouse's row narrowed to that warehouse, an order in its
- * panel.
+ * panel. Whether each warehouse's 80 mm printer answers stands above the lists in a line and below
+ * them in full (ADR-0410).
  */
 export function BoardOverview({
   onOpenBoard,
@@ -112,6 +126,7 @@ export function BoardOverview({
           <CountTile key={count} count={count} pipelines={pipelines} onOpenBoard={onOpenBoard} />
         ))}
       </div>
+      <PrinterStrip />
       <div className="grid items-start gap-4 2xl:grid-cols-2">
         <Section title={t('sales.overview.boards')} hint={t('sales.overview.boardsHint')}>
           <ListTable columns={BOARD_COLUMNS} aria-label={t('sales.overview.boards')}>
@@ -170,7 +185,110 @@ export function BoardOverview({
           />
         </Section>
       </div>
+      <PrinterSection />
     </div>
+  );
+}
+
+/** The warehouses' printers at a glance, above the orders: the ones that need a hand say why. */
+function PrinterStrip() {
+  const { t } = useTranslation();
+  const own = (useWarehousePrinterList().data ?? []).filter((row) => row.stationName !== null);
+  if (own.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
+      <span className="mr-0.5 text-muted-foreground">{t('sales.overview.printersNow')}</span>
+      {own.map((row) => (
+        <PrinterHealthBadge key={row.warehouseId} health={row.health}>
+          {row.health === 'ok'
+            ? row.warehouseName
+            : t('sales.overview.printerIs', {
+                warehouse: row.warehouseName,
+                health: t(`printing.health.${row.health}`),
+              })}
+        </PrinterHealthBadge>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * «Агуулахын 80 мм-ийн принтер» (ADR-0410): which printers take their warehouse's picking slips now,
+ * what they printed today, and the warehouses that have none.
+ */
+function PrinterSection() {
+  const { t } = useTranslation();
+  const printers = useWarehousePrinterList();
+  const all = printers.data ?? [];
+  const own = all.filter((row) => row.stationName !== null);
+  const without = all.filter((row) => row.stationName === null);
+  // A printer of two warehouses is one printer.
+  const bad = new Set(own.filter((row) => row.health !== 'ok').map((row) => row.stationName)).size;
+  return (
+    <Section
+      title={t('sales.overview.printers')}
+      hint={t('sales.overview.printersHint')}
+      badge={
+        own.length === 0 ? null : (
+          <Badge variant={bad > 0 ? 'destructive' : 'success'}>
+            {bad > 0
+              ? t('sales.overview.printersBad', { count: bad })
+              : t('sales.overview.printersOk')}
+          </Badge>
+        )
+      }
+    >
+      {printers.error && !printers.data ? (
+        <div className="p-4">
+          <ProblemAlert
+            problem={problemFromError(printers.error)}
+            onRetry={() => void printers.refetch()}
+          />
+        </div>
+      ) : printers.isPending ? (
+        <div aria-hidden className="h-24 animate-pulse bg-fill" />
+      ) : own.length === 0 ? (
+        <EmptyState title={t('sales.overview.printersEmpty')} />
+      ) : (
+        <>
+          <ListTable columns={PRINTER_COLUMNS} aria-label={t('sales.overview.printers')}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('sales.overview.warehouse')}</TableHead>
+                <TableHead>{t('sales.overview.printer')}</TableHead>
+                <TableHead>{t('sales.overview.printerHealth')}</TableHead>
+                <TableHead>{t('sales.overview.printerSeen')}</TableHead>
+                <TableHead className="text-right">{t('sales.overview.printedToday')}</TableHead>
+                <TableHead className="text-right">{t('sales.overview.failedToday')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {own.map((row) => (
+                <TableRow key={row.warehouseId}>
+                  <TruncateCell text={row.warehouseName} className="font-medium" />
+                  <TruncateCell text={row.stationName ?? ''} />
+                  <TableCell>
+                    <PrinterHealthBadge health={row.health} />
+                  </TableCell>
+                  <TableCell className="font-mono">
+                    {row.lastSeenAt ? formatUbMinute(row.lastSeenAt) : t('printing.none')}
+                  </TableCell>
+                  <CountCell value={row.printedToday} />
+                  <CountCell value={row.failedToday} late />
+                </TableRow>
+              ))}
+            </TableBody>
+          </ListTable>
+          {without.length > 0 ? (
+            <p className="border-t border-border/80 px-4 py-2.5 text-xs text-muted-foreground">
+              {t('sales.overview.printersMissing', {
+                warehouses: without.map((row) => row.warehouseName).join(', '),
+              })}
+            </p>
+          ) : null}
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -225,11 +343,24 @@ function CountTile({
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+function Section({
+  title,
+  hint,
+  badge,
+  children,
+}: {
+  title: string;
+  hint: string;
+  badge?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <Card className="min-w-0 gap-3 pb-0">
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-2">
+          {title}
+          {badge}
+        </CardTitle>
         <CardDescription>{hint}</CardDescription>
       </CardHeader>
       <div className="max-h-96 overflow-y-auto border-t border-border/80">{children}</div>

@@ -1695,6 +1695,13 @@
       "when": 1798300271054,
       "tag": "0256_order_priority",
       "breakpoints": true
+    },
+    {
+      "idx": 252,
+      "version": "7",
+      "when": 1798381502944,
+      "tag": "0257_warehouse_printers",
+      "breakpoints": true
     }
   ]
 }

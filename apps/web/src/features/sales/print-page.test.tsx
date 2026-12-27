@@ -5,6 +5,7 @@ import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it, vi } from 'vitest';
 import { calls, list, WH1, warehouses } from '@/test/inventory-fixtures';
 import { ADMIN_ME, json, renderApp, signedIn } from '@/test/render-app';
+import { lineOf, linePart } from '@/test/sales-fixtures';
 
 type Schemas = components['schemas'];
 const STAMP = '2026-10-15T02:00:00.000Z';
@@ -66,50 +67,6 @@ const order = (id: number, fields: Partial<Schemas['SalesOrderDetail']> = {}) =>
     ...fields,
   }) satisfies Schemas['SalesOrderDetail'];
 
-const part: Schemas['SalesOrderPart'] = {
-  productUnitId: 201,
-  uomName: 'хайрцаг',
-  basis: 'WAREHOUSE',
-  qty: '1',
-  factorSnapshot: '12',
-  qtyBase: '12',
-  listPrice: '12000',
-  unitPrice: '12000',
-  subtotal: '12000',
-  discountAmount: '0',
-  total: '12000',
-  applied: [],
-};
-
-const line = (id: number, warehouseId: number, fields: Partial<Schemas['SalesOrderLine']> = {}) =>
-  ({
-    id,
-    lineNo: id,
-    productId: 100 + id,
-    productSku: `90${id}`,
-    barcode: null,
-    productName: `Цэвэр ус ${id}л`,
-    productUnitId: 200 + id,
-    unitName: 'хайрцаг',
-    qty: '1',
-    originalQty: '1',
-    factorSnapshot: '12',
-    qtyBase: '12',
-    baseUnitName: 'ш',
-    warehouseId,
-    qtyApproved: '12',
-    qtyBackordered: '0',
-    qtyPicked: null,
-    pickBinId: null,
-    pickBinCode: null,
-    qtyDelivered: null,
-    subtotal: '12000',
-    discountAmount: '0',
-    total: '12000',
-    parts: [part],
-    ...fields,
-  }) satisfies Schemas['SalesOrderLine'];
-
 const lineCount = (count: number) => mn.sales.order.lineCount.replace('{{count}}', String(count));
 
 describe('printing orders', () => {
@@ -138,7 +95,7 @@ describe('printing orders', () => {
     print.mockRestore();
   });
 
-  it('prints the pick list per warehouse on the 80 mm roll, with the payment and the author', async () => {
+  it('prints the pick list per warehouse on the 80 mm roll, without the order’s facts', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const fetchMock = signedIn(ADMIN_ME, {
       'GET /api/v1/warehouses': () => list([WH1, WH2]),
@@ -148,9 +105,9 @@ describe('printing orders', () => {
             paymentMethod: 'CREDIT',
             createdByName: 'Систем Админ',
             lines: [
-              line(1, 1),
-              line(2, 2),
-              line(3, 1, { pickBinCode: 'A-01-01', qtyPicked: '12' }),
+              lineOf(1, 1),
+              lineOf(2, 2),
+              lineOf(3, 1, { pickBinCode: 'A-01-01', qtyPicked: '12' }),
             ],
           }),
         ),
@@ -175,8 +132,11 @@ describe('printing orders', () => {
         `Номин дэлгүүр${warehouse.name} · ${lineCount(count)}`,
       );
     }
-    expect(screen.getByText(mn.sales.paymentMethods.CREDIT)).toBeInTheDocument();
-    expect(screen.getByText('Систем Админ')).toBeInTheDocument();
+    // The order's facts and «Бэлдсэн» are for A4 alone (owner 2026-12-27).
+    const picked = mn.sales.documentTemplates.columns.PICKED;
+    expect(screen.queryByText(mn.sales.paymentMethods.CREDIT)).toBeNull();
+    expect(screen.queryByText('Систем Админ')).toBeNull();
+    expect(screen.queryByText(new RegExp(`${picked}:`))).toBeNull();
     expect(screen.getByText(`${mn.sales.pick.bin}: A-01-01`)).toBeInTheDocument();
     // The roll: no margins and no size of its own, the printer's driver gives them.
     expect(document.querySelector('[data-format]')).toHaveAttribute('data-format', 'MM80');
@@ -191,6 +151,9 @@ describe('printing orders', () => {
     await user.click(screen.getByRole('tab', { name: mn.sales.print.formats.A4 }));
     expect(document.querySelector('[data-format]')).toHaveAttribute('data-format', 'A4');
     expect(localStorage.getItem(PAPER_KEY)).toBe('a4');
+    expect(screen.getByText(mn.sales.paymentMethods.CREDIT)).toBeInTheDocument();
+    expect(screen.getByText('Систем Админ')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader', { name: picked })).toHaveLength(2);
     // The A4 sheet is not torn: the store stands once, in the order's facts.
     expect(screen.queryByText('Номин дэлгүүр')).toBeNull();
     expect(
@@ -205,7 +168,7 @@ describe('printing orders', () => {
     const fetchMock = signedIn(ADMIN_ME, {
       'GET /api/v1/warehouses': warehouses,
       'GET /api/v1/sales-orders/5': () =>
-        json(order(5, { subtotal: '12000', total: '12000', lines: [line(1, 1)] })),
+        json(order(5, { subtotal: '12000', total: '12000', lines: [lineOf(1, 1)] })),
     });
     renderApp('/sales/orders/5/print/DELIVERY_NOTE', fetchMock);
     expect(
@@ -233,7 +196,7 @@ describe('printing orders', () => {
       // The names arrive after the order: the print waits for them.
       'GET /api/v1/warehouses': () =>
         new Promise<Response>((resolve) => setTimeout(() => resolve(list([WH1, WH2])), 120)),
-      'GET /api/v1/sales-orders/5': () => json(order(5, { lines: [line(1, 1), line(2, 2)] })),
+      'GET /api/v1/sales-orders/5': () => json(order(5, { lines: [lineOf(1, 1), lineOf(2, 2)] })),
     });
     renderApp('/sales/orders/5/print/PICK_LIST?format=a4', fetchMock);
     expect(
@@ -250,7 +213,7 @@ describe('printing orders', () => {
   it('prints a delivery note on A4 in pieces, the total unchanged', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const box = {
-      ...part,
+      ...linePart,
       qty: '2',
       factorSnapshot: '24',
       qtyBase: '48',
@@ -259,7 +222,7 @@ describe('printing orders', () => {
       total: '50000',
     };
     const pieces = {
-      ...part,
+      ...linePart,
       productUnitId: 101,
       uomName: 'ш',
       qty: '3',
@@ -277,7 +240,7 @@ describe('printing orders', () => {
             subtotal: '53300',
             total: '53300',
             lines: [
-              line(1, 1, {
+              lineOf(1, 1, {
                 barcode: '5901234123457',
                 qty: '2',
                 qtyBase: '51',
@@ -307,7 +270,7 @@ describe('printing orders', () => {
   it('prints a delivery note at the prepared quantities and sums their amounts', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const pieces = (qty: string, unitPrice: string, total: string) => ({
-      ...part,
+      ...linePart,
       productUnitId: 101,
       uomName: 'ш',
       qty,
@@ -328,14 +291,14 @@ describe('printing orders', () => {
             total: '69600',
             lines: [
               // Ordered 3, prepared 2: two pieces and their amount.
-              line(1, 1, {
+              lineOf(1, 1, {
                 ...piece,
                 qtyPicked: '2',
                 subtotal: '28200',
                 total: '28200',
                 parts: [pieces('3', '9400', '28200')],
               }),
-              line(2, 1, {
+              lineOf(2, 1, {
                 ...piece,
                 qtyPicked: '3',
                 subtotal: '29400',
@@ -343,7 +306,7 @@ describe('printing orders', () => {
                 parts: [pieces('3', '9800', '29400')],
               }),
               // Nothing prepared: the sale leaves the line out.
-              line(3, 1, {
+              lineOf(3, 1, {
                 ...piece,
                 qtyPicked: '0',
                 subtotal: '12000',
@@ -409,7 +372,7 @@ describe('printing orders', () => {
     const fetchMock = signedIn(ADMIN_ME, {
       'GET /api/v1/warehouses': warehouses,
       'GET /api/v1/sales-orders/5': () =>
-        json(order(5, { subtotal: '12000', total: '12000', lines: [line(1, 1)] })),
+        json(order(5, { subtotal: '12000', total: '12000', lines: [lineOf(1, 1)] })),
       'POST /api/v1/ebarimt/receipts/orders/print': async (request) => {
         asked += 1;
         body = await request.json();

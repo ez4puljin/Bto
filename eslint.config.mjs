@@ -109,8 +109,9 @@ const MODULE_DEPS = {
   chat: ['identity', 'partners', 'sales', 'finance'],
   // Price labels (ADR-0226): a till's prices (catalog, pricing) for the staff a till names (pos);
   // it writes only its own stations, jobs and label prints; notifications reads its label
-  // follow-up counts (ADR-0288).
-  printing: ['identity', 'catalog', 'pricing', 'pos'],
+  // follow-up counts (ADR-0288). ADR-0410: the orders and batches of the picking slips (sales),
+  // read only.
+  printing: ['identity', 'catalog', 'pricing', 'pos', 'sales'],
   // «Асуудалтай бараа» (ADR-0230): the tills' shortfalls (pos), goods issues, adjustments and
   // on-hand (inventory), the warehouses' fixed customers (partners), product names (catalog); it
   // moves stock only through inventory's services; nobody imports it.

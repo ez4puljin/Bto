@@ -9,8 +9,13 @@ export type PrintStationCreated = Schemas['PrintStationCreated'];
 export type PrintStationCreateRequest = Schemas['PrintStationCreateRequest'];
 export type PrintStationUpdateRequest = Schemas['PrintStationUpdateRequest'];
 export type PrintJob = Schemas['PrintJob'];
+export type PrinterHealth = Schemas['PrinterHealth'];
+export type WarehousePrinter = Schemas['WarehousePrinter'];
 
-const KEYS = { stations: ['printing', 'stations'] as const };
+const KEYS = {
+  stations: ['printing', 'stations'] as const,
+  warehouses: ['printing', 'warehouses'] as const,
+};
 
 /** The office's printers (ADR-0226), asked again every half minute for their «online». */
 export function usePrintStations() {
@@ -19,6 +24,17 @@ export function usePrintStations() {
     queryKey: KEYS.stations,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/printing/stations', { signal })),
     refetchInterval: 30_000,
+  });
+}
+
+/** Every warehouse's 80 mm printer and today's slips (ADR-0410), asked again every half minute. */
+export function useWarehousePrinterList() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.warehouses,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/printing/warehouses', { signal })),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -34,7 +50,7 @@ export function bridgeInstallLine(server: string, key: string): string {
   );
 }
 
-/** How long «Туршилтын шошго» waits for the printer's answer before it stops asking. */
+/** How long «Туршиж хэвлэх» waits for the printer's answer before it stops asking. */
 const TEST_WAIT_MS = 20_000;
 
 export function usePrintMutations() {
@@ -62,7 +78,7 @@ export function usePrintMutations() {
         unwrap(await api.POST('/api/v1/printing/stations/{id}/key', { params: { path: { id } } })),
       onSuccess: changed,
     }),
-    /** Prints one sample label and waits up to 20 s for how it went. */
+    /** Prints one sample and waits up to 20 s for how it went. */
     test: useMutation({
       mutationFn: async (id: number): Promise<PrintJob> => {
         let job = unwrap(
