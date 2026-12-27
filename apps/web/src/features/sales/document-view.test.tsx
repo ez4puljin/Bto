@@ -34,10 +34,13 @@ describe('delivery-note ruled table', () => {
     expect(screen.queryByText(i18n.t('sales.order.note'))).toBeNull();
   });
 
-  it.each([true, false])('keeps the order note on pick lists, narrow=%s', (narrow) => {
+  it('keeps the order note on an A4 pick list and off the 80 mm one', () => {
     const order = sampleOrder(true);
-    draw(order, narrow, 'PICK_LIST');
+    const { unmount } = draw(order, false, 'PICK_LIST');
     expect(screen.getByText(order.note!)).toBeInTheDocument();
+    unmount();
+    draw(order, true, 'PICK_LIST');
+    expect(screen.queryByText(order.note!)).toBeNull();
   });
 
   it('shows known boxes, piece-only sales and real barcode fields in the compact sample', () => {

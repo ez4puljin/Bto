@@ -18,11 +18,10 @@ export type SlipWeight = 'semibold' | 'bold';
 export type SlipAlign = 'left' | 'center' | 'right';
 
 export type SlipBlock =
-  /** A paragraph, wrapped by words; `label` stands before the text in the lighter weight. */
+  /** A paragraph, wrapped by words. */
   | {
       kind: 'text';
       text: string;
-      label?: string;
       px?: number;
       weight?: SlipWeight;
       align?: SlipAlign;
@@ -60,14 +59,10 @@ async function paragraph(
   width: number,
   scale: number,
 ): Promise<{ data: Buffer; width: number; height: number } | null> {
-  if (`${block.label ?? ''}${block.text}`.trim() === '') return null;
+  if (block.text.trim() === '') return null;
   const size = Math.round((block.px ?? TEXT_PX) * scale * 1024);
   const colour = block.inverse ? '#ffffff' : '#000000';
-  const span = (text: string, weight: SlipWeight) =>
-    `<span size="${size}" weight="${weight}" foreground="${colour}">${escapeMarkup(text)}</span>`;
-  const markup =
-    (block.label ? span(block.label, 'semibold') : '') +
-    span(block.text, block.label ? 'bold' : (block.weight ?? 'semibold'));
+  const markup = `<span size="${size}" weight="${block.weight ?? 'semibold'}" foreground="${colour}">${escapeMarkup(block.text)}</span>`;
   const sharp = await vips();
   const { data, info } = await sharp({
     text: {

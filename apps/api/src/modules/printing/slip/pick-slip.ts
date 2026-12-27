@@ -8,6 +8,7 @@ import {
   documentBlockShown,
   type DocumentColumn,
   type DocumentLayout,
+  rollPickLayout,
 } from '@tugeel/shared/sales';
 import { businessDate, businessDateTime } from '@tugeel/shared/time';
 import type { BatchDetail, BatchWarehouse, OrderDetail, OrderLine } from '../../sales';
@@ -15,8 +16,8 @@ import type { SlipBlock } from './slip-render';
 
 // What a warehouse's picking slip says (ADR-0410): the browser's 80 mm pick list
 // (`apps/web/src/features/sales/document-view.tsx`, `batch-sheets.tsx`) cut to one warehouse, in
-// the words of mn.json. The order's template (ADR-0143) chooses the facts, the columns, the texts
-// and the signatures; the company's name, logos and QR codes stay off a paper that never leaves the
+// the words of mn.json. The order's template (ADR-0143) chooses the columns, the texts and the
+// signatures; the order's facts and «Бэлдсэн» stay off (`rollPickLayout`, owner 2026-12-27), and the company's name, logos and QR codes stay off a paper that never leaves the
 // warehouse.
 
 const S = mn.sales;
@@ -66,7 +67,7 @@ export function orderSlip(input: {
   const { order, warehouse, at } = input;
   const lines = order.lines.filter((line) => line.warehouseId === warehouse.id);
   if (lines.length === 0) return null;
-  const layout = input.layout ?? defaultDocumentLayout('PICK_LIST');
+  const layout = rollPickLayout(input.layout ?? defaultDocumentLayout('PICK_LIST'));
   const px = BASE_PX * SIZE[layout.size];
   const day = businessDate(at);
   return layout.blocks
@@ -111,15 +112,7 @@ function orderBlock(block: DocumentBlock, context: OrderContext): SlipBlock[] {
               },
             ]
           : []),
-        { kind: 'rule', rule: 'dashed' },
       ];
-    case 'ORDER_INFO':
-      return orderFacts(block.fields, order).map(({ label, value }) => ({
-        kind: 'text',
-        label: `${label}: `,
-        text: value,
-        px,
-      }));
     case 'LINES':
       return orderLines(block, context);
     case 'SIGNATURES':
@@ -153,6 +146,8 @@ function orderBlock(block: DocumentBlock, context: OrderContext): SlipBlock[] {
       return [{ kind: 'rule', rule: RULES[block.rule] }];
     case 'SPACE':
       return [{ kind: 'space', px: SPACE_PX[block.size] }];
+    // The heading names the store.
+    case 'ORDER_INFO':
     case 'TOTALS':
     case 'LOGO':
     case 'QR':
@@ -162,33 +157,6 @@ function orderBlock(block: DocumentBlock, context: OrderContext): SlipBlock[] {
 
 const ALIGN = { LEFT: 'left', CENTER: 'center', RIGHT: 'right' } as const;
 const RULES = { DASHED: 'dashed', SOLID: 'solid', DOUBLE: 'thick' } as const;
-
-/** The facts the template lists; the store's name is the slip's heading already. */
-function orderFacts(
-  fields: Extract<DocumentBlock, { type: 'ORDER_INFO' }>['fields'],
-  order: OrderDetail,
-): { label: string; value: string }[] {
-  const contact = [order.contactName, order.contactPhone].filter(Boolean).join(' · ');
-  return [
-    fields.fulfilment
-      ? {
-          label: S.order.fulfilment,
-          value: `${S.fulfilments[order.fulfilment]} · ${order.deliveryDate}`,
-        }
-      : null,
-    fields.address && order.addressText
-      ? { label: S.order.address, value: order.addressText }
-      : null,
-    fields.contact && contact ? { label: S.order.contactName, value: contact } : null,
-    fields.payment
-      ? { label: S.order.paymentMethod, value: S.paymentMethods[order.paymentMethod] }
-      : null,
-    fields.createdBy && order.createdByName
-      ? { label: S.order.createdBy, value: order.createdByName }
-      : null,
-    fields.note && order.note ? { label: S.order.note, value: order.note } : null,
-  ].filter((fact) => fact !== null);
-}
 
 /** Each product: its name, the code against the quantity to pick, then the other columns. */
 function orderLines(
@@ -205,9 +173,6 @@ function orderLines(
     { kind: 'rule', rule: 'thick' },
     ...lines.flatMap((line, index): SlipBlock[] => {
       const base = on.has('BASE_QTY') ? named('BASE_QTY', baseQuantity(line)) : '';
-      const picked = on.has('PICKED')
-        ? named('PICKED', line.qtyPicked === null ? '______' : plain(line.qtyPicked))
-        : '';
       return [
         {
           kind: 'text',
@@ -221,9 +186,7 @@ function orderLines(
           right: quantity(plain(line.qty), line.unitName),
           px: px * 1.1,
         },
-        ...(base || picked
-          ? [{ kind: 'row' as const, left: base, right: picked, px: px * 0.9 }]
-          : []),
+        ...(base ? [{ kind: 'text' as const, text: base, px: px * 0.9 }] : []),
         { kind: 'space', px: 4 },
       ];
     }),
@@ -322,12 +285,6 @@ export function batchSlip(input: {
           rightWeight: 'semibold',
         };
       }),
-      {
-        kind: 'row',
-        left: '',
-        right: `${T.columns.picked}: ${product.qtyPicked === null ? '______' : grouped(product.qtyPicked)}`,
-        px: px * 0.9,
-      },
       { kind: 'space', px: 4 },
     ]),
     { kind: 'rule', rule: 'solid' },
