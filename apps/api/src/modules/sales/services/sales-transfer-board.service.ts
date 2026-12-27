@@ -7,7 +7,7 @@ import {
   PREPARED_FOR_STATUSES,
 } from '@tugeel/shared/sales';
 import { businessDate } from '@tugeel/shared/time';
-import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -265,7 +265,8 @@ export class SalesTransferBoardService {
         pipelineId: pipeline.id,
         urgent: members.some((order) => order.urgent),
         late: !closed && members.some((order) => orderDueAt(order) < now),
-        promisedAt: promised.length === 0 ? null : new Date(Math.min(...promised.map(Number))),
+        promisedAt:
+          promised.length === 0 ? null : new Date(Math.min(...promised.map((at) => at.getTime()))),
         since: (first.batchId === null ? undefined : madeAt.get(first.batchId)) ?? first.createdAt,
         closedAt: closed ? first.deliveredAt : null,
         orders: members.map((order) => ({
@@ -285,20 +286,20 @@ export class SalesTransferBoardService {
             : null,
       });
     }
-    const soonest = (a: Urgency, b: Urgency) =>
-      Number(b.urgent) - Number(a.urgent) || Number(b.late) - Number(a.late);
     return {
       halls,
       warehouses: [...warehouseNames]
         .map(([id, name]) => ({ id, name }))
         .sort((a, b) => a.name.localeCompare(b.name, 'mn')),
-      waiting: waiting.sort((a, b) => soonest(a, b) || Number(a.createdAt) - Number(b.createdAt)),
+      waiting: waiting.sort(
+        (a, b) => rank(a) - rank(b) || a.createdAt.getTime() - b.createdAt.getTime(),
+      ),
       open: result
         .filter((row) => row.closedAt === null)
-        .sort((a, b) => soonest(a, b) || Number(a.since) - Number(b.since)),
+        .sort((a, b) => rank(a) - rank(b) || a.since.getTime() - b.since.getTime()),
       doneToday: result
         .filter((row) => row.closedAt !== null)
-        .sort((a, b) => Number(b.closedAt) - Number(a.closedAt)),
+        .sort((a, b) => (b.closedAt?.getTime() ?? 0) - (a.closedAt?.getTime() ?? 0)),
     };
   }
 
@@ -437,6 +438,8 @@ export class SalesTransferBoardService {
 }
 
 type Urgency = Pick<TransferRow, 'urgent' | 'late'>;
+/** The urgent first, then the late ones. */
+const rank = (entry: Urgency) => (entry.urgent ? 0 : 2) + (entry.late ? 0 : 1);
 
 function transferPipelines(access: Access): PipelineView[] {
   return access.pipelines.filter(
@@ -532,6 +535,7 @@ function toCell(
         ).size
       : 0,
     sent: done && lines.some((line) => line.qtyPicked?.gt(0) ?? false),
-    doneAt: done && doneAt.length > 0 ? new Date(Math.max(...doneAt.map(Number))) : null,
+    doneAt:
+      done && doneAt.length > 0 ? new Date(Math.max(...doneAt.map((at) => at.getTime()))) : null,
   };
 }

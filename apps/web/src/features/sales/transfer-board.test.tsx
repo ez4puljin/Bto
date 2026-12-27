@@ -287,7 +287,7 @@ describe('a transfer board (owner 2026-12-26)', () => {
     ]);
     await user.selectOptions(select, 'Болормаа (2)');
     expect(router.state.location.search).toBe('?pipeline=11&a=7');
-    expect(screen.queryByRole('button', { name: rowName(numberOf(21)!) })).toBeNull();
+    expect(screen.queryByRole('button', { name: rowName(numberOf(21)) })).toBeNull();
     expect(screen.getByRole('button', { name: rowName(BATCH_NAME) })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: send(1) })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: work.display }));
@@ -322,11 +322,11 @@ describe('a transfer board (owner 2026-12-26)', () => {
         .getAllByRole('columnheader')
         .map((head) => head.textContent),
     ).toEqual([T.column, 'Төв агуулах', 'Архины агуулах']);
-    const urgent = within(table).getByRole('row', { name: new RegExp(numberOf(21)!) });
+    const urgent = within(table).getByRole('row', { name: new RegExp(numberOf(21)) });
     expect(urgent).toHaveTextContent(mn.sales.priority.urgent);
     expect(urgent).toHaveTextContent('Отгонбаяр');
-    expect(cell(numberOf(21)!, 'Төв агуулах', 'MOVED')).toHaveTextContent('10:30');
-    expect(cell(numberOf(21)!, 'Төв агуулах', 'MOVED')).toHaveTextContent(
+    expect(cell(numberOf(21), 'Төв агуулах', 'MOVED')).toHaveTextContent('10:30');
+    expect(cell(numberOf(21), 'Төв агуулах', 'MOVED')).toHaveTextContent(
       T.short.replace('{{count}}', '1'),
     );
     expect(cell(BATCH_NAME, 'Төв агуулах', 'PICKING')).toHaveTextContent('Нярав Бат');
@@ -360,7 +360,7 @@ describe('a transfer board (owner 2026-12-26)', () => {
       'POST /api/v1/sales-boards/transfers/dispatch': () => json({ batchIds: [80], orderIds: [] }),
     });
     const tick = (id: number) =>
-      screen.getByRole('checkbox', { name: T.waiting.tick.replace('{{number}}', numberOf(id)!) });
+      screen.getByRole('checkbox', { name: T.waiting.tick.replace('{{number}}', numberOf(id)) });
     expect(tick(11)).toBeChecked();
     await user.click(tick(12));
     await user.click(screen.getByRole('button', { name: send(1) }));
@@ -445,7 +445,7 @@ describe('a transfer board (owner 2026-12-26)', () => {
     expect(cell(BATCH_NAME, 'Архины агуулах', 'NOT_PRINTED')).toHaveTextContent(
       mn.sales.papers.states.no_printer,
     );
-    expect(cell(numberOf(21)!, 'Архины агуулах', 'PRINTED')).toBeInTheDocument();
+    expect(cell(numberOf(21), 'Архины агуулах', 'PRINTED')).toBeInTheDocument();
     await user.click(
       screen.getByRole('button', {
         name: T.printHereLabel

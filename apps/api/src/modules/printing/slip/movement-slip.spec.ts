@@ -80,14 +80,11 @@ describe('movement slip (ADR-0411)', () => {
   });
 
   it('puts a batch’s goods under who ordered them, on one paper (ADR-0413)', async () => {
-    const orders = [
-      [1, 'Туршилт Оюунчимэг'],
-      [2, 'Туршилт Болор'],
-    ].map(([id, createdByName]) => ({
-      id: Number(id),
-      number: `20261227_000${id}`,
-      createdById: Number(id) + 10,
-      createdByName: String(createdByName),
+    const orders = ['Туршилт Оюунчимэг', 'Туршилт Болор'].map((createdByName, index) => ({
+      id: index + 1,
+      number: `20261227_000${index + 1}`,
+      createdById: index + 11,
+      createdByName,
     }));
     const product = (productId: number, shares: [number, string, string][]) => ({
       productId,
