@@ -22057,9 +22057,11 @@ export interface components {
              * @example 48
              */
             qtyBase: string;
-            /** @description Its product’s home warehouse (ADR-0099) */
+            /** @description Its product’s home (ADR-0099) or the place chosen on the line (ADR-0412) */
             warehouseId: number;
             warehouseName: string;
+            /** @description The product’s home when the line goes elsewhere; null at home or without one */
+            homeWarehouseName: string | null;
             binId: number;
             /** @example A-01-03 */
             binCode: string;
@@ -22207,7 +22209,7 @@ export interface components {
              * @example 2
              */
             enteredQty: string;
-            /** @description Only for a product without a home: the wholesale warehouse, which becomes its home */
+            /** @description The warehouse or hall the goods go into; absent, the product’s home. A product without a home takes it as its home (ADR-0412) */
             warehouseId?: number | null;
             /** @description Delivery-note price per unit */
             docUnitPrice?: string | null;
@@ -22418,6 +22420,8 @@ export interface components {
             freeGoods?: boolean;
             /** @description New warehouse price per base unit; null clears it (price holders) */
             salePrice?: string | null;
+            /** @description The warehouse or hall the line’s goods go into instead (ADR-0412) */
+            warehouseId?: number;
         };
         NoteScannerBrief: {
             id: number;

@@ -77,6 +77,7 @@ const RICE_LINE: Schemas['ReceiptLine'] = {
   qtyBase: '5',
   warehouseId: WH1.id,
   warehouseName: WH1.name,
+  homeWarehouseName: null,
   binId: SHELF.id,
   binCode: SHELF.code,
   lotId: null,
@@ -515,7 +516,9 @@ describe('a new receipt (owner 2026-10-18 and 2026-10-23: one window like Erkhet
     // The location comes with the product; under the fields its stock, the last receipt and the
     // sale price.
     await waitFor(() =>
-      expect(panel().getByLabelText(panelText.location)).toHaveValue(`${WH1.name} · ${SHELF.code}`),
+      expect(panel().getByLabelText(panelText.location)).toHaveDisplayValue(
+        `${WH1.name} · ${SHELF.code}`,
+      ),
     );
     const info = within(await screen.findByLabelText(panelText.infoLabel));
     expect(await info.findByText('44')).toBeInTheDocument();
@@ -627,7 +630,9 @@ describe('the line panel (ADR-0099 #3)', () => {
     const info = within(screen.getByLabelText(panelText.infoLabel));
     expect(await info.findByText('240')).toBeInTheDocument();
     await waitFor(() =>
-      expect(panel().getByLabelText(panelText.location)).toHaveValue(`${WH1.name} · ${SHELF.code}`),
+      expect(panel().getByLabelText(panelText.location)).toHaveDisplayValue(
+        `${WH1.name} · ${SHELF.code}`,
+      ),
     );
     // «Бараа засах» opens the product beside the window.
     const editProduct = panel().getByRole('link', { name: panelText.editProduct });
@@ -758,6 +763,113 @@ describe('the line panel (ADR-0099 #3)', () => {
       warehouseId: 1,
     });
   });
+
+  it('starts at the home and takes another place for this line alone (ADR-0412)', async () => {
+    const HALL: Schemas['Warehouse'] = { ...WH1, id: 9, name: 'Үндсэн заал', kind: 'STORE' };
+    const away = { ...RICE_LINE, warehouseId: 9, warehouseName: HALL.name };
+    let receipt: Detail = { ...DRAFT, lines: [] };
+    const fetchMock = signedIn(WAREHOUSE_ME, {
+      ...editorRoutes,
+      'GET /api/v1/warehouses': () => list([WH1, HALL]),
+      'GET /api/v1/receipts/5': () => json(receipt),
+      'POST /api/v1/receipts/5/lines': () => {
+        receipt = { ...receipt, lines: [{ ...away, homeWarehouseName: WH1.name }] };
+        return json(receipt, 201);
+      },
+      'PATCH /api/v1/receipt-lines/2': () => {
+        receipt = { ...receipt, lines: [RICE_LINE] };
+        return json(receipt);
+      },
+    });
+    renderApp('/inventory/receipts/5', fetchMock);
+    const user = userEvent.setup();
+    await findPanel();
+    await pickByKeyboard(user, 'Будаа');
+    const place = await panel().findByRole('combobox', { name: panelText.location });
+    expect(place).toHaveDisplayValue(`${WH1.name} · ${SHELF.code}`);
+    await user.selectOptions(place, HALL.name);
+    await user.click(panel().getByRole('button', { name: mn.common.save }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/receipts/5/lines')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/receipts/5/lines')[0])).toEqual({
+      productUnitId: 110,
+      enteredQty: '1',
+      warehouseId: 9,
+    });
+
+    // The confirmation names what goes elsewhere.
+    await user.click(
+      await screen.findByRole('button', { name: new RegExp(`^${mn.inventory.receipt.post}`) }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(
+      dialog.getByText(new RegExp(`${RICE_LINE.productName}.*${HALL.name}`)),
+    ).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: mn.common.cancel }));
+
+    // The line opened again starts where it lies, and goes back to the home.
+    await user.click(screen.getByRole('button', { name: `${mn.common.edit}: ${RICE_UNIT}` }));
+    const edit = within(screen.getByRole('rowgroup', { name: panelText.editTitle }));
+    const again = await edit.findByRole('combobox', { name: panelText.location });
+    expect(again).toHaveDisplayValue(HALL.name);
+    await user.selectOptions(again, String(WH1.id));
+    await user.click(edit.getByRole('button', { name: mn.common.save }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PATCH', '/api/v1/receipt-lines/2')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'PATCH', '/api/v1/receipt-lines/2')[0])).toMatchObject({
+      warehouseId: 1,
+    });
+  }, 20_000);
+
+  it('takes free goods as the first line of a new receipt (ADR-0412)', async () => {
+    const FREE: Schemas['ReceiptLine'] = { ...RICE_LINE, freeGoods: true };
+    let made: Detail | null = null;
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...editorRoutes,
+      'GET /api/v1/receipts/5': () => json(made ?? DRAFT),
+      'POST /api/v1/receipts': () => {
+        made = { ...DRAFT, totals: NO_TOTALS, lines: [FREE] };
+        return json(made, 201);
+      },
+      'PATCH /api/v1/receipt-lines/2': () => json(made ?? DRAFT),
+    });
+    renderApp('/inventory/receipts/new', fetchMock);
+    const user = userEvent.setup();
+    await findPanel();
+    await user.type(screen.getByLabelText(mn.inventory.receipts.supplier), 'МСМ');
+    await user.click(await screen.findByRole('option', { name: /МСМ ХХК/ }));
+    await user.click(panel().getByRole('checkbox', { name: panelText.free }));
+    await pickByKeyboard(user, 'Будаа');
+    // Ticked before the product, it stays; nothing is paid, the note's price is optional.
+    expect(panel().getByRole('checkbox', { name: panelText.free })).toBeChecked();
+    expect(panel().getByLabelText(form.unitPrice)).toBeDisabled();
+    await waitFor(() => expect(panel().getByLabelText(mn.inventory.qty)).toHaveFocus());
+    await user.keyboard('6{Enter}');
+    expect(panel().getByLabelText(panelText.printedPrice)).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/receipts')).toHaveLength(1));
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/receipts')[0])).toMatchObject({
+      lines: [{ productUnitId: 110, enteredQty: '6', freeGoods: true, printedUnitPrice: null }],
+    });
+    // It lands among the lines with its mark; the next product is a bought one again.
+    const row = await screen.findByRole('row', { name: /Урамшуулал.*Будаа/ });
+    expect(panel().getByRole('checkbox', { name: panelText.free })).not.toBeChecked();
+
+    // The mark taken off: a bought line without a price yet.
+    await user.click(within(row).getByRole('button', { name: `${mn.common.edit}: ${RICE_UNIT}` }));
+    const edit = within(screen.getByRole('rowgroup', { name: panelText.editTitle }));
+    await user.click(edit.getByRole('checkbox', { name: panelText.free }));
+    await user.click(edit.getByRole('button', { name: mn.common.save }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PATCH', '/api/v1/receipt-lines/2')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'PATCH', '/api/v1/receipt-lines/2')[0])).toEqual({
+      enteredQty: '5',
+      freeGoods: false,
+    });
+  }, 20_000);
 
   it('takes a unit and sets no sale price, even for a price holder (ADR-0153)', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
@@ -1534,7 +1646,7 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
     expect(card.queryByRole('row', { name: new RegExp(discountsText.kinds.LINES) })).toBeNull();
   });
 
-  it('adds free goods by product and quantity, listed apart from the lines bought', async () => {
+  it('adds free goods by product and quantity, marked among the lines and listed in the sheet', async () => {
     const FREE_RICE: Schemas['ReceiptLine'] = {
       ...RICE_LINE,
       id: 3,
@@ -1590,11 +1702,11 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
     const freeList = within(await card.findByRole('region', { name: discountsText.freeList }));
     const row = within(freeList.getByRole('row', { name: /Будаа/ }));
     expect(row.getByRole('cell', { name: '3' })).toBeInTheDocument();
-    // Not among the lines bought, behind the sheet.
+    // Behind the sheet it stands among the lines with its mark (ADR-0412).
     const hidden = { hidden: true };
     const lines = within(screen.getByRole('region', { name: form.linesTitle, ...hidden }));
     expect(lines.getByRole('cell', { name: COLA.name, ...hidden })).toBeInTheDocument();
-    expect(lines.queryByRole('cell', { name: 'Будаа', ...hidden })).toBeNull();
+    expect(lines.getByRole('cell', { name: /^Урамшуулал.*Будаа/, ...hidden })).toBeInTheDocument();
 
     await user.click(
       freeList.getByRole('button', { name: `${mn.inventory.remove}: ${RICE_UNIT}` }),

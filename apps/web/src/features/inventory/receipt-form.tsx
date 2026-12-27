@@ -124,8 +124,8 @@ type ReceiptHead = (extra?: { meta?: ReactNode; actions?: ReactNode }) => ReactN
  * 2026-10-23, 2026-11-05, 2026-11-06, ADR-0153, ADR-0156). A new receipt and a draft are edited here
  * by any holder of the receipt right: the document's fields in one strip, then one card where the
  * line editor stands under the columns of the lines it fills and the steps close its foot. The number
- * comes with the first save. No warehouse is chosen: each line goes to its product's home warehouse
- * (ADR-0099 #1). A posted one reads as a page, with its prices and discount still open to cost
+ * comes with the first save. Each line goes to its product's home warehouse (ADR-0099 #1) unless
+ * another place is chosen on it (ADR-0412). A posted one reads as a page, with its prices and discount still open to cost
  * holders.
  */
 export function ReceiptForm(props: {
@@ -282,9 +282,11 @@ function LinesTable(props: {
   priceReview?: (line: ReceiptLine) => ReactNode;
 }) {
   const { t } = useTranslation();
-  const countOf = new Map<number, number>();
+  const countOf = new Map<string, number>();
+  // Bought and given free on one receipt is the usual «1+1», not the same product typed twice.
+  const lineKind = (line: ReceiptLine) => `${line.productId}:${line.freeGoods === true}`;
   for (const line of props.lines)
-    countOf.set(line.productId, (countOf.get(line.productId) ?? 0) + 1);
+    countOf.set(lineKind(line), (countOf.get(lineKind(line)) ?? 0) + 1);
   const ordered = props.lines.some((line) => line.expectedQty !== null);
   const check = props.prices && props.previous !== undefined;
   const { entry } = props;
@@ -457,7 +459,7 @@ function LinesTable(props: {
           });
           const cells = props.cells(line, name);
           // A product on more than one line stands out (owner 2026-12-02).
-          const repeated = (countOf.get(line.productId) ?? 0) > 1;
+          const repeated = (countOf.get(lineKind(line)) ?? 0) > 1;
           return (
             <TableRow
               key={line.id}
@@ -498,6 +500,12 @@ function LinesTable(props: {
                     : undefined
                 }
               >
+                {/* Before the name, which a narrow window cuts. */}
+                {entry && line.freeGoods ? (
+                  <Badge variant="success" className="mr-2">
+                    {t('inventory.receipt.panel.free')}
+                  </Badge>
+                ) : null}
                 {entry ? (
                   line.productName
                 ) : (
@@ -525,7 +533,20 @@ function LinesTable(props: {
                 {props.priceReview?.(line)}
               </TableCell>
               {shape.warehouse ? (
-                <TableCell title={entry ? line.warehouseName : undefined}>
+                <TableCell
+                  title={
+                    entry
+                      ? line.homeWarehouseName
+                        ? t('inventory.receipt.form.notHome', {
+                            warehouse: line.warehouseName,
+                            home: line.homeWarehouseName,
+                          })
+                        : line.warehouseName
+                      : undefined
+                  }
+                  // Not where the product lives: seen before the goods go there (ADR-0412).
+                  className={entry && line.homeWarehouseName ? 'text-warning' : undefined}
+                >
                   {line.warehouseName}
                 </TableCell>
               ) : null}
@@ -972,8 +993,10 @@ function priceBody(entry: CostEntry, before: CostEntry | null): ReceiptLineUpdat
   if (entry.free) return { freeGoods: true };
   const value = entry.value.trim();
   if (value === '') {
+    // «Урамшуулал» taken off: a bought line again, its price still to come.
+    if (before?.free) return { freeGoods: false };
     // An emptied field clears a price the line had; a new line simply has none.
-    if (!before || before.free || before.value === '') return {};
+    if (!before || before.value === '') return {};
     return before.source === 'unitPrice' ? { docUnitPrice: null } : { docAmount: null };
   }
   const money = parseMoney(value) ?? value;
@@ -1092,13 +1115,15 @@ function DraftEditor(props: {
 
   const lines = detail?.lines ?? [];
   const pieceName = t('uoms.system.PCS');
-  const bought = lines.filter((line) => !line.freeGoods).map((line) => draftLine(line, pieceName));
+  // Free goods stand among the lines with their mark (ADR-0412), and in the discounts' sheet.
+  const shown = lines.map((line) => draftLine(line, pieceName));
+  const elsewhere = shown.filter((line) => line.homeWarehouseName && !notArrived(line));
   const editLine = (line: ReceiptLine) =>
     setEditing(lines.find((row) => row.id === line.id) ?? null);
   const shownEdit = editing && draftLine(editing, pieceName);
 
   // A line added shows where it landed: the lines scroll to it and it flashes once.
-  const lastId = bought.at(-1)?.id ?? null;
+  const lastId = shown.at(-1)?.id ?? null;
   const [last, setLast] = useState<{ id: number | null; landed: number | null }>({
     id: lastId,
     landed: null,
@@ -1201,6 +1226,7 @@ function DraftEditor(props: {
                 id: editing.id,
                 body: {
                   ...draftLineUpdate(editing, shownEdit, line),
+                  ...(line.warehouseId === undefined ? {} : { warehouseId: line.warehouseId }),
                   ...(line.printedUnitPrice === undefined
                     ? {}
                     : { printedUnitPrice: line.printedUnitPrice }),
@@ -1409,7 +1435,7 @@ function DraftEditor(props: {
   );
 
   const discounts = detail ? discountsOf(detail) : [];
-  const freeCount = lines.length - bought.length;
+  const freeCount = lines.filter((line) => line.freeGoods).length;
   // Order lines must remain linked for the discrepancy and the order history.
   const removeAction = (line: ReceiptLine, name: string) => {
     const ordered = line.expectedQty !== null;
@@ -1468,14 +1494,14 @@ function DraftEditor(props: {
           aria-label={t('inventory.receipt.form.linesTitle')}
           className="min-h-0 flex-1 gap-0 py-0"
         >
-          {bought.some(awaitingCount) ? (
+          {shown.some(awaitingCount) ? (
             <p className="border-b bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground">
               * {t('inventory.receipt.form.expectedPreview')}
             </p>
           ) : null}
           <div ref={scroller} className={LINES_SCROLLER}>
             <LinesTable
-              lines={bought}
+              lines={shown}
               table={table}
               prices={canCost}
               actions
@@ -1542,14 +1568,14 @@ function DraftEditor(props: {
                 ),
               })}
             />
-            {bought.length === 0 ? (
+            {shown.length === 0 ? (
               <EmptyState title={t('inventory.receipt.linesEmpty')} icon={ScanBarcode} />
             ) : null}
           </div>
           <div className={WINDOW_FOOT}>
             <SummaryPopover
               detail={detail}
-              count={bought.filter((line) => !notArrived(line)).length}
+              count={shown.filter((line) => !notArrived(line)).length}
             />
             {detail ? <ReceiptNoteCard detail={detail} editable inline /> : null}
             <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -1648,7 +1674,26 @@ function DraftEditor(props: {
         problem={action.problem}
         onConfirm={post}
         onClose={() => setConfirm(null)}
-      />
+      >
+        {elsewhere.length > 0 ? (
+          <div className="rounded-lg bg-warning-soft px-3 py-2 text-sm">
+            <p className="font-medium">
+              {t('inventory.receipt.form.elsewhere', { count: elsewhere.length })}
+            </p>
+            <ul className="mt-1 max-h-40 overflow-y-auto">
+              {elsewhere.map((line) => (
+                <li key={line.id}>
+                  {t('inventory.receipt.form.elsewhereLine', {
+                    product: line.productName,
+                    warehouse: line.warehouseName,
+                    home: line.homeWarehouseName ?? '',
+                  })}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </ConfirmDialog>
       <ConfirmDialog
         open={confirm === 'cancel'}
         title={t('inventory.receipt.cancelTitle')}

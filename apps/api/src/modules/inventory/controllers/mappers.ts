@@ -129,6 +129,7 @@ export function toReceiptLineDto(line: ReceiptLine, withCosts = false): ReceiptL
     qtyBase: line.qtyBase.toFixed(),
     warehouseId: line.warehouseId,
     warehouseName: line.warehouseName,
+    homeWarehouseName: line.homeWarehouseName,
     binId: line.binId,
     binCode: line.binCode,
     lotId: line.lotId,

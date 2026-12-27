@@ -74,8 +74,17 @@ export class ReceiptLineDto {
   @ApiProperty({ example: '2' }) enteredQty: string;
   @ApiProperty({ example: '24' }) factorSnapshot: string;
   @ApiProperty({ example: '48', description: 'Base units' }) qtyBase: string;
-  @ApiProperty({ description: 'Its product’s home warehouse (ADR-0099)' }) warehouseId: number;
+  @ApiProperty({
+    description: 'Its product’s home (ADR-0099) or the place chosen on the line (ADR-0412)',
+  })
+  warehouseId: number;
   @ApiProperty() warehouseName: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The product’s home when the line goes elsewhere; null at home or without one',
+  })
+  homeWarehouseName: string | null;
   @ApiProperty() binId: number;
   @ApiProperty({ example: 'A-01-03' }) binCode: string;
   @ApiProperty({ type: Number, nullable: true }) lotId: number | null;
@@ -397,7 +406,7 @@ export class ReceiptLineRequestDto {
     type: Number,
     nullable: true,
     description:
-      'Only for a product without a home: the wholesale warehouse, which becomes its home',
+      'The warehouse or hall the goods go into; absent, the product’s home. A product without a home takes it as its home (ADR-0412)',
   })
   @IsOptional()
   @IsInt()
@@ -577,6 +586,13 @@ export class UpdateReceiptLineDto {
   @IsOptional()
   @Matches(WHOLE_MNT)
   salePrice?: string | null;
+  @ApiPropertyOptional({
+    description: 'The warehouse or hall the line’s goods go into instead (ADR-0412)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  warehouseId?: number;
 }
 
 @ApiSchema({ name: 'ReceiptCostLineRequest' })

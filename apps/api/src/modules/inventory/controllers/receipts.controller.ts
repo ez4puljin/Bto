@@ -397,6 +397,7 @@ export class ReceiptLinesController {
         ...(body.docAmount === undefined ? {} : { docAmount: money(body.docAmount) }),
         ...(body.freeGoods === undefined ? {} : { freeGoods: body.freeGoods }),
         ...(body.salePrice === undefined ? {} : { salePrice: money(body.salePrice) }),
+        ...(body.warehouseId === undefined ? {} : { warehouseId: body.warehouseId }),
       }),
     );
   }

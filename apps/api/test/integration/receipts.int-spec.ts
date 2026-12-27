@@ -233,7 +233,8 @@ describe('goods receipts', () => {
     expect((await post(worker, draft.id, 422)).body.code).toBe('VALIDATION_FAILED');
     await create(accountant, { supplierId }).expect(403);
 
-    // A home moved after the line was entered stops the posting.
+    // A home moved after the line was entered leaves the line where it says, and the draft names
+    // the home it is not at (ADR-0412; it refused the posting before).
     const moved = await product('14', 'Шилжсэн бараа');
     await inventoryApi(app, admin).setHome(moved.id, wh1.id);
     const stale = (
@@ -243,11 +244,15 @@ describe('goods receipts', () => {
       }).expect(201)
     ).body as ReceiptJson;
     await inventoryApi(app, admin).setHome(moved.id, wh2.id);
-    expect((await post(worker, stale.id, 409)).body).toMatchObject({
-      code: 'PRODUCT_NOT_IN_WAREHOUSE',
-      params: { warehouse: wh2.name },
+    const shown = await http().get(`/api/v1/receipts/${stale.id}`).set(bearer(worker)).expect(200);
+    expect((shown.body as ReceiptJson).lines[0]).toMatchObject({
+      warehouseId: wh1.id,
+      homeWarehouseName: wh2.name,
     });
-    await http().post(`/api/v1/receipts/${stale.id}/cancel`).set(bearer(worker)).expect(200);
+    expect((await post(worker, stale.id)).body).toMatchObject({
+      status: 'POSTED',
+      warehouses: [{ id: wh1.id, name: wh1.name }],
+    });
 
     // A supplier deactivated after the draft stops the posting.
     const old = (await partnersApi(app, admin).supplier({ name: 'Хуучин' })).id;
@@ -486,12 +491,12 @@ describe('goods receipts', () => {
     ).body as ReceiptJson;
     // The named warehouse became the salt's home.
     expect(await homeOf(salt.id)).toEqual([wh2.id]);
-    // A product with a home goes there, whatever warehouse the line names.
+    // A product with a home goes there when the line names no other place (ADR-0412).
     const withMore = (
       await http()
         .post(`/api/v1/receipts/${draft.id}/lines`)
         .set(bearer(scoped))
-        .send({ productUnitId: unitOf(cola, 'PCS').id, enteredQty: '1', warehouseId: wh2.id })
+        .send({ productUnitId: unitOf(cola, 'PCS').id, enteredQty: '1' })
         .expect(201)
     ).body as ReceiptJson;
     expect(withMore.lines.map((line) => [line.productId, line.warehouseId, line.binCode])).toEqual([

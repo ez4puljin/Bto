@@ -98,8 +98,8 @@ export interface ReceiptLineInput {
    */
   expectedQty?: Decimal | null;
   /**
-   * Only for a product without a home warehouse (ADR-0099 #1): the wholesale warehouse it is
-   * received into, which becomes its home. A product with a home always goes there.
+   * The warehouse or hall the line's goods go into (ADR-0412); absent, the product's home. The home
+   * stays as it is, except that a product without one takes the named place as its home (ADR-0099 #1).
    */
   warehouseId?: number | null;
   /** The delivery note's price per entered unit (ADR-0078; cost holders only). */
@@ -134,6 +134,8 @@ export interface ReceiptLinePatch {
   freeGoods?: boolean;
   /** A new warehouse price per base unit; null clears it. */
   salePrice?: Decimal | null;
+  /** The warehouse or hall the line's goods go into instead (ADR-0412). */
+  warehouseId?: number;
 }
 
 export interface ReceiptInput {
@@ -219,9 +221,11 @@ export interface ReceiptLine {
   enteredQty: Decimal;
   factorSnapshot: Decimal;
   qtyBase: Decimal;
-  /** The line's wholesale warehouse (its product's home, ADR-0099 #1). */
+  /** Where the line's goods go: its product's home (ADR-0099 #1) or a chosen place (ADR-0412). */
   warehouseId: number;
   warehouseName: string;
+  /** The product's home when the line lies elsewhere; null at home or without one (ADR-0412). */
+  homeWarehouseName: string | null;
   binId: number;
   binCode: string;
   lotId: number | null;
@@ -523,8 +527,8 @@ export interface ReceiptCosting {
 
 /**
  * Goods receipts (GR-, SPEC §5.4, ADR-0033, ADR-0078, ADR-0099, ADR-0115): one window for the
- * delivery note. Each line goes to its product's home warehouse, so one note may fill several
- * wholesale warehouses; anyone with the receipt right edits a draft, whatever their warehouse scope.
+ * delivery note. Each line goes to its product's home or the place chosen on it (ADR-0412), so one
+ * note may fill several warehouses; anyone with the receipt right edits a draft, whatever their warehouse scope.
  * A cost holder may type the note's prices and its discount on the draft (VAT included as printed),
  * a price holder a new sale price per line. A purchase order's arrival makes a draft whose lines
  * wait for the keeper's count. Each warehouse's keeper confirms the lines there (their scope); the
@@ -965,6 +969,14 @@ export class ReceiptsService implements OnModuleInit {
       throw invalid('arrivedQtyBase', 'exclusive', 'send enteredQty or arrivedQtyBase, not both');
     }
     const counted = patch.enteredQty !== undefined || patch.arrivedQtyBase !== undefined;
+    const target =
+      patch.warehouseId === undefined || patch.warehouseId === line.warehouseId
+        ? null
+        : patch.warehouseId;
+    if (target !== null) {
+      await this.assertReceivesGoods(tx, target);
+      await this.assertNotConfirmed(tx, header.id, target);
+    }
     // Boxes × pieces: an exact base quantity; the line keeps its unit when it divides, else it is
     // counted in pieces (the product's base unit) so qty_base never rounds.
     let unitId = line.productUnitId;
@@ -1024,6 +1036,9 @@ export class ReceiptsService implements OnModuleInit {
         printedPriceFactor: reference.qtyBase,
         salePrice,
         note,
+        ...(target === null
+          ? {}
+          : { warehouseId: target, binId: await this.draftBinOf(tx, target, line.productId) }),
         // A counted quantity is the keeper's check (ADR-0115).
         ...(counted ? { checkedAt: sql`now()` } : {}),
         updatedAt: sql`now()`,
@@ -1033,7 +1048,7 @@ export class ReceiptsService implements OnModuleInit {
     if (!after) throw notFound('receipt line', lineId);
     if (
       header.origin === 'ORDER' &&
-      (counted || (patch.note !== undefined && note !== line.note))
+      (counted || target !== null || (patch.note !== undefined && note !== line.note))
     ) {
       await this.audit.record(tx, actor, {
         action: 'COUNT',
@@ -1207,14 +1222,8 @@ export class ReceiptsService implements OnModuleInit {
       // A unit superseded since the line was entered refuses the posting (UNIT_SUPERSEDED).
       await this.units.toBase(line.productUnitId, line.enteredQty, tx);
     }
-    // A home moved since the line was entered refuses the posting (PRODUCT_NOT_IN_WAREHOUSE).
-    for (const warehouseId of new Set(lines.map((line) => line.warehouseId))) {
-      await this.locations.assertMayReceive(
-        tx,
-        warehouseId,
-        lines.filter((line) => line.warehouseId === warehouseId).map((line) => line.productId),
-      );
-    }
+    // The goods go where each line says, at the product's home or not (ADR-0412): the window names
+    // the lines that go elsewhere before the confirmation.
     const binIds = await this.shelvesOf(tx, ctx, lines);
     for (const line of lines) {
       const binId = binIds.get(line.id);
@@ -1996,16 +2005,7 @@ export class ReceiptsService implements OnModuleInit {
           if (header.origin === 'STORE') {
             throw invalid('warehouseId', 'store', "a store receiving's lines stay in its store");
           }
-          const target = await this.org.getWarehouse(warehouseOf(entry) ?? 0, tx);
-          if (!['WHOLESALE', 'STORE'].includes(target.kind) || target.status !== 'ACTIVE') {
-            throw new AppError(
-              'WAREHOUSE_KIND_NOT_ALLOWED',
-              'goods are received into a warehouse or a store',
-              {
-                kind: target.kind,
-              },
-            );
-          }
+          await this.assertReceivesGoods(tx, warehouseOf(entry) ?? 0);
         }
       }
       // A costed receipt is costed again with the edit: a new line needs its price.
@@ -3407,10 +3407,9 @@ export class ReceiptsService implements OnModuleInit {
   }
 
   /**
-   * A line goes to its product's home warehouse (ADR-0099 #1): a product without one takes the
-   * warehouse the line names, which becomes its home (PRODUCT_NO_HOME when none is named); then
-   * the product's fixed shelf there, else that warehouse's receiving area (the posting moves such
-   * a line to the sellable «Тавиургүй» shelf, ADR-0115).
+   * A line goes to the warehouse or hall it names, else to its product's home (ADR-0099 #1,
+   * ADR-0412). Naming another place leaves the home as it is; only a product without one takes the
+   * named place as its home (PRODUCT_NO_HOME when none is named).
    */
   private async insertLine(
     tx: Tx,
@@ -3441,17 +3440,16 @@ export class ReceiptsService implements OnModuleInit {
       }
       await this.locations.setHomeInTx(tx, actor, productId, line.warehouseId);
       warehouseId = line.warehouseId;
+    } else if (
+      storeWarehouseId === undefined &&
+      line.warehouseId != null &&
+      line.warehouseId !== warehouseId
+    ) {
+      await this.assertReceivesGoods(tx, line.warehouseId);
+      warehouseId = line.warehouseId;
     }
     if (!options.posted) await this.assertNotConfirmed(tx, header.id, warehouseId);
-    // The fixed shelf while it can take goods (not archived, a shelf), else the receiving area.
-    const fixedId = (await this.locations.defaultBinOf(warehouseId, [productId], tx)).get(
-      productId,
-    );
-    const fixed = fixedId === undefined ? undefined : await this.bins.get(fixedId, tx);
-    const binId =
-      fixed && !fixed.archivedAt && SHELF_TYPES.includes(fixed.type)
-        ? fixed.id
-        : (await this.bins.systemBin(warehouseId, 'RECEIVING', tx)).id;
+    const binId = await this.draftBinOf(tx, warehouseId, productId);
     const reference = referenceOf(line, converted.factorSnapshot, converted.qtyBase);
     const salePrice = line.salePrice ?? null;
     if (salePrice !== null) assertSalePrice(salePrice);
@@ -3476,6 +3474,33 @@ export class ReceiptsService implements OnModuleInit {
       .returning({ id: goodsReceiptLines.id });
     if (!inserted) throw new Error('receipt line not inserted');
     return inserted.id;
+  }
+
+  /** Goods are received into an active warehouse or store hall, never TRANSIT or a vehicle. */
+  private async assertReceivesGoods(tx: Tx, warehouseId: number): Promise<void> {
+    const target = await this.org.getWarehouse(warehouseId, tx);
+    if (!['WHOLESALE', 'STORE'].includes(target.kind) || target.status !== 'ACTIVE') {
+      throw new AppError(
+        'WAREHOUSE_KIND_NOT_ALLOWED',
+        'goods are received into a warehouse or a store',
+        { kind: target.kind },
+      );
+    }
+  }
+
+  /**
+   * A draft line's shelf: the product's fixed one there while it can take goods (not archived, a
+   * shelf), else the receiving area (the posting moves such a line to the sellable «Тавиургүй»
+   * shelf, ADR-0115).
+   */
+  private async draftBinOf(tx: Tx, warehouseId: number, productId: number): Promise<number> {
+    const fixedId = (await this.locations.defaultBinOf(warehouseId, [productId], tx)).get(
+      productId,
+    );
+    const fixed = fixedId === undefined ? undefined : await this.bins.get(fixedId, tx);
+    return fixed && !fixed.archivedAt && SHELF_TYPES.includes(fixed.type)
+      ? fixed.id
+      : (await this.bins.systemBin(warehouseId, 'RECEIVING', tx)).id;
   }
 
   /**
@@ -3629,8 +3654,12 @@ export class ReceiptsService implements OnModuleInit {
         barcodeOf.set(code.productUnitId, code.code);
       }
     }
+    const homes = await this.locations.homeOf([...products.keys()], executor);
     const warehouseNames = new Map<number, string>();
-    for (const warehouseId of new Set(lines.map((line) => line.warehouseId))) {
+    for (const warehouseId of new Set([
+      ...lines.map((line) => line.warehouseId),
+      ...homes.values(),
+    ])) {
       warehouseNames.set(warehouseId, (await this.org.getWarehouse(warehouseId, executor)).name);
     }
     const binCodes = new Map(
@@ -3660,6 +3689,10 @@ export class ReceiptsService implements OnModuleInit {
       qtyBase: line.qtyBase,
       warehouseId: line.warehouseId,
       warehouseName: warehouseNames.get(line.warehouseId) ?? '',
+      homeWarehouseName:
+        (homes.get(line.productId) ?? line.warehouseId) === line.warehouseId
+          ? null
+          : (warehouseNames.get(homes.get(line.productId) ?? 0) ?? null),
       binId: line.binId,
       binCode: binCodes.get(line.binId) ?? '',
       lotId: line.lotId,
@@ -3735,6 +3768,7 @@ function lineFacts(line: LineRow) {
     expectedQty: line.expectedQty,
     checkedAt: line.checkedAt,
     note: line.note,
+    warehouseId: line.warehouseId,
   };
 }
 

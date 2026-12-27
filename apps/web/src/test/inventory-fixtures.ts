@@ -128,6 +128,7 @@ export const BOX_LINE: Schemas['ReceiptLine'] = {
   qtyBase: '24',
   warehouseId: WH1.id,
   warehouseName: WH1.name,
+  homeWarehouseName: null,
   binId: SHELF.id,
   binCode: SHELF.code,
   lotId: null,
