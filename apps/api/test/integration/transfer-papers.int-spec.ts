@@ -117,13 +117,13 @@ describe('hall movements’ papers printing by themselves', () => {
   };
   const settled = (orderId: number, kind: string) =>
     waitFor(async () => {
-      const own = (await ofOrder(orderId)).filter((paper) => paper.kind === kind);
       const { rows } = await sql.query<{ open: string }>(
         `SELECT count(*) AS open FROM transfer_papers
           WHERE order_id = $1 AND target = 'WAREHOUSE' AND job_id IS NULL AND miss IS NULL AND taken_at IS NULL`,
         [orderId],
       );
-      return rows[0]?.open === '0' ? own : undefined;
+      if (rows[0]?.open !== '0') return undefined;
+      return (await ofOrder(orderId)).filter((paper) => paper.kind === kind);
     });
 
   beforeAll(async () => {

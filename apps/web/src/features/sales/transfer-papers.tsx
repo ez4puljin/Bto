@@ -36,12 +36,12 @@ const TONES: Record<TransferPaperState, 'success' | 'warning' | 'destructive' | 
   taken: 'success',
 };
 
-/** In rem: 10 + 8 + 8 + 10 + 4.5 = 40.5, inside an upright tablet's 41; the time joins on more. */
+/** In rem: 9 + 7.5 + 8 + 11.5 + 4.5 = 40.5, inside an upright tablet's 41; the time joins on more. */
 const COLUMNS: readonly ColumnSpec[] = [
-  { key: 'order', kind: 'text', weight: 2, min: 10 },
-  { key: 'warehouse', kind: 'text', weight: 2, min: 8 },
+  { key: 'order', kind: 'text', weight: 2, min: 9 },
+  { key: 'warehouse', kind: 'text', weight: 2, min: 7.5 },
   { key: 'paper', kind: 'text', min: 8 },
-  { key: 'state', kind: 'status', width: 10 },
+  { key: 'state', kind: 'status', width: 11.5 },
   { key: 'at', kind: 'number', width: 5.5, drop: 1 },
   { key: 'print', kind: 'actions', width: 4.5 },
 ];
@@ -101,7 +101,7 @@ export function WaitingPapersStrip() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-2 rounded-xl bg-warning-soft px-3 py-2 text-[0.8125rem]"
+      className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-warning-soft px-3 py-2 text-[0.8125rem]"
     >
       <span className="mr-1 font-medium">
         {t('sales.papers.waiting', { count: papers.length })}
@@ -238,23 +238,23 @@ function PaperRow({
   return (
     <TableRow>
       <TruncateCell text={`${number} ${paper.orderedByName ?? ''}`}>
-        <span className="flex min-w-0 items-center gap-1.5">
-          <button
-            type="button"
-            className="truncate font-mono text-link hover:underline"
-            disabled={pipelineId === null}
-            onClick={() => {
-              if (pipelineId !== null) {
-                onOpenOrder({ id: paper.orderId, number: paper.orderNumber, pipelineId });
-              }
-            }}
-          >
-            {number}
-          </button>
+        <button
+          type="button"
+          className="block max-w-full truncate font-mono text-link hover:underline"
+          disabled={pipelineId === null}
+          onClick={() => {
+            if (pipelineId !== null) {
+              onOpenOrder({ id: paper.orderId, number: paper.orderNumber, pipelineId });
+            }
+          }}
+        >
+          {number}
+        </button>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {paper.urgent ? <Badge variant="destructive">{t('sales.priority.urgent')}</Badge> : null}
-        </span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {[paper.orderedByName, paper.hallName].filter(Boolean).join(' · ')}
+          <span className="truncate">
+            {[paper.orderedByName, paper.hallName].filter(Boolean).join(' · ')}
+          </span>
         </span>
       </TruncateCell>
       <TruncateCell text={paper.warehouseName} />
