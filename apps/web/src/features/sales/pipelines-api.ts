@@ -128,10 +128,10 @@ export function usePipelineCounts(): ReadonlyMap<number, number> {
 }
 
 /** Reads a pipeline and its cards ahead, as the pointer reaches its name: the press shows them. */
-export function usePrefetchPipeline(filters: FilterQuery) {
+export function usePrefetchPipeline() {
   const api = useApiClient();
   const queryClient = useQueryClient();
-  return (id: number) => {
+  return (id: number, filters: FilterQuery) => {
     const staleTime = 10_000;
     void queryClient.prefetchQuery({ ...pipelineQuery(api, id), staleTime });
     void queryClient.prefetchQuery({ ...cardsQuery(api, id, filters), staleTime });
@@ -139,27 +139,27 @@ export function usePrefetchPipeline(filters: FilterQuery) {
 }
 
 /**
- * The stages that make the movement on the transfer boards of the given pipelines (a TRANSFER
- * pipeline's stage whose action is TRANSFER): the door lock's barcode prints only there (ADR-0381,
- * owner 2026-12-22). A pipeline the caller can't read counts as having none.
+ * The transfer boards among the given pipelines, whose papers name no payment (`takesPayment`), and
+ * their stages that make the movement (action TRANSFER): the door lock's barcode prints only there
+ * (ADR-0381, owner 2026-12-22). A pipeline the caller can't read counts as none.
  */
-export function useMovementStages(pipelineIds: readonly (number | null)[]) {
+export function useTransferBoards(pipelineIds: readonly (number | null)[]) {
   const api = useApiClient();
   const ids = [...new Set(pipelineIds.filter((id): id is number => id !== null))];
   return useQueries({
     queries: ids.map((id) => pipelineQuery(api, id)),
-    combine: (results) => ({
-      isPending: results.some((result) => result.isPending && !result.isError),
-      stageIds: new Set(
-        results.flatMap((result) =>
-          result.data?.kind === 'TRANSFER'
-            ? result.data.stages
-                .filter((stage) => stage.action === 'TRANSFER')
-                .map((stage) => stage.id)
-            : [],
+    combine: (results) => {
+      const transfers = results.flatMap(({ data }) => (data?.kind === 'TRANSFER' ? [data] : []));
+      return {
+        isPending: results.some((result) => result.isPending && !result.isError),
+        pipelineIds: new Set(transfers.map((pipeline) => pipeline.id)),
+        movementStageIds: new Set(
+          transfers.flatMap((pipeline) =>
+            pipeline.stages.filter((stage) => stage.action === 'TRANSFER').map((stage) => stage.id),
+          ),
         ),
-      ),
-    }),
+      };
+    },
   });
 }
 

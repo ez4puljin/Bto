@@ -114,6 +114,8 @@ interface Context {
   reprint?: boolean;
   /** The order's number as a barcode for the warehouse's door lock (ADR-0381). */
   doorCode?: boolean;
+  /** Its facts may say how the order is paid. */
+  showsPayment?: boolean;
   order: DocumentOrder;
   narrow: boolean;
   company: DocumentCompany;
@@ -138,6 +140,11 @@ export function DocumentView(props: {
    * order stands on a transfer board's stage that makes the movement (owner 2026-12-22).
    */
   doorCode?: boolean;
+  /**
+   * False: a transfer board's order, which nobody pays for, names no payment method, whatever its
+   * template says (owner 2026-12-28).
+   */
+  showsPayment?: boolean;
   order: DocumentOrder;
   layout: DocumentLayout | null;
   narrow: boolean;
@@ -376,7 +383,7 @@ function OrderInfo({
   context: Context;
 }) {
   const { t } = useTranslation();
-  const { order, narrow } = context;
+  const { order, narrow, showsPayment = true } = context;
   const rows = [
     fields.customer
       ? { label: t('sales.order.customer'), value: `${order.customerName} · ${order.customerCode}` }
@@ -396,7 +403,7 @@ function OrderInfo({
           value: [order.contactName, order.contactPhone].filter(Boolean).join(' · '),
         }
       : null,
-    fields.payment
+    fields.payment && showsPayment
       ? {
           label: t('sales.order.paymentMethod'),
           value: t(`sales.paymentMethods.${order.paymentMethod}`),

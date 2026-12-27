@@ -16,12 +16,14 @@ import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
 import { useSalesOrderMutations } from './api';
+import { takesPayment } from './pipeline-kinds';
 import { useBoardTree, usePipeline } from './pipelines-api';
 
 /**
  * «Шинэ захиалга» (ADR-0059, as erxes adds a deal): the customer, how they pay and the pipeline; the
  * draft is created at once with its number and no lines (a pickup for tomorrow), then the order
- * panel opens on its products. From a stage's «+» the order lands in that stage.
+ * panel opens on its products. From a stage's «+» the order lands in that stage. A transfer
+ * pipeline's order is not asked how it is paid (`takesPayment`).
  */
 export function OrderCreateDialog({
   open,
@@ -77,6 +79,10 @@ function CreateForm({
   const [pipelineId, setPipelineId] = useState<number | null>(wanted);
   const [checked, setChecked] = useState(false);
   const choosesPipeline = (tree.data ?? []).some((board) => board.pipelines.length > 0);
+  const chosen = (tree.data ?? [])
+    .flatMap((board) => board.pipelines)
+    .find((pipeline) => pipeline.id === pipelineId);
+  const asksPayment = takesPayment(chosen?.kind ?? 'SALES');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -94,7 +100,7 @@ function CreateForm({
           addressId: null,
           contactName: null,
           contactPhone: null,
-          paymentMethod,
+          paymentMethod: asksPayment ? paymentMethod : 'CASH',
           note: null,
           lines: [],
         },
@@ -136,23 +142,30 @@ function CreateForm({
             />
           </div>
         </FormField>
-        <div className={cn('grid gap-4 *:min-w-0', choosesPipeline && '@md:grid-cols-2')}>
-          <FormField label={t('sales.order.paymentMethod')} htmlFor="create-order-payment">
-            <NativeSelect
-              id="create-order-payment"
-              value={paymentMethod}
-              onChange={(event) => {
-                const value = PAYMENT_METHODS.find((entry) => entry === event.target.value);
-                if (value) setPaymentMethod(value);
-              }}
-            >
-              {PAYMENT_METHODS.map((value) => (
-                <option key={value} value={value}>
-                  {t(`sales.paymentMethods.${value}`)}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
+        <div
+          className={cn(
+            'grid gap-4 *:min-w-0',
+            asksPayment && choosesPipeline && '@md:grid-cols-2',
+          )}
+        >
+          {asksPayment ? (
+            <FormField label={t('sales.order.paymentMethod')} htmlFor="create-order-payment">
+              <NativeSelect
+                id="create-order-payment"
+                value={paymentMethod}
+                onChange={(event) => {
+                  const value = PAYMENT_METHODS.find((entry) => entry === event.target.value);
+                  if (value) setPaymentMethod(value);
+                }}
+              >
+                {PAYMENT_METHODS.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`sales.paymentMethods.${value}`)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+          ) : null}
           {choosesPipeline ? (
             <FormField
               label={t('sales.order.pipeline')}

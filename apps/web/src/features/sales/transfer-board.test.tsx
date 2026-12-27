@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it } from 'vitest';
-import { bodyOf, calls } from '@/test/inventory-fixtures';
+import { bodyOf, calls, list } from '@/test/inventory-fixtures';
 import { stubPrinter } from '@/test/printer';
 import { json, renderApp, signedIn } from '@/test/render-app';
 import {
@@ -52,6 +52,21 @@ const columns = (
     return { stageId: id, count: own.length, total: '0', cards: own };
   });
 const DEBT = { amount: '250000', oldestDueDate: '2026-10-01' };
+/** The first card's order: sent from the app «Зээл», which nobody pays by. */
+const OPENED: Schemas['SalesOrderDetail'] = {
+  ...orderOf(ordered(11)),
+  pipelineId: 11,
+  pipelineName: HALLS.name,
+  stageId: 1,
+  stageName: HALLS.stages[0]!.name,
+};
+const PAYMENT = mn.sales.order.paymentMethod;
+/** No way of paying is named in what is shown. */
+const expectNoPayment = (shown: HTMLElement) => {
+  for (const name of [PAYMENT, ...Object.values(mn.sales.paymentMethods)]) {
+    expect(shown).not.toHaveTextContent(name);
+  }
+};
 const BOARD = columns({
   1: [ordered(12, { createdByName: 'Болормаа', customerOverdue: DEBT }), ordered(11)],
 });
@@ -189,6 +204,115 @@ describe('a transfer board (owner 2026-12-26)', () => {
     const head = panel.querySelector<HTMLElement>('[data-slot=sheet-header]');
     expect(await within(head!).findByText('Оффис Сараа')).toBeInTheDocument();
     expect(head).not.toHaveTextContent(HALL);
+  });
+
+  it('says nothing of a payment on its cards, in its list and among its filters', async () => {
+    const { asked, router, user } = await openBoard(
+      {
+        'GET /api/v1/sales-pipelines/11/cards': () =>
+          json(columns({ 1: [ordered(12, { status: 'DRAFT', total: null }), ordered(11)] })),
+        'GET /api/v1/sales-orders': () =>
+          json({ data: [{ ...ROW, pipelineId: 11 }], nextCursor: null, total: 1 }),
+      },
+      '&p=CREDIT',
+    );
+    for (const card of screen.getAllByRole('article')) {
+      expectNoPayment(card);
+      expect(card).toHaveTextContent(boards.card.lines.replace('{{count}}', '1'));
+    }
+    // The one chosen on a sales board narrows nothing here, and waits there.
+    expect(asked(11)).toEqual({});
+    const { filters } = mn.sales;
+    await user.click(screen.getByRole('button', { name: filters.menu }));
+    await screen.findByRole('menuitem', { name: filters.fields.channel });
+    expect(screen.queryByRole('menuitem', { name: filters.fields.payment })).toBeNull();
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('button', { name: work.display }));
+    await user.click(await screen.findByRole('menuitemradio', { name: work.views.LIST }));
+    await screen.findByRole('button', { name: ROW.number! });
+    expect(screen.getByRole('columnheader', { name: work.columns.total })).toBeInTheDocument();
+    expectNoPayment(screen.getByRole('table'));
+    await user.click(screen.getByRole('button', { name: mn.common.columns }));
+    await screen.findByRole('menuitemcheckbox', { name: work.columns.total });
+    expect(screen.queryByRole('menuitemcheckbox', { name: work.columns.payment })).toBeNull();
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('button', { name: work.display }));
+    await user.click(await screen.findByRole('menuitemradio', { name: work.views.BOARD }));
+    const tabs = screen.getByRole('navigation', { name: work.boards });
+    await user.click(within(tabs).getByRole('button', { name: new RegExp(PIPELINE.name) }));
+    await waitFor(() => expect(router.state.location.search).toContain('pipeline=10'));
+    await waitFor(() => expect(asked(10)).toEqual({ paymentMethod: 'CREDIT' }));
+    expect(
+      await screen.findByRole('button', {
+        name: filters.clear.replace('{{name}}', filters.fields.payment),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('says and asks nothing of a payment in the open order, and saves it as it was', async () => {
+    const { fetchMock, user } = await openBoard(
+      {
+        'GET /api/v1/sales-orders/11': () => json(OPENED),
+        'PUT /api/v1/sales-orders/11': () => json({ ...OPENED, note: 'Өглөө' }),
+        'PATCH /api/v1/sales-orders/11/party': () => json({ ...OPENED, fulfilment: 'PICKUP' }),
+      },
+      '',
+      { ...OFFICE_ME, permissions: [...OFFICE_ME.permissions, 'sales.orders.party'] },
+    );
+    await user.click(screen.getByRole('button', { name: numberOf(11) }));
+    const panel = await screen.findByRole('dialog', { name: numberOf(11) });
+    // The order's place among the stages is drawn once its pipeline is known.
+    await within(panel).findByRole('region', { name: mn.sales.panel.stageSteps });
+    expect(panel).toHaveTextContent(mn.sales.order.fulfilment);
+    expectNoPayment(panel);
+
+    // Both of its cards are called «Захиалгын мэдээлэл»: who and when, then the rest.
+    const editing = mn.common.editRecord.replace('{{name}}', mn.sales.order.header);
+    const [party, header] = within(panel).getAllByRole('button', { name: editing });
+    await user.click(party!);
+    await user.selectOptions(within(panel).getByLabelText(mn.sales.order.fulfilment), 'PICKUP');
+    expectNoPayment(panel);
+    await user.click(within(panel).getByRole('button', { name: mn.common.save }));
+    const sent = (method: string, path: string) =>
+      calls(fetchMock, method, `/api/v1/sales-orders/11${path}`);
+    await waitFor(() => expect(sent('PATCH', '/party')).toHaveLength(1));
+    expect(await bodyOf(sent('PATCH', '/party')[0])).toMatchObject({ paymentMethod: 'CREDIT' });
+
+    await user.click(header!);
+    await user.type(within(panel).getByLabelText(mn.sales.order.note), 'Өглөө');
+    expectNoPayment(panel);
+    await user.click(within(panel).getByRole('button', { name: mn.common.save }));
+    await waitFor(() => expect(sent('PUT', '')).toHaveLength(1));
+    expect(await bodyOf(sent('PUT', '')[0])).toMatchObject({
+      paymentMethod: 'CREDIT',
+      note: 'Өглөө',
+    });
+  });
+
+  it('asks how a new order is paid only when it goes to a sales board', async () => {
+    const { fetchMock, user } = await openBoard({
+      'GET /api/v1/customers': () => list([{ id: 9, code: '1001', name: HALL }]),
+      'GET /api/v1/sales-orders/11': () => json(OPENED),
+      'POST /api/v1/sales-orders': () => json(OPENED, 201),
+    });
+    await user.click(screen.getByRole('button', { name: mn.sales.orders.new }));
+    const create = await screen.findByRole('dialog', { name: mn.sales.create.title });
+    const pipeline = within(create).getByLabelText(mn.sales.order.pipeline);
+    expect(pipeline).toHaveValue('11');
+    expectNoPayment(create);
+    await user.selectOptions(pipeline, '10');
+    await user.selectOptions(within(create).getByLabelText(PAYMENT), 'CREDIT');
+    await user.selectOptions(pipeline, '11');
+    expectNoPayment(create);
+    await user.click(await within(create).findByRole('button', { name: new RegExp(HALL) }));
+    await user.click(within(create).getByRole('button', { name: mn.sales.create.create }));
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/sales-orders')).toHaveLength(1));
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/sales-orders')[0])).toMatchObject({
+      pipelineId: 11,
+      paymentMethod: 'CASH',
+    });
   });
 
   it('tells how many orders of a batch go along unseen', async () => {

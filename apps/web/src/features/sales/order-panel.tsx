@@ -1,4 +1,4 @@
-import { isCancellable, isFinished, type PrintKind } from '@tugeel/shared/sales';
+import { isCancellable, isFinished, type PipelineKind, type PrintKind } from '@tugeel/shared/sales';
 import {
   Archive,
   ArchiveRestore,
@@ -46,6 +46,7 @@ import { PANEL_TABS, type PanelTab } from './order-panel-tabs';
 import { OrderProducts } from './order-products';
 import { OrderProperties } from './order-properties';
 import { OrderNeighbours, OrderNextStage } from './order-steps';
+import { takesPayment } from './pipeline-kinds';
 import { placeName, usePipeline, useSalesMutations } from './pipelines-api';
 import { printOrders, reprintOrder } from './print-jobs';
 import { usePrintFormat } from '@/lib/print-format';
@@ -243,8 +244,13 @@ function PanelBody({
   const tabs = PANEL_TABS;
   const current = tabs.includes(tab) ? tab : 'overview';
   const title = detail ? (detail.number ?? t('sales.order.draftNo', { id: detail.id })) : '';
-  // Named as on its board's card, once that is known; an order of no board as a sale's.
-  const named = detail && (detail.pipelineId === null || !pipeline.isPending);
+  // Its board's, once that is known (an order of no board reads as a sale's): the order is named as
+  // on its card there, and says how it is paid only on a board that takes payment.
+  const kind: PipelineKind | null =
+    detail && (detail.pipelineId === null || !pipeline.isPending)
+      ? (pipeline.data?.kind ?? 'SALES')
+      : null;
+  const showsPayment = kind !== null && takesPayment(kind);
 
   return (
     // `@container/panel`: the sections' tabs (and the lines' unit field) stand by the panel's own
@@ -263,7 +269,7 @@ function PanelBody({
               {detail ? (
                 <>
                   <OrderStatusBadge status={detail.status} />
-                  <PaymentLabel method={detail.paymentMethod} />
+                  {showsPayment ? <PaymentLabel method={detail.paymentMethod} /> : null}
                   {detail.archivedAt ? (
                     <Badge variant="outline">{t('sales.work.archivedBadge')}</Badge>
                   ) : null}
@@ -275,9 +281,7 @@ function PanelBody({
                 </>
               ) : null}
             </div>
-            <SheetDescription>
-              {named ? ordererOf(detail, pipeline.data?.kind ?? 'SALES') : ''}
-            </SheetDescription>
+            <SheetDescription>{detail && kind ? ordererOf(detail, kind) : ''}</SheetDescription>
             {detail ? <OrderPlace order={detail} unsaved={unsaved} /> : null}
           </div>
           <div className="flex flex-col items-end gap-1.5 touch:gap-3.5 @[72rem]/panel:col-start-2 @[72rem]/panel:row-start-2 @[72rem]/panel:flex-row @[72rem]/panel:items-center @[72rem]/panel:justify-self-end">
@@ -335,7 +339,13 @@ function PanelBody({
                 mover={mover}
                 blocked={unsaved}
                 onTab={onTab}
-                properties={<OrderProperties order={detail} onDirty={onDirtyProperties} />}
+                properties={
+                  <OrderProperties
+                    order={detail}
+                    showsPayment={showsPayment}
+                    onDirty={onDirtyProperties}
+                  />
+                }
               />
             </TabsContent>
             <TabsContent value="products" forceMount hidden={current !== 'products'}>

@@ -1,6 +1,7 @@
 import { ORDER_STATUSES, type PipelineKind } from '@tugeel/shared/sales';
 import { useHiddenColumns } from '@/lib/use-hidden-columns';
 import type { OrderStatus } from './api';
+import { takesPayment } from './pipeline-kinds';
 
 /**
  * The list view's own narrowing (ADR-0057 #7) beside the shared filters — scope, stage, status,
@@ -26,10 +27,15 @@ export const LIST_COLUMNS = [
 export type ListColumn = (typeof LIST_COLUMNS)[number];
 /**
  * A transfer pipeline's list names who entered the order where a sale's names the customer (owner
- * 2026-12-26): «Харилцагч» is «Оруулсан» there, and the column of that name is not said twice.
+ * 2026-12-26): «Харилцагч» is «Оруулсан» there, and the column of that name is not said twice. Nor
+ * does it say how the order is paid.
  */
 export const listColumns = (kind: PipelineKind): readonly ListColumn[] =>
-  kind === 'TRANSFER' ? LIST_COLUMNS.filter((column) => column !== 'createdBy') : LIST_COLUMNS;
+  LIST_COLUMNS.filter(
+    (column) =>
+      (column !== 'createdBy' || kind !== 'TRANSFER') &&
+      (column !== 'payment' || takesPayment(kind)),
+  );
 export const columnTitle = (column: ListColumn, kind: PipelineKind): ListColumn =>
   kind === 'TRANSFER' && column === 'customer' ? 'createdBy' : column;
 /** What the list shows is one pipeline's: its kind. Orders of every pipeline read as sales. */
