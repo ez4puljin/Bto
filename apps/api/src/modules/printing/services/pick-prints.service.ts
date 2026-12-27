@@ -11,7 +11,7 @@ import {
 } from '../../sales';
 import { labelEscPos } from '../label/escpos';
 import { PRINT_LIMITS, type TransferPaperKind, type TransferPaperMiss } from '../printing.rules';
-import { movementSlip } from '../slip/movement-slip';
+import { batchMovementSlip, movementSlip } from '../slip/movement-slip';
 import { batchSlip, orderSlip } from '../slip/pick-slip';
 import { renderSlip, type SlipBlock } from '../slip/slip-render';
 import { PrintJobsService } from './print-jobs.service';
@@ -138,38 +138,21 @@ export class PickPrintsService {
    */
   async printPaper(
     by: { userId: number },
-    paper: { orderId: number; warehouseId: number; kind: TransferPaperKind },
+    paper: {
+      orderId: number;
+      batchId: number | null;
+      warehouseId: number;
+      kind: TransferPaperKind;
+    },
   ): Promise<{ jobId: number } | { miss: TransferPaperMiss } | null> {
     const actor: Actor = { kind: 'STAFF', userId: by.userId };
     const station = (await this.stations.byWarehouse()).get(paper.warehouseId);
     const reason = refusal(station);
     if (!station || reason) return { miss: reason === 'not_ready' ? 'NOT_READY' : 'NO_PRINTER' };
-    const order = await this.orders.detail(actor, paper.orderId);
-    const [access, names] = await Promise.all([
-      this.access.load(actor),
-      this.org.warehouseNames([paper.warehouseId]),
-    ]);
-    const warehouse = {
-      id: paper.warehouseId,
-      name: names.get(paper.warehouseId) ?? String(paper.warehouseId),
-    };
-    const pipeline = order.pipelineId === null ? undefined : access.pipeline(order.pipelineId);
-    const at = new Date();
-    let blocks: SlipBlock[] | null;
-    if (paper.kind === 'MOVEMENT') {
-      const hallId = pipeline?.transferWarehouseId ?? null;
-      const hallName =
-        hallId === null ? null : ((await this.org.warehouseNames([hallId])).get(hallId) ?? null);
-      blocks = movementSlip({ order, warehouse, hallName, at });
-    } else {
-      const { templates } = await this.templates.forPrint(pipeline ? [pipeline.id] : []);
-      blocks = orderSlip({
-        order,
-        warehouse,
-        layout: documentLayoutFor(templates, 'PICK_LIST', pipeline?.pickListTemplateId),
-        at,
-      });
-    }
+    const blocks =
+      paper.batchId === null
+        ? await this.orderPaper(actor, paper)
+        : await this.batchPaper(actor, { ...paper, batchId: paper.batchId });
     if (!blocks) return null;
     const job = await this.jobs.create(by, {
       station,
@@ -179,6 +162,57 @@ export class PickPrintsService {
       labels: 1,
     });
     return { jobId: job.id };
+  }
+
+  /** The batch's paper of one warehouse (ADR-0413); null when it has nothing there. */
+  private async batchPaper(
+    actor: Actor,
+    paper: { batchId: number; warehouseId: number; kind: TransferPaperKind },
+  ): Promise<SlipBlock[] | null> {
+    if (paper.kind === 'PICK_LIST') {
+      const [part] = await this.batchParts(actor, paper.batchId, paper.warehouseId);
+      return part?.slips[0]?.blocks ?? null;
+    }
+    const [batch, access] = await Promise.all([
+      this.batches.detail(actor, paper.batchId),
+      this.access.load(actor),
+    ]);
+    const warehouse = batch.warehouses.find((entry) => entry.warehouseId === paper.warehouseId);
+    if (!warehouse) return null;
+    const hallId = access.pipeline(batch.pipelineId)?.transferWarehouseId ?? null;
+    const hallName = await this.nameOf(hallId);
+    return batchMovementSlip({ batch, warehouse, hallName, at: new Date() });
+  }
+
+  private async nameOf(warehouseId: number | null): Promise<string | null> {
+    if (warehouseId === null) return null;
+    return (await this.org.warehouseNames([warehouseId])).get(warehouseId) ?? null;
+  }
+
+  /** One order's paper of one warehouse; null when it has nothing there. */
+  private async orderPaper(
+    actor: Actor,
+    paper: { orderId: number; warehouseId: number; kind: TransferPaperKind },
+  ): Promise<SlipBlock[] | null> {
+    const order = await this.orders.detail(actor, paper.orderId);
+    const [access, name] = await Promise.all([
+      this.access.load(actor),
+      this.nameOf(paper.warehouseId),
+    ]);
+    const warehouse = { id: paper.warehouseId, name: name ?? String(paper.warehouseId) };
+    const pipeline = order.pipelineId === null ? undefined : access.pipeline(order.pipelineId);
+    const at = new Date();
+    if (paper.kind === 'MOVEMENT') {
+      const hallName = await this.nameOf(pipeline?.transferWarehouseId ?? null);
+      return movementSlip({ order, warehouse, hallName, at });
+    }
+    const { templates } = await this.templates.forPrint(pipeline ? [pipeline.id] : []);
+    return orderSlip({
+      order,
+      warehouse,
+      layout: documentLayoutFor(templates, 'PICK_LIST', pipeline?.pickListTemplateId),
+      at,
+    });
   }
 
   /** The orders cut by warehouse, in the order asked, and the parts whose paper opens a door. */
@@ -232,7 +266,7 @@ export class PickPrintsService {
 
   /** The batch's sheet of each warehouse, or of the one asked, in the order of the A4 sheet. */
   private async batchParts(
-    ctx: AuthContext,
+    ctx: Actor | AuthContext,
     batchId: number,
     warehouseId: number | null,
   ): Promise<Part[]> {

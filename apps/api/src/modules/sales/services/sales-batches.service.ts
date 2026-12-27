@@ -8,13 +8,19 @@ import {
   type PrintKind,
 } from '@tugeel/shared/sales';
 import { businessDate } from '@tugeel/shared/time';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn } from '../../../common/db/days';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
-import { AuditService, type AuthContext, OrgService, UserNamesService } from '../../identity';
+import {
+  type Actor,
+  AuditService,
+  type AuthContext,
+  OrgService,
+  UserNamesService,
+} from '../../identity';
 import { salesOrderLines, salesOrderPicks, salesOrders, salesPickBatches } from '../schema';
 import { SalesAccessService } from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
@@ -22,6 +28,7 @@ import { SalesCardAdvanceService } from './sales-card-advance.service';
 import { type PartPickInput, SalesPicksService } from './sales-picks.service';
 import { type ProductShelves, SalesOrdersService } from './sales-orders.service';
 import { SalesPipelinesService } from './sales-pipelines.service';
+import { TransferPapersService } from './transfer-papers.service';
 
 type BatchRow = typeof salesPickBatches.$inferSelect;
 type OrderRow = typeof salesOrders.$inferSelect;
@@ -34,6 +41,7 @@ export interface BatchOrder {
   number: string | null;
   status: OrderStatus;
   customerName: string;
+  createdById: number | null;
   createdByName: string | null;
   total: Decimal | null;
 }
@@ -136,6 +144,7 @@ export class SalesBatchesService {
     private readonly queries: SalesOrderQueryService,
     private readonly names: UserNamesService,
     private readonly org: OrgService,
+    private readonly papers: TransferPapersService,
   ) {}
 
   /** A new batch of these orders: one pipeline's stage, live, not in another batch. */
@@ -368,16 +377,50 @@ export class SalesBatchesService {
           input.filter((entry) => owner.get(entry.lineId) === order.id),
         );
       }
+      await this.requestMovementInTx(tx, ctx, id, warehouseId, [...byOrder.keys()]);
       await this.advance.batchInTx(tx, ctx, id);
     });
     return this.detail(ctx, id);
   }
 
   /**
+   * ADR-0413: a hall movement's batch leaves the warehouse on one document, its goods by who ordered
+   * them, in the place of one per order; none when nothing was sent.
+   */
+  private async requestMovementInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    warehouseId: number,
+    orderIds: readonly number[],
+  ): Promise<void> {
+    const [sent] = await tx
+      .select({ orderId: salesOrderPicks.orderId })
+      .from(salesOrderPicks)
+      .where(
+        and(
+          idIn(salesOrderPicks.orderId, orderIds),
+          eq(salesOrderPicks.warehouseId, warehouseId),
+          isNotNull(salesOrderPicks.transferId),
+        ),
+      )
+      .orderBy(asc(salesOrderPicks.orderId))
+      .limit(1);
+    if (!sent) return;
+    await this.papers.requestInTx(tx, ctx.userId, [
+      { orderId: sent.orderId, batchId: id, warehouseId, kind: 'MOVEMENT', target: null },
+    ]);
+  }
+
+  /**
    * The shelves of a warehouse's products in the batch: the fixed one, else those holding the
    * product (the pick form's proposal per order line, ADR-0056 #5), once per product.
    */
-  async pickInfo(ctx: AuthContext, id: number, warehouseId: number): Promise<BatchPickInfo[]> {
+  async pickInfo(
+    ctx: Actor | AuthContext,
+    id: number,
+    warehouseId: number,
+  ): Promise<BatchPickInfo[]> {
     const batch = await this.detail(ctx, id);
     const warehouse = batch.warehouses.find((entry) => entry.warehouseId === warehouseId);
     if (!warehouse) return [];
@@ -489,9 +532,9 @@ export class SalesBatchesService {
 
   /**
    * The batch as the caller sees it: its orders and, per warehouse the caller sees, the products
-   * once each with the total and every orderer's share.
+   * once each with the total and every orderer's share. The system (an `Actor`) sees all of it.
    */
-  async detail(ctx: AuthContext, id: number): Promise<BatchDetail> {
+  async detail(ctx: Actor | AuthContext, id: number): Promise<BatchDetail> {
     const [batch] = await this.db
       .select()
       .from(salesPickBatches)
@@ -500,13 +543,13 @@ export class SalesBatchesService {
     const access = await this.access.load(ctx);
     const pipeline = access.pipeline(batch.pipelineId);
     if (!pipeline || !access.pipelineRights(pipeline).view) throw notFound('batch', id);
-    const memberIds = (
-      await this.db
-        .select({ id: salesOrders.id })
-        .from(salesOrders)
-        .where(eq(salesOrders.batchId, id))
-        .orderBy(asc(salesOrders.id))
-    ).map((row) => row.id);
+    const members = await this.db
+      .select({ id: salesOrders.id, createdBy: salesOrders.createdBy })
+      .from(salesOrders)
+      .where(eq(salesOrders.batchId, id))
+      .orderBy(asc(salesOrders.id));
+    const memberIds = members.map((row) => row.id);
+    const authors = new Map(members.map((row) => [row.id, row.createdBy]));
     const details = await this.queries.batch(ctx, memberIds);
     const names = await this.names.namesOf(batch.createdBy === null ? [] : [batch.createdBy]);
     const stageId = details[0]?.stageId ?? null;
@@ -524,6 +567,7 @@ export class SalesBatchesService {
         number: order.number,
         status: order.status,
         customerName: order.customerName,
+        createdById: authors.get(order.id) ?? null,
         createdByName: order.createdByName,
         total: order.total,
       })),

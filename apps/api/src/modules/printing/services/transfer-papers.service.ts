@@ -6,11 +6,12 @@ import type { Db, Tx } from '../../../common/db/db.types';
 import { JobsService } from '../../../common/jobs/jobs.service';
 import { type AuthContext, OrgService } from '../../identity';
 import {
+  type PaperFacts,
   SalesOrderQueryService,
   type TransferPaperNotice,
   type TransferPaperPrinter,
 } from '../../sales';
-import { PRINT_LIMITS, type TransferPaperKind } from '../printing.rules';
+import { PRINT_LIMITS, type TransferPaperKind, type TransferPaperTarget } from '../printing.rules';
 import { printJobs, transferPapers } from '../schema';
 import { PickPrintsService } from './pick-prints.service';
 import { PrintJobsService } from './print-jobs.service';
@@ -31,14 +32,22 @@ export interface TransferPaper {
   kind: TransferPaperKind;
   orderId: number;
   orderNumber: string | null;
+  /** ADR-0413: the paper is the whole batch's; `orderId` is one of its orders. */
+  batchId: number | null;
+  /** The orders on it. */
+  orders: number;
   pipelineId: number | null;
   urgent: boolean;
   warehouseId: number;
   warehouseName: string;
   /** The hall the goods go to. */
   hallName: string | null;
+  /** Null on a batch's paper: it names each of its people. */
   orderedByName: string | null;
+  target: TransferPaperTarget;
   state: PaperState;
+  /** The movement ended: every warehouse is done. */
+  closed: boolean;
   createdAt: Date;
   /** When it left the warehouse's printer, or the lead's PC took it. */
   printedAt: Date | null;
@@ -46,8 +55,8 @@ export interface TransferPaper {
 
 /**
  * A hall movement's papers printing by themselves (ADR-0411). Sales calls for them inside its own
- * transaction (`request`): an urgent order's go to the warehouse's own printer through the worker
- * (`print`), the others to the warehouse lead's PC, which reads what waits (`list`), takes it once
+ * transaction (`request`) and says where they print: on the warehouse's own printer through the worker
+ * (`print`), or on the warehouse lead's PC (a movement document follows its pick list), which reads what waits (`list`), takes it once
  * (`take`) and prints it in the browser. Whatever a warehouse's printer did not print waits there too,
  * so no paper is lost and none is printed by itself twice.
  */
@@ -73,27 +82,54 @@ export class TransferPapersPrintService implements TransferPaperPrinter {
         .set({ takenAt: sql`now()`, takenBy: userId })
         .where(
           and(
-            eq(transferPapers.orderId, paper.orderId),
+            this.sameThing(paper),
             eq(transferPapers.warehouseId, paper.warehouseId),
             eq(transferPapers.kind, paper.kind),
             isNull(transferPapers.takenAt),
           ),
         );
     }
+    const values = [];
+    for (const paper of papers) {
+      values.push({
+        orderId: paper.orderId,
+        batchId: paper.batchId,
+        warehouseId: paper.warehouseId,
+        kind: paper.kind,
+        target: paper.target ?? (await this.pickListTarget(tx, paper)),
+        createdBy: userId,
+      });
+    }
     const rows = await tx
       .insert(transferPapers)
-      .values(
-        papers.map((paper) => ({
-          orderId: paper.orderId,
-          warehouseId: paper.warehouseId,
-          kind: paper.kind,
-          target: paper.urgent ? ('WAREHOUSE' as const) : ('LEAD' as const),
-          createdBy: userId,
-        })),
-      )
+      .values(values)
       .returning({ id: transferPapers.id, target: transferPapers.target });
     const ids = rows.flatMap((row) => (row.target === 'WAREHOUSE' ? [row.id] : []));
     if (ids.length > 0) await this.queue.enqueue(tx, 'printing.transferPapers', { ids });
+  }
+
+  /** The papers of the same order, or of the same batch. */
+  private sameThing(paper: TransferPaperNotice) {
+    return paper.batchId === null
+      ? and(eq(transferPapers.orderId, paper.orderId), isNull(transferPapers.batchId))
+      : eq(transferPapers.batchId, paper.batchId);
+  }
+
+  /** ADR-0413: a document prints where that warehouse's pick list did, on the lead's PC without one. */
+  private async pickListTarget(tx: Tx, paper: TransferPaperNotice): Promise<TransferPaperTarget> {
+    const [list] = await tx
+      .select({ target: transferPapers.target })
+      .from(transferPapers)
+      .where(
+        and(
+          this.sameThing(paper),
+          eq(transferPapers.warehouseId, paper.warehouseId),
+          eq(transferPapers.kind, 'PICK_LIST'),
+        ),
+      )
+      .orderBy(desc(transferPapers.id))
+      .limit(1);
+    return list?.target ?? 'LEAD';
   }
 
   /** The worker: each paper claimed once, then queued on its warehouse's printer. */
@@ -131,8 +167,8 @@ export class TransferPapersPrintService implements TransferPaperPrinter {
   }
 
   /**
-   * The papers of the open orders the caller sees, the newest first: the warehouse lead follows every
-   * one of them. `waiting`: only those the lead's PC is to print.
+   * The papers of the orders the caller sees, the newest first: the warehouse lead follows every one
+   * of them, also after the movement ended (its last document prints then). `waiting`: only those the lead's PC is to print.
    */
   async list(ctx: AuthContext, waiting = false): Promise<TransferPaper[]> {
     await this.jobs.expire();
@@ -158,35 +194,49 @@ export class TransferPapersPrintService implements TransferPaperPrinter {
       .orderBy(desc(transferPapers.id))
       .limit(PRINT_LIMITS.paperList);
     if (rows.length === 0) return [];
-    const facts = await this.orders.paperFacts(ctx, [
-      ...new Set(rows.map((row) => row.paper.orderId)),
-    ]);
+    const facts = await this.orders.paperFacts(
+      ctx,
+      [...new Set(rows.flatMap(({ paper }) => (paper.batchId === null ? [paper.orderId] : [])))],
+      [...new Set(rows.flatMap(({ paper }) => paper.batchId ?? []))],
+    );
+    const byOrder = new Map(facts.map((order) => [order.orderId, order]));
+    const byBatch = Map.groupBy(facts, (order) => order.batchId);
+    const ordersOf = (paper: { orderId: number; batchId: number | null; warehouseId: number }) => {
+      const only = byOrder.get(paper.orderId);
+      const all = paper.batchId === null ? (only ? [only] : []) : byBatch.get(paper.batchId);
+      return (all ?? []).filter((order) => order.warehouseIds.has(paper.warehouseId));
+    };
     const names = await this.org.warehouseNames([
       ...new Set([
         ...rows.map((row) => row.paper.warehouseId),
-        ...[...facts.values()].flatMap((order) => (order.hallId === null ? [] : [order.hallId])),
+        ...facts.flatMap((order) => (order.hallId === null ? [] : [order.hallId])),
       ]),
     ]);
     return rows.flatMap(({ paper, job }) => {
-      const order = facts.get(paper.orderId);
+      const orders = ordersOf(paper);
+      const [order] = orders;
       if (!order) return [];
       // A pick list is of use until its part is prepared, a movement document from then on.
-      if (order.doneWarehouseIds.has(paper.warehouseId) !== (paper.kind === 'MOVEMENT')) return [];
+      if (isDone(orders, paper.warehouseId) !== (paper.kind === 'MOVEMENT')) return [];
       const state = stateOf(paper, job?.status ?? null);
       if (waiting && !WAITING.has(state)) return [];
       return [
         {
           id: paper.id,
           kind: paper.kind,
-          orderId: paper.orderId,
+          orderId: order.orderId,
           orderNumber: order.number,
+          batchId: paper.batchId,
+          orders: orders.length,
           pipelineId: order.pipelineId,
-          urgent: order.urgent,
+          urgent: orders.some((entry) => entry.urgent),
           warehouseId: paper.warehouseId,
           warehouseName: names.get(paper.warehouseId) ?? String(paper.warehouseId),
           hallName: order.hallId === null ? null : (names.get(order.hallId) ?? null),
-          orderedByName: order.createdByName,
+          orderedByName: paper.batchId === null ? order.createdByName : null,
+          target: paper.target,
           state,
+          closed: orders.every((entry) => entry.closed),
           createdAt: paper.createdAt,
           printedAt: state === 'printed' ? (job?.at ?? null) : paper.takenAt,
         },
@@ -219,6 +269,9 @@ export class TransferPapersPrintService implements TransferPaperPrinter {
     return papers.filter((paper) => mine.has(paper.id));
   }
 }
+
+const isDone = (orders: readonly PaperFacts[], warehouseId: number) =>
+  orders.every((order) => order.doneWarehouseIds.has(warehouseId));
 
 function stateOf(paper: typeof transferPapers.$inferSelect, job: string | null): PaperState {
   if (paper.takenAt) return 'taken';

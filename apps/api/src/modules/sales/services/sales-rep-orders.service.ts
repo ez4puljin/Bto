@@ -335,7 +335,7 @@ export class SalesRepOrdersService {
       .where(eq(salesOrders.id, orderId))
       .for('update');
     if (!order) throw notFound('sales order', orderId);
-    await this.advance.urgentInTx(tx, ctx, order);
+    await this.advance.sentInTx(tx, ctx, order);
     const lines = await tx
       .selectDistinct({ warehouseId: salesOrderLines.warehouseId })
       .from(salesOrderLines)
@@ -346,9 +346,10 @@ export class SalesRepOrdersService {
       ctx.userId,
       lines.map(({ warehouseId }) => ({
         orderId,
+        batchId: null,
         warehouseId,
         kind: 'PICK_LIST' as const,
-        urgent: true,
+        target: 'WAREHOUSE' as const,
       })),
     );
   }

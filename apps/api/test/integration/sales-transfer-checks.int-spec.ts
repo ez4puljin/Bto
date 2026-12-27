@@ -426,10 +426,11 @@ describe('sales transfer checks', () => {
 
     await pickPart(wh2.id, shelf2).then((response) => expect(response.status).toBe(200));
     expect(await inWarehouse(gift.id, store.id)).toBe(String(Number(storeGift) + 3));
-    expect((await orders.get(draft.id)).status).toBe('PACKED');
-    // The TRANSFER stage pushes nothing more and closes the order.
-    await move(draft.id, stage(transferPipeline, 'Зааланд орсон').id).expect(200);
-    expect((await orders.get(draft.id)).status).toBe('DELIVERED');
+    // The last part closes the order by itself (ADR-0413): nobody presses the TRANSFER stage.
+    expect(await orders.get(draft.id)).toMatchObject({
+      status: 'DELIVERED',
+      stageName: 'Зааланд орсон',
+    });
     expect(await inWarehouse(bag.id, store.id)).toBe(String(Number(storeBag) + 2));
     expect(await inWarehouse(gift.id, store.id)).toBe(String(Number(storeGift) + 3));
     const pushes = await sql.query<{ n: string }>(

@@ -202,16 +202,21 @@ export interface OrderListener {
 
 export const ORDER_LISTENER = Symbol('ORDER_LISTENER');
 
+/** Who prints a hall movement's paper: the warehouse's own printer, or the warehouse lead's PC. */
+export type TransferPaperTarget = 'WAREHOUSE' | 'LEAD';
+
 /**
  * A paper a hall movement (a TRANSFER pipeline's order) calls for by itself (ADR-0411): a warehouse's
- * PICK_LIST when the order is sent urgent, its MOVEMENT document once its part is prepared.
+ * PICK_LIST when it is sent to the warehouses, its MOVEMENT document once its part is prepared.
  */
 export interface TransferPaperNotice {
   orderId: number;
+  /** ADR-0413: the paper is of the whole batch; `orderId` is one of its orders in that warehouse. */
+  batchId: number | null;
   warehouseId: number;
   kind: 'PICK_LIST' | 'MOVEMENT';
-  /** The order was urgent then: the warehouse's own printer prints; else the lead's PC. */
-  urgent: boolean;
+  /** Null: where that warehouse's pick list was printed, else the lead's PC (ADR-0413). */
+  target: TransferPaperTarget | null;
 }
 
 /** Printing binds it; without it (sales alone, the worker) no paper is printed by itself. */

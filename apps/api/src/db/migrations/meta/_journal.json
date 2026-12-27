@@ -1709,6 +1709,13 @@
       "when": 1798385241772,
       "tag": "0258_transfer_papers",
       "breakpoints": true
+    },
+    {
+      "idx": 254,
+      "version": "7",
+      "when": 1798401621759,
+      "tag": "0259_transfer_paper_batches",
+      "breakpoints": true
     }
   ]
 }

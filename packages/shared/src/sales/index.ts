@@ -802,3 +802,4 @@ export function isoWeekdayOf(date: string): number {
 
 // The wholesale documents' templates (ADR-0143).
 export * from './document-template';
+export * from './movement-groups';
