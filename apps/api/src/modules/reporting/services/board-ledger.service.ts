@@ -22,9 +22,9 @@ import {
 /**
  * «Ашгийн самбар»'s operating expenses, other income and tax from the books (ADR-0238), read live
  * through `reporting.ledger_lines` (the journal's INCOME and EXPENSE lines without the year close),
- * `reporting.ledger_accounts` and `reporting.ledger_groups`. Each account counts where
- * `boardLedgerPart` places it (the income statement's rows, the accountant's links first); the
- * board's sales, cost and supplier discounts never come from here.
+ * `reporting.ledger_accounts` and `reporting.ledger_groups`; the opening balances are left out.
+ * Each account counts where `boardLedgerPart` places it (the income statement's rows, the
+ * accountant's links first); the board's sales, cost and supplier discounts never come from here.
  */
 
 /** The three periods of the board. */
@@ -155,8 +155,16 @@ const idArray = (ids: readonly number[]) => sql`${`{${ids.join(',')}}`}::bigint[
  */
 export const VAT_WAIVER_DOC_TYPE = 'VAT_WAIVER';
 
-/** Leaves out the waivers' lines (alias `l`). */
-const notWaiver = sql`l.source_doc_type IS DISTINCT FROM ${VAT_WAIVER_DOC_TYPE}`;
+/**
+ * The source document type of the opening balances (ADR-0102), the opening tie-out's corrections
+ * (ADR-0297) and their reversals. The old system's trial balance brings its income and expense
+ * accounts with everything they gathered before Bto, all on the opening's day: a balance carried
+ * over, not what that month earned or spent, and the board has no sales or cost of those months.
+ */
+export const OPENING_DOC_TYPE = 'OPENING';
+
+/** The books' lines that count on the board (alias `l`): no waiver's and no opening balance's. */
+const counted = sql`coalesce(l.source_doc_type, '') NOT IN (${VAT_WAIVER_DOC_TYPE}, ${OPENING_DOC_TYPE})`;
 
 @Injectable()
 export class BoardLedgerService {
@@ -250,7 +258,7 @@ export class BoardLedgerService {
                  count(*) FILTER (WHERE ${between(c)}) AS c_lines
             FROM reporting.ledger_lines l
            WHERE l.company_code = ${company} AND l.account_id = ANY(${idArray(ids)})
-             AND (${between(c)} OR ${between(p)} OR ${between(y)}) AND ${branch} AND ${notWaiver}
+             AND (${between(c)} OR ${between(p)} OR ${between(y)}) AND ${branch} AND ${counted}
            GROUP BY 1, 2`,
     );
     return rows.map((row) => ({
@@ -440,7 +448,7 @@ export class BoardLedgerService {
       sql`SELECT to_char(l.entry_date, ${label}) AS period, l.account_id, sum(l.amount) AS amount
             FROM reporting.ledger_lines l
            WHERE l.company_code = ${company} AND ${between(range)}
-             AND l.account_id = ANY(${idArray(ids)}) AND ${notWaiver}
+             AND l.account_id = ANY(${idArray(ids)}) AND ${counted}
              AND ${branchId === null ? sql`TRUE` : sql`l.branch_id = ${branchId}`}
            GROUP BY 1, 2`,
     );
@@ -499,7 +507,7 @@ export class BoardLedgerService {
           ? sql`TRUE`
           : sql`l.branch_id = ${branchId}`;
     const where = sql`l.company_code = ${company} AND ${between(range)}
-                      AND l.account_id = ANY(${idArray(ids)}) AND ${branch} AND ${notWaiver}
+                      AND l.account_id = ANY(${idArray(ids)}) AND ${branch} AND ${counted}
                       AND NOT l.corrected_pair`;
     const [rows, totals] = await Promise.all([
       rowsOf(
