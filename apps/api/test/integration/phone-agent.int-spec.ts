@@ -1037,7 +1037,7 @@ describe('the phone AI order line (ADR-0232)', () => {
     const list = async (query: Record<string, string>) =>
       (
         (await http().get('/api/v1/phone-calls').query(query).set(bearer(admin)).expect(200))
-          .body as { data: { id: number; orderNumber: string | null }[] }
+          .body as { data: { id: number; orderNumber: string | null; startedAt: string }[] }
       ).data;
     const ordered = await list({ hasOrder: 'true', limit: '100' });
     expect(ordered.length).toBeGreaterThanOrEqual(2);
@@ -1049,8 +1049,12 @@ describe('the phone AI order line (ADR-0232)', () => {
     expect((await list({ from: today, to: today, hasOrder: 'true' })).map((c) => c.id)).toContain(
       callId,
     );
-    expect(await list({ from: addDays(today, 1) })).toEqual([]);
-    expect(await list({ to: addDays(today, -1) })).toEqual([]);
+    // The calls' own days, not `today`: one above was moved back 16 minutes, over midnight at 00:05.
+    const days = [...ordered, ...without]
+      .map((call) => businessDate(new Date(call.startedAt)))
+      .sort();
+    expect(await list({ from: addDays(days.at(-1) ?? today, 1) })).toEqual([]);
+    expect(await list({ to: addDays(days[0] ?? today, -1) })).toEqual([]);
     await http()
       .get('/api/v1/phone-calls')
       .query({ from: '2026-02-30' })
