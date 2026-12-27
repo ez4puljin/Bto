@@ -380,6 +380,37 @@ export function documentBlockShown(block: DocumentBlock, day: string): boolean {
   return true;
 }
 
+/**
+ * A pick list on the 80 mm roll (owner 2026-12-27, ADR-0410 #8): the order's facts and the
+ * «Бэлдсэн» column stay off, whatever the template says; A4 keeps them. The customer alone stays
+ * when no warehouse section names the store.
+ */
+export function rollPickLayout(layout: DocumentLayout): DocumentLayout {
+  const sections = layout.blocks.some((block) => block.type === 'LINES' && block.byWarehouse);
+  return {
+    ...layout,
+    blocks: layout.blocks.map((block): DocumentBlock => {
+      if (block.type === 'ORDER_INFO') {
+        return {
+          ...block,
+          fields: {
+            customer: block.fields.customer && !sections,
+            fulfilment: false,
+            address: false,
+            contact: false,
+            payment: false,
+            createdBy: false,
+            note: false,
+          },
+        };
+      }
+      return block.type === 'LINES'
+        ? { ...block, columns: block.columns.filter((column) => column.key !== 'PICKED') }
+        : block;
+    }),
+  };
+}
+
 /** The layout a pipeline prints a document of this kind with: its own choice, else the default, else none. */
 export function documentLayoutFor(
   templates: readonly PublishedDocumentTemplate[] | undefined,

@@ -1,8 +1,10 @@
-# Bto print bridge (ADR-0226): prints Bto's price labels on a printer attached to THIS Windows PC
+# Bto print bridge (ADR-0226): prints Bto's price labels, and since ADR-0410 a warehouse's picking
+# slips, on a printer attached to THIS Windows PC
 # (an 80 mm thermal receipt printer by USB, or one Windows shares). It asks the Bto server for the
 # next job of its print station with the station's key, writes the job's bytes RAW to the chosen
 # Windows printer (the winspool API, no driver rendering: the bytes are ready ESC/POS from the
-# server) and reports done or failed. It only calls out: no port is opened on this PC.
+# server) and reports done or failed. With every call it says how Windows finds the printer (on,
+# off, out of paper), so Bto can show it. It only calls out: no port is opened on this PC.
 #
 #   GET  <server>/api/v1/print-bridge/next           waits up to ~25 s; { job: { id, labels, data } | null }
 #   POST <server>/api/v1/print-bridge/jobs/<id>/done { ok, message }
@@ -91,7 +93,7 @@ public static class BtoRawPrinter {
     IntPtr buffer = IntPtr.Zero;
     try {
       DOCINFO info = new DOCINFO();
-      info.pDocName = "Bto price labels";
+      info.pDocName = "Bto";
       info.pDataType = "RAW";
       if (StartDocPrinter(handle, 1, info) == 0) {
         return "the printer refused the job (Windows error " + Marshal.GetLastWin32Error() + ")";
@@ -122,12 +124,37 @@ public static class BtoRawPrinter {
 '@
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+# How Windows finds the printer: OK, OFFLINE (off or unplugged), NO_PAPER, ERROR (cover open, jam,
+# paused) or MISSING (no printer of that name). Empty when Windows cannot say: Bto then takes the
+# printer for ready, as it did before this was asked.
+function Get-PrinterState([string]$Name) {
+  try {
+    $found = @(Get-CimInstance -ClassName Win32_Printer -OperationTimeoutSec 10 | Where-Object { $_.Name -eq $Name })
+    if ($found.Count -eq 0) { return 'MISSING' }
+    $printer = $found[0]
+    $detected = [int]$printer.DetectedErrorState
+    # PrinterState is a set of flags: 1 paused, 2 error, 8 jam, 16 no paper, 128 offline, 4194304 door open.
+    $flags = [long]$printer.PrinterState
+    if ($detected -eq 4 -or ($flags -band 16)) { return 'NO_PAPER' }
+    if ($printer.WorkOffline -or $detected -eq 9 -or [int]$printer.PrinterStatus -eq 7 -or ($flags -band 128)) { return 'OFFLINE' }
+    if ($detected -eq 7 -or $detected -eq 8 -or ($flags -band (1 -bor 2 -bor 8 -bor 4194304))) { return 'ERROR' }
+    return 'OK'
+  } catch {
+    return ''
+  }
+}
+
 $headers = @{ Authorization = "Bearer $Key"; 'X-Printer-Name' = $Printer }
 Write-Log "started: server $Server, printer '$Printer'"
 $wasDown = $false
+$lastState = ''
 
 while ($true) {
   try {
+    $state = Get-PrinterState $Printer
+    if ($state) { $headers['X-Printer-State'] = $state } else { $headers.Remove('X-Printer-State') }
+    if ($state -and $state -ne $lastState) { Write-Log "the printer: $state"; $lastState = $state }
     $answer = Invoke-RestMethod -Method Get -Uri "$Server/api/v1/print-bridge/next" -Headers $headers -TimeoutSec 60
     if ($wasDown) { Write-Log 'the server answers again'; $wasDown = $false }
     $job = $answer.job
@@ -138,7 +165,7 @@ while ($true) {
         Write-Log ("job {0}: FAILED {1}" -f $job.id, $problem)
         $body = @{ ok = $false; message = $problem } | ConvertTo-Json -Compress
       } else {
-        Write-Log ("job {0}: printed {1} label(s), {2} bytes" -f $job.id, $job.labels, $bytes.Length)
+        Write-Log ("job {0}: printed {1} piece(s), {2} bytes" -f $job.id, $job.labels, $bytes.Length)
         $body = @{ ok = $true } | ConvertTo-Json -Compress
       }
       Invoke-RestMethod -Method Post -Uri "$Server/api/v1/print-bridge/jobs/$($job.id)/done" -Headers $headers `

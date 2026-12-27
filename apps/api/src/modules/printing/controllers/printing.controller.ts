@@ -25,6 +25,8 @@ import {
 import { addDays } from '@tugeel/shared/time';
 import {
   LABEL_CHANGES_MAX_DAYS,
+  PickPrintRequestDto,
+  PickPrintResultDto,
   PriceLabelChangesDto,
   PriceLabelChangesQueryDto,
   PriceLabelPendingDto,
@@ -46,12 +48,22 @@ import {
   PrintStationCreateRequestDto,
   PrintStationDto,
   PrintStationUpdateRequestDto,
+  WarehousePrinterDto,
 } from '../dto/printing.dto';
-import { changeDto, itemDto, jobDto, stationChoiceDto, stationDto } from '../dto/printing.mappers';
+import {
+  changeDto,
+  itemDto,
+  jobDto,
+  stationChoiceDto,
+  stationDto,
+  warehousePrinterDto,
+} from '../dto/printing.mappers';
 import { LabelFollowUpService } from '../services/label-follow-up.service';
+import { PickPrintsService } from '../services/pick-prints.service';
 import { PriceLabelsService } from '../services/price-labels.service';
 import { PrintJobsService } from '../services/print-jobs.service';
 import { PrintStationsService } from '../services/print-stations.service';
+import { WarehousePrintersService } from '../services/warehouse-printers.service';
 
 /**
  * Price labels from the staff app (ADR-0226). The routes are `@Authenticated()`: the right to print
@@ -211,6 +223,45 @@ export class PriceLabelsController {
   }
 }
 
+/** The board's pick lists on the warehouses' own printers, and how those stand (ADR-0410). */
+@ApiTags('printing')
+@Controller('printing')
+export class PickPrintsController {
+  constructor(
+    private readonly prints: PickPrintsService,
+    private readonly printers: WarehousePrintersService,
+  ) {}
+
+  /**
+   * Sends each warehouse's part of the orders' pick lists (or of a batch's sheets) to its own
+   * printer; the parts no printer takes come back in `left` for the browser. The caller prints what
+   * they see of the orders, as on their own paper.
+   */
+  @Post('pick-lists')
+  @RequirePermission('sales.orders.read')
+  @Idempotent()
+  @ApiCreatedResponse({ type: PickPrintResultDto })
+  pickLists(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PickPrintRequestDto,
+  ): Promise<PickPrintResultDto> {
+    return this.prints.print(
+      ctx,
+      body.batchId === undefined
+        ? { orderIds: body.orderIds ?? [] }
+        : { batchId: body.batchId, warehouseId: body.warehouseId ?? null },
+    );
+  }
+
+  /** The warehouse lead's «Агуулахын принтер»: every warehouse, its printer and today's slips. */
+  @Get('warehouses')
+  @RequirePermission('sales.boards.overview')
+  @ApiOkResponse({ type: [WarehousePrinterDto] })
+  async warehouses(): Promise<WarehousePrinterDto[]> {
+    return (await this.printers.list()).map(warehousePrinterDto);
+  }
+}
+
 /** The office's «Систем → Принтер» (ADR-0226 #6): `pos.manage`, the right over the store's tills. */
 @ApiTags('printing')
 @Controller('printing/stations')
@@ -224,6 +275,7 @@ export class PrintStationsController {
   @RequirePermission('pos.manage')
   @ApiOkResponse({ type: [PrintStationDto] })
   async list(): Promise<PrintStationDto[]> {
+    await this.stations.probe();
     return (await this.stations.list()).map(stationDto);
   }
 
@@ -242,6 +294,7 @@ export class PrintStationsController {
       host: body.host ?? null,
       port: body.port ?? null,
       ...(body.widthDots ? { widthDots: body.widthDots } : {}),
+      ...(body.warehouseIds ? { warehouseIds: body.warehouseIds } : {}),
     });
     return { station: stationDto(station), key };
   }
@@ -263,6 +316,7 @@ export class PrintStationsController {
         ...(body.status !== undefined
           ? { status: body.status === 'active' ? 'ACTIVE' : 'DISABLED' }
           : {}),
+        ...(body.warehouseIds !== undefined ? { warehouseIds: body.warehouseIds } : {}),
       }),
     );
   }
@@ -280,7 +334,7 @@ export class PrintStationsController {
     return { station: stationDto(station), key };
   }
 
-  /** «Туршилтын шошго»: one sample label; poll GET /print-jobs/{id}. */
+  /** «Туршиж хэвлэх»: one sample; poll GET /print-jobs/{id}. */
   @Post(':id/test')
   @RequirePermission('pos.manage')
   @Idempotent()
@@ -305,6 +359,7 @@ export class PrintBridgeController {
   constructor(
     private readonly stations: PrintStationsService,
     private readonly jobs: PrintJobsService,
+    private readonly labels: PriceLabelsService,
   ) {}
 
   /** The station's next job, waiting up to about 25 s for one; `job: null` when none came. */
@@ -315,19 +370,37 @@ export class PrintBridgeController {
     required: false,
     description: 'The Windows printer the bridge writes to (shown in the office)',
   })
+  @ApiHeader({
+    name: 'X-Printer-State',
+    required: false,
+    description: 'How the bridge finds that printer: OK, OFFLINE, NO_PAPER, ERROR or MISSING',
+  })
   @ApiOkResponse({ type: PrintBridgeNextDto })
   async next(
     @Headers('authorization') authorization: string | undefined,
     @Headers('x-printer-name') printerName: string | undefined,
+    @Headers('x-printer-state') printerState: string | undefined,
     @Req() request: Request,
   ): Promise<PrintBridgeNextDto> {
-    const station = await this.stations.authenticate(bearer(authorization), printerName ?? null);
+    const station = await this.stations.authenticate(bearer(authorization), {
+      name: printerName ?? null,
+      state: printerState ?? null,
+    });
     const hangUp = new AbortController();
     request.once('close', () => hangUp.abort());
     const job = await this.jobs.next(station, hangUp.signal);
     return {
       job: job ? { id: job.id, labels: job.labels, data: job.payload.toString('base64') } : null,
     };
+  }
+
+  /** One sample on the bridge's own printer: the installer shows that paper comes out (ADR-0410). */
+  @Post('test')
+  @ApiHeader({ name: 'Authorization', description: 'Bearer bps_<station>_<secret>' })
+  @ApiCreatedResponse({ type: PrintJobDto })
+  async test(@Headers('authorization') authorization: string | undefined): Promise<PrintJobDto> {
+    const station = await this.stations.authenticate(bearer(authorization));
+    return jobDto(await this.labels.test({ userId: station.createdBy }, station.id));
   }
 
   /** The bridge's report on a job it took. */

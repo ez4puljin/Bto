@@ -11,6 +11,22 @@ export class RawSendError extends Error {
   }
 }
 
+/** Whether something answers at a LAN printer's port, asked without printing (ADR-0410 #4). */
+export function reaches(host: string, port: number, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host, port });
+    const finish = (answers: boolean) => {
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(answers);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    // Stays on: an error after the answer must not reach the process.
+    socket.on('error', () => finish(false));
+    socket.once('connect', () => finish(true));
+  });
+}
+
 /**
  * Writes bytes to a LAN printer's raw port (9100, «JetDirect»), waits for them to leave and
  * closes (ADR-0226 #4). Never called inside a database transaction.

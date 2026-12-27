@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bodyOf, calls } from '@/test/inventory-fixtures';
 import { stubPrinter } from '@/test/printer';
 import { json, problem, renderApp, signedIn } from '@/test/render-app';
-import { boardRoutes, cardOf, numberOf, OFFICE_ME, orderOf } from '@/test/sales-fixtures';
+import { boardRoutes, cardOf, lineOf, numberOf, OFFICE_ME, orderOf } from '@/test/sales-fixtures';
 import { printOrders, reprintOrder } from './print-jobs';
 
 type Extra = Parameters<typeof boardRoutes>[0];
@@ -91,6 +91,127 @@ describe('printing over the page (ADR-0404)', () => {
     act(() => reprintOrder(11, 'A4'));
     await waitFor(() => expect(printer.printed).toHaveLength(1));
     expect(calls(fetchMock, 'GET', '/api/v1/sales-orders/batch')).toHaveLength(0);
+  });
+});
+
+const PRINT = 'POST /api/v1/printing/pick-lists';
+const W = mn.sales.print.warehousePrinters;
+/** The order's goods stand in two warehouses, as on a third of the real pick lists. */
+const twoWarehouses = (id: number) => ({
+  ...orderOf(cardOf(id)),
+  lines: [lineOf(1, 4, { productName: 'Архи' }), lineOf(2, 5, { productName: 'Ундаа' })],
+});
+const slip = (jobId: number, warehouseId: number, warehouseName: string) => ({
+  jobId,
+  warehouseId,
+  warehouseName,
+  stationName: `${warehouseName} 80 мм`,
+  orderIds: [11],
+});
+const jobIs = (status: string) => () =>
+  json({ id: 1, status, error: status === 'failed' ? 'PRINTER_OFFLINE' : null, labels: 1 });
+
+describe('pick lists on the warehouses’ own printers (ADR-0410)', () => {
+  let printer: ReturnType<typeof stubPrinter>;
+  beforeEach(() => {
+    printer = stubPrinter();
+  });
+  afterEach(() => printer.restore());
+
+  it('sends an 80 mm pick list there and opens no print dialog', async () => {
+    const fetchMock = await openShell({
+      [PRINT]: () => json({ jobs: [slip(1, 4, 'Архи'), slip(2, 5, 'Ундаа')], left: [] }, 201),
+      'GET /api/v1/print-jobs/1': jobIs('done'),
+      'GET /api/v1/print-jobs/2': jobIs('done'),
+    });
+    act(() => printOrders('PICK_LIST', [11], 'MM80'));
+    expect(
+      await screen.findByText(W.sent.replace('{{warehouses}}', 'Архи, Ундаа')),
+    ).toBeInTheDocument();
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/printing/pick-lists')[0])).toEqual({
+      orderIds: [11],
+    });
+    await waitFor(() => expect(calls(fetchMock, 'POST', PICK_LISTS)).toHaveLength(1));
+    expect(await bodyOf(calls(fetchMock, 'POST', PICK_LISTS)[0])).toEqual({ orderIds: [11] });
+    expect(printer.printed).toHaveLength(0);
+    expect(screen.queryByText(W.sending)).not.toBeInTheDocument();
+  });
+
+  it('prints here only the part whose printer is not ready or did not print', async () => {
+    const fetchMock = await openShell({
+      'GET /api/v1/sales-orders/batch': () => json([twoWarehouses(11)]),
+      [PRINT]: () =>
+        json(
+          {
+            jobs: [slip(1, 4, 'Архи')],
+            left: [{ warehouseId: 5, warehouseName: 'Ундаа', reason: 'not_ready', orderIds: [11] }],
+          },
+          201,
+        ),
+      'GET /api/v1/print-jobs/1': jobIs('done'),
+    });
+    act(() => printOrders('PICK_LIST', [11], 'MM80'));
+    expect(await screen.findByText(W.here.replace('{{warehouses}}', 'Ундаа'))).toBeInTheDocument();
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+    expect(printer.printed[0]?.text).toContain('Ундаа');
+    expect(printer.printed[0]?.text).not.toContain('Архи');
+    // The server is told once, by the paper that ends the printout.
+    expect(calls(fetchMock, 'POST', PICK_LISTS)).toHaveLength(1);
+  });
+
+  it('prints a failed slip here', async () => {
+    await openShell({
+      'GET /api/v1/sales-orders/batch': () => json([twoWarehouses(11)]),
+      [PRINT]: () => json({ jobs: [slip(1, 4, 'Архи'), slip(2, 5, 'Ундаа')], left: [] }, 201),
+      'GET /api/v1/print-jobs/1': jobIs('failed'),
+      'GET /api/v1/print-jobs/2': jobIs('done'),
+    });
+    act(() => printOrders('PICK_LIST', [11], 'MM80'));
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+    expect(printer.printed[0]?.text).toContain('Архи');
+    expect(printer.printed[0]?.text).not.toContain('Ундаа');
+  });
+
+  it('prints everything here without such printers, and when the server cannot be asked', async () => {
+    let answers = true;
+    await openShell({
+      'GET /api/v1/sales-orders/batch': () => json([twoWarehouses(11)]),
+      [PRINT]: () =>
+        answers
+          ? json(
+              {
+                jobs: [],
+                left: [
+                  { warehouseId: 4, warehouseName: 'Архи', reason: 'no_printer', orderIds: [11] },
+                  { warehouseId: 5, warehouseName: 'Ундаа', reason: 'no_printer', orderIds: [11] },
+                ],
+              },
+              201,
+            )
+          : problem('INTERNAL_ERROR', 500),
+    });
+    act(() => printOrders('PICK_LIST', [11], 'MM80'));
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+    answers = false;
+    act(() => printOrders('PICK_LIST', [11], 'MM80'));
+    await waitFor(() => expect(printer.printed).toHaveLength(2));
+    for (const paper of printer.printed) {
+      expect(paper.text).toContain('Архи');
+      expect(paper.text).toContain('Ундаа');
+    }
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('asks no printer for A4 or a sales document', async () => {
+    const fetchMock = await openShell({
+      'GET /api/v1/sales-orders/batch': () => json([priced(11)]),
+    });
+    act(() => {
+      printOrders('PICK_LIST', [11], 'A4');
+      printOrders('DELIVERY_NOTE', [11], 'MM80');
+    });
+    await waitFor(() => expect(printer.printed).toHaveLength(2));
+    expect(calls(fetchMock, 'POST', '/api/v1/printing/pick-lists')).toHaveLength(0);
   });
 });
 

@@ -1,6 +1,7 @@
 import { KeyRound, Pencil, Plus, Printer, Tag } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CheckboxGroup } from '@/components/checkbox-group';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DialogFormFooter, FormField } from '@/components/form';
 import {
@@ -17,7 +18,6 @@ import {
 import { NativeSelect } from '@/components/native-select';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -30,6 +30,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useWarehouses } from '@/features/identity/api';
 import { OneTimeCodeDialog } from '@/features/pos/one-time-code-dialog';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatUbMinute } from '@/lib/dayjs';
@@ -37,6 +38,7 @@ import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { useCreateParam } from '@/lib/use-create-param';
+import { PrinterHealthBadge } from './printer-health';
 import {
   bridgeInstallLine,
   type PrintStation,
@@ -46,24 +48,25 @@ import {
 } from './printing-api';
 
 /**
- * The printers' columns: the name and where it is take the room; a tablet's 41rem lets the
- * paper and the last contact go (ADR-0201).
+ * The printers' columns: the name and the warehouses take the room; a tablet's 41rem lets the
+ * kind, the address, the paper and the last contact go (ADR-0201).
  */
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'name', kind: 'text', weight: 3, min: 10 },
-  { key: 'kind', kind: 'text', weight: 1, min: 8 },
-  { key: 'where', kind: 'text', weight: 2, min: 9 },
+  { key: 'kind', kind: 'text', weight: 1, min: 8, drop: 1 },
+  { key: 'warehouses', kind: 'text', weight: 2, min: 9 },
+  { key: 'where', kind: 'text', weight: 2, min: 9, drop: 1 },
   { key: 'paper', kind: 'code', width: 5.5, drop: 2 },
   { key: 'lastSeen', kind: 'datetime', width: 10, drop: 1 },
-  { key: 'online', kind: 'status', width: 8 },
+  { key: 'online', kind: 'status', width: 9.5 },
   { key: 'spacer', kind: 'spacer' },
   { key: 'actions', kind: 'actions', actions: 3 },
 ];
 
 /**
- * «Систем → Принтер» (ADR-0226): the 80 mm printers the staff app prints price labels on. A LAN
- * printer is reached by the server at its address; a printer on a Windows PC by that PC's print
- * bridge, whose key is shown once inside its install line. «Туршилтын шошго» prints a sample.
+ * «Систем → Принтер» (ADR-0226): the 80 mm printers of the price labels and of each warehouse's
+ * picking slips (ADR-0410). A LAN printer is reached by the server at its address; a printer on a Windows PC by that PC's print
+ * bridge, whose key is shown once inside its install line. «Туршиж хэвлэх» prints a sample.
  */
 export function PrintersPage() {
   const { t } = useTranslation();
@@ -124,6 +127,7 @@ export function PrintersPage() {
             <TableRow>
               <TableHead>{t('printing.fields.name')}</TableHead>
               <TableHead>{t('printing.fields.kind')}</TableHead>
+              <TableHead>{t('printing.warehousesColumn')}</TableHead>
               <TableHead>{t('printing.fields.where')}</TableHead>
               <TableHead>{t('printing.fields.paper')}</TableHead>
               <TableHead>{t('printing.fields.lastSeen')}</TableHead>
@@ -133,11 +137,17 @@ export function PrintersPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {stations.isPending ? <SkeletonRows columns={8} rows={2} /> : null}
+            {stations.isPending ? <SkeletonRows columns={9} rows={2} /> : null}
             {(stations.data ?? []).map((station) => (
               <TableRow key={station.id}>
                 <TruncateCell text={station.name} />
                 <TableCell>{t(`printing.kinds.${station.kind}`)}</TableCell>
+                <TruncateCell
+                  text={
+                    station.warehouses.map((warehouse) => warehouse.name).join(', ') ||
+                    t('printing.none')
+                  }
+                />
                 <TruncateCell
                   text={
                     station.kind === 'network'
@@ -153,13 +163,7 @@ export function PrintersPage() {
                   {station.lastSeenAt ? formatUbMinute(station.lastSeenAt) : none}
                 </TableCell>
                 <TableCell>
-                  {station.status === 'disabled' ? (
-                    <Badge variant="secondary">{t('printing.status.disabled')}</Badge>
-                  ) : station.online ? (
-                    <Badge variant="success">{t('printing.status.online')}</Badge>
-                  ) : (
-                    <Badge variant="outline">{t('printing.status.offline')}</Badge>
-                  )}
+                  <PrinterHealthBadge health={station.health} />
                 </TableCell>
                 <SpacerCell />
                 <RowActions>
@@ -242,7 +246,10 @@ function StationDialog(props: {
   );
 }
 
-/** A printer: its name, how it is reached, the paper; an existing one can be switched off. */
+/**
+ * A printer: whose picking slips it prints, its name, how it is reached, the paper; an existing one
+ * can be switched off.
+ */
 function StationForm(props: {
   station: PrintStation | null;
   onClose: () => void;
@@ -259,7 +266,34 @@ function StationForm(props: {
   const [port, setPort] = useState(String(station?.port ?? 9100));
   const [widthDots, setWidthDots] = useState<576 | 384>(station?.widthDots === 384 ? 384 : 576);
   const [active, setActive] = useState(station?.status !== 'disabled');
+  const [warehouseIds, setWarehouseIds] = useState<readonly number[]>(
+    station?.warehouses.map((warehouse) => warehouse.id) ?? [],
+  );
+  const [named, setNamed] = useState(station !== null);
   const [checked, setChecked] = useState(false);
+  const warehouses = (useWarehouses().data ?? []).filter(
+    (warehouse) =>
+      warehouseIds.includes(warehouse.id) ||
+      (warehouse.status === 'ACTIVE' && warehouse.kind === 'WHOLESALE'),
+  );
+  const stations = usePrintStations().data ?? [];
+  /** The other printer a warehouse's slips go to now; ticking it here moves them. */
+  const takenBy = (id: number) =>
+    stations.find(
+      (other) =>
+        other.id !== station?.id && other.warehouses.some((warehouse) => warehouse.id === id),
+    )?.name;
+  const tick = (next: readonly number[]) => {
+    setWarehouseIds(next);
+    // The name follows the warehouses until a person writes one.
+    if (named) return;
+    const chosen = warehouses.filter((entry) => next.includes(entry.id)).map((entry) => entry.name);
+    setName(
+      chosen.length > 0
+        ? t('printing.autoName', { warehouse: chosen.join(', ') }).slice(0, 80)
+        : '',
+    );
+  };
   const portNumber = Number.parseInt(port, 10);
   const hostOk = kind !== 'network' || host.trim() !== '';
   const portOk = kind !== 'network' || (portNumber >= 1 && portNumber <= 65535);
@@ -278,6 +312,7 @@ function StationForm(props: {
             name: name.trim(),
             ...(station.kind === 'network' ? address : {}),
             widthDots,
+            warehouseIds: [...warehouseIds],
             status: active ? 'active' : 'disabled',
           });
           toast.success(t('printing.saved'));
@@ -288,6 +323,7 @@ function StationForm(props: {
             kind,
             ...address,
             widthDots,
+            warehouseIds: [...warehouseIds],
           });
           toast.success(t('printing.created'));
           if (made.key) props.onKey(made.station.name, made.key);
@@ -306,6 +342,31 @@ function StationForm(props: {
         <DialogDescription>{t('printing.dialogDescription')}</DialogDescription>
       </DialogHeader>
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-medium">{t('printing.fields.warehouses')}</legend>
+          <CheckboxGroup
+            name="printer-warehouse"
+            options={warehouses.map((warehouse) => {
+              const other = takenBy(warehouse.id);
+              return {
+                value: warehouse.id,
+                label: (
+                  <span>
+                    {warehouse.name}
+                    {other ? (
+                      <span className="block text-xs text-muted-foreground">
+                        {t('printing.warehouseTaken', { name: other })}
+                      </span>
+                    ) : null}
+                  </span>
+                ),
+              };
+            })}
+            value={[...warehouseIds]}
+            onChange={tick}
+          />
+          <p className="text-xs text-muted-foreground">{t('printing.warehousesHint')}</p>
+        </fieldset>
         <FormField
           label={t('printing.fields.name')}
           htmlFor="printer-name"
@@ -317,7 +378,10 @@ function StationForm(props: {
             maxLength={80}
             autoFocus
             placeholder={t('printing.namePlaceholder')}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setNamed(event.target.value !== '');
+              setName(event.target.value);
+            }}
           />
         </FormField>
         <FormField

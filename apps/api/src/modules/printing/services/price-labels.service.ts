@@ -10,6 +10,8 @@ import { type LabelFace, renderLabel } from '../label/label-render';
 import { PrintError } from '../printing.errors';
 import { PRINT_LIMITS, type PrintWidth } from '../printing.rules';
 import { priceLabelPrints } from '../schema';
+import { testSlip } from '../slip/pick-slip';
+import { renderSlip } from '../slip/slip-render';
 import { type PrintJobView, PrintJobsService } from './print-jobs.service';
 import { type PrintStation, PrintStationsService } from './print-stations.service';
 import { type LabelItem, TillPricesService } from './till-prices.service';
@@ -175,9 +177,21 @@ export class PriceLabelsService {
     return { job, labels };
   }
 
-  /** The office's «Туршилтын шошго»: one sample label on a station. */
-  async test(ctx: AuthContext, stationId: number): Promise<PrintJobView> {
+  /**
+   * One sample on a station, asked by the office («Туршиж хэвлэх») or by a bridge just installed: a
+   * label, or on a warehouse's printer a slip that names its warehouses (ADR-0410).
+   */
+  async test(by: { userId: number }, stationId: number): Promise<PrintJobView> {
     const station = await this.stations.active(stationId);
+    if (station.warehouses.length > 0) {
+      const slip = await renderSlip(testSlip(station, new Date()), station.widthDots);
+      return this.jobs.create(by, {
+        station,
+        tillId: null,
+        payload: labelEscPos(slip),
+        labels: 1,
+      });
+    }
     const face: LabelFace = {
       name: 'Туршилтын шошго — Bto',
       code: '000000',
@@ -187,7 +201,7 @@ export class PriceLabelsService {
       bulkPrice: '11,900',
     };
     const payload = labelEscPos(await renderLabel(face, station.widthDots));
-    return this.jobs.create(ctx, { station, tillId: null, payload, labels: 1 });
+    return this.jobs.create(by, { station, tillId: null, payload, labels: 1 });
   }
 
   /**

@@ -6,7 +6,7 @@ import type { Db } from '../../../common/db/db.types';
 import type { AuthContext } from '../../identity';
 import { RawSendError, sendRaw } from '../label/raw-socket';
 import { PrintError } from '../printing.errors';
-import { PRINT_LIMITS, type PrintJobStatus } from '../printing.rules';
+import { PRINT_LIMITS, type PrintJobKind, type PrintJobStatus } from '../printing.rules';
 import { printJobs } from '../schema';
 import { type PrintStation, PrintStationsService } from './print-stations.service';
 
@@ -44,19 +44,31 @@ export class PrintJobsService {
     private readonly stations: PrintStationsService,
   ) {}
 
-  /** Writes a QUEUED job; a NETWORK station's bytes leave at once, in the background. */
+  /**
+   * Writes a QUEUED job; a NETWORK station's bytes leave at once, in the background. A job with a
+   * warehouse carries its picking slips (ADR-0410), any other price labels.
+   */
   async create(
-    ctx: AuthContext,
-    input: { station: PrintStation; tillId: number | null; payload: Buffer; labels: number },
+    by: { userId: number },
+    input: {
+      station: Pick<PrintStation, 'id' | 'kind' | 'host' | 'port'>;
+      tillId: number | null;
+      warehouseId?: number;
+      payload: Buffer;
+      labels: number;
+    },
   ): Promise<PrintJobView> {
+    const kind: PrintJobKind = input.warehouseId === undefined ? 'LABEL' : 'PICK_LIST';
     const [row] = await this.db
       .insert(printJobs)
       .values({
         stationId: input.station.id,
         tillId: input.tillId,
+        kind,
+        warehouseId: input.warehouseId ?? null,
         payload: input.payload,
         labels: input.labels,
-        createdBy: ctx.userId,
+        createdBy: by.userId,
       })
       .returning();
     if (!row) throw new Error('print job not inserted');
@@ -161,7 +173,10 @@ export class PrintJobsService {
   }
 
   /** A NETWORK station's job: taken, written to host:port, reported. */
-  private async sendNetwork(id: number, station: PrintStation): Promise<void> {
+  private async sendNetwork(
+    id: number,
+    station: Pick<PrintStation, 'id' | 'host' | 'port'>,
+  ): Promise<void> {
     const [taken] = await this.db
       .update(printJobs)
       .set({ status: 'PRINTING', pickedAt: new Date() })

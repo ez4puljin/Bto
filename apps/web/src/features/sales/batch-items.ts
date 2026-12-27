@@ -1,6 +1,8 @@
-import { NO_SHELF_CODE } from '@tugeel/shared/inventory';
 import type { BatchPickInfo } from './batches-api';
 import type { OrderCard } from './pipelines-api';
+
+/** The sheet's order, the server's slips' too (ADR-0410). */
+export { inSheetOrder } from '@tugeel/shared/inventory';
 
 // «Ачилтаар бэлдэх» (ADR-0280): the board's batches, apart from the components.
 
@@ -71,35 +73,4 @@ export function warehouseProgress(orders: readonly Pick<OrderCard, 'picks'>[]) {
 export function shelfCodeOf(infos: readonly BatchPickInfo[], productId: number): string {
   const info = infos.find((entry) => entry.productId === productId);
   return info?.bins.find((bin) => bin.id === info.proposedBinId)?.code ?? '';
-}
-
-/**
- * Named, not the reader's own: Chrome has no Mongolian collation and falls back on its own
- * language, so a sheet printed on one PC ran in another order than the window on the next.
- */
-const SHEET_COLLATOR = new Intl.Collator('en');
-
-/**
- * A warehouse's products as its picking sheet lists them: shelf by shelf, then those without one,
- * by name — on paper and in «Бараа засах» alike, where the counts are typed down the sheet (owner
- * 2026-12-26). The common «Тавиургүй» is no place to walk to: goods there stand with those that
- * have no shelf, so stock running out between the print and the typing moves nothing.
- */
-export function inSheetOrder<T extends { productId: number; productName: string }>(
-  products: readonly T[],
-  shelfOf: (productId: number) => string,
-): T[] {
-  const placed = products.map((product) => {
-    const shelf = shelfOf(product.productId);
-    return { product, shelf: shelf === NO_SHELF_CODE ? '' : shelf };
-  });
-  return placed
-    .sort(
-      (a, b) =>
-        (a.shelf === '' ? 1 : 0) - (b.shelf === '' ? 1 : 0) ||
-        SHEET_COLLATOR.compare(a.shelf, b.shelf) ||
-        SHEET_COLLATOR.compare(a.product.productName, b.product.productName) ||
-        a.product.productId - b.product.productId,
-    )
-    .map(({ product }) => product);
 }
