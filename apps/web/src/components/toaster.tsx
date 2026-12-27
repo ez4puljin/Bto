@@ -1,7 +1,8 @@
 import { AlertTriangle, CircleCheck, Info, X } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
+import { type CSSProperties, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dismissToast, getToasts, pauseToasts, resumeToasts, subscribeToasts } from '@/lib/toast';
+import { useFootSpace } from '@/lib/use-foot-bar';
 import { cn } from '@/lib/utils';
 
 /**
@@ -14,11 +15,13 @@ import { cn } from '@/lib/utils';
 export function Toaster() {
   const { t } = useTranslation();
   const items = useSyncExternalStore(subscribeToasts, getToasts, getToasts);
+  const footSpace = useFootSpace();
   if (items.length === 0) return null;
   return (
     <section
       aria-label={t('toast.region')}
-      className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-4 md:top-auto md:bottom-[calc(1.5rem+var(--sticky-actions-space,0rem))] print:hidden"
+      className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-4 md:top-auto md:bottom-[calc(1.5rem+var(--foot-space))] print:hidden"
+      style={{ '--foot-space': footSpace } as CSSProperties}
       onMouseEnter={pauseToasts}
       onMouseLeave={resumeToasts}
     >

@@ -18,6 +18,7 @@ import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { standAtFoot } from '@/lib/use-foot-bar';
 import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
 import {
@@ -94,15 +95,17 @@ export function AiPage() {
   useEffect(() => {
     const element = composer.current;
     if (!floating || !element) return;
-    const root = document.documentElement;
-    const measure = () =>
-      root.style.setProperty('--sticky-actions-space', `${element.offsetHeight + 12}px`);
+    let leave: (() => void) | undefined;
+    const measure = () => {
+      leave?.();
+      leave = standAtFoot(`${element.offsetHeight + 12}px`);
+    };
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     observer?.observe(element);
     return () => {
       observer?.disconnect();
-      root.style.removeProperty('--sticky-actions-space');
+      leave?.();
     };
   }, [floating]);
 

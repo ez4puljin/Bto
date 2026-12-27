@@ -7,8 +7,9 @@ import {
   PRINT_KINDS,
   type PrintKind,
 } from '@tugeel/shared/sales';
+import { businessDate } from '@tugeel/shared/time';
 import { ChevronsRightLeft, Ellipsis, Layers, Plus, Printer } from 'lucide-react';
-import { type DragEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { type DragEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -41,9 +42,16 @@ import { usePrintFormat } from '@/lib/print-format';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { useStableActions } from '@/lib/use-stable-actions';
 import { cn } from '@/lib/utils';
-import { BatchCard, BatchMoveDialogs, BatchPickDialog, BatchProblem } from './batch-card';
-import { BoardCard } from './board-card';
+import {
+  BatchCard,
+  type BatchCardActions,
+  BatchMoveDialogs,
+  BatchPickDialog,
+  BatchProblem,
+} from './batch-card';
+import { BoardCard, type BoardCardActions } from './board-card';
 import { BatchEditDialog } from './batch-edit-dialog';
 import { columnItems, hiddenOrders } from './batch-items';
 import { useBatchMover } from './use-batch-mover';
@@ -67,6 +75,7 @@ import { StageMark } from './stage-mark';
 import { PLAIN_COLUMN, STAGE_TONES } from './stage-tones';
 import { TickedBar } from './ticked-bar';
 import { type Mover, orderOfCard, takesMany } from './use-mover';
+import { useGradualCards } from './use-gradual-cards';
 import { useStageFolds } from './use-stage-folds';
 import { useTickedCards } from './use-ticked-cards';
 
@@ -77,6 +86,29 @@ const BELOW_BOARD_REM = 0.75;
 const MIN_BOARD = 280;
 /** The orders a batch takes (ADR-0280, `BATCH_STATUSES`): before the main transaction. */
 const BATCH_JOINABLE: readonly OrderCard['status'][] = ['DRAFT', 'CONFIRMED', 'PICKING', 'PACKED'];
+
+const NO_STAGES: readonly SalesStage[] = [];
+const NO_CARDS: readonly OrderCard[] = [];
+
+/**
+ * The pipeline's live stages, those among them the user sees, and from each where its cards may go:
+ * `targets` through the menu or by dragging, `next` with one press (`nextStages`).
+ */
+function stepsOf(all: readonly SalesStage[], moveAny: boolean) {
+  const live = all.filter((stage) => stage.archivedAt === null);
+  const stages = live.filter((stage) => stage.canView);
+  const steps = new Map(
+    live.map((stage) => [
+      stage.id,
+      {
+        targets: stages.filter((target) => canMoveTo(live, stage, target, moveAny)),
+        next: nextStages(live, stage, moveAny, false),
+        nextOfDrafts: nextStages(live, stage, moveAny, true),
+      },
+    ]),
+  );
+  return { live, stages, steps };
+}
 
 /**
  * «Самбараар» (ADR-0056 #8, ADR-0057 #7): the pipeline's visible stages as columns in their own
@@ -119,18 +151,30 @@ export function BoardView({
   // Owner 2026-12-07: the warehouse lead edits on any stage, everyone else on a picking stage.
   const editsAnywhere = useHasPermission('sales.orders.pickLead');
   const [editing, setEditing] = useState<number | null>(null);
-  const stages = pipeline.stages.filter((stage) => stage.archivedAt === null && stage.canView);
   // ADR-0129: neighbours only, unless the user holds the right to jump stages and boards.
   const moveAny = useHasPermission('sales.orders.moveAny');
-  const live = pipeline.stages.filter((stage) => stage.archivedAt === null);
+  // What the cards are handed is made anew only when it changes (`BoardCard`).
+  const { live, stages, steps } = useMemo(
+    () => stepsOf(pipeline.stages, moveAny),
+    [pipeline.stages, moveAny],
+  );
   const tree = useBoardTree();
-  const elsewhere = moveAny
-    ? (tree.data ?? []).flatMap((board) =>
-        board.pipelines
-          .filter((entry) => entry.id !== pipeline.id && entry.archivedAt === null)
-          .map((entry) => ({ id: entry.id, name: `${board.name} · ${entry.name}` })),
-      )
-    : [];
+  const elsewhere = useMemo(
+    () =>
+      moveAny
+        ? (tree.data ?? []).flatMap((board) =>
+            board.pipelines
+              .filter((entry) => entry.id !== pipeline.id && entry.archivedAt === null)
+              .map((entry) => ({ id: entry.id, name: `${board.name} · ${entry.name}` })),
+          )
+        : [],
+    [moveAny, tree.data, pipeline.id],
+  );
+  const today = businessDate();
+  const drawn = useGradualCards(
+    pipeline.id,
+    cards.data ? Math.max(0, ...cards.data.map((column) => column.cards.length)) : null,
+  );
   const ticked = useTickedCards(cards.data);
   const moved = (card: OrderCard) => orderOfCard(card, kind);
   const [dragging, setDragging] = useState<{
@@ -232,15 +276,64 @@ export function BoardView({
       : stages;
 
   const tickedStage = live.find((stage) => stage.id === ticked.stageId) ?? null;
-  const targetsOf = (stage: SalesStage) =>
-    stages.filter((target) => canMoveTo(live, stage, target, moveAny));
-  const nextOf = (stage: SalesStage, standing: readonly MovingOrder[]) =>
-    nextStages(
-      live,
-      stage,
-      moveAny,
-      standing.every((card) => card.status === 'DRAFT'),
+  const targetsOf = (stage: SalesStage) => steps.get(stage.id)?.targets ?? NO_STAGES;
+  const nextOf = (stage: SalesStage, standing: readonly MovingOrder[]) => {
+    const own = steps.get(stage.id);
+    const drafts = standing.every((card) => card.status === 'DRAFT');
+    return (drafts ? own?.nextOfDrafts : own?.next) ?? NO_STAGES;
+  };
+  /** The order opened, with those of its column as they stand. */
+  const open = (card: OrderCard, stage: SalesStage) =>
+    onOpen(
+      card.id,
+      itemsOf(stage).flatMap((item) =>
+        item.kind === 'batch' ? item.cards.map((entry) => entry.id) : [item.card.id],
+      ),
     );
+  const itemsOf = (stage: SalesStage) =>
+    columnItems(cards.data?.find((entry) => entry.stageId === stage.id)?.cards ?? NO_CARDS);
+
+  const cardActions = useStableActions<BoardCardActions>({
+    tick: (card, stage, on) => ticked.tick(stage.id, card.id, on),
+    open,
+    edit: (card) => setEditing(card.id),
+    move: (card, from, to, oneStep) =>
+      mover.start({ orders: [moved(card)], to, from, live, oneStep }),
+    moveElsewhere: (card, pipelineId) => setElsewhereTarget({ card, pipelineId }),
+    print: (card, document) => printOrders(document, [card.id], printFormat),
+    dragStart: (card, from, event) => {
+      event.dataTransfer.setData(DRAG_TYPE, String(card.id));
+      event.dataTransfer.effectAllowed = 'move';
+      // One of the ticked cards takes the others with it.
+      setDragging({ cards: ticked.has(card.id) ? ticked.cards : [card], from, batchId: null });
+    },
+    dragEnd: () => setDragging(null),
+  });
+  const batchActions = useStableActions<BatchCardActions>({
+    open,
+    move: (id, orders, from, to, oneStep) =>
+      batchMover.start({
+        id,
+        orders: orders.map(moved),
+        rest: hiddenOrders(orders),
+        to,
+        from,
+        live,
+        oneStep,
+      }),
+    add: (id, stage) => {
+      batchAction.clear();
+      setPicking({ stage, cards: singlesOf(stage), batchId: id });
+    },
+    remove: removeFromBatch,
+    dissolve: (id) => {
+      batchAction.clear();
+      setDissolving(id);
+    },
+    edit: setEditingBatch,
+    dragStart: (id, orders, from) => setDragging({ cards: orders, from, batchId: id }),
+    dragEnd: () => setDragging(null),
+  });
 
   return (
     <>
@@ -276,14 +369,7 @@ export function BoardView({
             const takesDrop = takes(stage);
             const dropRefused = dragging !== null && dragging.from.id !== stage.id && !takesDrop;
             const targets = targetsOf(stage);
-            const items = columnItems(column?.cards ?? []);
-            const open = (orderId: number) =>
-              onOpen(
-                orderId,
-                items.flatMap((item) =>
-                  item.kind === 'batch' ? item.cards.map((card) => card.id) : [item.card.id],
-                ),
-              );
+            const items = itemsOf(stage);
             const singles = ticked.singles(stage.id);
             const tickedHere = ticked.stageId === stage.id ? ticked.cards.length : 0;
             return (
@@ -409,20 +495,10 @@ export function BoardView({
                     </header>
                     {/* overscroll-y only: shift + wheel chains sideways to the board (ADR-0129 #4). */}
                     <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
-                      {items.map((item) => {
+                      {items.slice(0, drawn).map((item) => {
                         if (item.kind === 'batch') {
                           const rest = hiddenOrders(item.cards);
                           const whole = [...item.cards, ...rest];
-                          const move = (target: SalesStage, oneStep: boolean) =>
-                            batchMover.start({
-                              id: item.id,
-                              orders: item.cards.map(moved),
-                              rest,
-                              to: target,
-                              from: stage,
-                              live,
-                              oneStep,
-                            });
                           return (
                             <BatchCard
                               key={`batch-${item.id}`}
@@ -435,39 +511,12 @@ export function BoardView({
                               next={nextOf(stage, whole)}
                               moving={batchMover.movingId === item.id}
                               canAdd={stage.canMove}
-                              onOpen={open}
-                              onNext={(target) => move(target, true)}
-                              onMove={(target) => move(target, false)}
-                              onAdd={() => {
-                                batchAction.clear();
-                                setPicking({ stage, cards: singlesOf(stage), batchId: item.id });
-                              }}
-                              onRemove={(orderId) => removeFromBatch(item.id, orderId)}
-                              onDissolve={() => {
-                                batchAction.clear();
-                                setDissolving(item.id);
-                              }}
-                              onEdit={
-                                picks && whole.some((order) => order.status === 'PICKING')
-                                  ? () => setEditingBatch(item.id)
-                                  : null
-                              }
-                              onDragStart={() =>
-                                setDragging({ cards: item.cards, from: stage, batchId: item.id })
-                              }
-                              onDragEnd={() => setDragging(null)}
+                              canEdit={picks && whole.some((order) => order.status === 'PICKING')}
+                              actions={batchActions}
                             />
                           );
                         }
-                        const card = item.card;
-                        const move = (target: SalesStage, oneStep: boolean) =>
-                          mover.start({
-                            orders: [moved(card)],
-                            to: target,
-                            from: stage,
-                            live,
-                            oneStep,
-                          });
+                        const { card } = item;
                         return (
                           <BoardCard
                             key={card.id}
@@ -479,32 +528,13 @@ export function BoardView({
                             elsewhere={elsewhere}
                             ticked={ticked.has(card.id)}
                             moving={mover.moving.has(card.id)}
-                            onTick={(on) => ticked.tick(stage.id, card.id, on)}
-                            onOpen={() => open(card.id)}
-                            onEdit={
+                            canEdit={
                               canEditLines &&
                               LINE_EDIT_STATUSES.includes(card.status) &&
                               (editsAnywhere || stage.action === 'PICK')
-                                ? () => setEditing(card.id)
-                                : null
                             }
-                            onNext={(target) => move(target, true)}
-                            onMove={(target) => move(target, false)}
-                            onMoveElsewhere={(pipelineId) =>
-                              setElsewhereTarget({ card, pipelineId })
-                            }
-                            onPrint={(kind) => printOrders(kind, [card.id], printFormat)}
-                            onDragStart={(event) => {
-                              event.dataTransfer.setData(DRAG_TYPE, String(card.id));
-                              event.dataTransfer.effectAllowed = 'move';
-                              // One of the ticked cards takes the others with it.
-                              setDragging({
-                                cards: ticked.has(card.id) ? ticked.cards : [card],
-                                from: stage,
-                                batchId: null,
-                              });
-                            }}
-                            onDragEnd={() => setDragging(null)}
+                            today={today}
+                            actions={cardActions}
                           />
                         );
                       })}

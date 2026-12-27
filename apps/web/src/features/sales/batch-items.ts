@@ -12,7 +12,18 @@ export const BATCH_DRAG_TYPE = 'application/x-tugeel-batch';
 export type ColumnItem =
   { kind: 'card'; card: OrderCard } | { kind: 'batch'; id: number; cards: OrderCard[] };
 
+/** What was split before: a column read again without a change keeps its cards and its split. */
+const splits = new WeakMap<readonly OrderCard[], ColumnItem[]>();
+
 export function columnItems(cards: readonly OrderCard[]): ColumnItem[] {
+  const known = splits.get(cards);
+  if (known) return known;
+  const items = split(cards);
+  splits.set(cards, items);
+  return items;
+}
+
+function split(cards: readonly OrderCard[]): ColumnItem[] {
   const items: ColumnItem[] = [];
   const batches = new Map<number, OrderCard[]>();
   for (const card of cards) {
@@ -32,8 +43,10 @@ export function columnItems(cards: readonly OrderCard[]): ColumnItem[] {
   return items;
 }
 
+const NO_ORDERS: OrderCard['batchRest'] = [];
+
 /** The orders of a batch that the board does not show, a filter leaving them out. */
-export const hiddenOrders = (shown: readonly OrderCard[]) => shown[0]?.batchRest ?? [];
+export const hiddenOrders = (shown: readonly OrderCard[]) => shown[0]?.batchRest ?? NO_ORDERS;
 
 /**
  * A warehouse's progress over the batch's orders: done when every order's part there is. The rows

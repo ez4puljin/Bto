@@ -285,6 +285,16 @@
     transform: none;
   }
 }
+/*
+ * A card of a long column: while it is scrolled out of sight the browser neither lays it out nor
+ * paints it, and keeps its place by its last height. The margin leaves a finger the whole reach of
+ * a tick at the card's edge (ADR-0201), which the containment would cut.
+ */
+@utility offscreen-idle {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 10rem;
+  overflow-clip-margin: 0.5rem;
+}
 @utility page-enter {
   animation: bto-page-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -330,13 +340,14 @@
    * The till answers at once (owner 2026-12-04: Chrome on the till laptop stuttered as «Борлуулалтын
    * түүх» and the other dialogs opened and closed). The overlay's blur repaints the whole window on
    * every frame of the fade, which Chrome on a laptop's power-saving graphics cannot keep up with:
-   * the kiosk draws no blur, and what opens and closes (a dialog, its overlay, a menu: Radix's
-   * `data-state`) appears and goes at once, as reduced motion does; its animation still ends, so
-   * the dialog still unmounts. Spinners keep turning.
+   * nothing is drawn blurred, in the office's web neither (owner 2026-12-28: the sales board on a
+   * weak PC). In the kiosk what opens and closes (a dialog, its overlay, a menu: Radix's
+   * `data-state`) also appears and goes at once, as reduced motion does; its animation still ends,
+   * so the dialog still unmounts. Spinners keep turning.
    */
-  html[data-app='pos'] *,
-  html[data-app='pos'] ::before,
-  html[data-app='pos'] ::after {
+  html[data-app] *,
+  html[data-app] ::before,
+  html[data-app] ::after {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
