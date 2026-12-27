@@ -558,4 +558,55 @@ describe('AI views (ADR-0045)', () => {
       expect.objectContaining({ sku: '11', supplier_name: 'МСМ ХХК', is_main: true }),
     ]);
   });
+
+  it('shows an edited receipt with the lines that stand, not the ones it replaced (ADR-0336)', async () => {
+    const supplierId = (await partnersApi(app, admin).supplier({ name: 'Засварласан ХХК' })).id;
+    const cans = unitOf(cola, 'PCS').id;
+    const created = await http()
+      .post('/api/v1/receipts')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        supplierId,
+        lines: [
+          { productUnitId: cans, enteredQty: '10', docUnitPrice: '1100' },
+          { productUnitId: unitOf(juice, 'PCS').id, enteredQty: '4', docUnitPrice: '1100' },
+        ],
+      })
+      .expect(201);
+    const { id, lines } = created.body as { id: number; lines: { id: number }[] };
+    await postReceipt(app, admin, id);
+    // The juice is taken off and the cola becomes 6: two lines stay behind as history.
+    await http()
+      .post(`/api/v1/receipts/${id}/revise`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ lines: [{ lineId: lines[0]?.id, productUnitId: cans, enteredQty: '6' }] })
+      .expect(200);
+
+    const standing = await rowsOf('receipt_lines', 'receipt_id = $1', [id]);
+    expect(standing.map((row) => [row.product_id, row.qty_base])).toEqual([
+      [String(cola.id), '6.000'],
+    ]);
+    expect(standing[0]?.line_id).not.toBe(String(lines[0]?.id));
+    // Its header names only the warehouse where goods of it still lie.
+    expect(await rowsOf('stock_documents', "doc_type = 'GR' AND id = $1", [id])).toEqual([
+      expect.objectContaining({
+        warehouse_id: String(wholesale.id),
+        warehouse_name: wholesale.name,
+      }),
+    ]);
+    // The ledger keeps every step; what came in is both movement types together, as AI_DATASETS says.
+    const ledger = await reader.query<{ product_id: string; received: string }>(
+      `SELECT product_id, sum(qty_base) AS received FROM stock_movements
+        WHERE doc_type = 'GR' AND doc_id = $1
+          AND movement_type IN ('RECEIPT', 'RECEIPT_REVERSAL')
+        GROUP BY product_id ORDER BY received DESC`,
+      [id],
+    );
+    expect(ledger.rows).toEqual([
+      { product_id: String(cola.id), received: '6.000' },
+      { product_id: String(juice.id), received: '0.000' },
+    ]);
+  });
 });
