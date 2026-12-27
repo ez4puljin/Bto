@@ -6,10 +6,15 @@ import mn from '@tugeel/shared/i18n/mn.json';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { vi } from 'vitest';
+import { preloadAllPages } from '@/app/lazy-page';
 import { AppProviders } from '@/app/providers';
 import { routes } from '@/app/router';
 import { AuthSession } from '@/lib/auth/auth-session';
 import { registerQueryClient } from '@/test/query-clients';
+
+// The app reads a page's code when it is opened; the tests have it all, so a page they open is there
+// at the first look and a slow runner's import never eats into a test's wait.
+await preloadAllPages();
 
 export type Me = components['schemas']['Me'];
 type Handler = (request: Request) => Response | Promise<Response>;

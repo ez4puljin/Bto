@@ -2,7 +2,7 @@ import type { ProblemDetails } from '@tugeel/api-client';
 import { Decimal } from '@tugeel/shared/money';
 import type { PipelineKind } from '@tugeel/shared/sales';
 import { ArrowRightLeft, Layers, PencilLine, Printer, Plus, Unlink, X } from 'lucide-react';
-import { type MouseEvent, useState } from 'react';
+import { memo, type MouseEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormField } from '@/components/form';
@@ -47,15 +47,35 @@ import { asksOrganization } from './use-mover';
 
 const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"]';
 
+/** What a batch asks of its board; the same functions on every render (`useStableActions`). */
+export type BatchCardActions = {
+  open: (card: OrderCard, stage: SalesStage) => void;
+  /** `oneStep`: by the button at its foot, not the menu. */
+  move: (
+    id: number,
+    cards: readonly OrderCard[],
+    from: SalesStage,
+    to: SalesStage,
+    oneStep: boolean,
+  ) => void;
+  add: (id: number, stage: SalesStage) => void;
+  remove: (id: number, orderId: number) => void;
+  dissolve: (id: number) => void;
+  /** «Бараа засах»: the combined list per warehouse. */
+  edit: (id: number) => void;
+  dragStart: (id: number, cards: readonly OrderCard[], from: SalesStage) => void;
+  dragEnd: () => void;
+};
+
 /**
  * «Ачилтаар бэлдэх» on the board (ADR-0280): the batch as one solid card — its number, the orders
  * inside it (each opens its own panel, where it is edited as before), each warehouse's progress
  * over all of them and the total. It goes to the next stage with the button at its foot
  * (ADR-0404), or is dragged or moved through its menu, as one; the menu also prints the A4 sheets,
  * adds orders of the stage, and dissolves it. Under a filter it lists the orders found and says how
- * many others go with them; how far it is stays told by all of them.
+ * many others go with them; how far it is stays told by all of them. Memoised, as `BoardCard` is.
  */
-export function BatchCard({
+export const BatchCard = memo(function BatchCard({
   id,
   kind,
   cards,
@@ -65,21 +85,14 @@ export function BatchCard({
   targets,
   moving,
   canAdd,
-  onOpen,
-  onNext,
-  onMove,
-  onAdd,
-  onRemove,
-  onDissolve,
-  onEdit,
-  onDragStart,
-  onDragEnd,
+  canEdit,
+  actions,
 }: {
   id: number;
   /** The board's. */
   kind: PipelineKind;
   /** Those of its orders the board shows. */
-  cards: OrderCard[];
+  cards: readonly OrderCard[];
   /** Its other orders (`hiddenOrders`). */
   rest: OrderCard['batchRest'];
   /** The stage it stands on. */
@@ -90,16 +103,9 @@ export function BatchCard({
   /** Its move is on its way. */
   moving: boolean;
   canAdd: boolean;
-  onOpen: (orderId: number) => void;
-  onNext: (stage: SalesStage) => void;
-  onMove: (stage: SalesStage) => void;
-  onAdd: () => void;
-  onRemove: (orderId: number) => void;
-  onDissolve: () => void;
-  /** «Бараа засах»: the combined list per warehouse; null without the picking right. */
-  onEdit: (() => void) | null;
-  onDragStart: () => void;
-  onDragEnd: () => void;
+  /** The user holds the picking right and there is something to pick: «Бараа засах». */
+  canEdit: boolean;
+  actions: BatchCardActions;
 }) {
   const { t } = useTranslation();
   const [format] = usePrintFormat();
@@ -116,16 +122,16 @@ export function BatchCard({
       aria-label={title}
       aria-busy={moving || undefined}
       className={cn(
-        'relative shrink-0 rounded-lg border-2 border-primary/40 bg-card p-3 text-sm shadow-card transition-opacity',
+        'offscreen-idle relative shrink-0 rounded-lg border-2 border-primary/40 bg-card p-3 text-sm shadow-card transition-opacity',
         moving && 'pointer-events-none opacity-55',
       )}
       onDragStart={(event) => {
         if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
         event.dataTransfer.setData(BATCH_DRAG_TYPE, String(id));
         event.dataTransfer.effectAllowed = 'move';
-        onDragStart();
+        actions.dragStart(id, cards, stage);
       }}
-      onDragEnd={onDragEnd}
+      onDragEnd={actions.dragEnd}
     >
       <div className="-my-1 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
@@ -152,7 +158,10 @@ export function BatchCard({
               <>
                 <DropdownMenuLabel>{t('sales.boards.move')}</DropdownMenuLabel>
                 {targets.map((target) => (
-                  <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
+                  <DropdownMenuItem
+                    key={target.id}
+                    onSelect={() => actions.move(id, cards, stage, target, false)}
+                  >
                     {target.name}
                   </DropdownMenuItem>
                 ))}
@@ -164,13 +173,13 @@ export function BatchCard({
               {t('sales.batch.print')}
             </DropdownMenuItem>
             {canAdd ? (
-              <DropdownMenuItem onSelect={onAdd}>
+              <DropdownMenuItem onSelect={() => actions.add(id, stage)}>
                 <Plus />
                 {t('sales.batch.add')}
               </DropdownMenuItem>
             ) : null}
             {canAdd ? (
-              <DropdownMenuItem variant="destructive" onSelect={onDissolve}>
+              <DropdownMenuItem variant="destructive" onSelect={() => actions.dissolve(id)}>
                 <Unlink />
                 {t('sales.batch.dissolve')}
               </DropdownMenuItem>
@@ -180,14 +189,14 @@ export function BatchCard({
       </div>
       {/* On their own row: beside the name they lay over it in a narrow column. */}
       <div className="-mx-1.5 mt-1 flex flex-wrap items-center">
-        {onEdit ? (
+        {canEdit ? (
           <Button
             variant="ghost"
             size="sm"
             className="h-7 gap-0.5 px-1 text-xs text-muted-foreground"
             title={t('sales.batch.edit.open')}
             aria-label={`${t('sales.batch.edit.open')}: ${title}`}
-            onClick={onEdit}
+            onClick={() => actions.edit(id)}
           >
             <PencilLine className="size-3.5" />
             {t('sales.batch.edit.open')}
@@ -214,7 +223,7 @@ export function BatchCard({
               <button
                 type="button"
                 className="font-mono font-medium underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                onClick={() => onOpen(card.id)}
+                onClick={() => actions.open(card, stage)}
               >
                 {card.number ?? t('sales.order.draftNo', { id: card.id })}
               </button>
@@ -229,7 +238,7 @@ export function BatchCard({
                     className="relative -my-1 -mr-1 size-6 text-muted-foreground"
                     aria-label={`${t('sales.batch.remove')}: ${card.number ?? card.id}`}
                     title={t('sales.batch.remove')}
-                    onClick={() => onRemove(card.id)}
+                    onClick={() => actions.remove(id, card.id)}
                   >
                     <X className="size-3.5" />
                   </Button>
@@ -312,11 +321,11 @@ export function BatchCard({
         from={stage}
         stages={next.filter((entry) => !asksOrganization(entry))}
         disabled={moving}
-        onMove={onNext}
+        onMove={(target) => actions.move(id, cards, stage, target, true)}
       />
     </article>
   );
-}
+});
 
 /**
  * «Ачилтаар бэлдэх» / «Захиалга нэмэх»: the stage's single cards with ticks (all ticked to start a

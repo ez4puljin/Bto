@@ -1,6 +1,5 @@
 import { Decimal } from '@tugeel/shared/money';
 import { isFinished, type PipelineKind, PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
-import { businessDate } from '@tugeel/shared/time';
 import {
   AlarmClock,
   AlertTriangle,
@@ -15,7 +14,7 @@ import {
   Truck,
   UserRound,
 } from 'lucide-react';
-import { type DragEvent, type MouseEvent, useState } from 'react';
+import { type DragEvent, memo, type MouseEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -56,16 +55,29 @@ function opensCard(event: MouseEvent<HTMLElement>): boolean {
 }
 
 /** «2026-12-21» as «12-21» within this year: the whole date is on hover. */
-function withoutThisYear(date: string): string {
-  const year = businessDate().slice(0, 5);
+function withoutThisYear(date: string, today: string): string {
+  const year = today.slice(0, 5);
   return date.startsWith(year) ? date.slice(year.length) : date;
 }
 
 /** «2026-12-21 14:33» as «14:33» on the day itself and «12-21 14:33» later in the year. */
-function sentShort(minute: string): string {
-  const today = businessDate();
-  return minute.startsWith(today) ? minute.slice(today.length + 1) : withoutThisYear(minute);
+function sentShort(minute: string, today: string): string {
+  return minute.startsWith(today) ? minute.slice(today.length + 1) : withoutThisYear(minute, today);
 }
+
+/** What a card asks of its board; the same functions on every render (`useStableActions`). */
+export type BoardCardActions = {
+  tick: (card: OrderCard, stage: SalesStage, ticked: boolean) => void;
+  open: (card: OrderCard, stage: SalesStage) => void;
+  /** «Засвар» (ADR-0175). */
+  edit: (card: OrderCard) => void;
+  /** `oneStep`: by the button at its foot, not the menu. */
+  move: (card: OrderCard, from: SalesStage, to: SalesStage, oneStep: boolean) => void;
+  moveElsewhere: (card: OrderCard, pipelineId: number) => void;
+  print: (card: OrderCard, kind: PrintKind) => void;
+  dragStart: (card: OrderCard, from: SalesStage, event: DragEvent<HTMLElement>) => void;
+  dragEnd: () => void;
+};
 
 /**
  * An order's card on the board: a click anywhere opens the order (its number stays the keyboard's
@@ -74,8 +86,11 @@ function sentShort(minute: string): string {
  * holder of sales.orders.moveAny, whose menu also lists the other pipelines (ADR-0129) — and
  * prints its documents again. On a transfer board it names the employee who entered it and says
  * nothing of the customer (owner 2026-12-26) nor of a payment (`takesPayment`).
+ *
+ * Memoised: a board holds hundreds of them, and a tick, a drag, a typed letter or the half-minute's
+ * reading draws only the cards it changes. Hand it nothing made anew on every render.
  */
-export function BoardCard({
+export const BoardCard = memo(function BoardCard({
   card,
   kind,
   stage,
@@ -84,15 +99,9 @@ export function BoardCard({
   elsewhere,
   ticked,
   moving,
-  onTick,
-  onOpen,
-  onEdit,
-  onNext,
-  onMove,
-  onMoveElsewhere,
-  onPrint,
-  onDragStart,
-  onDragEnd,
+  canEdit,
+  today,
+  actions,
 }: {
   card: OrderCard;
   /** The board's. */
@@ -108,25 +117,18 @@ export function BoardCard({
   ticked: boolean;
   /** Its move is on its way. */
   moving: boolean;
-  onTick: (ticked: boolean) => void;
-  onOpen: () => void;
-  /** «Засвар» (ADR-0175); null when the user may not change this order's lines. */
-  onEdit: (() => void) | null;
-  onNext: (stage: SalesStage) => void;
-  onMove: (stage: SalesStage) => void;
-  onMoveElsewhere: (pipelineId: number) => void;
-  onPrint: (kind: PrintKind) => void;
-  onDragStart: (event: DragEvent<HTMLElement>) => void;
-  onDragEnd: () => void;
+  /** The user may change this order's lines: «Засвар» (ADR-0175). */
+  canEdit: boolean;
+  /** The Ulaanbaatar date: a new day draws the cards again. */
+  today: string;
+  actions: BoardCardActions;
 }) {
   const { t } = useTranslation();
   const title = card.number ?? t('sales.order.draftNo', { id: card.id });
   const lines = t('sales.boards.card.lines', { count: card.lineCount });
   // Owner 2026-12-08: a past delivery day is a reminder in orange, never a refusal.
   const pastDelivery =
-    card.fulfilment === 'DELIVERY' &&
-    card.deliveryDate < businessDate() &&
-    !isFinished(card.status);
+    card.fulfilment === 'DELIVERY' && card.deliveryDate < today && !isFinished(card.status);
   const promised =
     card.promisedAt !== null && !isFinished(card.status) ? promiseText(card.promisedAt) : null;
   const sent = formatUbMinute(card.createdAt);
@@ -145,15 +147,15 @@ export function BoardCard({
       // the board's scrollers hold them; unplaced, they widened the page itself (ADR-0201).
       // `@container/card`: what a narrow column has no room for goes by the card's own width.
       className={cn(
-        '@container/card relative shrink-0 cursor-pointer rounded-lg border border-border bg-card p-2 text-sm shadow-card transition-[box-shadow,opacity] hover:shadow-popover has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring',
+        '@container/card offscreen-idle relative shrink-0 cursor-pointer rounded-lg border border-border bg-card p-2 text-sm shadow-card transition-[box-shadow,opacity] hover:shadow-popover has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring',
         ticked && 'border-primary ring-1 ring-primary',
         moving && 'pointer-events-none opacity-55',
       )}
       onClick={(event) => {
-        if (opensCard(event)) onOpen();
+        if (opensCard(event)) actions.open(card, stage);
       }}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
+      onDragStart={(event) => actions.dragStart(card, stage, event)}
+      onDragEnd={actions.dragEnd}
     >
       <div className="flex items-center gap-1.5">
         {/* The label is the tick's reach: 28px for a mouse, a finger's 44px (ADR-0201). */}
@@ -161,18 +163,18 @@ export function BoardCard({
           <Checkbox
             checked={ticked}
             aria-label={t('common.selectRow', { name: title })}
-            onCheckedChange={(value) => onTick(value === true)}
+            onCheckedChange={(value) => actions.tick(card, stage, value === true)}
           />
         </label>
         <button
           type="button"
           className="min-w-0 truncate text-left font-medium underline-offset-4 outline-none hover:underline"
-          onClick={onOpen}
+          onClick={() => actions.open(card, stage)}
         >
           {title}
         </button>
         <div className="-my-1 -mr-1 ml-auto flex shrink-0 items-center">
-          {onEdit ? (
+          {canEdit ? (
             <Button
               variant="ghost"
               size="sm"
@@ -186,7 +188,7 @@ export function BoardCard({
                   : t('sales.lineEdit.buttonTitle')
               }
               aria-label={`${t('sales.lineEdit.buttonTitle')}: ${title}`}
-              onClick={onEdit}
+              onClick={() => actions.edit(card)}
             >
               <Pencil className="size-3.5" />
               <span className="hidden @min-[16rem]/card:inline">{t('sales.lineEdit.button')}</span>
@@ -202,9 +204,9 @@ export function BoardCard({
             title={title}
             targets={targets}
             elsewhere={elsewhere}
-            onMove={onMove}
-            onMoveElsewhere={onMoveElsewhere}
-            onPrint={onPrint}
+            onMove={(target) => actions.move(card, stage, target, false)}
+            onMoveElsewhere={(pipelineId) => actions.moveElsewhere(card, pipelineId)}
+            onPrint={(kind) => actions.print(card, kind)}
           />
         </div>
       </div>
@@ -299,7 +301,7 @@ export function BoardCard({
           >
             <CalendarDays className="size-3.5" aria-hidden />
             <span className="sr-only">{t('sales.order.deliveryDate')}</span>
-            {withoutThisYear(card.deliveryDate)}
+            {withoutThisYear(card.deliveryDate, today)}
           </span>
         )}
         <span
@@ -308,7 +310,7 @@ export function BoardCard({
         >
           <Clock className="size-3.5" aria-hidden />
           <span className="sr-only">{t('sales.boards.card.sentTitle')}</span>
-          {sentShort(sent)}
+          {sentShort(sent, today)}
         </span>
         {transfer ? null : (
           <span className="inline-flex min-w-0 items-center gap-1" title={entered}>
@@ -352,11 +354,11 @@ export function BoardCard({
         from={stage}
         stages={next}
         disabled={moving}
-        onMove={onNext}
+        onMove={(target) => actions.move(card, stage, target, true)}
       />
     </article>
   );
-}
+});
 
 /** «Зөөх»: the stages the card may go to, the other pipelines, and its documents. */
 function CardMenu({

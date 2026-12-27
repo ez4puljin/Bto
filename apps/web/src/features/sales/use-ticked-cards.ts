@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { OrderCard, StageCards } from './pipelines-api';
 
 /**
@@ -9,17 +9,29 @@ import type { OrderCard, StageCards } from './pipelines-api';
  */
 export function useTickedCards(columns: readonly StageCards[] | undefined) {
   const [ticked, setTicked] = useState<{ stageId: number; ids: ReadonlySet<number> } | null>(null);
-  const singlesOf = (stageId: number): OrderCard[] =>
-    (columns?.find((column) => column.stageId === stageId)?.cards ?? []).filter(
-      (card) => card.batchId === null,
-    );
-  const cards = ticked ? singlesOf(ticked.stageId).filter((card) => ticked.ids.has(card.id)) : [];
+  const singles = useMemo(
+    () =>
+      new Map(
+        (columns ?? []).map((column) => [
+          column.stageId,
+          column.cards.filter((card) => card.batchId === null),
+        ]),
+      ),
+    [columns],
+  );
+  const singlesOf = (stageId: number): readonly OrderCard[] => singles.get(stageId) ?? [];
+  const { cards, ids } = useMemo(() => {
+    const standing = ticked
+      ? (singles.get(ticked.stageId) ?? []).filter((card) => ticked.ids.has(card.id))
+      : [];
+    return { cards: standing, ids: new Set(standing.map((card) => card.id)) };
+  }, [singles, ticked]);
   return {
     /** Their stage; null while nothing is ticked. */
     stageId: cards.length > 0 ? (ticked?.stageId ?? null) : null,
     /** In the order they stand in their column. */
     cards,
-    has: (cardId: number) => cards.some((card) => card.id === cardId),
+    has: (cardId: number) => ids.has(cardId),
     /** How many of a stage's cards may be ticked. */
     singles: (stageId: number) => singlesOf(stageId).length,
     tick(stageId: number, cardId: number, on: boolean) {

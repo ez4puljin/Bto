@@ -1,5 +1,5 @@
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { type ReactNode, Suspense } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { ApiClientProvider } from '@/app/api-context';
 import { AuthProvider } from '@/app/auth-provider';
@@ -16,7 +16,10 @@ export function AppProviders(props: {
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={props.queryClient}>
         <AuthProvider session={props.session}>
-          <ApiClientProvider client={props.session.client}>{props.children}</ApiClientProvider>
+          <ApiClientProvider client={props.session.client}>
+            {/* A page outside the shell (paper, the apps' download) whose code is on its way. */}
+            <Suspense fallback={null}>{props.children}</Suspense>
+          </ApiClientProvider>
         </AuthProvider>
       </QueryClientProvider>
       <Toaster />

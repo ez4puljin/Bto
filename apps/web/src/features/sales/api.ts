@@ -123,6 +123,22 @@ export function useProductOrderInfo(productIds: readonly number[]) {
   });
 }
 
+/**
+ * Urgent and the promised time (ADR-0409), from a card, the overview or the open order. Apart from
+ * the others: every card of a board holds it.
+ */
+export function useOrderPriority() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, body }: { id: number; body: SalesOrderPriorityRequest }) =>
+      unwrap(
+        await api.PATCH('/api/v1/sales-orders/{id}/priority', { params: { path: { id } }, body }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sales'] }),
+  });
+}
+
 export function useSalesOrderMutations() {
   const api = useApiClient();
   const queryClient = useQueryClient();
@@ -178,14 +194,6 @@ export function useSalesOrderMutations() {
       onError: (error) => {
         if (problemFromError(error)?.code === 'ORDER_CHANGED') void changed();
       },
-    }),
-    /** Urgent and the promised time (ADR-0409), from a card, the overview or the open order. */
-    setPriority: useMutation({
-      mutationFn: async ({ id, body }: { id: number; body: SalesOrderPriorityRequest }) =>
-        unwrap(
-          await api.PATCH('/api/v1/sales-orders/{id}/priority', { params: { path: { id } }, body }),
-        ),
-      onSettled: () => changed(),
     }),
     submit: useMutation({
       mutationFn: async ({ id, key }: { id: number; key: string }) =>

@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
+import { usePageLoading } from "@/lib/page-loading"
 import { useScanEnterGuard } from "@/lib/scan/use-wedge-scanner"
 import { XIcon } from "lucide-react"
 
@@ -188,11 +189,14 @@ function DialogContent({
   // A barcode scan's Enter never presses the focused button (ADR-0047 #4).
   const scanGuard = useScanEnterGuard()
   const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
+  // Its button has led to another page: not pressed again while that page's code comes.
+  const left = usePageLoading()
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        inert={left ? true : undefined}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100svh-2rem)] w-full grid-cols-1 -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] rounded-2xl bg-popover p-5 text-sm text-popover-foreground shadow-dialog ring-1 ring-black/[0.06] duration-200 ease-apple outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-95",
           DIALOG_SIZES[size],
