@@ -525,6 +525,19 @@ describe('hall movements’ papers printing by themselves', () => {
       expect(again.body).toMatchObject({ code: 'TRANSFER_SENT_ALREADY' });
     });
 
+    it('makes several batches of a load over the limit of one', async () => {
+      const ids: number[] = [];
+      for (let index = 0; index < 52; index += 1) ids.push(await send(false, [beer]));
+      const sent = (await dispatch(ids, 'LEAD').expect(200)).body as { batchIds: number[] };
+      expect(sent).toEqual({ batchIds: [expect.any(Number), expect.any(Number)], orderIds: [] });
+      const { rows } = await sql.query<{ orders: string }>(
+        `SELECT count(*) AS orders FROM sales_orders WHERE batch_id = ANY($1)
+          GROUP BY batch_id ORDER BY batch_id`,
+        [sent.batchIds],
+      );
+      expect(rows.map((row) => row.orders)).toEqual(['50', '2']);
+    });
+
     it('sends all or none, and only for who may move the cards', async () => {
       const id = await send(false);
       await dispatch([id, 999_999_999], 'LEAD').expect(404);

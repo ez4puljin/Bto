@@ -348,35 +348,42 @@ export class SalesTransferBoardService {
       const batchIds: number[] = [];
       const alone: number[] = [];
       for (const [pipelineId, members] of byHall) {
-        const load = members.filter((order) => !order.urgent);
-        if (load.length > BATCH_LIMITS.maxOrders) {
-          throw invalid('orderIds', 'max', `at most ${BATCH_LIMITS.maxOrders} orders of a hall`);
-        }
         for (const order of members) await this.confirm(tx, ctx, order);
-        const together = load.length >= BATCH_LIMITS.minOrders ? load : [];
-        for (const order of members.filter((entry) => !together.includes(entry))) {
-          alone.push(order.id);
-          await this.send(tx, ctx, [order], null, order.urgent ? 'WAREHOUSE' : target);
+        // A load over the batch's limit goes as several batches.
+        const load = members.filter((order) => !order.urgent);
+        const groups = [
+          ...members.filter((order) => order.urgent).map((order) => [order]),
+          ...Array.from({ length: Math.ceil(load.length / BATCH_LIMITS.maxOrders) }, (_, index) =>
+            load.slice(index * BATCH_LIMITS.maxOrders, (index + 1) * BATCH_LIMITS.maxOrders),
+          ),
+        ];
+        for (const group of groups) {
+          if (group.length < BATCH_LIMITS.minOrders) {
+            for (const order of group) {
+              alone.push(order.id);
+              await this.send(tx, ctx, [order], null, order.urgent ? 'WAREHOUSE' : target);
+            }
+            continue;
+          }
+          const [batch] = await tx
+            .insert(salesPickBatches)
+            .values({ pipelineId, createdBy: ctx.userId })
+            .returning({ id: salesPickBatches.id });
+          if (!batch) throw new Error('batch insert returned no row');
+          const memberIds = group.map((order) => order.id);
+          await tx
+            .update(salesOrders)
+            .set({ batchId: batch.id, updatedAt: sql`now()` })
+            .where(idIn(salesOrders.id, memberIds));
+          await this.audit.record(tx, ctx, {
+            action: 'CREATE',
+            entity: 'sales_pick_batches',
+            entityId: batch.id,
+            after: { orderIds: memberIds, papers: target },
+          });
+          await this.send(tx, ctx, group, batch.id, target);
+          batchIds.push(batch.id);
         }
-        if (together.length === 0) continue;
-        const [batch] = await tx
-          .insert(salesPickBatches)
-          .values({ pipelineId, createdBy: ctx.userId })
-          .returning({ id: salesPickBatches.id });
-        if (!batch) throw new Error('batch insert returned no row');
-        const memberIds = together.map((order) => order.id);
-        await tx
-          .update(salesOrders)
-          .set({ batchId: batch.id, updatedAt: sql`now()` })
-          .where(idIn(salesOrders.id, memberIds));
-        await this.audit.record(tx, ctx, {
-          action: 'CREATE',
-          entity: 'sales_pick_batches',
-          entityId: batch.id,
-          after: { orderIds: memberIds, papers: target },
-        });
-        await this.send(tx, ctx, together, batch.id, target);
-        batchIds.push(batch.id);
       }
       return { batchIds, orderIds: alone.sort((a, b) => a - b) };
     });
