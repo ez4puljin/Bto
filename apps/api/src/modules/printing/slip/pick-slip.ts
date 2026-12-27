@@ -20,23 +20,32 @@ import type { SlipBlock } from './slip-render';
 // warehouse.
 
 const S = mn.sales;
+/** Over an urgent order's slip (ADR-0411): the keeper sees at once what to begin with. */
+export const urgentBand = (px: number): SlipBlock => ({
+  kind: 'text',
+  text: S.priority.urgent.toUpperCase(),
+  px: px * 1.6,
+  weight: 'bold',
+  align: 'center',
+  inverse: true,
+});
 const SIZE: Record<DocumentLayout['size'], number> = { SM: 0.9, MD: 1, LG: 1.12 };
 const TEXT_SIZE = { SM: 0.9, MD: 1, LG: 1.3 } as const;
 const SPACE_PX = { SM: 8, MD: 16, LG: 32 } as const;
-const BASE_PX = 13;
+export const BASE_PX = 13;
 
 /** An mn.json message with its {{placeholders}} filled. */
-const fill = (message: string, values: Record<string, string | number>) =>
+export const fill = (message: string, values: Record<string, string | number>) =>
   message.replace(/\{\{(\w+)\}\}/g, (whole, name: string) => String(values[name] ?? whole));
 
-const plain = (value: Decimal) => value.toString();
+export const plain = (value: Decimal) => value.toString();
 const grouped = (value: Decimal) => {
   const [whole = '0', fraction = ''] = value.toFixed().split('.');
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction ? `.${fraction}` : ''}`;
 };
-const quantity = (qty: string, unit: string) => fill(S.order.qtyIn, { qty, unit });
+export const quantity = (qty: string, unit: string) => fill(S.order.qtyIn, { qty, unit });
 
-const numberOf = (order: { id: number; number: string | null }) =>
+export const numberOf = (order: { id: number; number: string | null }) =>
   order.number ?? fill(S.order.draftNo, { id: order.id });
 
 /** «Туршиж хэвлэх» on a warehouse's printer: which printer this is and whose slips come here. */
@@ -88,6 +97,7 @@ function orderBlock(block: DocumentBlock, context: OrderContext): SlipBlock[] {
     case 'HEADING':
       // Whose order and which warehouse first: the slips of several orders lie on one table.
       return [
+        ...(order.urgent ? [urgentBand(px)] : []),
         { kind: 'text', text: order.customerName, px: px * 1.35, weight: 'bold' },
         {
           kind: 'text',

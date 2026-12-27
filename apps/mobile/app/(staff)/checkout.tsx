@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleAlert,
   Flag,
+  Package,
   Send,
   Smartphone,
   Store,
@@ -303,6 +304,33 @@ export default function CheckoutScreen() {
           )}
         </Pressable>
 
+        {/* A hall movement goes as the main load or urgent (ADR-0411): what the warehouses do next. */}
+        {place?.movement ? (
+          <>
+            <SectionHeader style={styles.section}>
+              {t('mobile.checkout.sendAs.title')}
+            </SectionHeader>
+            <View accessibilityRole="radiogroup" style={styles.options}>
+              <ReceiveCard
+                icon={(color) => <Package size={18} strokeWidth={2} color={color} />}
+                title={t('mobile.checkout.sendAs.main')}
+                line={t('mobile.checkout.sendAs.mainHint', { stage: place.stageName })}
+                selected={!cart.urgent}
+                disabled={locked}
+                onPress={() => dispatch({ type: 'urgent', urgent: false })}
+              />
+              <ReceiveCard
+                icon={(color) => <Flag size={18} strokeWidth={2} color={color} />}
+                title={t('sales.priority.urgent')}
+                line={t('mobile.checkout.sendAs.urgentHint')}
+                selected={cart.urgent}
+                disabled={locked}
+                onPress={() => dispatch({ type: 'urgent', urgent: true })}
+              />
+            </View>
+          </>
+        ) : null}
+
         <SectionHeader style={styles.section}>{t('mobile.checkout.receive')}</SectionHeader>
         <View accessibilityRole="radiogroup" style={styles.options}>
           <ReceiveCard
@@ -358,15 +386,19 @@ export default function CheckoutScreen() {
         ) : null}
 
         {/* How soon the warehouse prepares it (ADR-0409). */}
-        <SectionHeader style={styles.section}>{t('sales.priority.menu')}</SectionHeader>
+        <SectionHeader style={styles.section}>
+          {t(place?.movement ? 'sales.priority.promised' : 'sales.priority.menu')}
+        </SectionHeader>
         <View style={styles.chips}>
-          <Chip
-            label={t('sales.priority.urgent')}
-            urgent
-            selected={cart.urgent}
-            disabled={locked}
-            onPress={() => dispatch({ type: 'urgent', urgent: !cart.urgent })}
-          />
+          {place?.movement ? null : (
+            <Chip
+              label={t('sales.priority.urgent')}
+              urgent
+              selected={cart.urgent}
+              disabled={locked}
+              onPress={() => dispatch({ type: 'urgent', urgent: !cart.urgent })}
+            />
+          )}
           {(today ? promiseChoices(today) : []).map((choice) => {
             const at = choice.at.toISOString();
             const on = cart.promisedAt === at;

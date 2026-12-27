@@ -161,3 +161,5 @@ export function internalEan13(sequence: number): string {
   const body = `${INTERNAL_BARCODE_PREFIX}${String(sequence).padStart(INTERNAL_SEQUENCE_DIGITS, '0')}`;
   return `${body}${gtinCheckDigit(body)}`;
 }
+
+export * from './code128';

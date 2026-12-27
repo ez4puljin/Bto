@@ -388,6 +388,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0408](ADR-0408-till-credit-within-the-limit.md) | The till sells on credit up to the limit less the balance on 120101, online and offline, shows what is left, and helps the cashier take goods off until it fits | Accepted (amends ADR-0109 #3 #4, ADR-0060 #2) | 2026-12-26 |
 | [ADR-0409](ADR-0409-urgent-orders-and-promised-hours.md) | An order may be urgent and may have a promised hour; «Хоцорсон» is measured from it (24 hours after the confirmation without one), and the lead's lists and the keepers' run in that order | Accepted (amends ADR-0388, ADR-0132) | 2026-12-27 |
 | [ADR-0410](ADR-0410-pick-lists-on-the-warehouses-printers.md) | An 80 mm pick list prints on each warehouse's own printer (what no printer takes, in the browser); the bridge says how its printer stands and the warehouse lead sees it | Accepted (amends ADR-0226, ADR-0404) | 2026-12-27 |
+| [ADR-0411](ADR-0411-hall-movements-main-load-or-urgent.md) | The staff app sends a hall movement as the main load or urgent; an urgent one is confirmed at once and its pick lists, then each warehouse’s movement document, print by themselves; what a printer did not print falls to the warehouse lead, who follows every paper | Accepted (amends ADR-0409, ADR-0410, ADR-0399) | 2026-12-27 |
 
 ## Template
 

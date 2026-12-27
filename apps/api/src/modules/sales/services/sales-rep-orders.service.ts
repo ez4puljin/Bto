@@ -5,6 +5,7 @@ import {
   type OrderChannel,
   type OrderStatus,
   type PaymentMethod,
+  type PipelineKind,
   REP_MAP_FRESH_DAYS,
   REP_ORDER_RANGE_MAX_DAYS,
   type RepOrderState,
@@ -16,7 +17,7 @@ import { addDays, businessDate, businessDateTime, isIsoDate } from '@tugeel/shar
 import { and, asc, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn, onBusinessDays } from '../../../common/db/days';
-import type { Db } from '../../../common/db/db.types';
+import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
@@ -26,6 +27,7 @@ import { PriceQuoteService, type Quote } from '../../pricing';
 import { salesBoards, salesChannelDefaults, salesOrderLines, salesOrders } from '../schema';
 import { repMayPlace } from './rep-access';
 import { SalesAccessService } from './sales-access.service';
+import { SalesCardAdvanceService } from './sales-card-advance.service';
 import {
   type OrderDetail,
   type OrderLine,
@@ -35,6 +37,7 @@ import { type OrderInput, SalesOrdersService } from './sales-orders.service';
 import { SalesPipelinesService } from './sales-pipelines.service';
 import { AppSettingsService } from './app-settings.service';
 import { SalesRepShopService } from './sales-rep-shop.service';
+import { TransferPapersService } from './transfer-papers.service';
 
 /** A store history page's rows when the app asks for no other number. */
 export const REP_STORE_ORDER_PAGE_LIMIT = 20;
@@ -54,6 +57,8 @@ export interface RepContext {
     pipelines: {
       id: number;
       name: string;
+      /** TRANSFER: a hall movement, sent as the main load or urgent (ADR-0411). */
+      kind: PipelineKind;
       stages: { id: number; name: string; action: StageAction }[];
     }[];
   }[];
@@ -209,6 +214,8 @@ export class SalesRepOrdersService {
     private readonly names: UserNamesService,
     private readonly settings: AppSettingsService,
     private readonly shop: SalesRepShopService,
+    private readonly advance: SalesCardAdvanceService,
+    private readonly papers: TransferPapersService,
   ) {}
 
   async context(ctx: AuthContext): Promise<RepContext> {
@@ -230,6 +237,7 @@ export class SalesRepOrdersService {
           .map((pipeline) => ({
             id: pipeline.id,
             name: pipeline.name,
+            kind: pipeline.kind,
             stages: pipeline.stages
               .filter((stage) => repMayPlace(ctx, pipeline, stage))
               .map((stage) => ({ id: stage.id, name: stage.name, action: stage.action })),
@@ -301,7 +309,10 @@ export class SalesRepOrdersService {
       if (!found || !repMayPlace(ctx, found.pipeline, found.stage)) {
         throw invalid('stageId', 'repStage', 'not a stage this rep may place orders on');
       }
-      const confirm = found.stage.action === 'CONFIRM';
+      // ADR-0411: an urgent hall movement waits for nobody on the board. It is confirmed at once and
+      // each warehouse's printer gets its pick list; the main load waits on the stage chosen.
+      const atOnce = found.pipeline.kind === 'TRANSFER' && (input.urgent ?? false);
+      const confirm = atOnce || found.stage.action === 'CONFIRM';
       const placement = { pipelineId, stageId: input.stageId };
       const orderId = await this.orders.createInTx(
         tx,
@@ -310,9 +321,36 @@ export class SalesRepOrdersService {
         { channel: 'SALES_REP', placement: () => Promise.resolve(placement), numberLater: confirm },
       );
       if (confirm) await this.orders.submitDraftInTx(tx, ctx, orderId);
+      if (atOnce) await this.sendToWarehouses(tx, ctx, orderId);
       return orderId;
     });
     return this.withEstimate(await this.queries.detail(ctx, id));
+  }
+
+  /** ADR-0411: the card where printed orders stand, and a pick list asked of every warehouse. */
+  private async sendToWarehouses(tx: Tx, ctx: AuthContext, orderId: number): Promise<void> {
+    const [order] = await tx
+      .select()
+      .from(salesOrders)
+      .where(eq(salesOrders.id, orderId))
+      .for('update');
+    if (!order) throw notFound('sales order', orderId);
+    await this.advance.urgentInTx(tx, ctx, order);
+    const lines = await tx
+      .selectDistinct({ warehouseId: salesOrderLines.warehouseId })
+      .from(salesOrderLines)
+      .where(eq(salesOrderLines.orderId, orderId))
+      .orderBy(asc(salesOrderLines.warehouseId));
+    await this.papers.requestInTx(
+      tx,
+      ctx.userId,
+      lines.map(({ warehouseId }) => ({
+        orderId,
+        warehouseId,
+        kind: 'PICK_LIST' as const,
+        urgent: true,
+      })),
+    );
   }
 
   /**

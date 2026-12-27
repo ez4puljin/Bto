@@ -26,6 +26,9 @@ export {
   type SaleSnapshot,
   type SoldLine,
   type SoldPart,
+  TRANSFER_PAPER_PRINTER,
+  type TransferPaperNotice,
+  type TransferPaperPrinter,
 } from './hooks';
 export {
   type CustomerOrderDetail,

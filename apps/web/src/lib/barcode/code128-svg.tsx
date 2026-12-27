@@ -1,5 +1,5 @@
+import { code128Modules } from '@tugeel/shared/gtin';
 import { useMemo } from 'react';
-import { code128Modules } from './code128';
 
 /**
  * A Code 128 (set C) barcode as inline SVG: black bars in `currentColor` with a quiet zone of

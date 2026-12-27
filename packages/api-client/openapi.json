@@ -70069,6 +70069,106 @@
         ]
       }
     },
+    "/api/v1/printing/transfer-papers": {
+      "get": {
+        "operationId": "PickPrints_transferPapers",
+        "parameters": [
+          {
+            "name": "waiting",
+            "required": false,
+            "in": "query",
+            "description": "Only the papers waiting for the lead's PC",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransferPaper"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The hall movements' papers of the open orders, newest first, and where each stands (ADR-0411);\n`waiting`: the ones the warehouse lead's PC is to print: the main load's movement documents, and\nwhat an urgent order's warehouse printer did not print.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/printing/transfer-papers/take": {
+      "post": {
+        "operationId": "PickPrints_takeTransferPapers",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferPapersTake"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransferPaper"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The caller prints these: answers the ones nobody took before, so none comes out twice.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
     "/api/v1/printing/stations": {
       "get": {
         "operationId": "PrintStations_list",
@@ -110822,6 +110922,14 @@
           "name": {
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "SALES",
+              "TRANSFER"
+            ],
+            "type": "string",
+            "description": "TRANSFER: a hall movement; sent `urgent` its pick lists print at once (ADR-0411)"
+          },
           "stages": {
             "type": "array",
             "items": {
@@ -110832,6 +110940,7 @@
         "required": [
           "id",
           "name",
+          "kind",
           "stages"
         ]
       },
@@ -153600,6 +153709,113 @@
           "printedToday",
           "failedToday",
           "lastPrintedAt"
+        ]
+      },
+      "TransferPaperState": {
+        "type": "string",
+        "enum": [
+          "lead",
+          "no_printer",
+          "not_ready",
+          "failed",
+          "late",
+          "printing",
+          "printed",
+          "taken"
+        ],
+        "description": "Waiting for the lead's PC: lead (its own), or the warehouse's printer did not print it: no_printer, not_ready, failed, late (nothing in a minute). Else printing or printed there, or taken by the lead's PC"
+      },
+      "TransferPaper": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "PICK_LIST",
+              "MOVEMENT"
+            ],
+            "type": "string",
+            "description": "PICK_LIST: what to prepare; MOVEMENT: what the warehouse prepared"
+          },
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "pipelineId": {
+            "type": "number",
+            "nullable": true
+          },
+          "urgent": {
+            "type": "boolean"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "hallName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The hall the goods go to"
+          },
+          "orderedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "description": "Waiting for the lead's PC: lead (its own), or the warehouse's printer did not print it: no_printer, not_ready, failed, late (nothing in a minute). Else printing or printed there, or taken by the lead's PC",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransferPaperState"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "printedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "orderId",
+          "orderNumber",
+          "pipelineId",
+          "urgent",
+          "warehouseId",
+          "warehouseName",
+          "hallName",
+          "orderedByName",
+          "state",
+          "createdAt",
+          "printedAt"
+        ]
+      },
+      "TransferPapersTake": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "ids"
         ]
       },
       "PrintStationWarehouse": {
