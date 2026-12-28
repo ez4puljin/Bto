@@ -145,6 +145,8 @@ export interface FinLedgerFilter {
   controls?: readonly FinLedgerControl[];
   /** Accounts of these groups (by code). */
   groupCodes?: readonly string[];
+  /** Never the accounts with these codes, also when picked. */
+  exceptCodes?: readonly string[];
   /** Lines of these parties only. */
   partyIds?: readonly string[];
   /** Lines whose entry or line description holds this text. */
@@ -724,6 +726,14 @@ function accountConditions(filter: FinLedgerFilter): SQL {
     parts.push(
       sql`g.code IN (${sql.join(
         filter.groupCodes.map((code) => sql`${code}`),
+        sql`, `,
+      )})`,
+    );
+  }
+  if (filter.exceptCodes?.length) {
+    parts.push(
+      sql`a.code NOT IN (${sql.join(
+        filter.exceptCodes.map((code) => sql`${code}`),
         sql`, `,
       )})`,
     );

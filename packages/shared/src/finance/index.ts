@@ -512,3 +512,10 @@ export {
 
 // «Агуулахын буцаалт»: a wholesale customer's goods back against their sale (ADR-0351).
 export * from './customer-returns';
+
+/**
+ * Accounts that are another company's business (ADR-0423): 310104 is Kharkhorin's payable, whose
+ * books are not Bto's. What stands on them stays in the books, but the receivables and payables
+ * report does not show them and the Erkhet opening tie-out neither compares nor corrects them.
+ */
+export const OTHER_COMPANY_ACCOUNT_CODES: readonly string[] = ['310104'];
