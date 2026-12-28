@@ -33,6 +33,9 @@ export type IssueRevise = Schemas['IssueReviseRequest'];
 export type IssueRevision = Schemas['IssueRevision'];
 export type ReceiptRevise = Schemas['ReceiptReviseRequest'];
 export type ReceiptSummary = Schemas['ReceiptSummary'];
+export type AwaitedReceipt = Schemas['AwaitedReceipt'];
+export type ReceiptArrivalRequest = Schemas['ReceiptArrivalRequest'];
+export type ReceiptPostponeRequest = Schemas['ReceiptPostponeRequest'];
 export type ReceiptDetail = Schemas['ReceiptDetail'];
 export type ReceiptLine = Schemas['ReceiptLine'] & {
   printedUnitPrice?: string | null;
@@ -378,6 +381,8 @@ export interface ReceiptFilter {
   warehouseId?: number;
   status?: ReceiptStatus;
   costingPending?: boolean;
+  /** Posted receipts some of whose goods have not arrived yet (ADR-0421). */
+  awaited?: boolean;
   q?: string;
   supplierId?: number;
   /** Receipts with a line of this product. */
@@ -400,6 +405,7 @@ export function useReceipts(filter: ReceiptFilter) {
               warehouseId: filter.warehouseId,
               status: filter.status,
               costingPending: filter.costingPending,
+              awaited: filter.awaited || undefined,
               q: filter.q || undefined,
               supplierId: filter.supplierId,
               productId: filter.productId,
@@ -439,6 +445,21 @@ export function useReceiptSnapshot(): (id: number) => ReceiptDetail | undefined 
     (id: number) => queryClient.getQueryData<ReceiptDetail>([...KEYS.receipts, id]),
     [queryClient],
   );
+}
+
+/** «Ирэх бараа» (ADR-0421): the receipts whose goods are awaited, the earliest day first. */
+export function useAwaitedReceipts(warehouseId?: number) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.receipts, 'awaited', warehouseId ?? null],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/receipts/awaited', {
+          params: { query: { warehouseId } },
+          signal,
+        }),
+      ),
+  });
 }
 
 /** Posted receipts waiting for their costs, newest first: the accountant's queue (ADR-0047 #1). */
@@ -749,6 +770,43 @@ export function useInventoryMutations() {
       mutationFn: async ({ id, key, body }: { id: number; key: string; body: ReceiptRevise }) =>
         unwrap(
           await api.POST('/api/v1/receipts/{id}/revise', {
+            params: { path: { id }, header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: receiptsChanged,
+    }),
+    // ADR-0421: awaited goods are here, or are awaited on another day.
+    arriveReceipt: useMutation({
+      mutationFn: async ({
+        id,
+        key,
+        body,
+      }: {
+        id: number;
+        key: string;
+        body: ReceiptArrivalRequest;
+      }) =>
+        unwrap(
+          await api.POST('/api/v1/receipts/{id}/arrive', {
+            params: { path: { id }, header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: receiptsChanged,
+    }),
+    postponeReceipt: useMutation({
+      mutationFn: async ({
+        id,
+        key,
+        body,
+      }: {
+        id: number;
+        key: string;
+        body: ReceiptPostponeRequest;
+      }) =>
+        unwrap(
+          await api.POST('/api/v1/receipts/{id}/postpone', {
             params: { path: { id }, header: idempotencyKey(key) },
             body,
           }),

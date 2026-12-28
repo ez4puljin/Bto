@@ -9,6 +9,7 @@ import { useCompanyName } from '@/features/company/api';
 import { formatMnt, formatQty } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { type ReceiptDetail, type ReceiptLine, useReceipt } from './api';
+import { expectedDayOf } from './receipt-date';
 
 type Kind = 'document' | 'warehouse';
 
@@ -65,6 +66,7 @@ function Heading(props: {
   const companyName = useCompanyName();
   const { detail } = props;
   const note = detail.note?.trim();
+  const expectedOn = expectedDayOf(detail);
   const none = t('common.none');
   const rows: [string, string][] = [
     [t('inventory.receipt.print.number'), props.number],
@@ -72,6 +74,9 @@ function Heading(props: {
     [t('inventory.receipt.print.supplier'), `${detail.supplierName} · ${detail.supplierCode}`],
     ...(detail.supplierDocNo
       ? [[t('inventory.receipt.form.supplierNote'), detail.supplierDocNo] as [string, string]]
+      : []),
+    ...(expectedOn
+      ? [[t('inventory.receipt.arrival.expectedOn'), expectedOn] as [string, string]]
       : []),
     ...(props.extra ?? []),
   ];

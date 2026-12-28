@@ -70,7 +70,12 @@ export interface StockOutRow {
    * (SALES), a home warehouse's purchase orders (PURCHASE). A hall's past outage shows those made
    * from three days before it until the goods came back, delivered or not (ADR-0395).
    */
-  orders: { kind: 'SALES' | 'PURCHASE'; id: number; number: string | null; createdAt: string }[];
+  orders: {
+    kind: 'SALES' | 'PURCHASE' | 'RECEIPT';
+    id: number;
+    number: string | null;
+    createdAt: string;
+  }[];
   /** A hall only: the quantity «Захиалга үүсгэх» asks for; null when the home has nothing free. */
   suggestQty: string | null;
   /** ADR-0337, a hall only: the outage began in its peak hours; null at a home warehouse. */
@@ -211,13 +216,19 @@ export class StockOutsService {
                       JOIN public.sales_pipelines sp ON sp.id = so.pipeline_id
                      WHERE ${hallOrder})
                  ELSE
-                   (SELECT sum(CASE WHEN s.status IN ('SHIPPING', 'IN_TRANSIT') AND l.shipped_qty IS NOT NULL
-                                    THEN round(l.shipped_qty * l.factor_snapshot, 3) ELSE l.qty_base END)
-                      FROM public.purchase_order_lines l
-                      JOIN public.purchase_order_suppliers s ON s.id = l.order_supplier_id
-                      JOIN public.purchase_orders po ON po.id = s.order_id
-                     WHERE l.product_id = page.product_id AND s.status IN ${PO_ON_THE_WAY}
-                       AND po.archived_at IS NULL)
+                   (SELECT sum(coming.qty) FROM (
+                     SELECT CASE WHEN s.status IN ('SHIPPING', 'IN_TRANSIT') AND l.shipped_qty IS NOT NULL
+                                 THEN round(l.shipped_qty * l.factor_snapshot, 3) ELSE l.qty_base END AS qty
+                       FROM public.purchase_order_lines l
+                       JOIN public.purchase_order_suppliers s ON s.id = l.order_supplier_id
+                       JOIN public.purchase_orders po ON po.id = s.order_id
+                      WHERE l.product_id = page.product_id AND s.status IN ${PO_ON_THE_WAY}
+                        AND po.archived_at IS NULL
+                     UNION ALL
+                     -- Goods a receipt took in that have not arrived yet (ADR-0421).
+                     SELECT l.qty_base FROM public.goods_receipt_lines l
+                      WHERE l.product_id = page.product_id AND l.superseded_at IS NULL
+                        AND l.arrival_warehouse_id = page.warehouse_id) coming)
                  END AS ordered_qty,
                  -- The orders behind «Захиалсан» (owner 2026-12-11: a click opens the order).
                  CASE WHEN page.warehouse_kind = 'STORE' THEN
@@ -230,15 +241,23 @@ export class StockOutsService {
                              WHERE ${hallOrder}
                              ORDER BY so.id LIMIT 5) x)
                  ELSE
-                   (SELECT json_agg(json_build_object('kind', 'PURCHASE', 'id', x.id, 'number', x.number,
+                   (SELECT json_agg(json_build_object('kind', x.kind, 'id', x.id, 'number', x.number,
                                                       'at', x.created_at)
-                                    ORDER BY x.id)
-                      FROM (SELECT DISTINCT po.id, po.number, po.created_at FROM public.purchase_order_lines l
-                              JOIN public.purchase_order_suppliers s ON s.id = l.order_supplier_id
-                              JOIN public.purchase_orders po ON po.id = s.order_id
-                             WHERE l.product_id = page.product_id AND s.status IN ${PO_ON_THE_WAY}
-                               AND po.archived_at IS NULL
-                             ORDER BY po.id LIMIT 5) x)
+                                    ORDER BY x.kind, x.id)
+                      FROM ((SELECT DISTINCT 'PURCHASE' AS kind, po.id, po.number, po.created_at
+                               FROM public.purchase_order_lines l
+                               JOIN public.purchase_order_suppliers s ON s.id = l.order_supplier_id
+                               JOIN public.purchase_orders po ON po.id = s.order_id
+                              WHERE l.product_id = page.product_id AND s.status IN ${PO_ON_THE_WAY}
+                                AND po.archived_at IS NULL
+                              ORDER BY po.id LIMIT 5)
+                            UNION ALL
+                            (SELECT DISTINCT 'RECEIPT', r.id, r.number, r.created_at
+                               FROM public.goods_receipt_lines l
+                               JOIN public.goods_receipts r ON r.id = l.receipt_id
+                              WHERE l.product_id = page.product_id AND l.superseded_at IS NULL
+                                AND l.arrival_warehouse_id = page.warehouse_id
+                              ORDER BY r.id LIMIT 5)) x)
                  END AS orders,
                  -- A hall's suggested order: up to its maximum, else twice its minimum, else what came
                  -- in last time (owner 2026-12-11: «Захиалга хийгээгүйг … автоматаар захиалга»).
@@ -319,10 +338,14 @@ export class StockOutsService {
   }
 }
 
+function orderKindOf(kind: string): StockOutRow['orders'][number]['kind'] {
+  return kind === 'PURCHASE' || kind === 'RECEIPT' ? kind : 'SALES';
+}
+
 function ordersOf(value: unknown): StockOutRow['orders'] {
   if (!Array.isArray(value)) return [];
   return value.map((item: { kind: unknown; id: unknown; number: unknown; at: unknown }) => ({
-    kind: scalar(item.kind) === 'PURCHASE' ? 'PURCHASE' : 'SALES',
+    kind: orderKindOf(scalar(item.kind)),
     id: int(item.id),
     number: textOrNull(item.number),
     createdAt: timeText(item.at),

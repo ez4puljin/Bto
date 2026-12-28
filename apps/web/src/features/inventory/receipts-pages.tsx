@@ -1,3 +1,4 @@
+import { businessDate } from '@tugeel/shared/time';
 import { FileText, PackagePlus, Plus, ScanText } from 'lucide-react';
 import { type ReactNode, useDeferredValue, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +32,7 @@ import type { ColumnSpec } from '@/lib/column-layout';
 import { formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
+import { cn } from '@/lib/utils';
 import {
   type ReceiptDetail,
   type ReceiptStatus,
@@ -49,6 +51,8 @@ const RECEIVING_KINDS = ['WHOLESALE', 'STORE'] as const;
 
 /** The status filter's last choice: posted receipts whose cost waits for the accountant. */
 const COSTING_PENDING = 'COSTING_PENDING';
+/** … and the one whose goods have not all arrived (ADR-0421). */
+const AWAITED = 'AWAITED';
 
 const isStatus = (value: string | null): value is ReceiptStatus =>
   RECEIPT_STATUSES.some((status) => status === value);
@@ -98,6 +102,7 @@ export function ReceiptsPage() {
   const from = params.get('from') ?? undefined;
   const to = params.get('to') ?? undefined;
   const costingPending = params.get('costing') === 'pending';
+  const awaited = params.get('awaited') === '1';
   const warehouses = useWarehouseOptions(RECEIVING_KINDS);
   const supplier = useSupplier(supplierId ?? 0, supplierId !== undefined);
   const product = useProductStock(productId ?? 0, productId !== undefined);
@@ -106,6 +111,7 @@ export function ReceiptsPage() {
     status,
     warehouseId,
     costingPending,
+    awaited,
     supplierId,
     productId,
     from,
@@ -211,11 +217,12 @@ export function ReceiptsPage() {
         <NativeSelect
           variant="filter"
           aria-label={t('inventory.status')}
-          value={costingPending ? COSTING_PENDING : (status ?? '')}
+          value={costingPending ? COSTING_PENDING : awaited ? AWAITED : (status ?? '')}
           onChange={(event) => {
-            const pending = event.target.value === COSTING_PENDING;
-            setParam('costing', pending ? 'pending' : '');
-            setParam('status', pending ? '' : event.target.value);
+            const { value } = event.target;
+            setParam('costing', value === COSTING_PENDING ? 'pending' : '');
+            setParam('awaited', value === AWAITED ? '1' : '');
+            setParam('status', isStatus(value) ? value : '');
           }}
         >
           <option value="">{t('inventory.adjustments.allStatuses')}</option>
@@ -228,6 +235,7 @@ export function ReceiptsPage() {
           {canCost || costingPending ? (
             <option value={COSTING_PENDING}>{t('inventory.receipts.costingPending')}</option>
           ) : null}
+          <option value={AWAITED}>{t('inventory.receipts.awaited')}</option>
         </NativeSelect>
       </FilterBar>
       <ProblemAlert problem={problemFromError(receipts.error)} onRetry={receipts.refetch} />
@@ -264,6 +272,17 @@ export function ReceiptsPage() {
                 </TableCell>
                 <TableCell className="font-mono">
                   {receipt.supplierDocDate ?? receipt.effectiveDate ?? t('common.none')}
+                  {receipt.expectedOn &&
+                  (receipt.awaitedLines > 0 || receipt.status === 'DRAFT') ? (
+                    <span
+                      className={cn(
+                        'block text-xs',
+                        receipt.expectedOn < businessDate() ? 'text-destructive' : 'text-warning',
+                      )}
+                    >
+                      {t('inventory.receipt.arrival.on', { date: receipt.expectedOn.slice(5) })}
+                    </span>
+                  ) : null}
                 </TableCell>
                 <TruncateCell text={receipt.supplierName} />
                 <TruncateCell text={receipt.note ?? t('common.none')} />

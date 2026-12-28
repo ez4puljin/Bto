@@ -146,7 +146,13 @@ const idList = (ids: readonly number[]): SQL =>
     sql`, `,
   );
 
-/** The lines of the posted receipts that brought goods to the chosen locations in the period. */
+/** The day a line's goods came: its receipt's, or the day awaited goods were confirmed (ADR-0421). */
+const CAME_ON = sql`coalesce((l.arrived_at AT TIME ZONE 'Asia/Ulaanbaatar')::date, r.effective_date)`;
+
+/**
+ * The lines of the posted receipts that brought goods to the chosen locations in the period; goods
+ * still awaited have not come.
+ */
 function receivedLines(filter: ReceivedProductsFilter): SQL {
   const at = filter.warehouseIds?.length
     ? sql`AND l.warehouse_id IN (${idList(filter.warehouseIds)})`
@@ -155,7 +161,8 @@ function receivedLines(filter: ReceivedProductsFilter): SQL {
   return sql`FROM public.goods_receipt_lines l
              JOIN public.goods_receipts r ON r.id = l.receipt_id
             WHERE r.status = 'POSTED' AND l.superseded_at IS NULL AND l.qty_base > 0
-              AND r.effective_date BETWEEN ${filter.from}::date AND ${filter.to}::date
+              AND l.arrival_warehouse_id IS NULL
+              AND ${CAME_ON} BETWEEN ${filter.from}::date AND ${filter.to}::date
               ${at} ${of}`;
 }
 
@@ -334,7 +341,7 @@ export class ReceivedProductsService {
       this.db,
       sql`WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Ulaanbaatar')::date AS d),
           received AS (
-            SELECT l.product_id, max(r.effective_date) AS received_on
+            SELECT l.product_id, max(${CAME_ON}) AS received_on
               ${receivedLines({ ...filter, ...range })}
              GROUP BY l.product_id)
           SELECT p.id AS product_id, p.sku, p.name, p.category_id, c.name AS category_name,

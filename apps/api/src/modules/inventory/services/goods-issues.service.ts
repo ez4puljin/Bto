@@ -158,9 +158,11 @@ export interface IssueRevisionChange {
   /**
    * `NOTE`: a receipt's «Гүйлгээний утга» changed (no product; `noteBefore` → `noteAfter`);
    * `DOC_DATE`: its delivery note's date, in the same two fields. `UNIT`: a receipt line written in
-   * another unit, the same goods at the same amount (ADR-0419).
+   * another unit, the same goods at the same amount (ADR-0419). `ARRIVED`: a receipt's awaited goods
+   * came (`qtyAfter`; what is still awaited of the line in `qtyBefore`, until `noteAfter`);
+   * `POSTPONED`: they are awaited on another day (`noteBefore` → `noteAfter`, ADR-0421).
    */
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'UNIT' | 'NOTE' | 'DOC_DATE';
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'UNIT' | 'NOTE' | 'DOC_DATE' | 'ARRIVED' | 'POSTPONED';
   productSku: string;
   productName: string;
   unitName: string;

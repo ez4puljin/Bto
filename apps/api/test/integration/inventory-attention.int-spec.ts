@@ -127,6 +127,7 @@ describe('attention counts', () => {
       adjustmentsToApprove: 2,
       stocktakesToReview: 1,
       receiptsToCost: 1,
+      receiptsToArrive: 0,
       lowStock: { count: 1, warehouseId: wh1.id },
       cap: 100,
     });
@@ -156,6 +157,7 @@ describe('attention counts', () => {
       adjustmentsToApprove: 0,
       stocktakesToReview: 0,
       receiptsToCost: 0,
+      receiptsToArrive: 0,
       lowStock: { count: 0, warehouseId: null },
       cap: 100,
     });

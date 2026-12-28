@@ -25,10 +25,13 @@ import {
   RequirePermission,
 } from '../../identity';
 import {
+  AwaitedReceiptDto,
+  AwaitedReceiptsQueryDto,
   CostReceiptDto,
   CreateReceiptDto,
   LastReceiptPriceDto,
   LastReceiptPricesQueryDto,
+  ReceiptArrivalDto,
   ReceiptCostingDto,
   ReceiptDetailDto,
   ReceiptDiscountRequestDto,
@@ -36,6 +39,7 @@ import {
   ReceiptLineRequestDto,
   ReceiptListQueryDto,
   ReceiptPageDto,
+  ReceiptPostponeDto,
   ReviseReceiptDto,
   DeleteReceiptDto,
   ReceiptDeletedDto,
@@ -45,7 +49,12 @@ import {
   UpdateReceiptLineDto,
 } from '../dto/receipts.dto';
 import { ReceiptsService } from '../services/receipts.service';
-import { toReceiptCostingDto, toReceiptDetailDto, toReceiptSummaryDto } from './mappers';
+import {
+  toAwaitedReceiptDto,
+  toReceiptCostingDto,
+  toReceiptDetailDto,
+  toReceiptSummaryDto,
+} from './mappers';
 
 const MANAGE = 'inventory.receipts.manage';
 const COSTS = 'inventory.costs.manage';
@@ -139,6 +148,14 @@ export class ReceiptsController {
     }));
   }
 
+  /** «Ирэх бараа» (ADR-0421): the receipts whose goods are awaited, the earliest day first. */
+  @Get('awaited')
+  @Authenticated()
+  @ApiOkResponse({ type: [AwaitedReceiptDto] })
+  async awaited(@Query() query: AwaitedReceiptsQueryDto): Promise<AwaitedReceiptDto[]> {
+    return (await this.receipts.awaited(query)).map(toAwaitedReceiptDto);
+  }
+
   @Get(':id')
   @Authenticated()
   @ApiOkResponse({ type: ReceiptDetailDto })
@@ -169,6 +186,7 @@ export class ReceiptsController {
           ? {}
           : { counterAccountCode: body.counterAccountCode }),
         ...(body.moneyAccountId === undefined ? {} : { moneyAccountId: body.moneyAccountId }),
+        ...(body.expectedOn === undefined ? {} : { expectedOn: body.expectedOn }),
         lines: (body.lines ?? []).map(lineInput),
       }),
     );
@@ -294,6 +312,52 @@ export class ReceiptsController {
         reason: body.reason,
         ...(body.note === undefined ? {} : { note: body.note }),
         ...(body.supplierDocDate === undefined ? {} : { supplierDocDate: body.supplierDocDate }),
+      }),
+    );
+  }
+
+  /**
+   * Awaited goods are here (ADR-0421): the lines named, whole or the part that came, go onto the
+   * stock of their place. Its keepers confirm them (their scope).
+   */
+  @Post(':id/arrive')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @Idempotent()
+  @ApiOkResponse({ type: ReceiptDetailDto })
+  async arrive(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReceiptArrivalDto,
+  ): Promise<ReceiptDetailDto> {
+    return detail(ctx)(
+      await this.receipts.arrive(ctx, id, {
+        lines: body.lines.map((line) => ({
+          lineId: line.lineId,
+          ...(line.enteredQty === undefined ? {} : { enteredQty: new Decimal(line.enteredQty) }),
+          ...(line.warehouseId === undefined ? {} : { warehouseId: line.warehouseId }),
+        })),
+        ...(body.restExpectedOn === undefined ? {} : { restExpectedOn: body.restExpectedOn }),
+      }),
+    );
+  }
+
+  /** Awaited goods that did not come are awaited on another day (ADR-0421). */
+  @Post(':id/postpone')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @Idempotent()
+  @ApiOkResponse({ type: ReceiptDetailDto })
+  async postpone(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReceiptPostponeDto,
+  ): Promise<ReceiptDetailDto> {
+    return detail(ctx)(
+      await this.receipts.postpone(ctx, id, {
+        lineIds: body.lineIds,
+        expectedOn: body.expectedOn,
+        ...(body.reason === undefined ? {} : { reason: body.reason }),
       }),
     );
   }
