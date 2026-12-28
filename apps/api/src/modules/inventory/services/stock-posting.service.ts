@@ -206,6 +206,8 @@ export interface CountRefreshCandidate {
   effectiveDate: string;
   /** A receipt's delivery-note date; null for other documents. */
   docDate: string | null;
+  /** The document's own day (ADR-0426), never after the day the count is compared with. */
+  day: string;
   number: string | null;
 }
 
@@ -360,6 +362,52 @@ const notTakenByRefresh = sql`NOT EXISTS (
  */
 const afterExpected = sql`CASE WHEN s.balance_date IS NULL THEN g.id > l.ledger_mark
   ELSE g.effective_date > s.balance_date END`;
+
+/** The day line `l` of count `s` is compared with: the count's day, else its first count's. */
+const comparedDay = sql`coalesce(s.balance_date,
+  (l.first_counted_at AT TIME ZONE 'Asia/Ulaanbaatar')::date)`;
+
+/**
+ * The transfer `t` stands for (ADR-0426): one made to correct another («Хөдөлгөөний засвар»,
+ * ADR-0314) or to take back a cancelled move's push (ADR-0425) belongs to that one's day.
+ */
+const correctedTransfer = sql`coalesce(
+  (SELECT c.transfer_id FROM sales_transfer_corrections c
+    WHERE t.id IN (c.return_transfer_id, c.extra_transfer_id) LIMIT 1),
+  (SELECT o.id FROM location_moves mv
+     JOIN location_move_lines ml ON ml.move_id = mv.id
+     JOIN transfers o ON o.id = ml.transfer_id
+    WHERE mv.status = 'CANCELLED' AND mv.number = split_part(t.note, ' · ', 1)
+      AND o.source_warehouse_id = t.dest_warehouse_id
+      AND o.dest_warehouse_id = t.source_warehouse_id
+    ORDER BY o.id LIMIT 1),
+  t.id)`;
+
+/** The first day a document of the row's kind moved warehouse `m.warehouse_id`. */
+const firstDayOf = (docId: SQL) => sql`(SELECT min(x.effective_date) FROM stock_ledger x
+ WHERE x.doc_type = m.doc_type AND x.doc_id = ${docId} AND x.warehouse_id = m.warehouse_id)`;
+
+/**
+ * The own day of the document of a moved row `m` (ADR-0426): when what it says happened, not when
+ * it was entered or corrected. The ledger dates every row by its posting (ADR-0372).
+ */
+const documentDay = sql`coalesce(CASE m.doc_type
+    WHEN 'GR' THEN (SELECT least(d.supplier_doc_date, d.effective_date)
+                      FROM goods_receipts d WHERE d.id = m.doc_id)
+    WHEN 'GI' THEN (SELECT least(p.issued_on, p.effective_date) FROM goods_issues d
+                      JOIN goods_issues p ON p.id = coalesce(d.corrects_issue_id, d.id)
+                     WHERE d.id = m.doc_id)
+    WHEN 'POS' THEN (SELECT d.sold_day::date FROM pos_sales d WHERE d.id = m.doc_id)
+    WHEN 'TR' THEN (SELECT ${firstDayOf(correctedTransfer)} FROM transfers t
+                     WHERE t.id = m.doc_id)
+    WHEN 'ADJ' THEN (SELECT CASE WHEN d.reason IN ('OPENING', 'OPENING_REVERSAL')
+        -- Opening stock put right later is what the warehouse held from its first day on.
+        THEN (SELECT x.effective_date FROM stock_ledger x WHERE x.warehouse_id = m.warehouse_id
+               ORDER BY x.id LIMIT 1)
+        ELSE d.effective_date END
+      FROM adjustments d WHERE d.id = m.doc_id)
+    ELSE ${firstDayOf(sql`m.doc_id`)}
+  END, m.effective_date)`;
 
 /** The number of the document of a ledger row `g`, as `number`. */
 const docNumberSql = sql`CASE g.doc_type
@@ -1126,7 +1174,9 @@ export class StockPostingService implements OnModuleInit {
    * «Үлдэгдэл шинэчлэх» (ADR-0372): the ledger rows that moved a product count's counted products
    * after each was first counted and that no refresh took yet, other than the count's own
    * corrections, by document and product. `throughId` is the newest of them: a refresh takes a
-   * document up to it.
+   * document up to it. Only documents whose own day is not after the compared one (ADR-0426): a
+   * sale or a receipt of a later day is no part of that balance, a receipt of the day entered or
+   * corrected later is.
    */
   async countRefreshCandidates(
     stocktakeId: number,
@@ -1156,25 +1206,42 @@ export class StockPostingService implements OnModuleInit {
       posted_at: Date | string;
       effective_date: string;
       doc_date: string | null;
+      day: string;
       number: string | null;
     }>(sql`
-      SELECT g.doc_type, g.doc_id::text AS doc_id, g.product_id::text AS product_id,
-        sum(g.qty_base)::text AS qty, max(g.id)::text AS through_id,
-        max(g.posted_at) AS posted_at, max(g.effective_date)::text AS effective_date,
-        CASE g.doc_type
-          WHEN 'GR' THEN (SELECT d.supplier_doc_date::text FROM goods_receipts d WHERE d.id = g.doc_id)
-        END AS doc_date,
-        ${docNumberSql}
-      FROM stock_count_lines l
-      JOIN stocktakes s ON s.id = l.stocktake_id
-      JOIN stock_ledger g ON g.product_id = l.product_id
-        AND g.warehouse_id = s.warehouse_id AND ${afterExpected}
-      WHERE l.stocktake_id = ${stocktakeId} AND l.ledger_mark IS NOT NULL
-        AND NOT (g.doc_type = 'ST' AND g.doc_id = s.id)
-        AND ${notTakenByRefresh}
-        AND ${chosen}
-      GROUP BY g.doc_type, g.doc_id, g.product_id
-      ORDER BY max(g.id), g.product_id`);
+      WITH moved AS (
+        SELECT g.doc_type, g.doc_id, g.warehouse_id, g.product_id, sum(g.qty_base) AS qty,
+          max(g.id) AS through_id, max(g.posted_at) AS posted_at,
+          max(g.effective_date) AS effective_date, ${comparedDay} AS compared_day,
+          ${docNumberSql}
+        FROM stock_count_lines l
+        JOIN stocktakes s ON s.id = l.stocktake_id
+        JOIN stock_ledger g ON g.product_id = l.product_id
+          AND g.warehouse_id = s.warehouse_id AND ${afterExpected}
+        WHERE l.stocktake_id = ${stocktakeId} AND l.ledger_mark IS NOT NULL
+          AND NOT (g.doc_type = 'ST' AND g.doc_id = s.id)
+          -- Goods a receipt awaited came on the day they arrived, not on its note's (ADR-0421).
+          AND (g.doc_type <> 'GR' OR g.movement_type <> 'TRANSFER_IN'
+            OR g.effective_date <= ${comparedDay})
+          AND ${notTakenByRefresh}
+          AND ${chosen}
+        GROUP BY g.doc_type, g.doc_id, g.warehouse_id, g.product_id, s.balance_date,
+          l.first_counted_at
+      ), days AS (
+        SELECT m.doc_type, m.doc_id, ${documentDay} AS day
+        FROM (SELECT doc_type, doc_id, warehouse_id, min(effective_date) AS effective_date
+                FROM moved GROUP BY doc_type, doc_id, warehouse_id) m
+      )
+      SELECT v.doc_type, v.doc_id::text AS doc_id, v.product_id::text AS product_id,
+        v.qty::text AS qty, v.through_id::text AS through_id, v.posted_at,
+        v.effective_date::text AS effective_date, d.day::text AS day, v.number,
+        CASE v.doc_type
+          WHEN 'GR' THEN (SELECT r.supplier_doc_date::text FROM goods_receipts r WHERE r.id = v.doc_id)
+        END AS doc_date
+      FROM moved v
+      JOIN days d ON d.doc_type = v.doc_type AND d.doc_id = v.doc_id
+      WHERE d.day <= v.compared_day
+      ORDER BY v.through_id, v.product_id`);
     return result.rows.map((row) => ({
       docType: row.doc_type,
       docId: Number.parseInt(row.doc_id, 10),
@@ -1184,6 +1251,7 @@ export class StockPostingService implements OnModuleInit {
       postedAt: new Date(row.posted_at),
       effectiveDate: row.effective_date,
       docDate: row.doc_date,
+      day: row.day,
       number: row.number,
     }));
   }

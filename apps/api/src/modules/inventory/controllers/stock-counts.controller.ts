@@ -564,6 +564,7 @@ export class StockCountsController {
         postedAt: doc.postedAt.toISOString(),
         effectiveDate: doc.effectiveDate,
         docDate: doc.docDate,
+        day: doc.day,
         throughLedgerId: doc.throughLedgerId,
         qty: doc.qty.toFixed(),
         takenByDefault: doc.takenByDefault,

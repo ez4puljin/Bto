@@ -987,6 +987,7 @@ describe('stock counts', () => {
     docId: number;
     throughLedgerId: number;
     qty: string;
+    day: string;
     takenByDefault: boolean;
     products: { productId: number; qty: string }[];
   }
@@ -1154,6 +1155,7 @@ describe('stock counts', () => {
     let tea: ProductJson;
     let salt: ProductJson;
     let juice: ProductJson;
+    let datedCategory: number;
     let sale = 991_000;
 
     const sell = async (product: ProductJson, qty: string) => {
@@ -1191,37 +1193,54 @@ describe('stock counts', () => {
     const setDate = (id: number, balanceDate: string, token = admin) =>
       http().put(`${base}/${id}/balance-date`).set(bearer(token)).send({ balanceDate });
 
-    beforeAll(async () => {
+    const makeProduct = async (sku: string, name: string) => {
       const catalog = catalogApi(app, admin);
-      const categoryId = await catalog.category('Огноотой ТО');
-      const baseUomId = await catalog.uomId('PCS');
-      const make = async (sku: string, name: string) => {
-        const product = await catalog.product({ sku, name, categoryId, baseUomId });
-        await inventoryApi(app, admin).setHome(product.id, wh.id);
-        return product;
-      };
-      beer = await make('8911', 'Пиво ТО');
-      tea = await make('8912', 'Цай ТО');
-      salt = await make('8913', 'Давс ТО');
-      juice = await make('8914', 'Жүүс ТО');
+      const product = await catalog.product({
+        sku,
+        name,
+        categoryId: datedCategory,
+        baseUomId: await catalog.uomId('PCS'),
+      });
+      await inventoryApi(app, admin).setHome(product.id, wh.id);
+      return product;
+    };
+    /** Runs as the tables' owner, with the ledger's guard and the foreign keys off. */
+    const asOwner = async (work: (owner: Client) => Promise<unknown>) => {
+      const owner = await connectAs('admin');
+      try {
+        await owner.query(`SET session_replication_role = replica`);
+        await work(owner);
+      } finally {
+        await owner.end();
+      }
+    };
+    /** The posting dates a row by its own day; only the table's owner can move it back. */
+    const backdate = (productIds: number[]) =>
+      asOwner(async (owner) => {
+        await owner.query(
+          `UPDATE goods_receipts SET effective_date = $1 WHERE id IN (
+             SELECT doc_id FROM stock_ledger WHERE doc_type = 'GR' AND product_id = ANY($2))`,
+          [yesterday, productIds],
+        );
+        await owner.query(
+          'UPDATE stock_ledger SET effective_date = $1 WHERE product_id = ANY($2)',
+          [yesterday, productIds],
+        );
+      });
+
+    beforeAll(async () => {
+      datedCategory = await catalogApi(app, admin).category('Огноотой ТО');
+      beer = await makeProduct('8911', 'Пиво ТО');
+      tea = await makeProduct('8912', 'Цай ТО');
+      salt = await makeProduct('8913', 'Давс ТО');
+      juice = await makeProduct('8914', 'Жүүс ТО');
       // Yesterday closes with 10 beers, 6 teas, 4 salts and 3 juices short.
       await receive(beer, '10', '10000');
       await receive(tea, '6', '6000');
       await receive(salt, '4', '4000');
       await receive(juice, '2', '2000');
       await sell(juice, '5');
-      // The posting dates a row by its own day; only the table's owner can move it back.
-      const owner = await connectAs('admin');
-      try {
-        await owner.query('ALTER TABLE stock_ledger DISABLE TRIGGER stock_ledger_no_update_delete');
-        await owner.query(
-          'UPDATE stock_ledger SET effective_date = $1 WHERE product_id = ANY($2)',
-          [yesterday, [beer.id, tea.id, salt.id, juice.id]],
-        );
-        await owner.query('ALTER TABLE stock_ledger ENABLE TRIGGER stock_ledger_no_update_delete');
-      } finally {
-        await owner.end();
-      }
+      await backdate([beer.id, tea.id, salt.id, juice.id]);
       // Today brings 7 beers, 5 teas and 5 salts, and sells 2 beers.
       await receive(beer, '7', '7000');
       await receive(tea, '5', '5000');
@@ -1261,11 +1280,13 @@ describe('stock counts', () => {
       expect(await lineOf(counted.id, juice)).toMatchObject({ differenceQty: '4' });
 
       const view = await preview(counted.id);
-      expect(view.docs).toHaveLength(4);
-      expect(view.docs.filter((doc) => doc.takenByDefault)).toEqual([]);
-      // The receipt entered late is ticked by hand, and can be taken again after the day was set.
-      const ticked = view.docs.filter((doc) => doc.docType === 'GR' && doc.docId === late);
-      expect(ticked).toHaveLength(1);
+      // Of what was posted since, only the receipt whose own day is yesterday (ADR-0426): neither
+      // today's receipts nor today's sale. It is ticked by hand, and can be taken again after the
+      // day was set.
+      expect(view.docs).toMatchObject([
+        { docType: 'GR', docId: late, day: yesterday, takenByDefault: false },
+      ]);
+      const ticked = view.docs;
       await refresh(counted.id, ticked).expect(200);
       expect(await lineOf(counted.id, beer)).toMatchObject({
         expectedQty: '13',
@@ -1289,6 +1310,180 @@ describe('stock counts', () => {
       expect(await onHand(tea.id)).toBe('11.000');
       expect(await onHand(juice.id)).toBe('1.000');
       await setDate(counted.id, addDays(yesterday, -1)).expect(409);
+    });
+
+    it("offers the day's own documents entered or corrected later, no later day's (ADR-0426)", async () => {
+      const milk = await makeProduct('8915', 'Сүү ТО');
+      // Posted yesterday, with no day written on its note.
+      const known = await receive(milk, '10', '10000');
+      await backdate([milk.id]);
+      const counted = await create({ scopeMode: 'SCANNED', balanceDate: yesterday });
+      await start(counter1, counted.id).expect(200);
+      await count(counter1, counted.id, milk, 'PCS', '10').expect(201);
+      expect((await preview(counted.id)).docs).toEqual([]);
+
+      const undated = await receive(milk, '4', '4000');
+      const dated = await receive(milk, '2', '2000', businessDate());
+      await sell(milk, '1');
+      expect((await preview(counted.id)).docs).toEqual([]);
+      const old = await receive(milk, '3', '3000', addDays(yesterday, -5));
+      const offered = (await preview(counted.id)).docs;
+      expect(offered).toMatchObject([
+        { docType: 'GR', docId: old, qty: '3', day: addDays(yesterday, -5) },
+      ]);
+      // The server refuses a later day's document too, whatever an old window sends.
+      const later = [undated, dated].map((docId) => ({
+        ...(offered[0] as RefreshDocJson),
+        docId,
+        throughLedgerId: Number.MAX_SAFE_INTEGER,
+      }));
+      expect((await refresh(counted.id, later).expect(200)).body).toMatchObject({
+        refreshId: null,
+      });
+
+      // Yesterday's receipt corrected today, ten to eight: what changed belongs to yesterday.
+      const receipt = (await http().get(`/api/v1/receipts/${known}`).set(bearer(admin)).expect(200))
+        .body as { lines: { id: number }[] };
+      await http()
+        .post(`/api/v1/receipts/${known}/revise`)
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          reason: 'Засвар',
+          lines: [
+            {
+              lineId: receipt.lines[0]?.id,
+              productUnitId: unitOf(milk, 'PCS').id,
+              enteredQty: '8',
+            },
+          ],
+        })
+        .expect(200);
+      expect((await preview(counted.id)).docs).toMatchObject([
+        { docType: 'GR', docId: old, qty: '3' },
+        { docType: 'GR', docId: known, qty: '-2', day: yesterday },
+      ]);
+    });
+
+    it("dates a corrected movement by the one it corrects, a sale by the till's day (ADR-0426)", async () => {
+      let expected: Record<string, unknown>[] = [];
+      const rusk = await makeProduct('8916', 'Боов ТО');
+      await receive(rusk, '10', '10000');
+      await backdate([rusk.id]);
+      const counted = await create({ scopeMode: 'SCANNED', balanceDate: yesterday });
+      await start(counter1, counted.id).expect(200);
+      await count(counter1, counted.id, rusk, 'PCS', '10').expect(201);
+
+      // The documents themselves are written by hand: only what they say of their day matters here.
+      const today = businessDate();
+      await asOwner(async (owner) => {
+        const move = async (docType: string, docId: number, qty: number, day: string) => {
+          const [type, leg] =
+            docType === 'POS'
+              ? ['POS_SALE', 1]
+              : docType === 'ADJ'
+                ? ['ADJUSTMENT', 1]
+                : qty > 0
+                  ? ['TRANSFER_IN', 2]
+                  : ['TRANSFER_OUT', 1];
+          await owner.query(
+            `INSERT INTO stock_ledger (posted_at, effective_date, warehouse_id, bin_id, product_id,
+               qty_base, unit_cost, movement_type, doc_type, doc_id, doc_line_id, leg, entered_qty,
+               product_unit_id, factor_snapshot)
+             SELECT now(), $1, warehouse_id, bin_id, product_id, $2, unit_cost, $3, $4, $5, $5, $7,
+               abs($2::numeric), product_unit_id, factor_snapshot
+               FROM stock_ledger WHERE product_id = $6 AND doc_type = 'GR' LIMIT 1`,
+            [day, qty, type, docType, docId, rusk.id, leg],
+          );
+        };
+        const transfer = async (from: number, to: number, note: string | null = null) => {
+          const made = await owner.query<{ id: string }>(
+            `INSERT INTO transfers (origin, source_warehouse_id, dest_warehouse_id, note)
+             VALUES ('PUSH', $1, $2, $3) RETURNING id`,
+            [from, to, note],
+          );
+          return Number(made.rows[0]?.id);
+        };
+        const other = 999_999;
+        const correct = (id: number, back: number) =>
+          owner.query(
+            `INSERT INTO sales_transfer_corrections
+               (order_id, transfer_id, return_transfer_id, note, created_by)
+             VALUES (1, $1, $2, 'Засвар', 1)`,
+            [id, back],
+          );
+        // Moved out yesterday and corrected today; moved out today and corrected today.
+        const first = await transfer(wh.id, other);
+        await move('TR', first, -4, yesterday);
+        const firstBack = await transfer(other, wh.id);
+        await move('TR', firstBack, 1, today);
+        await correct(first, firstBack);
+        const second = await transfer(wh.id, other);
+        await move('TR', second, -5, today);
+        const secondBack = await transfer(other, wh.id);
+        await move('TR', secondBack, 2, today);
+        await correct(second, secondBack);
+        // A «Хөдөлгөөн» of yesterday cancelled today sends its goods back (ADR-0425).
+        const pushed = await transfer(wh.id, other, 'MV-TEST-1');
+        await move('TR', pushed, -3, yesterday);
+        const pushedBack = await transfer(other, wh.id, 'MV-TEST-1 · буруу');
+        await move('TR', pushedBack, 3, today);
+        const cancelled = await owner.query<{ id: string }>(
+          `INSERT INTO location_moves (number, status, cancelled_at)
+           VALUES ('MV-TEST-1', 'CANCELLED', now()) RETURNING id`,
+        );
+        await owner.query(
+          `INSERT INTO location_move_lines
+             (move_id, product_id, source_warehouse_id, dest_warehouse_id, qty_base, transfer_id)
+           VALUES ($1, $2, $3, $4, 3, $5)`,
+          [cancelled.rows[0]?.id, rusk.id, wh.id, other, pushed],
+        );
+        // A sale of yesterday evening the till handed on today.
+        const sold = await owner.query<{ id: string }>(
+          `INSERT INTO pos_sales (client_id, edge_node_id, till_id, shift_id, cashier_user_id,
+             number, kind, sold_at, sold_day, subtotal, discount_total, total, vat_total)
+           VALUES (gen_random_uuid(), 1, 1, 1, 1, 'ТО-1', 'SALE', now(), $1, 0, 0, 0, 0)
+           RETURNING id`,
+          [yesterday],
+        );
+        await move('POS', Number(sold.rows[0]?.id), -1, today);
+        // Opening stock put right today is what the warehouse held from its first day on.
+        const adjust = async (reason: string) => {
+          const made = await owner.query<{ id: string }>(
+            'INSERT INTO adjustments (warehouse_id, reason) VALUES ($1, $2) RETURNING id',
+            [wh.id, reason],
+          );
+          const docId = Number(made.rows[0]?.id);
+          await move('ADJ', docId, 2, today);
+          return docId;
+        };
+        const opening = await adjust('OPENING');
+        await adjust('SURPLUS');
+        await owner.query(
+          `UPDATE stock_ledger SET effective_date = $1
+            WHERE id = (SELECT min(id) FROM stock_ledger WHERE warehouse_id = $2)`,
+          [yesterday, wh.id],
+        );
+        expected = [
+          { docType: 'TR', docId: firstBack, qty: '1', day: yesterday },
+          { docType: 'TR', docId: pushedBack, qty: '3', day: yesterday },
+          { docType: 'POS', docId: Number(sold.rows[0]?.id), qty: '-1', day: yesterday },
+          { docType: 'ADJ', docId: opening, qty: '2', day: yesterday },
+        ];
+      });
+      const { docs } = await preview(counted.id);
+      // What was written by hand goes again: the balances never held it.
+      await asOwner(async (owner) => {
+        await owner.query(`DELETE FROM stock_ledger WHERE product_id = $1 AND doc_type <> 'GR'`, [
+          rusk.id,
+        ]);
+        await owner.query(
+          `UPDATE stock_ledger SET effective_date = $1
+            WHERE id = (SELECT min(id) FROM stock_ledger WHERE warehouse_id = $2)`,
+          [today, wh.id],
+        );
+      });
+      expect(docs).toMatchObject(expected);
     });
 
     it('shows what an uncounted product held that day, and counts ticked ones as none', async () => {
