@@ -56,14 +56,14 @@ export function Change({ row, className }: { row: Figure; className?: string }) 
   const { t } = useTranslation();
   const change = changeOf(row);
   if (change === null) return null;
-  const base = cn('inline-flex items-center gap-1 whitespace-nowrap', className);
+  const base = cn('inline-flex items-baseline gap-1 whitespace-nowrap', className);
   if (change.isZero()) return <span className={cn(base, 'text-muted-foreground')}>{NONE}</span>;
   const up = change.gt(0);
   const percent = percentChange(row.comparable, row.previous);
   const Icon = up ? TrendingUp : TrendingDown;
   return (
     <span className={cn(base, 'font-medium', up ? 'text-success' : 'text-destructive')}>
-      <Icon aria-hidden className="size-3.5" />
+      <Icon aria-hidden className="size-3.5 self-center" />
       {percent === null ? (
         t(up ? `${L}.new` : 'reports.common.down')
       ) : (
