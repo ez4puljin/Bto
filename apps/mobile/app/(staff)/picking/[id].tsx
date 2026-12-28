@@ -237,7 +237,7 @@ export default function PickingPartScreen() {
   const voiceLoop = useVoiceLoop({
     screen: () => ({
       mode: 'LINES',
-      lines: voiceLines(lines, counts),
+      lines: voiceLines(lines, counts, current),
       currentLineId: current,
       awaitingConfirm: awaiting !== null,
     }),

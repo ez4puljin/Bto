@@ -70,7 +70,8 @@ export function programApplyType(program: {
 }
 
 export const MAX_DISCOUNT_STEPS = 20;
-export const MAX_QUOTE_LINES = 300;
+/** As many as one order holds (`ORDER_LIMITS.maxLines`): a cart is quoted whole. */
+export const MAX_QUOTE_LINES = 3_000;
 /** NUMERIC(14,3) thresholds, NUMERIC(14,2) prices and amounts. */
 const MAX_THRESHOLD = new Decimal('99999999999.999');
 const MAX_MONEY = new Decimal('999999999999');

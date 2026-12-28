@@ -214,6 +214,33 @@ describe('the staff app session (ADR-0061 #4)', () => {
     expect(timeoutFor('/api/v1/auth/me', 20)).toBe(20);
   });
 
+  it('waits longer for a bigger order, never past the long limit', () => {
+    const orders = '/api/v1/sales-rep/orders';
+    expect(timeoutFor(orders, REQUEST_TIMEOUT_MS, 400)).toBe(REQUEST_TIMEOUT_MS + 400);
+    expect(timeoutFor(orders, REQUEST_TIMEOUT_MS, 25_000)).toBe(35_000);
+    expect(timeoutFor(orders, REQUEST_TIMEOUT_MS, 900_000)).toBe(SLOW_REQUEST_TIMEOUT_MS);
+  });
+
+  it('gives a big body its time on the wire and still sends it whole', async () => {
+    const first = setup();
+    await first.session.login('rep', 'secret');
+    const note = 'x'.repeat(400);
+    let got = '';
+    const slow = new StaffSession({
+      server: SERVER,
+      store: first.store,
+      fetch: async (request) => {
+        got = await request.text();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return new Response('{}', { headers: { 'content-type': 'application/json' } });
+      },
+      randomUUID,
+      timeoutMs: 20,
+    });
+    await slow.client.POST('/api/v1/auth/mobile/login', { body: { note } as never });
+    expect(JSON.parse(got)).toEqual({ note });
+  });
+
   it('ignores a session stored for another server', async () => {
     const { store, server } = setup();
     store.value = { server: 'http://10.0.0.1:3300', userId: 7, refreshToken: 'rt-1' };

@@ -11,6 +11,7 @@ import {
 import { useCallback } from 'react';
 import { canonical } from '../cart/send';
 import { ubDate } from '../dates/dates';
+import { chunksOf } from '../images/thumbs';
 import { estimateQuote, type MaybeEstimated } from '../offline/estimate';
 import {
   keptCategoryPage,
@@ -171,10 +172,14 @@ export function useProductCount(query: ShopQuery, enabled: boolean) {
   });
 }
 
+/** The products the server gives by id in one answer (`/sales-rep/products/batch`). */
+export const PRODUCT_BATCH = 200;
+
 /**
  * Products by id, as the shop would list them (a product page, the cart, a notice); with
  * `priceBefore`, each base price on that day too (a price-drop notice's old price). `seed` shows
- * what the shop's lists already hold until the server answers.
+ * what the shop's lists already hold until the server answers. A cart may hold more than one answer
+ * gives, so they are asked in parts.
  */
 export function useProductsOf(
   ids: readonly number[],
@@ -191,13 +196,22 @@ export function useProductsOf(
     queryFn: async () =>
       kept
         ? fromKept(store, (data) => keptProductsOf(data, ids))
-        : unwrap(
-            await session.client.GET('/api/v1/sales-rep/products/batch', {
-              params: {
-                query: { productIds: ids.join(','), ...(priceBefore ? { priceBefore } : {}) },
-              },
-            }),
-          ),
+        : (
+            await Promise.all(
+              chunksOf(ids, PRODUCT_BATCH).map(async (batch) =>
+                unwrap(
+                  await session.client.GET('/api/v1/sales-rep/products/batch', {
+                    params: {
+                      query: {
+                        productIds: batch.join(','),
+                        ...(priceBefore ? { priceBefore } : {}),
+                      },
+                    },
+                  }),
+                ),
+              ),
+            )
+          ).flat(),
     enabled: ids.length > 0,
     ...(seed && seed.length > 0 ? { placeholderData: [...seed] } : {}),
   });

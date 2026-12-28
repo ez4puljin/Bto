@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import { OTHER_COMPANY_ACCOUNT_CODES } from '@tugeel/shared/finance';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { inArray, or } from 'drizzle-orm';
@@ -36,6 +37,12 @@ import { FinBooks, VOUCHER_COUNTERPARTY, VOUCHER_MEMO } from './fin-books';
 /** The two ledger reports (ADR-0133): receivables and payables by party, and cash and bank. */
 export const LEDGER_REPORT_KINDS = ['PARTY', 'MONEY'] as const;
 export type LedgerReportKind = (typeof LEDGER_REPORT_KINDS)[number];
+
+/** A line without another company's accounts among its counter accounts (`D:` or `C:` + code). */
+const ownCounters = (row: FinLedgerLine): FinLedgerLine => ({
+  ...row,
+  counters: row.counters.filter((side) => !OTHER_COMPANY_ACCOUNT_CODES.includes(side.slice(2))),
+});
 
 /** The accounts each report shows unless the caller picks accounts or groups. */
 const KIND_CONTROLS: Record<LedgerReportKind, readonly FinLedgerControl[]> = {
@@ -182,10 +189,12 @@ export class LedgerReportsService implements OnModuleInit {
     }
   }
 
+  /** The accounts to pick from; another company's is not offered (ADR-0423). */
   async accounts(ctx: AuthContext): Promise<FinLedgerAccountOption[]> {
-    return this.reports.ledgerAccounts(this.books.user(ctx), {
+    const accounts = await this.reports.ledgerAccounts(this.books.user(ctx), {
       company: await this.books.company(),
     });
+    return accounts.filter((account) => !OTHER_COMPANY_ACCOUNT_CODES.includes(account.code));
   }
 
   async report(ctx: AuthContext, query: LedgerReportQuery): Promise<LedgerReport> {
@@ -269,7 +278,7 @@ export class LedgerReportsService implements OnModuleInit {
         ? { partyIds: [pair.supplierParty, pair.customerParty] }
         : { partyId: query.partyId === 'none' ? null : query.partyId }),
     });
-    const rows = byDocument(found.rows);
+    const rows = byDocument(query.kind === 'PARTY' ? found.rows.map(ownCounters) : found.rows);
     const parties = await this.partiesOf(rows.flatMap((row) => (row.partyId ? [row] : [])));
     const orderNumbers = await this.orderNumbersOf(rows);
     const memoLabels = await this.memoLabelsOf(rows);
@@ -676,6 +685,7 @@ export class LedgerReportsService implements OnModuleInit {
       to: query.to,
       accountIds: query.accountIds,
       groupCodes: query.groupCodes,
+      ...(query.kind === 'PARTY' ? { exceptCodes: OTHER_COMPANY_ACCOUNT_CODES } : {}),
       controls: picked && query.kind === 'PARTY' ? undefined : KIND_CONTROLS[query.kind],
       partyIds,
       description: query.description,

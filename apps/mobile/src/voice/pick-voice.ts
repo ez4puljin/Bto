@@ -23,9 +23,27 @@ export function countOf(line: Line & { qtyPickedBefore?: string | null }, counts
   return counts[line.id] ?? line.qtyPicked ?? line.qtyPickedBefore ?? null;
 }
 
+/** The lines a spoken command takes at once (`SalesVoiceUnderstandDto.lines` on the server). */
+export const VOICE_LINES = 300;
+
+/** Of a longer part, the lines around the one being picked, so the voice still knows it. */
+function near(lines: readonly Line[], currentId: number | null): readonly Line[] {
+  if (lines.length <= VOICE_LINES) return lines;
+  const at = Math.max(
+    0,
+    lines.findIndex((line) => line.id === currentId),
+  );
+  const from = Math.max(0, Math.min(at - VOICE_LINES / 2, lines.length - VOICE_LINES));
+  return lines.slice(from, from + VOICE_LINES);
+}
+
 /** The lines as the model reads them: name, ordered, the units a number may be in, the count. */
-export function voiceLines(lines: readonly Line[], counts: Counts): VoiceLineOption[] {
-  return lines.map((line) => ({
+export function voiceLines(
+  lines: readonly Line[],
+  counts: Counts,
+  currentId: number | null = null,
+): VoiceLineOption[] {
+  return near(lines, currentId).map((line) => ({
     id: line.id,
     name: line.productName.slice(0, 250),
     ordered: `${formatQty(line.qtyBase)} ${line.baseUnitName}`.slice(0, 80),
