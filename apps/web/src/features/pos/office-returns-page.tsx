@@ -635,6 +635,7 @@ function RecentReturns() {
           <TableHeader>
             <TableRow>
               <TableHead>{t('pos.officeReturns.fields.returnNumber')}</TableHead>
+              <TableHead>{t('pos.officeReturns.receipt.title')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.createdAt')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.number')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.mode')}</TableHead>
@@ -642,7 +643,6 @@ function RecentReturns() {
               <TableHead className="text-right">{t('pos.officeReturns.sums.given')}</TableHead>
               <TableHead className="text-right">{t('pos.officeReturns.fields.money')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.document')}</TableHead>
-              <TableHead>{t('pos.officeReturns.receipt.title')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.createdBy')}</TableHead>
             </TableRow>
           </TableHeader>
@@ -653,6 +653,9 @@ function RecentReturns() {
               return (
                 <TableRow key={row.id}>
                   <TableCell className="font-mono font-medium">{row.number}</TableCell>
+                  <TableCell>
+                    {row.receipt ? <ReceiptCell row={row} receipt={row.receipt} /> : null}
+                  </TableCell>
                   <TableCell className="font-mono">
                     {formatUbDateTime(Date.parse(row.createdAt))}
                   </TableCell>
@@ -678,9 +681,6 @@ function RecentReturns() {
                   </TableCell>
                   <TableCell className="font-mono">
                     {[row.creditNoteNumber, row.paymentNumber].filter(Boolean).join(' · ')}
-                  </TableCell>
-                  <TableCell>
-                    {row.receipt ? <ReceiptCell row={row} receipt={row.receipt} /> : null}
                   </TableCell>
                   <TableCell>{row.createdByName ?? ''}</TableCell>
                 </TableRow>
