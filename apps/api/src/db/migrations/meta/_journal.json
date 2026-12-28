@@ -1737,6 +1737,20 @@
       "when": 1798444258636,
       "tag": "0262_load_unchosen",
       "breakpoints": true
+    },
+    {
+      "idx": 258,
+      "version": "7",
+      "when": 1798450000000,
+      "tag": "0263_receipt_redated",
+      "breakpoints": true
+    },
+    {
+      "idx": 259,
+      "version": "7",
+      "when": 1798450619794,
+      "tag": "0264_note_instructions",
+      "breakpoints": true
     }
   ]
 }

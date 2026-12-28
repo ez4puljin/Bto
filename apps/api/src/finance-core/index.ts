@@ -76,6 +76,7 @@ export {
   type FinReleasedItem,
   type FinSourceDocumentMatch,
 } from './posting/purge';
+export { type FinPostedAccount, FinRedate } from './posting/redate';
 export {
   type FinAccountPartyBalance,
   type FinLedgerAccountOption,

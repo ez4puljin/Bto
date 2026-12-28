@@ -319,6 +319,18 @@ function changeTexts(t: TFunction, change: IssueRevision['changes'][number], ind
       ),
     ];
   }
+  if (change.kind === 'UNIT') {
+    return [
+      item(
+        'unit',
+        t('inventory.revision.changedUnit', {
+          product,
+          before: change.qtyBefore ?? '',
+          after: change.qtyAfter ?? '',
+        }),
+      ),
+    ];
+  }
   if (change.kind === 'ADDED') {
     return [
       item(
@@ -376,6 +388,19 @@ function changeTexts(t: TFunction, change: IssueRevision['changes'][number], ind
           product,
           before: change.priceBefore === null ? t('common.none') : formatMnt(change.priceBefore),
           after: change.priceAfter === null ? t('common.none') : formatMnt(change.priceAfter),
+        }),
+      ),
+    );
+  }
+  // The amount typed instead of the price (ADR-0419): kept to the tugrik.
+  if (change.amountAfter != null && change.amountBefore !== change.amountAfter) {
+    texts.push(
+      item(
+        'amount',
+        t('inventory.revision.changedAmount', {
+          product,
+          before: change.amountBefore == null ? t('common.none') : formatMnt(change.amountBefore),
+          after: formatMnt(change.amountAfter),
         }),
       ),
     );

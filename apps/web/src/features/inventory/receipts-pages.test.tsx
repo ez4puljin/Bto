@@ -1433,7 +1433,11 @@ describe('the delivery note header', () => {
     const qty = dialog.getByLabelText(revision.qtyOf.replace('{{product}}', COLA.name));
     await user.clear(qty);
     await user.type(qty, '1');
-    await user.type(dialog.getByLabelText(revision.reason), 'Тоо буруу');
+    // Every edit says why (owner 2026-12-28): without it the save only asks.
+    await user.click(screen.getByRole('button', { name: revision.save }));
+    expect(dialog.getByText(mn.validation.required)).toBeInTheDocument();
+    expect(seen).toHaveLength(0);
+    await user.type(dialog.getByLabelText(revision.reasonLabel), 'Тоо буруу');
     await user.click(screen.getByRole('button', { name: revision.save }));
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(await seen[0]?.json()).toEqual({
@@ -1443,6 +1447,82 @@ describe('the delivery note header', () => {
     const history = within(await screen.findByRole('region', { name: revision.historyTitle }));
     expect(history.getByText(/Нярав Дорж/)).toBeInTheDocument();
     expect(history.getByText(/2 хайрцаг → 1 хайрцаг/)).toBeInTheDocument();
+  });
+  it('corrects the unit, the amount and the date of a priced receipt (ADR-0419)', async () => {
+    const revision = mn.inventory.revision;
+    const named = (text: string) => text.replace('{{product}}', COLA.name);
+    const seen: Request[] = [];
+    const priced: Detail = {
+      ...POSTED,
+      costingStatus: 'COSTED',
+      supplierDocDate: '2026-12-20',
+      lines: [
+        {
+          ...BOX_LINE,
+          enteredQty: '2',
+          qtyBase: '48',
+          factorSnapshot: '24',
+          docUnitPrice: '24000.00',
+          docAmount: '48000.00',
+          units: [
+            { id: 901, name: 'ш', factor: '1' },
+            { id: BOX_LINE.productUnitId, name: BOX_LINE.unitName, factor: '24' },
+          ],
+        },
+      ],
+    };
+    renderApp(
+      '/inventory/receipts/5',
+      signedIn(ADMIN_ME, {
+        ...editorRoutes,
+        'GET /api/v1/receipts/5': () => json(priced),
+        'POST /api/v1/receipts/5/revise': (request) => {
+          seen.push(request.clone());
+          return json(priced);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: revision.edit }));
+    const editor = within(await screen.findByRole('region', { name: revision.title }));
+    const qty = editor.getByLabelText(named(revision.qtyOf));
+    const price = editor.getByLabelText(named(revision.priceOf));
+    const amount = editor.getByLabelText(named(revision.amountOf));
+    expect(price).toHaveValue('24,000');
+    expect(amount).toHaveValue('48,000');
+    // The boxes as pieces: the same goods and money, and the other reading one tap away.
+    await user.selectOptions(editor.getByLabelText(named(revision.unitOf)), 'ш');
+    expect(qty).toHaveValue('48');
+    expect(price).toHaveValue('1,000');
+    expect(amount).toHaveValue('48,000');
+    await user.click(
+      editor.getByRole('button', { name: revision.unitAsNumber.replace('{{qty}}', '2 ш') }),
+    );
+    expect(qty).toHaveValue('2');
+    expect(price).toHaveValue('24,000');
+    // The whole amount typed: the price per piece and the foot follow.
+    await user.clear(qty);
+    await user.type(qty, '50');
+    await user.clear(amount);
+    await user.type(amount, '60000');
+    expect(price).toHaveValue('1,200');
+    expect(editor.getByRole('row', { name: new RegExp(revision.total) })).toHaveTextContent(
+      '60,000',
+    );
+    // The date of a priced receipt.
+    const date = editor.getByLabelText(form.date);
+    expect(date).toBeEnabled();
+    await user.clear(date);
+    await user.type(date, '2026-12-01');
+    expect(editor.getByText(revision.dateMoves)).toBeInTheDocument();
+    await user.type(editor.getByLabelText(revision.reasonLabel), 'Нэгж буруу');
+    await user.click(screen.getByRole('button', { name: revision.save }));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(await seen[0]?.json()).toEqual({
+      reason: 'Нэгж буруу',
+      supplierDocDate: '2026-12-01',
+      lines: [{ lineId: BOX_LINE.id, productUnitId: 901, enteredQty: '50', amount: '60000' }],
+    });
   });
   it('deletes a posted receipt by taking every line out, with a reason (ADR-0362)', async () => {
     const revision = mn.inventory.revision;
@@ -1474,7 +1554,7 @@ describe('the delivery note header', () => {
     // No reason, no deleting.
     const cancel = screen.getByRole('button', { name: revision.cancelSave });
     expect(cancel).toBeDisabled();
-    await user.type(dialog.getByLabelText(revision.reason), 'Давхар орсон');
+    await user.type(dialog.getByLabelText(revision.reasonLabel), 'Давхар орсон');
     await user.click(cancel);
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(await seen[0]?.json()).toEqual({ reason: 'Давхар орсон' });

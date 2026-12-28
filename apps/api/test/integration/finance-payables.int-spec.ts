@@ -855,6 +855,34 @@ describe('finance payables', () => {
     expect(await items(shop)).toEqual([
       expect.objectContaining({ side: 'DEBIT', kind: 'RECOST', openAmount: '500.00' }),
     ]);
+    // The paid receipt's date is corrected (ADR-0419): the bill and its re-costing move, the
+    // payment, its pairing and what is owed stay.
+    const yesterday = addDays(today, -1);
+    await http()
+      .post(`/api/v1/receipts/${posted.id}/revise`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        reason: 'Огноо буруу',
+        supplierDocDate: yesterday,
+        lines: [
+          {
+            lineId: posted.lines[0]?.id,
+            productUnitId: unitOf(water, 'PCS').id,
+            enteredQty: '4',
+          },
+        ],
+      })
+      .expect(200);
+    expect(
+      (await entriesOf(posted.id))
+        .filter((entry) => entry.docType === 'GOODS_RECEIPT' || entry.docType === 'RECEIPT_RECOST')
+        .map((entry) => entry.date),
+    ).toEqual([yesterday, yesterday]);
+    expect(await balance(shop)).toMatchObject({ balance: '-500.00' });
+    expect(await items(shop)).toEqual([
+      expect.objectContaining({ side: 'DEBIT', kind: 'RECOST', openAmount: '500.00' }),
+    ]);
   });
 
   it('books nothing for a receipt of free goods only, and only the bill for a cash receipt', async () => {

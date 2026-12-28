@@ -581,7 +581,10 @@ describe('AI views (ADR-0045)', () => {
       .post(`/api/v1/receipts/${id}/revise`)
       .set(bearer(admin))
       .set(idempotency())
-      .send({ lines: [{ lineId: lines[0]?.id, productUnitId: cans, enteredQty: '6' }] })
+      .send({
+        reason: 'Тоо буруу',
+        lines: [{ lineId: lines[0]?.id, productUnitId: cans, enteredQty: '6' }],
+      })
       .expect(200);
 
     const standing = await rowsOf('receipt_lines', 'receipt_id = $1', [id]);

@@ -256,6 +256,16 @@ export interface PurchaseBooks {
   /** An edit of a posted receipt (ADR-0336): its stock gap, when not zero. */
   receiptRevisedInTx(tx: Tx, actor: Actor, facts: ReceiptRevisionBookFacts): Promise<void>;
   /**
+   * A costed receipt whose date was corrected (ADR-0419): its documents in the books move to `date`
+   * (their entries to `bookDate` when the accounts of that day are others), nothing reversed.
+   * Refused (RECEIPT_DATE_PERIOD_CLOSED) while they lie in a closed month.
+   */
+  receiptRedatedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: { receiptId: number; date: string; bookDate: string },
+  ): Promise<void>;
+  /**
    * A deleted receipt (ADR-0362): its bill, re-costings and stock entries leave the books with
    * their open items, and come back as a copy for the archive. Refused (RECEIPT_PAID, RECEIPT_PERIOD_CLOSED) while one is settled or closed.
    */

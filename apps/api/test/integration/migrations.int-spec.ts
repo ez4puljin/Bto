@@ -51,6 +51,8 @@ describe('database bootstrap (ADR-0024)', () => {
       'journal_entry_balanced',
       'open_item_guard',
       'purge_documents',
+      // ADR-0419: a priced receipt's documents move to its corrected date.
+      'redate_documents',
     ]);
   });
 
