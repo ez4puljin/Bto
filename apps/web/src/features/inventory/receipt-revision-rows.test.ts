@@ -53,7 +53,10 @@ describe('a posted receipt’s line in another unit (ADR-0419)', () => {
   });
 
   it('keeps the amount when only the unit was wrong', () => {
-    const wrong = withUnit(row({ enteredQty: '3960', docUnitPrice: '100', docAmount: '396000' }), 1);
+    const wrong = withUnit(
+      row({ enteredQty: '3960', docUnitPrice: '100', docAmount: '396000' }),
+      1,
+    );
     const number = withQty(wrong, '3960');
     expect(unitChangeOf(number)).toMatchObject({ sameGoods: false, sourceBase: '118800' });
     expect(figuresOf(number)).toEqual({ price: '100', amount: '396000' });
