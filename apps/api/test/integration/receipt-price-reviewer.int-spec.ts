@@ -100,6 +100,7 @@ describe('who reviewed a receipt’s prices', () => {
       .set(bearer(admin))
       .set(idempotency())
       .send({
+        reason: 'Тоо буруу',
         lines: [
           {
             lineId: line?.id,

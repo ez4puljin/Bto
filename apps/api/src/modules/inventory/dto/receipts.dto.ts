@@ -45,6 +45,13 @@ export class ReceiptLineBoxDto {
   @ApiProperty({ example: 'ш' }) baseUnitName: string;
 }
 
+@ApiSchema({ name: 'ReceiptLineUnit' })
+export class ReceiptLineUnitDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ example: 'ш' }) name: string;
+  @ApiProperty({ example: '1', description: 'Base units in one' }) factor: string;
+}
+
 @ApiSchema({ name: 'ReceiptLine' })
 export class ReceiptLineDto {
   @ApiProperty() id: number;
@@ -71,6 +78,11 @@ export class ReceiptLineDto {
     description: 'The product’s current box unit, to show the line in boxes; null when it has none',
   })
   box?: ReceiptLineBoxDto | null;
+  @ApiPropertyOptional({
+    type: () => [ReceiptLineUnitDto],
+    description: 'The product’s current units, base first: what an edit may write the line in',
+  })
+  units?: ReceiptLineUnitDto[];
   @ApiProperty({ example: '2' }) enteredQty: string;
   @ApiProperty({ example: '24' }) factorSnapshot: string;
   @ApiProperty({ example: '48', description: 'Base units' }) qtyBase: string;
@@ -765,11 +777,19 @@ export class ReviseReceiptLineDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    description: 'The note’s price per entered unit, VAT included (cost holders); absent keeps it',
+    description:
+      'The note’s price per entered unit, VAT included (cost holders); absent keeps it. In another unit absent keeps the line’s amount when the goods or the typed number stay, else its price per base unit',
   })
   @IsOptional()
   @Matches(MONEY)
   unitPrice?: string | null;
+  @ApiPropertyOptional({
+    description:
+      'The line’s whole amount, VAT included, instead of a price (cost holders); its price per unit follows it',
+  })
+  @IsOptional()
+  @Matches(MONEY)
+  amount?: string;
   @ApiPropertyOptional({ description: 'Free goods (бонус); absent keeps the line’s' })
   @IsOptional()
   @IsBoolean()
@@ -811,11 +831,13 @@ export class ReviseReceiptDto {
   @ValidateNested({ each: true })
   @Type(() => ReviseReceiptLineDto)
   lines: ReviseReceiptLineDto[];
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'Why it was edited' })
-  @IsOptional()
+  /** Always asked for (owner 2026-12-28 «засварын шалтгаан заавал бичдэг болгох»). */
+  @ApiProperty({ type: String, maxLength: 500, description: 'Why it was edited' })
+  @Transform(trimmed)
   @IsString()
+  @MinLength(1)
   @MaxLength(500)
-  reason?: string | null;
+  reason: string;
   /** The receipt's «Гүйлгээний утга»; left out keeps it, null or '' clears it. */
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
   @IsOptional()
@@ -823,7 +845,7 @@ export class ReviseReceiptDto {
   @IsString()
   @MaxLength(500)
   note?: string | null;
-  /** The delivery note's date; left out keeps it, only before the prices (owner 2026-12-18). */
+  /** The delivery note's date; left out keeps it. A priced receipt's bill moves with it (ADR-0419). */
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
   @IsOptional()
   @Matches(ISO_DATE)

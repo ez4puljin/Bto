@@ -113,7 +113,10 @@ describe('the repair of receipts edited before ADR-0363', () => {
         .post(`/api/v1/receipts/${doc.id}/revise`)
         .set(bearer(admin))
         .set(idempotency())
-        .send({ lines: [{ lineId: doc.lines[0]?.id, productUnitId: pcs(item), enteredQty: qty }] })
+        .send({
+          reason: 'Тоо буруу',
+          lines: [{ lineId: doc.lines[0]?.id, productUnitId: pcs(item), enteredQty: qty }],
+        })
         .expect(200)
     ).body as ReceiptJson;
     if (price !== null) {

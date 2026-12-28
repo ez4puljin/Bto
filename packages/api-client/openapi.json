@@ -82511,6 +82511,7 @@
               "ADDED",
               "REMOVED",
               "CHANGED",
+              "UNIT",
               "NOTE",
               "DOC_DATE"
             ],
@@ -82549,6 +82550,15 @@
             "description": "A supplier return’s price"
           },
           "priceAfter": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "A receipt line’s whole amount before the edit that typed it (cost holders)"
+          },
+          "amountAfter": {
             "type": "string",
             "nullable": true
           },
@@ -84517,6 +84527,28 @@
           "baseUnitName"
         ]
       },
+      "ReceiptLineUnit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "example": "ш"
+          },
+          "factor": {
+            "type": "string",
+            "example": "1",
+            "description": "Base units in one"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "factor"
+        ]
+      },
       "ReceiptLine": {
         "type": "object",
         "properties": {
@@ -84557,6 +84589,13 @@
                 "$ref": "#/components/schemas/ReceiptLineBox"
               }
             ]
+          },
+          "units": {
+            "description": "The product’s current units, base first: what an edit may write the line in",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineUnit"
+            }
           },
           "enteredQty": {
             "type": "string",
@@ -85289,7 +85328,11 @@
           "unitPrice": {
             "type": "string",
             "nullable": true,
-            "description": "The note’s price per entered unit, VAT included (cost holders); absent keeps it"
+            "description": "The note’s price per entered unit, VAT included (cost holders); absent keeps it. In another unit absent keeps the line’s amount when the goods or the typed number stay, else its price per base unit"
+          },
+          "amount": {
+            "type": "string",
+            "description": "The line’s whole amount, VAT included, instead of a price (cost holders); its price per unit follows it"
           },
           "freeGoods": {
             "type": "boolean",
@@ -85319,9 +85362,9 @@
           },
           "reason": {
             "type": "string",
-            "nullable": true,
-            "maxLength": 500,
-            "description": "Why it was edited"
+            "description": "Why it was edited",
+            "minLength": 1,
+            "maxLength": 500
           },
           "note": {
             "type": "string",
@@ -85332,12 +85375,13 @@
           "supplierDocDate": {
             "type": "string",
             "nullable": true,
-            "description": "The delivery note's date; left out keeps it, only before the prices (owner 2026-12-18).",
+            "description": "The delivery note's date; left out keeps it. A priced receipt's bill moves with it (ADR-0419).",
             "format": "date"
           }
         },
         "required": [
-          "lines"
+          "lines",
+          "reason"
         ]
       },
       "ReceiptDeleteRequest": {
@@ -160320,6 +160364,7 @@
           "RECEIPT_GOODS_USED",
           "RECEIPT_PAID",
           "RECEIPT_PERIOD_CLOSED",
+          "RECEIPT_DATE_PERIOD_CLOSED",
           "POS_SALE_DELETE_RETURN",
           "POS_SALE_DELETE_RETURNED",
           "POS_SALE_DELETE_CREDIT",

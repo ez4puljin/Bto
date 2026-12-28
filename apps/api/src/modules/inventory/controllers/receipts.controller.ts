@@ -269,7 +269,10 @@ export class ReceiptsController {
   ): Promise<ReceiptDetailDto> {
     if (
       !ctx.permissions.has(COSTS) &&
-      body.lines.some((line) => line.unitPrice !== undefined || line.freeGoods !== undefined)
+      body.lines.some(
+        (line) =>
+          line.unitPrice !== undefined || line.amount !== undefined || line.freeGoods !== undefined,
+      )
     ) {
       throw new AppError('FORBIDDEN', 'prices are typed by cost holders', {
         permission: COSTS,
@@ -284,10 +287,11 @@ export class ReceiptsController {
           ...(line.unitPrice === undefined
             ? {}
             : { unitPrice: line.unitPrice === null ? null : new Decimal(line.unitPrice) }),
+          ...(line.amount === undefined ? {} : { amount: new Decimal(line.amount) }),
           ...(line.freeGoods === undefined ? {} : { freeGoods: line.freeGoods }),
           ...(line.warehouseId === undefined ? {} : { warehouseId: line.warehouseId }),
         })),
-        reason: body.reason ?? null,
+        reason: body.reason,
         ...(body.note === undefined ? {} : { note: body.note }),
         ...(body.supplierDocDate === undefined ? {} : { supplierDocDate: body.supplierDocDate }),
       }),

@@ -216,6 +216,8 @@ export interface ReceiptLine {
   pieceUnitId?: number;
   /** The product's current box unit (BOX), to show the line's quantity in boxes; null when none. */
   box?: { factor: Decimal; baseUnitName: string } | null;
+  /** The product's current units, base first: what an edit may write the line in (ADR-0419). */
+  units: { id: number; name: string; factor: Decimal }[];
   /** The line unit's primary barcode (else its oldest); null when it has none. */
   barcode: string | null;
   enteredQty: Decimal;
@@ -343,6 +345,8 @@ export interface ReceiptRevisionLineInput {
   enteredQty: Decimal;
   /** The delivery note's price per entered unit, VAT included; undefined keeps the line's. */
   unitPrice?: Decimal | null;
+  /** The line's whole amount instead of its price (ADR-0419): kept to the tugrik. */
+  amount?: Decimal;
   /** Free goods (бонус); undefined keeps the line's. */
   freeGoods?: boolean;
   /**
@@ -1851,6 +1855,11 @@ export class ReceiptsService implements OnModuleInit {
    * lines were worth less what their goods took out between the stock and the cost of goods, and a
    * costed receipt is costed again at once (the delivery note's total follows its new payable), on
    * the receipt's own date. One `goods_receipt_revisions` row says who changed what.
+   *
+   * ADR-0419 (owner 2026-12-28 «хайрцаг нэгжээр авсан орлогыг нэгжийг ширхэг болгож засах», «ямар ч
+   * өртөг баталсан орлогоны огноо засах»): a line written in another unit for the same goods and
+   * amount changes on its own row, so no stock and no books move; and a priced receipt's date
+   * changes too, its documents in the books moving to the new day.
    */
   revise(
     ctx: AuthContext,
@@ -1860,7 +1869,7 @@ export class ReceiptsService implements OnModuleInit {
       reason?: string | null;
       /** The new «Гүйлгээний утга»; undefined keeps it (owner 2026-12-14). */
       note?: string | null;
-      /** The delivery note's date; undefined keeps it, only before the prices (owner 2026-12-18). */
+      /** The delivery note's date; undefined keeps it (owner 2026-12-18, priced too 2026-12-28). */
       supplierDocDate?: string | null;
     },
   ): Promise<ReceiptDetail> {
@@ -1907,17 +1916,69 @@ export class ReceiptsService implements OnModuleInit {
           throw invalid('enteredQty', 'min', 'more than zero');
         }
         if (line.unitPrice != null) assertMoney('unitPrice', line.unitPrice);
+        if (line.amount !== undefined) {
+          assertMoney('amount', line.amount);
+          if (line.unitPrice != null) throw invalid('amount', 'oneOf', 'a price or an amount');
+          if (line.enteredQty.isZero()) throw invalid('amount', 'qty', 'no goods, no amount');
+        }
         if (source) kept.add(source.id);
         wanted.push({ source, input: line });
       }
+      const freeGoodsOf = (entry: (typeof wanted)[number]) =>
+        entry.input.freeGoods ?? (entry.source ? freeOf(entry.source) : false);
+      /** The lines asked for in another unit, with what the count comes to in it (ADR-0419). */
+      const inOtherUnit = new Map<
+        (typeof wanted)[number],
+        Awaited<ReturnType<ReceiptsService['convert']>>
+      >();
+      for (const entry of wanted) {
+        if (!entry.source || entry.source.productUnitId === entry.input.productUnitId) continue;
+        const converted = await this.convert(entry.input.productUnitId, entry.input.enteredQty, tx);
+        if (converted.productId !== entry.source.productId) {
+          throw invalid('productUnitId', 'product', 'a line keeps its product');
+        }
+        inOtherUnit.set(entry, converted);
+      }
+      /** A line's whole amount as it stands: its costing's, else the typed one; null for a bonus. */
+      const amountOf = (line: LineRow): Decimal | null => {
+        if (freeOf(line)) return null;
+        const valuation = latest.get(line.id);
+        return valuation ? (valuation.docAmount ?? valuation.amount) : line.docAmount;
+      };
+      /**
+       * A line's whole amount when the price per unit only follows it: the one typed, or, in
+       * another unit with no price typed, the line's own for the same goods (20 boxes are 600
+       * pieces) and for the same number whose unit alone was wrong (3,960 pieces typed as 3,960
+       * boxes). Null: the price decides.
+       */
+      const wholeAmountOf = (entry: (typeof wanted)[number]): Decimal | null => {
+        if (freeGoodsOf(entry)) return null;
+        if (entry.input.amount !== undefined) return entry.input.amount;
+        const converted = inOtherUnit.get(entry);
+        if (!converted || !entry.source) return null;
+        if (entry.input.unitPrice !== undefined || converted.qtyBase.isZero()) return null;
+        return converted.qtyBase.eq(entry.source.qtyBase) ||
+          entry.input.enteredQty.eq(entry.source.enteredQty)
+          ? amountOf(entry.source)
+          : null;
+      };
       const priceOf = (entry: (typeof wanted)[number]): Decimal | null => {
         if (entry.input.unitPrice !== undefined) {
           return entry.input.unitPrice?.toDecimalPlaces(2) ?? null;
         }
-        return entry.source ? unitPriceOf(entry.source) : null;
+        const whole = wholeAmountOf(entry);
+        if (whole) return whole.dividedBy(entry.input.enteredQty).toDecimalPlaces(2);
+        if (!entry.source) return null;
+        const price = unitPriceOf(entry.source);
+        const converted = inOtherUnit.get(entry);
+        // Another count in another unit: the price per base unit stays.
+        return converted && price
+          ? price
+              .times(converted.factorSnapshot)
+              .dividedBy(entry.source.factorSnapshot)
+              .toDecimalPlaces(2)
+          : price;
       };
-      const freeGoodsOf = (entry: (typeof wanted)[number]) =>
-        entry.input.freeGoods ?? (entry.source ? freeOf(entry.source) : false);
       /** Where a kept line's goods are to lie: the warehouse asked for, else its own. */
       const warehouseOf = (entry: (typeof wanted)[number]) =>
         entry.input.warehouseId ?? entry.source?.warehouseId;
@@ -1929,8 +1990,26 @@ export class ReceiptsService implements OnModuleInit {
         entry.source.productUnitId === entry.input.productUnitId &&
         entry.source.enteredQty.equals(entry.input.enteredQty) &&
         freeGoodsOf(entry) === freeOf(entry.source) &&
+        (entry.input.amount === undefined ||
+          sameMoney(entry.input.amount, amountOf(entry.source))) &&
         (priceOf(entry)?.toFixed(2) ?? null) === (unitPriceOf(entry.source)?.toFixed(2) ?? null);
-      const same = (entry: (typeof wanted)[number]) => sameContent(entry) && !moved(entry);
+      /**
+       * The same goods at the same amount, written in another unit in the same place (ADR-0419):
+       * the line's own row takes the unit; no stock, cost or debt moves.
+       */
+      const rewritten = (entry: (typeof wanted)[number]) => {
+        const converted = inOtherUnit.get(entry);
+        if (!converted || !entry.source || moved(entry)) return false;
+        if (converted.qtyBase.isZero() || !converted.qtyBase.eq(entry.source.qtyBase)) return false;
+        const free = freeGoodsOf(entry);
+        if (free !== freeOf(entry.source)) return false;
+        const { unitPrice, amount, enteredQty } = entry.input;
+        if (free || (unitPrice === undefined && amount === undefined)) return true;
+        const typed = amount ?? (unitPrice == null ? null : lineAmountOf(unitPrice, enteredQty));
+        return sameMoney(typed, amountOf(entry.source));
+      };
+      const same = (entry: (typeof wanted)[number]) =>
+        (sameContent(entry) && !moved(entry)) || rewritten(entry);
       /** Only the place changes (owner 2026-12-25): every amount and mark stays to the mongo. */
       const moveOnly = (entry: (typeof wanted)[number]) => sameContent(entry) && moved(entry);
       const removed = live.filter((line) => !kept.has(line.id));
@@ -1956,7 +2035,7 @@ export class ReceiptsService implements OnModuleInit {
               noteAfter,
             };
       // The delivery note's date (owner 2026-12-18): a mistyped date kept «Үнэ батлах» from
-      // booking. Changed only before the prices are confirmed, when nothing is booked by it yet.
+      // booking. Once the prices are confirmed the bill moves with it (ADR-0419).
       const docDateAfter =
         input.supplierDocDate === undefined ? header.supplierDocDate : input.supplierDocDate;
       const docDateChange: IssueRevisionChange | null =
@@ -1976,19 +2055,42 @@ export class ReceiptsService implements OnModuleInit {
               noteBefore: header.supplierDocDate,
               noteAfter: docDateAfter,
             };
-      if (docDateChange !== null && costed) {
-        throw invalid('supplierDocDate', 'costed', 'the prices are confirmed: the date is booked');
+      if (docDateChange !== null && costed && docDateAfter !== null) {
+        if (docDateAfter > businessDate()) {
+          throw invalid('supplierDocDate', 'future', 'the books take no date after today');
+        }
       }
-      // The supplier's VAT status is read on the note's date: a new date reads it again.
-      const vatRatePct =
-        docDateChange === null
-          ? header.vatRatePct
-          : await this.vatRateOf(tx, header.supplierId, docDateAfter);
+      // The supplier's VAT status is read on the note's date: a new date reads it again. A priced
+      // receipt keeps the rate it was priced at unless the company's own differs between the dates.
+      let vatRatePct = header.vatRatePct;
+      if (docDateChange !== null) {
+        const rate = await this.vatRateOf(tx, header.supplierId, docDateAfter);
+        if (
+          !costed ||
+          !rate.eq(await this.vatRateOf(tx, header.supplierId, header.supplierDocDate))
+        ) {
+          vatRatePct = rate;
+        }
+      }
+      const recostForVat = costed && !vatRatePct.eq(header.vatRatePct);
+      const receivedOn = header.effectiveDate ?? businessDate();
+      /** The books of a priced receipt follow its new date. */
+      const redateBooks = async () => {
+        if (docDateChange === null || !costed) return;
+        await this.purchases.receiptRedatedInTx(tx, ctx, {
+          receiptId: id,
+          date: docDateAfter ?? receivedOn,
+          bookDate: receivedOn,
+        });
+      };
       const headerChanges = [noteChange, docDateChange].filter(
         (change): change is IssueRevisionChange => change !== null,
       );
-      if (removed.length === 0 && changed.length === 0) {
-        if (headerChanges.length === 0) return this.get(id, tx);
+      const rewrites = wanted.filter(rewritten);
+      const unitChanges: IssueRevisionChange[] = [];
+      if (removed.length === 0 && changed.length === 0 && !recostForVat) {
+        if (headerChanges.length === 0 && rewrites.length === 0) return this.get(id, tx);
+        unitChanges.push(...(await this.rewriteUnitsInTx(tx, rewrites, inOtherUnit, amountOf)));
         await tx
           .update(goodsReceipts)
           .set({
@@ -1998,13 +2100,27 @@ export class ReceiptsService implements OnModuleInit {
             updatedAt: new Date(),
           })
           .where(eq(goodsReceipts.id, id));
-        const revision = await this.saveRevision(tx, ctx, id, headerChanges, input.reason);
+        await redateBooks();
+        const revision = await this.saveRevision(
+          tx,
+          ctx,
+          id,
+          [...unitChanges, ...headerChanges],
+          input.reason,
+        );
         await this.audit.record(tx, ctx, {
           action: 'REVISE',
           entity: 'goods_receipts',
           entityId: id,
           before: { note: header.note, supplierDocDate: header.supplierDocDate },
-          after: { revision, note: noteAfter, supplierDocDate: docDateAfter },
+          after: {
+            revision,
+            note: noteAfter,
+            supplierDocDate: docDateAfter,
+            ...(unitChanges.length > 0
+              ? { units: unitChanges.map((change) => `${change.qtyBefore} = ${change.qtyAfter}`) }
+              : {}),
+          },
         });
         return this.get(id, tx);
       }
@@ -2083,6 +2199,7 @@ export class ReceiptsService implements OnModuleInit {
 
       const now = new Date();
       const by = actorUserId(ctx);
+      changes.push(...(await this.rewriteUnitsInTx(tx, rewrites, inOtherUnit, amountOf)));
       if (replaced.length > 0) {
         await tx
           .update(goodsReceiptLines)
@@ -2107,18 +2224,31 @@ export class ReceiptsService implements OnModuleInit {
         const price = priceOf(entry);
         const free = freeGoodsOf(entry);
         const qty = entry.input.enteredQty;
+        const whole = wholeAmountOf(entry);
+        /** The price per unit, unless it is only the rounded share of a whole amount. */
+        const exactPrice =
+          price !== null && (whole === null || lineAmountOf(price, qty).eq(whole)) ? price : null;
         let lineId: number;
         if (entry.source) {
           const source = entry.source;
           const converted = await this.convert(entry.input.productUnitId, qty, tx);
+          const sameAmount = sameMoney(whole, amountOf(source));
           // The supplier's price follows a corrected price or unit (ADR-0363); an edit of the
-          // count alone, and a bonus line, keep the line's own.
+          // count alone, the same goods in another unit, and a bonus line keep the line's own.
           const repriced =
             !free &&
-            (source.productUnitId !== converted.unitId ||
+            !(whole !== null && sameAmount && converted.qtyBase.eq(source.qtyBase)) &&
+            ((whole !== null && !sameAmount && qty.eq(source.enteredQty)) ||
+              source.productUnitId !== converted.unitId ||
               (price?.toFixed(2) ?? null) !== (unitPriceOf(source)?.toFixed(2) ?? null));
           const printed = repriced
-            ? referenceOf({ docUnitPrice: price }, converted.factorSnapshot, converted.qtyBase)
+            ? referenceOf(
+                exactPrice === null && whole !== null
+                  ? { docAmount: whole }
+                  : { docUnitPrice: price },
+                converted.factorSnapshot,
+                converted.qtyBase,
+              )
             : ((free ? undefined : recosted?.get(source.id)) ?? {
                 amount: source.printedUnitPrice,
                 qtyBase: source.printedPriceFactor,
@@ -2145,17 +2275,17 @@ export class ReceiptsService implements OnModuleInit {
                 ? source.docUnitPrice
                 : free || price === null
                   ? null
-                  : price,
+                  : exactPrice,
               docAmount: moveOnly(entry)
                 ? source.docAmount
                 : free || price === null
                   ? null
-                  : lineAmountOf(price, qty),
+                  : (whole ?? lineAmountOf(price, qty)),
               freeGoods: free,
               printedUnitPrice: printed.amount,
               printedPriceFactor: printed.qtyBase,
               salePrice: source.salePrice,
-              expectedQty: source.expectedQty,
+              expectedQty: expectedIn(source, converted.factorSnapshot),
               checkedAt: moveOnly(entry) ? source.checkedAt : now,
               note: source.note,
             })
@@ -2171,7 +2301,11 @@ export class ReceiptsService implements OnModuleInit {
             {
               productUnitId: entry.input.productUnitId,
               enteredQty: qty,
-              docUnitPrice: free ? null : price,
+              ...(free
+                ? {}
+                : exactPrice === null && whole !== null
+                  ? { docAmount: whole }
+                  : { docUnitPrice: price }),
               freeGoods: free,
             },
             storeWarehouseId,
@@ -2193,7 +2327,7 @@ export class ReceiptsService implements OnModuleInit {
               ? new Decimal(0)
               : price === null
                 ? null
-                : lineAmountOf(price, qty),
+                : (whole ?? lineAmountOf(price, qty)),
         );
         const was = entry.source ? beforeById.get(entry.source.id) : undefined;
         const [view] = await this.describeLines(tx, [row]);
@@ -2210,6 +2344,12 @@ export class ReceiptsService implements OnModuleInit {
           qtyAfter: at(view),
           priceBefore: entry.source ? (unitPriceOf(entry.source)?.toFixed(2) ?? null) : null,
           priceAfter: free ? null : (price?.toFixed(2) ?? null),
+          ...(entry.input.amount !== undefined && !free
+            ? {
+                amountBefore: entry.source ? (amountOf(entry.source)?.toFixed(2) ?? null) : null,
+                amountAfter: entry.input.amount.toFixed(2),
+              }
+            : {}),
         });
       }
       const added = [...fresh.values()];
@@ -2314,6 +2454,7 @@ export class ReceiptsService implements OnModuleInit {
           updatedAt: now,
         })
         .where(eq(goodsReceipts.id, id));
+      await redateBooks();
 
       changes.push(...headerChanges);
       const reason = optionalText(input.reason) ?? null;
@@ -2334,8 +2475,17 @@ export class ReceiptsService implements OnModuleInit {
         action: 'REVISE',
         entity: 'goods_receipts',
         entityId: id,
-        before: { lines: replaced.map((line) => line.id) },
-        after: { revision, lines: added.map((line) => line.id), reason, gap: gap.toFixed(2) },
+        before: {
+          lines: replaced.map((line) => line.id),
+          ...(docDateChange ? { supplierDocDate: header.supplierDocDate } : {}),
+        },
+        after: {
+          revision,
+          lines: added.map((line) => line.id),
+          reason,
+          gap: gap.toFixed(2),
+          ...(docDateChange ? { supplierDocDate: docDateAfter } : {}),
+        },
       });
 
       if (costed) {
@@ -2435,6 +2585,67 @@ export class ReceiptsService implements OnModuleInit {
       }
       return this.get(id, tx);
     });
+  }
+
+  /**
+   * Lines of a posted receipt written in another unit for the same goods and amount (ADR-0419), each
+   * on its own row; returns what the history says. The price per unit follows when it divides the
+   * amount exactly, else the amount alone stays. The printed supplier price is kept per base unit.
+   */
+  private async rewriteUnitsInTx(
+    tx: Tx,
+    entries: readonly { source: LineRow | null; input: ReceiptRevisionLineInput }[],
+    inOtherUnit: ReadonlyMap<
+      { source: LineRow | null; input: ReceiptRevisionLineInput },
+      Awaited<ReturnType<ReceiptsService['convert']>>
+    >,
+    amountOf: (line: LineRow) => Decimal | null,
+  ): Promise<IssueRevisionChange[]> {
+    const changes: IssueRevisionChange[] = [];
+    for (const entry of entries) {
+      const { source, input } = entry;
+      const converted = inOtherUnit.get(entry);
+      if (!source || !converted) continue;
+      const qty = input.enteredQty;
+      const unitPrice =
+        source.docUnitPrice === null || source.docAmount === null
+          ? null
+          : source.docAmount.dividedBy(qty).toDecimalPlaces(2);
+      const [row] = await tx
+        .update(goodsReceiptLines)
+        .set({
+          productUnitId: converted.unitId,
+          enteredQty: qty,
+          factorSnapshot: converted.factorSnapshot,
+          docUnitPrice:
+            unitPrice !== null && sameMoney(lineAmountOf(unitPrice, qty), source.docAmount)
+              ? unitPrice
+              : null,
+          expectedQty: expectedIn(source, converted.factorSnapshot),
+          updatedAt: new Date(),
+        })
+        .where(eq(goodsReceiptLines.id, source.id))
+        .returning();
+      if (!row) throw new Error(`receipt line ${source.id} vanished`);
+      const [was] = await this.describeLines(tx, [source]);
+      const [view] = await this.describeLines(tx, [row]);
+      if (!was || !view) continue;
+      const priceIn = (count: Decimal) =>
+        amountOf(source)?.dividedBy(count).toDecimalPlaces(2).toFixed(2) ?? null;
+      changes.push({
+        kind: 'UNIT',
+        productSku: view.productSku,
+        productName: view.productName,
+        unitName: view.unitName,
+        warehouseName: view.warehouseName,
+        warehouseNameBefore: null,
+        qtyBefore: `${was.enteredQty.toFixed()} ${was.unitName}`,
+        qtyAfter: `${view.enteredQty.toFixed()} ${view.unitName}`,
+        priceBefore: priceIn(source.enteredQty),
+        priceAfter: priceIn(qty),
+      });
+    }
+    return changes;
   }
 
   /**
@@ -3679,10 +3890,8 @@ export class ReceiptsService implements OnModuleInit {
     }
     // Each product's box and base unit, to show a line in boxes (owner 2026-12-17).
     const boxOf = new Map<number, { factor: Decimal; baseUnitName: string }>();
-    for (const [productId, current] of await this.units.currentUnits(
-      [...products.keys()],
-      executor,
-    )) {
+    const unitsOf = await this.units.currentUnits([...products.keys()], executor);
+    for (const [productId, current] of unitsOf) {
       const base = current.find((unit) => unit.isBase);
       const box = current.find((unit) => unit.uomCode === 'BOX' && !unit.isBase);
       if (base && box)
@@ -3726,6 +3935,11 @@ export class ReceiptsService implements OnModuleInit {
         ? { pieceUnitId: pieceUnits.get(line.productUnitId)! }
         : {}),
       box: boxOf.get(line.productId) ?? null,
+      units: (unitsOf.get(line.productId) ?? []).map((unit) => ({
+        id: unit.unitId,
+        name: unit.uomName,
+        factor: unit.factorToBase,
+      })),
       barcode: barcodeOf.get(line.productUnitId) ?? null,
       enteredQty: line.enteredQty,
       factorSnapshot: line.factorSnapshot,
@@ -3886,6 +4100,16 @@ function assertDiscountValue(discount: ReceiptDiscountRequest, index: number): v
   if (amount !== null && (!amount.gt(0) || amount.decimalPlaces() > 2)) {
     throw invalid(`discounts[${index}].amount`, 'money', 'an amount above zero');
   }
+}
+
+/** What the purchase order expected of a line, in a unit of another factor (ADR-0419). */
+function expectedIn(line: LineRow, factorSnapshot: Decimal): Decimal | null {
+  if (line.expectedQty === null || line.factorSnapshot.eq(factorSnapshot)) return line.expectedQty;
+  const expected = line.expectedQty
+    .times(line.factorSnapshot)
+    .dividedBy(factorSnapshot)
+    .toDecimalPlaces(3);
+  return expected.gt(0) ? expected : line.expectedQty;
 }
 
 /** A confirmed zero contributes nothing to discounts or payables. Keep the original amount in
