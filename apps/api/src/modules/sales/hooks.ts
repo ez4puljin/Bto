@@ -217,6 +217,8 @@ export interface TransferPaperNotice {
   kind: 'PICK_LIST' | 'MOVEMENT';
   /** Null: where that warehouse's pick list was printed, else the lead's PC (ADR-0413). */
   target: TransferPaperTarget | null;
+  /** Asked for only when the order has no such paper of that warehouse yet (ADR-0418). */
+  once?: boolean;
 }
 
 /** Printing binds it; without it (sales alone, the worker) no paper is printed by itself. */

@@ -98,7 +98,18 @@ describe('the cart (ADR-0061 #8)', () => {
     cart = cartReducer(cart, { type: 'deliveryDate', date: '2026-10-17' });
     expect(cart.promisedAt).toBe(at);
     expect(cartReducer(cart, { type: 'deliveryDate', date: '2026-10-18' }).promisedAt).toBeNull();
-    expect(cartReducer(cart, { type: 'sent' })).toMatchObject({ urgent: false, promisedAt: null });
+    expect(cartReducer(cart, { type: 'sent' })).toMatchObject({ urgent: null, promisedAt: null });
+  });
+
+  it('does not send a hall movement until it is the main load or urgent (ADR-0418)', () => {
+    const today = '2026-10-15';
+    expect(cartIssues(EMPTY_CART, today, 5, true)).toContain('sendAs');
+    expect(cartIssues(EMPTY_CART, today, 5)).not.toContain('sendAs');
+    for (const urgent of [true, false]) {
+      const cart = cartReducer(EMPTY_CART, { type: 'urgent', urgent });
+      expect(cartIssues(cart, today, 5, true)).not.toContain('sendAs');
+      expect(orderRequestOf(cart, 5).urgent).toBe(urgent);
+    }
   });
 
   it('lists what keeps it from being sent, and builds the order body', () => {

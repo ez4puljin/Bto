@@ -29546,6 +29546,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             note: string | null;
+            /** @description Sent by an app too old to ask whether it is the main load or urgent (ADR-0418) */
+            unchosen: boolean;
             /** @description How many different products */
             products: number;
             warehouseIds: number[];
@@ -30175,7 +30177,7 @@ export interface components {
             lines: components["schemas"]["SalesOrderLineRequest"][];
             /** @description The stage chosen in the app (one of GET /sales-rep/context) */
             stageId: number;
-            /** @description Prepared before the others (ADR-0409) */
+            /** @description Prepared before the others (ADR-0409). Of a hall movement true is urgent, false the main load; left out, nobody chose (ADR-0418) */
             urgent?: boolean;
             /**
              * Format: date-time

@@ -91,6 +91,7 @@ import {
 } from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
 import { SalesCardAdvanceService } from './sales-card-advance.service';
+import { isWaiting, maySend } from './transfer-sending';
 import { SalesPicksService } from './sales-picks.service';
 import { type Placement, SalesPipelinesService } from './sales-pipelines.service';
 import { SalesSettingsService } from './sales-settings.service';
@@ -138,6 +139,8 @@ export interface OrderInput {
   note: string | null;
   /** Of a new order (ADR-0409); a later save leaves them, `setPriority` changes them. */
   urgent?: boolean;
+  /** A hall movement whose app did not ask how it goes (ADR-0418). */
+  loadUnchosen?: boolean;
   promisedAt?: Date | null;
   lines: readonly OrderLineInput[];
 }
@@ -369,6 +372,7 @@ export class SalesOrdersService implements OnModuleInit {
         customerUserId: ctx.kind === 'CUSTOMER' ? ctx.customerUserId : null,
         autoReason: options.autoReason ?? null,
         urgent: input.urgent ?? false,
+        loadUnchosen: input.loadUnchosen ?? false,
         promisedAt: input.promisedAt ?? null,
         ...(placement
           ? {
@@ -926,7 +930,7 @@ export class SalesOrdersService implements OnModuleInit {
       });
     }
     await inTransaction(this.db, async (tx) => {
-      const { order } = await this.lockSeen(ctx, tx, id);
+      const { order, access } = await this.lockSeen(ctx, tx, id);
       if (!PREPARED_FOR_STATUSES.includes(order.status)) throw stateError(order, 'PRIORITY');
       const promised = input.promisedAt?.getTime() ?? null;
       const promiseChanged = promised !== (order.promisedAt?.getTime() ?? null);
@@ -949,8 +953,35 @@ export class SalesOrdersService implements OnModuleInit {
         after: { urgent: input.urgent, promisedAt: input.promisedAt?.toISOString() ?? null },
       });
       await this.recordChange(tx, ctx, previous, await this.queries.detail(everyLine(ctx), id, tx));
+      if (input.urgent && !order.urgent) await this.sendUrgentInTx(tx, ctx, order, access);
     });
     return this.queries.detail(ctx, id);
+  }
+
+  /**
+   * A hall movement made urgent does not wait for the main load (ADR-0418): one nobody sent is
+   * confirmed and sent to the warehouses here, as an urgent one of the app is (ADR-0411), when the
+   * caller may move the cards; without that right it waits on the urgent window. One already sent
+   * gets the pick lists it lacks. A batch's order stays in its batch: its goods are on the batch's
+   * papers.
+   */
+  private async sendUrgentInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    order: OrderRow,
+    access: Access,
+  ): Promise<void> {
+    const pipeline = order.pipelineId === null ? undefined : access.pipeline(order.pipelineId);
+    if (pipeline?.kind !== 'TRANSFER' || order.batchId !== null || order.archivedAt !== null) {
+      return;
+    }
+    if (!isWaiting(order, pipeline)) {
+      await this.advance.askMissingListsInTx(tx, ctx, order.id);
+      return;
+    }
+    if (!maySend(access, pipeline)) return;
+    if (order.status === 'DRAFT') await this.submitInTx(tx, ctx, order);
+    await this.advance.toWarehousesInTx(tx, ctx, [order], null, 'WAREHOUSE');
   }
 
   /**

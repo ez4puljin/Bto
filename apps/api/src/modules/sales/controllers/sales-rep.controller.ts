@@ -132,7 +132,7 @@ export class SalesRepController {
       contactPhone: body.contactPhone ?? null,
       paymentMethod: body.paymentMethod,
       note: body.note ?? null,
-      urgent: body.urgent ?? false,
+      ...(body.urgent === undefined ? {} : { urgent: body.urgent }),
       promisedAt: body.promisedAt ? new Date(body.promisedAt) : null,
       lines: body.lines.map((line) => ({
         productUnitId: line.productUnitId,

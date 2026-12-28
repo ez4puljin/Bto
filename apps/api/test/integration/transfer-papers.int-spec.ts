@@ -38,7 +38,13 @@ interface RowJson {
 interface BoardJson {
   halls: { pipelineId: number; canSend: boolean }[];
   warehouses: { id: number; name: string }[];
-  waiting: { orderId: number; urgent: boolean; products: number; warehouseIds: number[] }[];
+  waiting: {
+    orderId: number;
+    urgent: boolean;
+    unchosen: boolean;
+    products: number;
+    warehouseIds: number[];
+  }[];
   open: RowJson[];
   doneToday: RowJson[];
 }
@@ -546,6 +552,81 @@ describe('hall movements’ papers printing by themselves', () => {
       await dispatch([id], 'LEAD', lead).expect(403);
       await dispatch([], 'LEAD').expect(422);
       expect(await ofOrder(id)).toEqual([]);
+    });
+  });
+
+  describe('an order made urgent by hand (ADR-0418)', () => {
+    const urgent = (id: number, on: boolean, token = admin) =>
+      http()
+        .patch(`/api/v1/sales-orders/${id}/priority`)
+        .set(bearer(token))
+        .send({ urgent: on, promisedAt: null });
+    const asked = async (id: number) =>
+      (
+        await sql.query<{ warehouse_id: string; target: string }>(
+          `SELECT warehouse_id, target FROM transfer_papers
+            WHERE order_id = $1 AND batch_id IS NULL AND kind = 'PICK_LIST' ORDER BY id`,
+          [id],
+        )
+      ).rows.map((row) => [Number.parseInt(row.warehouse_id, 10), row.target]);
+
+    it('goes from the main load to the warehouses at once, each list asked once', async () => {
+      const id = await send(false);
+      const changed = await urgent(id, true).expect(200);
+      expect(changed.body).toMatchObject({
+        urgent: true,
+        status: 'CONFIRMED',
+        stageId: stageId('Падаан хэвлэх'),
+      });
+      const table = await board();
+      expect(table.waiting.some((order) => order.orderId === id)).toBe(false);
+      expect(table.open.find((row) => row.orders[0]?.id === id)).toMatchObject({
+        batchId: null,
+        urgent: true,
+      });
+      const lists = [
+        [whA.id, 'WAREHOUSE'],
+        [whB.id, 'WAREHOUSE'],
+      ];
+      expect(await asked(id)).toEqual(lists);
+      await urgent(id, false).expect(200);
+      await urgent(id, true).expect(200);
+      expect(await asked(id)).toEqual(lists);
+    });
+
+    it('leaves a batch’s order on the batch’s papers until it is taken out', async () => {
+      const ids = await send2();
+      const [id = 0] = ids;
+      const batchId = await batchOf(ids, 'LEAD');
+      await urgent(id, true).expect(200);
+      expect(await asked(id)).toEqual([]);
+      await urgent(id, false).expect(200);
+      await http()
+        .post(`/api/v1/sales-batches/${batchId}/remove`)
+        .set(bearer(admin))
+        .send({ orderId: id })
+        .expect(200);
+      await pick(id, whB, '3');
+      await urgent(id, true).expect(200);
+      // B's part is done: only A still prepares.
+      expect(await asked(id)).toEqual([[whA.id, 'WAREHOUSE']]);
+    });
+
+    it('is not for one who neither orders the work nor moves the cards', async () => {
+      const id = await send(false);
+      await urgent(id, true, lead).expect(403);
+      expect(await detail(id)).toMatchObject({ status: 'DRAFT', urgent: false });
+    });
+
+    it('marks an order whose app did not ask how it goes', async () => {
+      const lines = [{ productUnitId: pcs(cola), qty: '1' }];
+      const old = (
+        await repApi(app, rep).order(repOrderBody(stageId('Худалдагч захиалга'), shop.id, lines))
+      ).id;
+      const chosen = await send(false);
+      const waiting = new Map((await board()).waiting.map((row) => [row.orderId, row.unchosen]));
+      expect(waiting.get(old)).toBe(true);
+      expect(waiting.get(chosen)).toBe(false);
     });
   });
 

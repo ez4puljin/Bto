@@ -86,6 +86,8 @@ export const salesOrders = pgTable(
     deliveryDate: date('delivery_date', { mode: 'string' }).notNull(),
     /** Prepared before the others (ADR-0409). */
     urgent: boolean('urgent').notNull().default(false),
+    /** A hall movement of an app too old to ask: neither urgent nor the main load was chosen (ADR-0418). */
+    loadUnchosen: boolean('load_unchosen').notNull().default(false),
     /** When the customer was promised the goods (ADR-0409); null: no hour was given. */
     promisedAt: timestamp('promised_at', { withTimezone: true }),
     addressId: ref('address_id').references(() => customerAddresses.id),
