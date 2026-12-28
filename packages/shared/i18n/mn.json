@@ -16998,6 +16998,7 @@
       "description": "Тайлангийн нөхцөл",
       "submit": "Тайлан авах",
       "newTab": "Шинэ tab-д авах",
+      "currentTab": "Энэ цонхонд нээх",
       "cancel": "Болих",
       "conditions": "Нөхцөл",
       "conditionsOf": "Нөхцөл: {{period}}",
