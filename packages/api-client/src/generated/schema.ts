@@ -24086,6 +24086,11 @@ export interface components {
              * @description A receipt note date
              */
             docDate: string | null;
+            /**
+             * Format: date
+             * @description The document's own day, on or before the day the count is compared with
+             */
+            day: string;
             /** @description The newest ledger row shown: the refresh takes up to it */
             throughLedgerId: number;
             /** @example 4 */

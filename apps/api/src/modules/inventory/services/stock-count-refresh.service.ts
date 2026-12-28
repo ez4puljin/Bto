@@ -67,6 +67,8 @@ export interface CountRefreshDoc {
   effectiveDate: string;
   /** A receipt's delivery-note date. */
   docDate: string | null;
+  /** The document's own day (ADR-0426): on or before the day the count is compared with. */
+  day: string;
   throughLedgerId: number;
   qty: Decimal;
   takenByDefault: boolean;
@@ -898,7 +900,8 @@ function assertRefreshable(header: HeaderRow): void {
 
 /**
  * The candidates by document, oldest first, each with its products. On a count compared with a
- * day's closing balance (ADR-0405) every one of them came after that day: none is taken unasked.
+ * day's closing balance (ADR-0405) every one of them was posted after that day, though it belongs to
+ * it or to an earlier one (ADR-0426): none is taken unasked.
  */
 function docsOf(
   rows: readonly CountRefreshCandidate[],
@@ -915,6 +918,7 @@ function docsOf(
       postedAt: row.postedAt,
       effectiveDate: row.effectiveDate,
       docDate: row.docDate,
+      day: row.day,
       throughLedgerId: row.throughId,
       qty: ZERO,
       takenByDefault: !dated && countRefreshTakesByDefault(row.docType, row.docDate, createdOn),

@@ -239,7 +239,11 @@ export function RefreshDialog({
           <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
         )
       ) : data.docs.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('inventory.counts.refresh.empty')}</p>
+        <p className="text-sm text-muted-foreground">
+          {data.balanceDate
+            ? t('inventory.counts.refresh.emptyDated', { date: data.balanceDate })
+            : t('inventory.counts.refresh.empty')}
+        </p>
       ) : (
         <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
           <section className="flex flex-col gap-2">
@@ -252,7 +256,21 @@ export function RefreshDialog({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-10" />
+                  <TableHead className="w-10">
+                    <Checkbox
+                      aria-label={t('inventory.counts.refresh.all')}
+                      checked={
+                        chosen.size === 0
+                          ? false
+                          : data.docs.every((doc) => chosen.has(keyOf(doc)))
+                            ? true
+                            : 'indeterminate'
+                      }
+                      onCheckedChange={(value) =>
+                        setPicked(new Set(value === true ? data.docs.map(keyOf) : []))
+                      }
+                    />
+                  </TableHead>
                   <TableHead>{t('inventory.counts.refresh.doc')}</TableHead>
                   <TableHead>{t('inventory.counts.refresh.date')}</TableHead>
                   <TableHead className={NUM}>{t('inventory.counts.refresh.products')}</TableHead>
@@ -273,12 +291,12 @@ export function RefreshDialog({
                       <DocName docType={doc.docType} docId={doc.docId} number={doc.number} />
                     </TableCell>
                     <TableCell className="tabular-nums">
-                      <div>{formatUbMinute(doc.postedAt)}</div>
-                      {doc.docDate ? (
-                        <div className="text-xs text-muted-foreground">
-                          {t('inventory.counts.refresh.noteDate', { date: doc.docDate })}
-                        </div>
-                      ) : null}
+                      <div>{doc.day}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {t('inventory.counts.refresh.postedAt', {
+                          date: formatUbMinute(doc.postedAt),
+                        })}
+                      </div>
                     </TableCell>
                     <TableCell className={NUM}>{doc.products.length}</TableCell>
                     <TableCell className={NUM}>{formatQty(doc.qty)}</TableCell>

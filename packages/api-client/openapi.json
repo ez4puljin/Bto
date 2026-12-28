@@ -90906,6 +90906,11 @@
             "format": "date",
             "description": "A receipt note date"
           },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The document's own day, on or before the day the count is compared with"
+          },
           "throughLedgerId": {
             "type": "number",
             "description": "The newest ledger row shown: the refresh takes up to it"
@@ -90931,6 +90936,7 @@
           "postedAt",
           "effectiveDate",
           "docDate",
+          "day",
           "throughLedgerId",
           "qty",
           "takenByDefault",

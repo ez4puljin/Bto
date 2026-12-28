@@ -788,6 +788,12 @@ export class StockCountRefreshDocDto {
   @ApiProperty({ type: String, format: 'date' }) effectiveDate: string;
   @ApiProperty({ type: String, format: 'date', nullable: true, description: 'A receipt note date' })
   docDate: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    description: "The document's own day, on or before the day the count is compared with",
+  })
+  day: string;
   @ApiProperty({ description: 'The newest ledger row shown: the refresh takes up to it' })
   throughLedgerId: number;
   @ApiProperty({ example: '4' }) qty: string;

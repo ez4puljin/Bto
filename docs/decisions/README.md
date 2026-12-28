@@ -402,6 +402,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0423](ADR-0423-another-companys-account.md) | 310104, Kharkhorin's payable, stays in the books but out of «Авлага өглөгийн тайлан» and the Erkhet opening tie-out | Accepted (amends ADR-0297, ADR-0133) | 2026-12-28 |
 | [ADR-0424](ADR-0424-receipt-one-line-in-the-party-ledger.md) | «Авлага өглөгийн тайлан» shows a goods receipt once, at the net of its bill, discounts and corrections; the turnover counts the same way, the balances stay the ledger's; the corrections are read on the receipt («Падааны дүнгийн өөрчлөлт») | Accepted (amends ADR-0133) | 2026-12-28 |
 | [ADR-0425](ADR-0425-posted-move-cancelled.md) | A posted «Хөдөлгөөн» is cancelled, always with a reason, by who may write every location of it; its goods go back to the shelf they left in the same transaction | Accepted (amends ADR-0371) | 2026-12-28 |
+| [ADR-0426](ADR-0426-count-refresh-by-document-day.md) | «Үлдэгдэл шинэчлэх» on a product count offers only documents whose own day (a receipt's note date, a sale's day, the day of what a correction corrects) is on or before the day compared with | Accepted (amends ADR-0372, ADR-0405) | 2026-12-28 |
 
 ## Template
 
