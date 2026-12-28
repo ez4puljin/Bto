@@ -54,19 +54,32 @@ export function useProductPrices(productId: number) {
   });
 }
 
+/** The most products one request for today's terms takes (the api's page limit). */
+const CURRENT_PRICES_BATCH = 200;
+
 /** Today's terms of a page of products, only while a price column shows (ADR-0037). */
 export function useCurrentPricesOf(productIds: readonly number[], enabled: boolean) {
   const api = useApiClient();
   return useQuery({
     queryKey: [...KEYS.prices, 'of', productIds],
     enabled: enabled && productIds.length > 0,
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET('/api/v1/product-prices/current', {
-          params: { query: { productIds: [...productIds] } },
-          signal,
-        }),
-      ),
+    queryFn: async ({ signal }) => {
+      const batches: number[][] = [];
+      for (let at = 0; at < productIds.length; at += CURRENT_PRICES_BATCH) {
+        batches.push(productIds.slice(at, at + CURRENT_PRICES_BATCH));
+      }
+      const answers = await Promise.all(
+        batches.map(async (ids) =>
+          unwrap(
+            await api.GET('/api/v1/product-prices/current', {
+              params: { query: { productIds: ids } },
+              signal,
+            }),
+          ),
+        ),
+      );
+      return answers.flat();
+    },
   });
 }
 

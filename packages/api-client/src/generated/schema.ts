@@ -22056,6 +22056,8 @@ export interface components {
             effectiveDate: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description Who made the receipt */
+            createdByName?: string | null;
         };
         ReceiptPage: {
             data: components["schemas"]["ReceiptSummary"][];
@@ -22238,6 +22240,8 @@ export interface components {
             postedAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description Who made the receipt */
+            createdByName?: string | null;
             /** Format: date-time */
             updatedAt: string;
             lines: components["schemas"]["ReceiptLine"][];
