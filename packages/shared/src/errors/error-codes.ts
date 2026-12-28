@@ -139,6 +139,7 @@ export const ErrorCode = {
   RECEIPT_LINE_EXPIRY: 'RECEIPT_LINE_EXPIRY',
   /** ADR-0362: a posted receipt is deleted only while its goods, payable and month are untouched. */
   RECEIPT_GOODS_USED: 'RECEIPT_GOODS_USED',
+  RECEIPT_LINE_NOT_AWAITED: 'RECEIPT_LINE_NOT_AWAITED',
   RECEIPT_PAID: 'RECEIPT_PAID',
   RECEIPT_PERIOD_CLOSED: 'RECEIPT_PERIOD_CLOSED',
   /** ADR-0419: a priced receipt's date moves its books, so both months must be open. */

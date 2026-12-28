@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Permission } from '@tugeel/shared/auth';
-import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { businessDate } from '@tugeel/shared/time';
+import { and, eq, inArray, isNotNull, isNull, lte, type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { ATTENTION_CAP } from '../../../common/attention';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { type AuthContext, OrgService } from '../../identity';
-import { adjustments, goodsReceipts, stocktakes, transfers } from '../schema';
+import { adjustments, goodsReceiptLines, goodsReceipts, stocktakes, transfers } from '../schema';
 import { StockQueryService } from './stock-query.service';
 
 const SHELF_KINDS = new Set(['WHOLESALE', 'STORE']);
@@ -22,6 +23,8 @@ export interface InventoryAttention {
   stocktakesToReview: number;
   /** Posted receipts waiting for their costs. */
   receiptsToCost: number;
+  /** Receipts whose goods were to arrive by today at the caller's warehouses (ADR-0421). */
+  receiptsToArrive: number;
   /** Low-stock lines over the caller's warehouses, and the warehouse with the most of them. */
   lowStock: { count: number; warehouseId: number | null };
 }
@@ -96,6 +99,22 @@ export class InventoryAttentionService {
           and(eq(goodsReceipts.status, 'POSTED'), eq(goodsReceipts.costingStatus, 'PENDING')),
         )
       : 0;
+    const toArrive = may('inventory.receipts.manage')
+      ? (
+          await this.db
+            .selectDistinct({ receiptId: goodsReceiptLines.receiptId })
+            .from(goodsReceiptLines)
+            .where(
+              and(
+                isNotNull(goodsReceiptLines.arrivalWarehouseId),
+                isNull(goodsReceiptLines.supersededAt),
+                lte(goodsReceiptLines.expectedOn, businessDate()),
+                within(goodsReceiptLines.arrivalWarehouseId),
+              ),
+            )
+            .limit(ATTENTION_CAP)
+        ).length
+      : 0;
     const lowStock = transferring ? await this.lowStock(scope) : { count: 0, warehouseId: null };
     return {
       transfersToShip: toShip,
@@ -104,6 +123,7 @@ export class InventoryAttentionService {
       adjustmentsToApprove: toApprove,
       stocktakesToReview: toReview,
       receiptsToCost: toCost,
+      receiptsToArrive: toArrive,
       lowStock,
     };
   }

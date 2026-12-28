@@ -10129,6 +10129,15 @@
             }
           },
           {
+            "name": "awaited",
+            "required": false,
+            "in": "query",
+            "description": "Posted receipts some of whose goods are awaited",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "supplierId",
             "required": false,
             "in": "query",
@@ -10365,6 +10374,57 @@
           }
         ],
         "summary": "Each product's latest delivery-note price, from any supplier (ADR-0099 #3).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/receipts/awaited": {
+      "get": {
+        "operationId": "Receipts_awaited",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "Goods on their way to this warehouse",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AwaitedReceipt"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Ирэх бараа» (ADR-0421): the receipts whose goods are awaited, the earliest day first.",
         "tags": [
           "inventory"
         ]
@@ -10733,6 +10793,136 @@
           }
         ],
         "summary": "ADR-0336: the whole new content of a POSTED receipt, saved in place under its number with a\nline in its «Засварын түүх». Prices are cost data: only a cost holder sends them.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/receipts/{id}/arrive": {
+      "post": {
+        "operationId": "Receipts_arrive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptArrivalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Awaited goods are here (ADR-0421): the lines named, whole or the part that came, go onto the\nstock of their place. Its keepers confirm them (their scope).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/receipts/{id}/postpone": {
+      "post": {
+        "operationId": "Receipts_postpone",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptPostponeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Awaited goods that did not come are awaited on another day (ADR-0421).",
         "tags": [
           "inventory"
         ]
@@ -82476,7 +82666,9 @@
               "CHANGED",
               "UNIT",
               "NOTE",
-              "DOC_DATE"
+              "DOC_DATE",
+              "ARRIVED",
+              "POSTPONED"
             ],
             "type": "string"
           },
@@ -84331,6 +84523,16 @@
             "type": "string",
             "nullable": true,
             "description": "Who made the receipt"
+          },
+          "expectedOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The draft’s expected day, else the earliest day its goods are awaited on"
+          },
+          "awaitedLines": {
+            "type": "number",
+            "description": "Lines whose goods have not arrived yet (ADR-0421)"
           }
         },
         "required": [
@@ -84350,7 +84552,9 @@
           "weightKg",
           "weightMissing",
           "effectiveDate",
-          "createdAt"
+          "createdAt",
+          "expectedOn",
+          "awaitedLines"
         ]
       },
       "ReceiptPage": {
@@ -84460,21 +84664,6 @@
           "unitName",
           "unitPrice",
           "basePrice"
-        ]
-      },
-      "ReceiptWarehouse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
         ]
       },
       "ReceiptLineBox": {
@@ -84668,6 +84857,22 @@
             "type": "string",
             "nullable": true,
             "description": "Base units represented by the preserved printed reference amount"
+          },
+          "awaited": {
+            "type": "boolean",
+            "description": "The goods are not here yet (ADR-0421); warehouseId is where they go on arrival"
+          },
+          "expectedOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The day the goods are awaited on, or were until they arrived"
+          },
+          "arrivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When awaited goods were confirmed here"
           }
         },
         "required": [
@@ -84690,7 +84895,72 @@
           "salePrice",
           "expectedQty",
           "checkedAt",
-          "note"
+          "note",
+          "awaited",
+          "expectedOn",
+          "arrivedAt"
+        ]
+      },
+      "AwaitedReceipt": {
+        "type": "object",
+        "properties": {
+          "receiptId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "expectedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The earliest awaited day"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLine"
+            }
+          }
+        },
+        "required": [
+          "receiptId",
+          "number",
+          "supplierId",
+          "supplierName",
+          "note",
+          "expectedOn",
+          "createdByName",
+          "lines"
+        ]
+      },
+      "ReceiptWarehouse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ]
       },
       "ReceiptConfirmation": {
@@ -84864,6 +85134,12 @@
             "nullable": true,
             "format": "date"
           },
+          "expectedOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The day typed for goods that come later (ADR-0421); null: they were here"
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -85025,6 +85301,7 @@
           "costingStatus",
           "costingVersion",
           "recostUntil",
+          "expectedOn",
           "note",
           "paymentMethod",
           "moneyAccountId",
@@ -85150,6 +85427,12 @@
             "nullable": true,
             "description": "The delivery note’s total amount, VAT in"
           },
+          "expectedOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The day the goods are expected when they come later (ADR-0421); null: they are here"
+          },
           "supplierId": {
             "type": "number",
             "minimum": 1
@@ -85214,6 +85497,12 @@
             "type": "string",
             "nullable": true,
             "description": "The delivery note’s total amount, VAT in"
+          },
+          "expectedOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The day the goods are expected when they come later (ADR-0421); null: they are here"
           },
           "supplierId": {
             "type": "number",
@@ -85355,6 +85644,77 @@
         "required": [
           "lines",
           "reason"
+        ]
+      },
+      "ReceiptArrivalLineRequest": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "enteredQty": {
+            "type": "string",
+            "example": "2",
+            "description": "What came, in the line’s unit; else all"
+          },
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Another warehouse or hall than the line’s"
+          }
+        },
+        "required": [
+          "lineId"
+        ]
+      },
+      "ReceiptArrivalRequest": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptArrivalLineRequest"
+            }
+          },
+          "restExpectedOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The new day for the rest of the lines that came in part; else theirs stays"
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "ReceiptPostponeRequest": {
+        "type": "object",
+        "properties": {
+          "lineIds": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "expectedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "lineIds",
+          "expectedOn"
         ]
       },
       "ReceiptDeleteRequest": {
@@ -94087,6 +94447,10 @@
             "type": "number",
             "description": "Posted receipts waiting for their costs (cost holders)"
           },
+          "receiptsToArrive": {
+            "type": "number",
+            "description": "Receipts whose awaited goods were due by today (ADR-0421)"
+          },
           "lowStock": {
             "$ref": "#/components/schemas/InventoryAttentionLowStock"
           },
@@ -94103,6 +94467,7 @@
           "adjustmentsToApprove",
           "stocktakesToReview",
           "receiptsToCost",
+          "receiptsToArrive",
           "lowStock",
           "cap"
         ]
@@ -140257,7 +140622,8 @@
           "kind": {
             "enum": [
               "SALES",
-              "PURCHASE"
+              "PURCHASE",
+              "RECEIPT"
             ],
             "type": "string"
           },
@@ -160444,6 +160810,7 @@
           "RECEIPT_PRODUCT_INACTIVE",
           "RECEIPT_LINE_EXPIRY",
           "RECEIPT_GOODS_USED",
+          "RECEIPT_LINE_NOT_AWAITED",
           "RECEIPT_PAID",
           "RECEIPT_PERIOD_CLOSED",
           "RECEIPT_DATE_PERIOD_CLOSED",

@@ -64,7 +64,8 @@ export class StockOutRowDecisionDto {
 
 @ApiSchema({ name: 'StockOutRowOrder' })
 export class StockOutRowOrderDto {
-  @ApiProperty({ enum: ['SALES', 'PURCHASE'] }) kind: 'SALES' | 'PURCHASE';
+  @ApiProperty({ enum: ['SALES', 'PURCHASE', 'RECEIPT'] })
+  kind: 'SALES' | 'PURCHASE' | 'RECEIPT';
   @ApiProperty() id: number;
   @ApiProperty({ type: String, nullable: true }) number: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt: string;

@@ -20,7 +20,7 @@ import {
 } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import type { ExpiryReceiptSource } from '@tugeel/shared/expiry';
-import { businessDate } from '@tugeel/shared/time';
+import { businessDate, isIsoDate } from '@tugeel/shared/time';
 import { and, desc, eq, ilike, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -67,6 +67,7 @@ import {
   goodsReceiptRevisions,
   goodsReceipts,
   RECEIPT_STATUSES,
+  warehouseStock,
 } from '../schema';
 import { BinsService } from './bins.service';
 import type { IssueRevision, IssueRevisionChange } from './goods-issues.service';
@@ -79,6 +80,25 @@ import { optionalText } from './support';
 
 type ReceiptRow = typeof goodsReceipts.$inferSelect;
 type LineRow = typeof goodsReceiptLines.$inferSelect;
+
+/** The awaited lines one list shows; far more than wait at any time. */
+const MAX_AWAITED_LINES = 2000;
+
+/** Goods not here yet (ADR-0421): the line lies in TRANSIT until its arrival is confirmed. */
+const isAwaited = (line: LineRow): boolean => line.arrivalWarehouseId !== null;
+/** The warehouse a line is for: where its goods lie, or where they go when they arrive. */
+const placeOf = (line: LineRow): number => line.arrivalWarehouseId ?? line.warehouseId;
+/** The provisional cost awaited goods come into TRANSIT at; nothing for goods that are here. */
+const awaitedCostOf = (costs: ReadonlyMap<number, Decimal>, line: LineRow) => {
+  const unitCost = costs.get(line.id);
+  return unitCost === undefined ? {} : { unitCost };
+};
+/** When these goods of a receipt came, for the order of the product's receipts. */
+const cameAt = (postedAt: Date, lines: readonly LineRow[]): Date =>
+  lines.reduce(
+    (latest, { arrivedAt }) => (arrivedAt && arrivedAt > latest ? arrivedAt : latest),
+    postedAt,
+  );
 export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
 
 const COSTS = 'inventory.costs.manage';
@@ -154,6 +174,8 @@ export interface ReceiptInput {
   /** Set by the importer and procurement; the window makes MANUAL receipts. */
   origin?: ReceiptOrigin;
   originRef?: string | null;
+  /** The day the goods are expected when they come later (ADR-0421); null: they are here. */
+  expectedOn?: string | null;
   lines?: readonly ReceiptLineInput[];
 }
 
@@ -183,6 +205,8 @@ export interface ReceiptPatch {
   noteTotalAmount?: Decimal | null;
   /** An uploaded photo of the delivery note (kind `inventory.receipt_note`); null removes it. */
   notePhotoFileId?: number | null;
+  /** The day the goods are expected when they come later (ADR-0421); null: they are here. */
+  expectedOn?: string | null;
 }
 
 /**
@@ -255,6 +279,34 @@ export interface ReceiptLine {
   checkedAt: Date | null;
   /** The keeper's note on a difference (ADR-0118). */
   note: string | null;
+  /** The goods are not here yet (ADR-0421): they lie in TRANSIT, `warehouseId` is where they go. */
+  awaited: boolean;
+  /** The day they are awaited on, or were until they arrived; null: never awaited. */
+  expectedOn: string | null;
+  /** When awaited goods were confirmed here. */
+  arrivedAt: Date | null;
+}
+
+/** One line of an arrival (ADR-0421): all of it, or the part that came. */
+export interface ReceiptArrivalLineInput {
+  lineId: number;
+  /** What came, in the line's unit; undefined: all of it. */
+  enteredQty?: Decimal;
+  /** Another warehouse or hall than the one the line named. */
+  warehouseId?: number;
+}
+
+/** A posted receipt some of whose goods have not arrived yet (ADR-0421). */
+export interface AwaitedReceipt {
+  receiptId: number;
+  number: string | null;
+  supplierId: number;
+  supplierName: string;
+  note: string | null;
+  /** The earliest day its goods are awaited on. */
+  expectedOn: string;
+  createdByName: string | null;
+  lines: ReceiptLine[];
 }
 
 /** A keeper's confirmation of a receipt's lines in one warehouse (ADR-0115). */
@@ -302,6 +354,8 @@ export interface ReceiptDetail {
   costingVersion: number;
   /** Last business date a costed receipt may be costed again. */
   recostUntil: string | null;
+  /** The day typed on the receipt for goods that come later (ADR-0421); null: they were here. */
+  expectedOn: string | null;
   note: string | null;
   paymentMethod: ReceiptPaymentMethod;
   moneyAccountId: number | null;
@@ -358,6 +412,14 @@ export interface ReceiptRevisionLineInput {
   warehouseId?: number;
 }
 
+/** An awaited line of which a part arrived (ADR-0421), split inside its receipt's edit. */
+interface LineSplit {
+  sourceId: number;
+  arrived: Decimal;
+  rest: Decimal;
+  restExpectedOn: string;
+}
+
 export interface ReceiptSummary {
   id: number;
   number: string | null;
@@ -383,6 +445,10 @@ export interface ReceiptSummary {
   createdAt: Date;
   /** Who made the receipt (owner 2026-12-28); null: the system. */
   createdByName: string | null;
+  /** The draft's expected day, else the earliest day its goods are awaited on (ADR-0421). */
+  expectedOn: string | null;
+  /** Lines whose goods have not arrived yet. */
+  awaitedLines: number;
 }
 
 /** A posted receipt as «Ebarimt» sums it (ADR-0168). */
@@ -413,6 +479,8 @@ export interface ReceiptQuery {
   status?: ReceiptStatus;
   /** Posted receipts the accountant has not costed yet. */
   costingPending?: boolean;
+  /** Posted receipts some of whose goods have not arrived yet (ADR-0421). */
+  awaited?: boolean;
   supplierId?: number;
   /** Receipts with a line of this product. */
   productId?: number;
@@ -574,6 +642,8 @@ export class ReceiptsService implements OnModuleInit {
         and(
           eq(goodsReceiptLines.productId, productId),
           isNull(goodsReceiptLines.supersededAt),
+          // Goods not here yet have no expiry to look at (ADR-0421).
+          isNull(goodsReceiptLines.arrivalWarehouseId),
           eq(goodsReceipts.status, 'POSTED'),
           lineId === undefined ? undefined : eq(goodsReceiptLines.id, lineId),
         ),
@@ -728,6 +798,8 @@ export class ReceiptsService implements OnModuleInit {
     const moneyAccountId = await this.checkPayment(tx, paymentMethod, input.moneyAccountId);
     const counterAccountCode = await this.checkCounter(tx, input.counterAccountCode);
     const supplierDocDate = input.supplierDocDate ?? null;
+    const expectedOn = input.expectedOn ?? null;
+    if (expectedOn !== null) assertAwaitable(input.origin ?? 'MANUAL', expectedOn);
     const [row] = await tx
       .insert(goodsReceipts)
       .values({
@@ -745,6 +817,7 @@ export class ReceiptsService implements OnModuleInit {
         noteTotalAmount: noteAmountOf(input.noteTotalAmount),
         origin: input.origin ?? 'MANUAL',
         originRef: optionalText(input.originRef) ?? null,
+        expectedOn,
         createdBy: actorUserId(actor),
       })
       .returning();
@@ -916,6 +989,9 @@ export class ReceiptsService implements OnModuleInit {
           originRef: header.originRef,
         });
       }
+      if (patch.expectedOn && patch.expectedOn !== header.expectedOn) {
+        assertAwaitable(header.origin, patch.expectedOn);
+      }
       const supplierId = patch.supplierId ?? header.supplierId;
       if (supplierId !== header.supplierId) await this.suppliers.assertActive(tx, supplierId);
       const supplierDocDate =
@@ -954,6 +1030,7 @@ export class ReceiptsService implements OnModuleInit {
           ...(patch.notePhotoFileId === undefined
             ? {}
             : { notePhotoFileId: patch.notePhotoFileId }),
+          ...(patch.expectedOn === undefined ? {} : { expectedOn: patch.expectedOn }),
           updatedAt: sql`now()`,
         })
         .where(eq(goodsReceipts.id, id));
@@ -1263,7 +1340,8 @@ export class ReceiptsService implements OnModuleInit {
    * sellable «Тавиургүй» shelf (never the receiving area), at the provisional cost (ADR-0033);
    * each product not yet linked to the supplier is linked (ADR-0103). The receipt stays PENDING for
    * the accountant's price check, priced or not (ADR-0115 amends ADR-0078 #3), and only that check
-   * lets its prices reach the sale prices and «Үнэ хянах» (ADR-0384).
+   * lets its prices reach the sale prices and «Үнэ хянах» (ADR-0384). Goods expected later
+   * (`expectedOn`, ADR-0421) come in at TRANSIT and wait there for their arrival (`arrive`).
    */
   private async postLocked(
     tx: Tx,
@@ -1296,7 +1374,7 @@ export class ReceiptsService implements OnModuleInit {
         counted: counted.toString(),
       });
     }
-    const lines = allLines.filter((line) => !line.qtyBase.isZero());
+    let lines = allLines.filter((line) => !line.qtyBase.isZero());
     if (lines.length === 0) {
       throw new AppError('RECEIPT_NOTHING_ARRIVED', `nothing of receipt ${id} arrived`);
     }
@@ -1304,6 +1382,8 @@ export class ReceiptsService implements OnModuleInit {
       // A unit superseded since the line was entered refuses the posting (UNIT_SUPERSEDED).
       await this.units.toBase(line.productUnitId, line.enteredQty, tx);
     }
+    if (header.expectedOn !== null) lines = await this.awaitLinesInTx(tx, lines, header.expectedOn);
+    const awaitedCosts = await this.awaitedCosts(tx, lines);
     // The goods go where each line says, at the product's home or not (ADR-0412): the window names
     // the lines that go elsewhere before the confirmation.
     const binIds = await this.shelvesOf(tx, ctx, lines);
@@ -1352,6 +1432,7 @@ export class ReceiptsService implements OnModuleInit {
         enteredQty: line.enteredQty,
         productUnitId: line.productUnitId,
         factorSnapshot: line.factorSnapshot,
+        ...awaitedCostOf(awaitedCosts, line),
       })),
     });
     await this.linkSupplierInTx(tx, ctx, header.supplierId, lines);
@@ -1374,9 +1455,471 @@ export class ReceiptsService implements OnModuleInit {
   }
 
   /**
+   * Puts lines among the awaited (ADR-0421), before their goods come in: they will lie in TRANSIT,
+   * the place each named becomes where it goes when it arrives. Returns the lines as they are now.
+   */
+  private async awaitLinesInTx(
+    tx: Tx,
+    lines: readonly LineRow[],
+    expectedOn: string,
+  ): Promise<LineRow[]> {
+    const transit = await this.org.getTransitWarehouse(tx);
+    const bin = await this.bins.systemBin(transit.id, 'TRANSIT', tx);
+    const rows: LineRow[] = [];
+    for (const line of lines) {
+      const place = { warehouseId: transit.id, binId: bin.id };
+      const arrivalWarehouseId = placeOf(line);
+      await tx
+        .update(goodsReceiptLines)
+        .set({ ...place, arrivalWarehouseId, expectedOn, updatedAt: sql`now()` })
+        .where(eq(goodsReceiptLines.id, line.id));
+      rows.push({ ...line, ...place, arrivalWarehouseId, expectedOn });
+    }
+    return rows;
+  }
+
+  /**
+   * What awaited goods come into TRANSIT at until their price check: the average of the product
+   * where they go, as goods received there would. By line.
+   */
+  private async awaitedCosts(tx: Tx, lines: readonly LineRow[]): Promise<Map<number, Decimal>> {
+    const awaited = lines.filter(isAwaited);
+    if (awaited.length === 0) return new Map();
+    const rows = await tx
+      .select({
+        warehouseId: warehouseStock.warehouseId,
+        productId: warehouseStock.productId,
+        avgCost: warehouseStock.avgCost,
+      })
+      .from(warehouseStock)
+      .where(
+        and(
+          inArray(warehouseStock.warehouseId, [...new Set(awaited.map(placeOf))]),
+          inArray(warehouseStock.productId, [...new Set(awaited.map((line) => line.productId))]),
+          isNull(warehouseStock.lotId),
+        ),
+      );
+    const averages = new Map(rows.map((row) => [`${row.warehouseId}:${row.productId}`, row]));
+    return new Map(
+      awaited.map((line) => [
+        line.id,
+        averages.get(`${placeOf(line)}:${line.productId}`)?.avgCost ?? new Decimal(0),
+      ]),
+    );
+  }
+
+  /** The part of a split line that has not come yet (ADR-0421), beside the part that did. */
+  private async insertRestInTx(
+    tx: Tx,
+    arrived: LineRow,
+    part: LineSplit,
+    whole: Decimal | null,
+    price: Decimal | null,
+  ): Promise<LineRow> {
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...own } = arrived;
+    const amount = whole === null ? null : whole.minus(arrived.docAmount ?? 0);
+    const [row] = await tx
+      .insert(goodsReceiptLines)
+      .values({
+        ...own,
+        enteredQty: part.rest,
+        qtyBase: (await this.convert(arrived.productUnitId, part.rest, tx)).qtyBase,
+        docAmount: amount,
+        docUnitPrice:
+          amount !== null && price !== null && lineAmountOf(price, part.rest).eq(amount)
+            ? price
+            : null,
+        expectedQty: null,
+        expectedOn: part.restExpectedOn,
+      })
+      .returning();
+    if (!row) throw new Error('receipt line insert returned no row');
+    return row;
+  }
+
+  /**
+   * Awaited goods are here (ADR-0421, owner 2026-12-28 «Огноо болоход бараа нь ирсэн эсэхийг
+   * баталдаг ба баталсан бол үлдэгдэл нь сонгосон байршил дээрээ шууд нэмэгддэг»): the lines named,
+   * whole or the part that came, leave TRANSIT for the place each names (or another chosen here) at
+   * the cost they wait at, under the receipt's own number and today's date. The supplier's bill does
+   * not change. The rest of a line that came in part waits on, on `restExpectedOn` when given. The
+   * prices of a receipt already checked reach the sale prices now, as at a price check. Only the
+   * keepers of the places the goods go to confirm them.
+   */
+  arrive(
+    ctx: AuthContext,
+    id: number,
+    input: {
+      lines: readonly ReceiptArrivalLineInput[];
+      restExpectedOn?: string | null;
+    },
+  ): Promise<ReceiptDetail> {
+    return inTransaction(this.db, async (tx) => {
+      await this.lockPosted(tx, id);
+      const chosen = await this.awaitedLines(
+        tx,
+        id,
+        input.lines.map((line) => line.lineId),
+      );
+      if (input.restExpectedOn) assertComing('restExpectedOn', input.restExpectedOn);
+      const arrivals = input.lines.map((asked) => {
+        const line = chosen.get(asked.lineId);
+        if (!line) throw new Error(`receipt line ${asked.lineId} vanished`);
+        const qty = asked.enteredQty ?? line.enteredQty;
+        if (!qty.gt(0) || qty.gt(line.enteredQty)) {
+          throw invalid('enteredQty', 'range', 'more than zero, at most what is awaited');
+        }
+        return { line, qty, place: asked.warehouseId ?? placeOf(line) };
+      });
+      for (const { line, place } of arrivals) {
+        if (place !== placeOf(line)) await this.assertReceivesGoods(tx, place);
+        this.scope.assertCanWriteWarehouse(ctx, place);
+      }
+      const views = new Map(
+        (
+          await this.describeLines(
+            tx,
+            arrivals.map(({ line }) => line),
+          )
+        ).map((view) => [view.id, view]),
+      );
+      const names = new Map<number, string>();
+      for (const place of new Set(arrivals.map((arrival) => arrival.place))) {
+        names.set(place, (await this.org.getWarehouse(place, tx)).name);
+      }
+      const parts = arrivals.flatMap(({ line, qty }): LineSplit[] =>
+        qty.eq(line.enteredQty)
+          ? []
+          : [
+              {
+                sourceId: line.id,
+                arrived: qty,
+                rest: line.enteredQty.minus(qty),
+                restExpectedOn: input.restExpectedOn ?? line.expectedOn ?? businessDate(),
+              },
+            ],
+      );
+      const changes = arrivals.map(({ line, qty, place }): IssueRevisionChange => {
+        const view = views.get(line.id);
+        const unitName = view?.unitName ?? '';
+        const placeName = names.get(place) ?? '';
+        const part = parts.find((one) => one.sourceId === line.id);
+        return {
+          ...emptyChange('ARRIVED'),
+          productSku: view?.productSku ?? '',
+          productName: view?.productName ?? '',
+          unitName,
+          warehouseName: placeName,
+          warehouseNameBefore: view && view.warehouseName !== placeName ? view.warehouseName : null,
+          qtyAfter: `${qty.toFixed()} ${unitName}`,
+          // What is still awaited of the line, and until when.
+          ...(part
+            ? {
+                qtyBefore: `${part.rest.toFixed()} ${unitName}`,
+                noteAfter: part.restExpectedOn,
+              }
+            : {}),
+        };
+      });
+
+      // A line of which a part came is split first, inside the receipt, where it waits.
+      let revision: number | null = null;
+      const successor =
+        parts.length === 0
+          ? new Map<number, number>()
+          : await this.reviseInTx(
+              tx,
+              ctx,
+              id,
+              { lines: await this.splitInput(tx, id, parts) },
+              { parts, changes },
+            );
+      if (parts.length === 0) revision = await this.saveRevision(tx, ctx, id, changes, null);
+      const header = await this.lockPosted(tx, id);
+
+      const placeById = new Map(
+        arrivals.map(({ line, place }) => [successor.get(line.id) ?? line.id, place]),
+      );
+      const { rows: clock } = await tx.execute<{ now: string | Date }>(sql`SELECT now() AS now`);
+      const now = new Date(clock[0]?.now ?? Date.now());
+      const waiting = (await this.linesOf(tx, id)).filter((line) => placeById.has(line.id));
+      const came = waiting.map((line): LineRow => ({
+        ...line,
+        warehouseId: placeById.get(line.id) ?? placeOf(line),
+        arrivalWarehouseId: null,
+        arrivedAt: now,
+        arrivedBy: actorUserId(ctx),
+      }));
+      // The prices' lock comes before the stock's, as in every costing.
+      if (header.costingVersion > 0) await this.supplierPrices?.lockInTx(tx);
+      const shelves = await this.shelvesOf(tx, ctx, came);
+      for (const line of came) {
+        line.binId = shelves.get(line.id) ?? line.binId;
+        await tx
+          .update(goodsReceiptLines)
+          .set({
+            warehouseId: line.warehouseId,
+            binId: line.binId,
+            arrivalWarehouseId: null,
+            arrivedAt: line.arrivedAt,
+            arrivedBy: line.arrivedBy,
+            updatedAt: now,
+          })
+          .where(eq(goodsReceiptLines.id, line.id));
+      }
+      const legOf = (line: LineRow, type: 'TRANSFER_OUT' | 'TRANSFER_IN'): Movement => ({
+        docType: 'GR',
+        docId: id,
+        docLineId: line.id,
+        movementType: type,
+        leg: type === 'TRANSFER_OUT' ? 1 : 2,
+        warehouseId: line.warehouseId,
+        binId: line.binId,
+        productId: line.productId,
+        lotId: line.lotId,
+        qtyBase: type === 'TRANSFER_OUT' ? line.qtyBase.negated() : line.qtyBase,
+        enteredQty: line.enteredQty,
+        productUnitId: line.productUnitId,
+        factorSnapshot: line.factorSnapshot,
+      });
+      await this.posting.post(tx, ctx, {
+        docs: [
+          {
+            docType: 'GR',
+            docId: id,
+            expectedStatus: 'POSTED',
+            nextStatus: 'POSTED',
+            partial: true,
+          },
+        ],
+        movements: [
+          ...waiting.map((line) => legOf(line, 'TRANSFER_OUT')),
+          ...came.map((line) => legOf(line, 'TRANSFER_IN')),
+        ],
+      });
+      await tx.update(goodsReceipts).set({ updatedAt: now }).where(eq(goodsReceipts.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'ARRIVE',
+        entity: 'goods_receipts',
+        entityId: id,
+        after: {
+          ...(revision === null ? {} : { revision }),
+          lines: came.map((line) => ({
+            lineId: line.id,
+            productId: line.productId,
+            warehouseId: line.warehouseId,
+            qtyBase: line.qtyBase.toString(),
+          })),
+        },
+      });
+      if (header.costingVersion > 0) await this.priceArrivedInTx(tx, ctx, header, came, now);
+      return this.get(id, tx);
+    });
+  }
+
+  /** The whole content of a receipt with the lines of which a part came at that part. */
+  private async splitInput(
+    tx: Tx,
+    id: number,
+    parts: readonly LineSplit[],
+  ): Promise<ReceiptRevisionLineInput[]> {
+    const partOf = new Map(parts.map((part) => [part.sourceId, part]));
+    const latest = await this.posting.costingOf(id, tx);
+    return (await this.linesOf(tx, id)).map((line) => {
+      const part = partOf.get(line.id);
+      const input = {
+        lineId: line.id,
+        productUnitId: line.productUnitId,
+        enteredQty: part?.arrived ?? line.enteredQty,
+      };
+      if (!part) return input;
+      const valuation = latest.get(line.id);
+      if (valuation?.freeGoods ?? line.freeGoods) return input;
+      const whole = valuation ? (valuation.docAmount ?? valuation.amount) : line.docAmount;
+      if (whole === null) return input;
+      const amount = whole.times(part.arrived).dividedBy(line.enteredQty).toDecimalPlaces(2);
+      return { ...input, amount };
+    });
+  }
+
+  /**
+   * Arrived goods of a receipt whose prices the accountant already checked put them to work, as the
+   * check itself does for goods that are here (ADR-0384, ADR-0421).
+   */
+  private async priceArrivedInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    header: ReceiptRow,
+    came: readonly LineRow[],
+    now: Date,
+  ): Promise<void> {
+    if (this.salePrices && !(await this.supplierPrices?.isEnabledInTx(tx, header.supplierId))) {
+      const salePrices = salePricesOf(came);
+      if (salePrices.length > 0) {
+        await this.salePrices.applyInTx(tx, ctx, businessDate(now), salePrices);
+      }
+    }
+    if (!this.supplierPrices) return;
+    const recosted = await this.recostedBases(tx, header.id, came);
+    await this.supplierPrices.applyInTx(tx, ctx, {
+      receiptId: header.id,
+      receiptNumber: header.number ?? '',
+      supplierId: header.supplierId,
+      postedAt: now,
+      phase: 'FIRST_PRICED',
+      lines: came.map((line) => ({
+        receiptLineId: line.id,
+        productId: line.productId,
+        qtyBase: line.qtyBase,
+        ...ratioFacts(recosted.get(line.id) ?? printedBasisOf(line)),
+      })),
+    });
+  }
+
+  /**
+   * Goods that did not come are awaited on another day (ADR-0421, «Хэрэв ирээгүй бол дахин огноо
+   * сонгож хойшлуулах», «зарим барааг хойшлуулж болдог»): the lines named only; no stock and no
+   * books move.
+   */
+  postpone(
+    ctx: AuthContext,
+    id: number,
+    input: { lineIds: readonly number[]; expectedOn: string; reason?: string | null },
+  ): Promise<ReceiptDetail> {
+    return inTransaction(this.db, async (tx) => {
+      await this.lockPosted(tx, id);
+      const chosen = [...(await this.awaitedLines(tx, id, input.lineIds)).values()];
+      assertComing('expectedOn', input.expectedOn);
+      const moved = chosen.filter((line) => line.expectedOn !== input.expectedOn);
+      if (moved.length === 0) return this.get(id, tx);
+      const before = new Map(moved.map((line) => [line.id, line.expectedOn]));
+      const changes = (await this.describeLines(tx, moved)).map((view): IssueRevisionChange => ({
+        ...emptyChange('POSTPONED'),
+        productSku: view.productSku,
+        productName: view.productName,
+        unitName: view.unitName,
+        warehouseName: view.warehouseName,
+        qtyAfter: `${view.enteredQty.toFixed()} ${view.unitName}`,
+        noteBefore: before.get(view.id) ?? null,
+        noteAfter: input.expectedOn,
+      }));
+      await tx
+        .update(goodsReceiptLines)
+        .set({ expectedOn: input.expectedOn, updatedAt: sql`now()` })
+        .where(
+          inArray(
+            goodsReceiptLines.id,
+            moved.map((line) => line.id),
+          ),
+        );
+      await this.touch(tx, id);
+      const revision = await this.saveRevision(tx, ctx, id, changes, input.reason);
+      await this.audit.record(tx, ctx, {
+        action: 'POSTPONE',
+        entity: 'goods_receipts',
+        entityId: id,
+        before: { lines: [...before].map(([lineId, expectedOn]) => ({ lineId, expectedOn })) },
+        after: { revision, expectedOn: input.expectedOn },
+      });
+      return this.get(id, tx);
+    });
+  }
+
+  /** The receipts whose goods are awaited, the earliest day first, with the awaited lines alone. */
+  async awaited(query: { warehouseId?: number } = {}): Promise<AwaitedReceipt[]> {
+    const rows = await this.db
+      .select({ line: goodsReceiptLines, receipt: goodsReceipts })
+      .from(goodsReceiptLines)
+      .innerJoin(goodsReceipts, eq(goodsReceipts.id, goodsReceiptLines.receiptId))
+      .where(
+        and(
+          sql`${goodsReceiptLines.arrivalWarehouseId} IS NOT NULL`,
+          isNull(goodsReceiptLines.supersededAt),
+          eq(goodsReceipts.status, 'POSTED'),
+          query.warehouseId === undefined
+            ? undefined
+            : eq(goodsReceiptLines.arrivalWarehouseId, query.warehouseId),
+        ),
+      )
+      .orderBy(goodsReceiptLines.expectedOn, goodsReceipts.id, goodsReceiptLines.id)
+      .limit(MAX_AWAITED_LINES);
+    const views = new Map(
+      (
+        await this.describeLines(
+          this.db,
+          rows.map((row) => row.line),
+        )
+      ).map((view) => [view.id, view]),
+    );
+    const suppliers = new Map(
+      (await this.suppliers.getMany([...new Set(rows.map((row) => row.receipt.supplierId))])).map(
+        (supplier) => [supplier.id, supplier.name],
+      ),
+    );
+    const people = await this.userNames.namesOf([
+      ...new Set(rows.flatMap(({ receipt }) => receipt.createdBy ?? [])),
+    ]);
+    const result = new Map<number, AwaitedReceipt>();
+    for (const { line, receipt } of rows) {
+      const view = views.get(line.id);
+      if (!view || line.expectedOn === null) continue;
+      const entry = result.get(receipt.id) ?? {
+        receiptId: receipt.id,
+        number: receipt.number,
+        supplierId: receipt.supplierId,
+        supplierName: suppliers.get(receipt.supplierId) ?? '',
+        note: receipt.note,
+        expectedOn: line.expectedOn,
+        createdByName: receipt.createdBy === null ? null : (people.get(receipt.createdBy) ?? null),
+        lines: [],
+      };
+      entry.lines.push(view);
+      result.set(receipt.id, entry);
+    }
+    return [...result.values()];
+  }
+
+  private async lockPosted(tx: Tx, id: number): Promise<ReceiptRow> {
+    const header = await this.lockHeader(tx, id);
+    if (header.status !== 'POSTED') {
+      throw new AppError('DOC_STATE_INVALID', `receipt ${id} is ${header.status}`, {
+        status: header.status,
+      });
+    }
+    return header;
+  }
+
+  /** The named lines of a locked receipt, every one still awaited (RECEIPT_LINE_NOT_AWAITED). */
+  private async awaitedLines(
+    tx: Tx,
+    id: number,
+    lineIds: readonly number[],
+  ): Promise<Map<number, LineRow>> {
+    if (lineIds.length === 0) throw invalid('lines', 'empty', 'choose the goods');
+    if (new Set(lineIds).size !== lineIds.length) throw invalid('lines', 'unique', 'a line once');
+    const waiting = new Map(
+      (await this.linesOf(tx, id)).filter(isAwaited).map((line) => [line.id, line]),
+    );
+    return new Map(
+      lineIds.map((lineId) => {
+        const line = waiting.get(lineId);
+        if (!line) {
+          throw new AppError(
+            'RECEIPT_LINE_NOT_AWAITED',
+            `line ${lineId} of receipt ${id} is not awaited`,
+            { lineId },
+          );
+        }
+        return [lineId, line];
+      }),
+    );
+  }
+
+  /**
    * Where each arrived line goes (ADR-0115): its product's fixed shelf in the line's warehouse while
    * it can take goods (not archived, a shelf), else that warehouse's «Тавиургүй» shelf, which is
-   * sellable — shelves are not used today, so received goods must be on sale at once.
+   * sellable — shelves are not used today, so received goods must be on sale at once. Awaited goods
+   * stay where they wait (ADR-0421).
    */
   private async shelvesOf(
     tx: Tx,
@@ -1384,8 +1927,9 @@ export class ReceiptsService implements OnModuleInit {
     lines: readonly LineRow[],
   ): Promise<Map<number, number>> {
     const result = new Map<number, number>();
-    for (const warehouseId of new Set(lines.map((line) => line.warehouseId))) {
-      const own = lines.filter((line) => line.warehouseId === warehouseId);
+    const here = lines.filter((line) => !isAwaited(line));
+    for (const warehouseId of new Set(here.map((line) => line.warehouseId))) {
+      const own = here.filter((line) => line.warehouseId === warehouseId);
       const fixed = await this.locations.defaultBinOf(
         warehouseId,
         own.map((line) => line.productId),
@@ -1784,29 +2328,39 @@ export class ReceiptsService implements OnModuleInit {
       !(await this.supplierPrices?.isEnabledInTx(tx, header.supplierId)) &&
       !(await this.supplierPrices?.pricedInTx(tx, id))
     ) {
-      const salePrices = salePricesOf(lines);
+      const salePrices = salePricesOf(lines.filter((line) => !isAwaited(line)));
       if (salePrices.length > 0) {
         await this.salePrices.applyInTx(tx, ctx, businessDate(), salePrices);
       }
     }
+    // Goods still awaited reach the sale prices when they arrive (ADR-0421); those that arrived
+    // before this check count from their arrival among the product's receipts.
     if (version === 1 && this.supplierPrices && header.postedAt) {
-      await this.supplierPrices.applyInTx(tx, ctx, {
-        receiptId: id,
-        receiptNumber: header.number ?? '',
-        supplierId: header.supplierId,
-        postedAt: header.postedAt,
-        phase: 'FIRST_PRICED',
-        lines: lines.map((line) => {
-          const cost = given.get(line.id);
-          if (!cost) throw new Error('missing costing line');
-          return {
-            receiptLineId: line.id,
-            productId: line.productId,
-            qtyBase: line.qtyBase,
-            ...ratioFacts(firstPrintedBasis(line, cost)),
-          };
-        }),
-      });
+      const moments = new Map<number, LineRow[]>();
+      for (const line of lines) {
+        if (isAwaited(line)) continue;
+        const at = (line.arrivedAt ?? header.postedAt).getTime();
+        moments.set(at, [...(moments.get(at) ?? []), line]);
+      }
+      for (const [at, came] of [...moments].sort(([a], [b]) => a - b)) {
+        await this.supplierPrices.applyInTx(tx, ctx, {
+          receiptId: id,
+          receiptNumber: header.number ?? '',
+          supplierId: header.supplierId,
+          postedAt: new Date(at),
+          phase: 'FIRST_PRICED',
+          lines: came.map((line) => {
+            const cost = given.get(line.id);
+            if (!cost) throw new Error('missing costing line');
+            return {
+              receiptLineId: line.id,
+              productId: line.productId,
+              qtyBase: line.qtyBase,
+              ...ratioFacts(firstPrintedBasis(line, cost)),
+            };
+          }),
+        });
+      }
     }
     // A price changed at a later price check reaches the review as an edit's does (ADR-0368). An
     // edit that costs its receipt again prices its products itself, once, after this.
@@ -1814,6 +2368,7 @@ export class ReceiptsService implements OnModuleInit {
       const changed = new Set(
         lines
           .filter((line) => {
+            if (isAwaited(line)) return false;
             const was = costedBefore.get(line.id);
             return (
               was === undefined ||
@@ -1825,21 +2380,20 @@ export class ReceiptsService implements OnModuleInit {
       );
       if (changed.size > 0) {
         const recosted = await this.recostedBases(tx, id, lines);
+        const priced = lines.filter((line) => changed.has(line.productId) && !isAwaited(line));
         await this.supplierPrices.applyInTx(tx, ctx, {
           receiptId: id,
           receiptNumber: header.number ?? '',
           supplierId: header.supplierId,
-          postedAt: header.postedAt,
+          postedAt: cameAt(header.postedAt, priced),
           phase: 'REVISED',
           recheck: true,
-          lines: lines
-            .filter((line) => changed.has(line.productId))
-            .map((line) => ({
-              receiptLineId: line.id,
-              productId: line.productId,
-              qtyBase: line.qtyBase,
-              ...ratioFacts(recosted.get(line.id) ?? printedBasisOf(line)),
-            })),
+          lines: priced.map((line) => ({
+            receiptLineId: line.id,
+            productId: line.productId,
+            qtyBase: line.qtyBase,
+            ...ratioFacts(recosted.get(line.id) ?? printedBasisOf(line)),
+          })),
         });
       }
     }
@@ -1909,263 +2463,280 @@ export class ReceiptsService implements OnModuleInit {
     },
   ): Promise<ReceiptDetail> {
     return inTransaction(this.db, async (tx) => {
-      let header = await this.lockHeader(tx, id);
-      if (header.status !== 'POSTED') {
-        throw new AppError('DOC_STATE_INVALID', `receipt ${id} is ${header.status}`, {
-          status: header.status,
-        });
+      await this.reviseInTx(tx, ctx, id, input);
+      return this.get(id, tx);
+    });
+  }
+
+  /**
+   * The edit itself (`revise`). Awaited goods (ADR-0421) are edited where they wait: another
+   * warehouse changes only where they will go, and nothing of them reaches the sale prices. With
+   * `split` the edit is an arrival's: awaited lines of which a part came become two, the amount and
+   * the discounts shared between them, and the history says `changes` instead.
+   */
+  private async reviseInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    input: Parameters<ReceiptsService['revise']>[2],
+    split?: { parts: readonly LineSplit[]; changes: IssueRevisionChange[] },
+  ): Promise<Map<number, number>> {
+    let header = await this.lockHeader(tx, id);
+    if (header.status !== 'POSTED') {
+      throw new AppError('DOC_STATE_INVALID', `receipt ${id} is ${header.status}`, {
+        status: header.status,
+      });
+    }
+    if (header.number === null) throw new Error(`posted receipt ${id} has no number`);
+    if (input.lines.length === 0) {
+      throw invalid('lines', 'empty', 'a receipt needs at least one line');
+    }
+    const costed = header.costingVersion > 0;
+    const live = await this.linesOf(tx, id);
+    const liveById = new Map(live.map((line) => [line.id, line]));
+    const latest = costed ? await this.posting.costingOf(id, tx) : new Map<number, Valuation>();
+    /** A line's price per entered unit as it stands: its costing's, else the typed one. */
+    const unitPriceOf = (line: LineRow): Decimal | null => {
+      const valuation = latest.get(line.id);
+      if (valuation) {
+        if (valuation.freeGoods || line.enteredQty.isZero()) return null;
+        return (valuation.docAmount ?? valuation.amount)
+          .dividedBy(line.enteredQty)
+          .toDecimalPlaces(2);
       }
-      if (header.number === null) throw new Error(`posted receipt ${id} has no number`);
-      if (input.lines.length === 0) {
-        throw invalid('lines', 'empty', 'a receipt needs at least one line');
+      if (line.docUnitPrice !== null) return line.docUnitPrice;
+      if (line.docAmount === null || line.enteredQty.isZero()) return null;
+      return line.docAmount.dividedBy(line.enteredQty).toDecimalPlaces(2);
+    };
+    const freeOf = (line: LineRow) => latest.get(line.id)?.freeGoods ?? line.freeGoods;
+    const kept = new Set<number>();
+    const wanted: { source: LineRow | null; input: ReceiptRevisionLineInput }[] = [];
+    for (const line of input.lines) {
+      const source = line.lineId == null ? null : (liveById.get(line.lineId) ?? null);
+      if (line.lineId != null && (source === null || kept.has(line.lineId))) {
+        throw invalid('lineId', 'exists', `line ${line.lineId} is not a line of this receipt`);
       }
-      const costed = header.costingVersion > 0;
-      const live = await this.linesOf(tx, id);
-      const liveById = new Map(live.map((line) => [line.id, line]));
-      const latest = costed ? await this.posting.costingOf(id, tx) : new Map<number, Valuation>();
-      /** A line's price per entered unit as it stands: its costing's, else the typed one. */
-      const unitPriceOf = (line: LineRow): Decimal | null => {
-        const valuation = latest.get(line.id);
-        if (valuation) {
-          if (valuation.freeGoods || line.enteredQty.isZero()) return null;
-          return (valuation.docAmount ?? valuation.amount)
-            .dividedBy(line.enteredQty)
-            .toDecimalPlaces(2);
-        }
-        if (line.docUnitPrice !== null) return line.docUnitPrice;
-        if (line.docAmount === null || line.enteredQty.isZero()) return null;
-        return line.docAmount.dividedBy(line.enteredQty).toDecimalPlaces(2);
-      };
-      const freeOf = (line: LineRow) => latest.get(line.id)?.freeGoods ?? line.freeGoods;
-      const kept = new Set<number>();
-      const wanted: { source: LineRow | null; input: ReceiptRevisionLineInput }[] = [];
-      for (const line of input.lines) {
-        const source = line.lineId == null ? null : (liveById.get(line.lineId) ?? null);
-        if (line.lineId != null && (source === null || kept.has(line.lineId))) {
-          throw invalid('lineId', 'exists', `line ${line.lineId} is not a line of this receipt`);
-        }
-        // A line that did not arrive («Ирээгүй») may stay as it is; any other line brings goods.
-        const untouchedEmpty =
-          source !== null && source.enteredQty.isZero() && line.enteredQty.isZero();
-        if (!line.enteredQty.gt(0) && !untouchedEmpty) {
-          throw invalid('enteredQty', 'min', 'more than zero');
-        }
-        if (line.unitPrice != null) assertMoney('unitPrice', line.unitPrice);
-        if (line.amount !== undefined) {
-          assertMoney('amount', line.amount);
-          if (line.unitPrice != null) throw invalid('amount', 'oneOf', 'a price or an amount');
-          if (line.enteredQty.isZero()) throw invalid('amount', 'qty', 'no goods, no amount');
-        }
-        if (source) kept.add(source.id);
-        wanted.push({ source, input: line });
+      // A line that did not arrive («Ирээгүй») may stay as it is; any other line brings goods.
+      const untouchedEmpty =
+        source !== null && source.enteredQty.isZero() && line.enteredQty.isZero();
+      if (!line.enteredQty.gt(0) && !untouchedEmpty) {
+        throw invalid('enteredQty', 'min', 'more than zero');
       }
-      const freeGoodsOf = (entry: (typeof wanted)[number]) =>
-        entry.input.freeGoods ?? (entry.source ? freeOf(entry.source) : false);
-      /** The lines asked for in another unit, with what the count comes to in it (ADR-0419). */
-      const inOtherUnit = new Map<
-        (typeof wanted)[number],
-        Awaited<ReturnType<ReceiptsService['convert']>>
-      >();
-      for (const entry of wanted) {
-        if (!entry.source || entry.source.productUnitId === entry.input.productUnitId) continue;
-        const converted = await this.convert(entry.input.productUnitId, entry.input.enteredQty, tx);
-        if (converted.productId !== entry.source.productId) {
-          throw invalid('productUnitId', 'product', 'a line keeps its product');
-        }
-        inOtherUnit.set(entry, converted);
+      if (line.unitPrice != null) assertMoney('unitPrice', line.unitPrice);
+      if (line.amount !== undefined) {
+        assertMoney('amount', line.amount);
+        if (line.unitPrice != null) throw invalid('amount', 'oneOf', 'a price or an amount');
+        if (line.enteredQty.isZero()) throw invalid('amount', 'qty', 'no goods, no amount');
       }
-      /** A line's whole amount as it stands: its costing's, else the typed one; null for a bonus. */
-      const amountOf = (line: LineRow): Decimal | null => {
-        if (freeOf(line)) return null;
-        const valuation = latest.get(line.id);
-        return valuation ? (valuation.docAmount ?? valuation.amount) : line.docAmount;
-      };
-      /**
-       * A line's whole amount when the price per unit only follows it: the one typed, or, in
-       * another unit with no price typed, the line's own for the same goods (20 boxes are 600
-       * pieces) and for the same number whose unit alone was wrong (3,960 pieces typed as 3,960
-       * boxes). Null: the price decides.
-       */
-      const wholeAmountOf = (entry: (typeof wanted)[number]): Decimal | null => {
-        if (freeGoodsOf(entry)) return null;
-        if (entry.input.amount !== undefined) return entry.input.amount;
-        const converted = inOtherUnit.get(entry);
-        if (!converted || !entry.source) return null;
-        if (entry.input.unitPrice !== undefined || converted.qtyBase.isZero()) return null;
-        return converted.qtyBase.eq(entry.source.qtyBase) ||
-          entry.input.enteredQty.eq(entry.source.enteredQty)
-          ? amountOf(entry.source)
-          : null;
-      };
-      const priceOf = (entry: (typeof wanted)[number]): Decimal | null => {
-        if (entry.input.unitPrice !== undefined) {
-          return entry.input.unitPrice?.toDecimalPlaces(2) ?? null;
-        }
-        const whole = wholeAmountOf(entry);
-        if (whole) return whole.dividedBy(entry.input.enteredQty).toDecimalPlaces(2);
-        if (!entry.source) return null;
-        const price = unitPriceOf(entry.source);
-        const converted = inOtherUnit.get(entry);
-        // Another count in another unit: the price per base unit stays.
-        return converted && price
-          ? price
-              .times(converted.factorSnapshot)
-              .dividedBy(entry.source.factorSnapshot)
-              .toDecimalPlaces(2)
-          : price;
-      };
-      /** Where a kept line's goods are to lie: the warehouse asked for, else its own. */
-      const warehouseOf = (entry: (typeof wanted)[number]) =>
-        entry.input.warehouseId ?? entry.source?.warehouseId;
-      const moved = (entry: (typeof wanted)[number]) =>
-        entry.source !== null && warehouseOf(entry) !== entry.source.warehouseId;
-      /** Unit, count, bonus and price as they stand, wherever the goods lie. */
-      const sameContent = (entry: (typeof wanted)[number]) =>
-        entry.source !== null &&
-        entry.source.productUnitId === entry.input.productUnitId &&
-        entry.source.enteredQty.equals(entry.input.enteredQty) &&
-        freeGoodsOf(entry) === freeOf(entry.source) &&
-        (entry.input.amount === undefined ||
-          sameMoney(entry.input.amount, amountOf(entry.source))) &&
-        (priceOf(entry)?.toFixed(2) ?? null) === (unitPriceOf(entry.source)?.toFixed(2) ?? null);
-      /**
-       * The same goods at the same amount, written in another unit in the same place (ADR-0419):
-       * the line's own row takes the unit; no stock, cost or debt moves.
-       */
-      const rewritten = (entry: (typeof wanted)[number]) => {
-        const converted = inOtherUnit.get(entry);
-        if (!converted || !entry.source || moved(entry)) return false;
-        if (converted.qtyBase.isZero() || !converted.qtyBase.eq(entry.source.qtyBase)) return false;
-        const free = freeGoodsOf(entry);
-        if (free !== freeOf(entry.source)) return false;
-        const { unitPrice, amount, enteredQty } = entry.input;
-        if (free || (unitPrice === undefined && amount === undefined)) return true;
-        const typed = amount ?? (unitPrice == null ? null : lineAmountOf(unitPrice, enteredQty));
-        return sameMoney(typed, amountOf(entry.source));
-      };
-      const same = (entry: (typeof wanted)[number]) =>
-        (sameContent(entry) && !moved(entry)) || rewritten(entry);
-      /** Only the place changes (owner 2026-12-25): every amount and mark stays to the mongo. */
-      const moveOnly = (entry: (typeof wanted)[number]) => sameContent(entry) && moved(entry);
-      const removed = live.filter((line) => !kept.has(line.id));
-      const changed = wanted.filter((entry) => !same(entry));
-      // «Гүйлгээний утга» (owner 2026-12-14 «Батлагдсан барааны орлогоны гүйлгээний утгыг засдаг
-      // болго»): only text, so it moves no stock and no books; it goes into the same history.
-      const noteAfter = input.note === undefined ? header.note : (optionalText(input.note) ?? null);
-      const noteChange: IssueRevisionChange | null =
-        noteAfter === header.note
-          ? null
-          : {
-              kind: 'NOTE',
-              productSku: '',
-              productName: '',
-              unitName: '',
-              warehouseName: '',
-              warehouseNameBefore: null,
-              qtyBefore: null,
-              qtyAfter: null,
-              priceBefore: null,
-              priceAfter: null,
-              noteBefore: header.note,
-              noteAfter,
-            };
-      // The delivery note's date (owner 2026-12-18): a mistyped date kept «Үнэ батлах» from
-      // booking. Once the prices are confirmed the bill moves with it (ADR-0419).
-      const docDateAfter =
-        input.supplierDocDate === undefined ? header.supplierDocDate : input.supplierDocDate;
-      const docDateChange: IssueRevisionChange | null =
-        docDateAfter === header.supplierDocDate
-          ? null
-          : {
-              kind: 'DOC_DATE',
-              productSku: '',
-              productName: '',
-              unitName: '',
-              warehouseName: '',
-              warehouseNameBefore: null,
-              qtyBefore: null,
-              qtyAfter: null,
-              priceBefore: null,
-              priceAfter: null,
-              noteBefore: header.supplierDocDate,
-              noteAfter: docDateAfter,
-            };
-      if (docDateChange !== null && costed && docDateAfter !== null) {
-        if (docDateAfter > businessDate()) {
-          throw invalid('supplierDocDate', 'future', 'the books take no date after today');
-        }
+      if (source) kept.add(source.id);
+      wanted.push({ source, input: line });
+    }
+    const freeGoodsOf = (entry: (typeof wanted)[number]) =>
+      entry.input.freeGoods ?? (entry.source ? freeOf(entry.source) : false);
+    /** The lines asked for in another unit, with what the count comes to in it (ADR-0419). */
+    const inOtherUnit = new Map<
+      (typeof wanted)[number],
+      Awaited<ReturnType<ReceiptsService['convert']>>
+    >();
+    for (const entry of wanted) {
+      if (!entry.source || entry.source.productUnitId === entry.input.productUnitId) continue;
+      const converted = await this.convert(entry.input.productUnitId, entry.input.enteredQty, tx);
+      if (converted.productId !== entry.source.productId) {
+        throw invalid('productUnitId', 'product', 'a line keeps its product');
       }
-      // The supplier's VAT status is read on the note's date: a new date reads it again. A priced
-      // receipt keeps the rate it was priced at unless the company's own differs between the dates.
-      let vatRatePct = header.vatRatePct;
-      if (docDateChange !== null) {
-        const rate = await this.vatRateOf(tx, header.supplierId, docDateAfter);
-        if (
-          !costed ||
-          !rate.eq(await this.vatRateOf(tx, header.supplierId, header.supplierDocDate))
-        ) {
-          vatRatePct = rate;
-        }
+      inOtherUnit.set(entry, converted);
+    }
+    /** A line's whole amount as it stands: its costing's, else the typed one; null for a bonus. */
+    const amountOf = (line: LineRow): Decimal | null => {
+      if (freeOf(line)) return null;
+      const valuation = latest.get(line.id);
+      return valuation ? (valuation.docAmount ?? valuation.amount) : line.docAmount;
+    };
+    /**
+     * A line's whole amount when the price per unit only follows it: the one typed, or, in
+     * another unit with no price typed, the line's own for the same goods (20 boxes are 600
+     * pieces) and for the same number whose unit alone was wrong (3,960 pieces typed as 3,960
+     * boxes). Null: the price decides.
+     */
+    const wholeAmountOf = (entry: (typeof wanted)[number]): Decimal | null => {
+      if (freeGoodsOf(entry)) return null;
+      if (entry.input.amount !== undefined) return entry.input.amount;
+      const converted = inOtherUnit.get(entry);
+      if (!converted || !entry.source) return null;
+      if (entry.input.unitPrice !== undefined || converted.qtyBase.isZero()) return null;
+      return converted.qtyBase.eq(entry.source.qtyBase) ||
+        entry.input.enteredQty.eq(entry.source.enteredQty)
+        ? amountOf(entry.source)
+        : null;
+    };
+    const priceOf = (entry: (typeof wanted)[number]): Decimal | null => {
+      if (entry.input.unitPrice !== undefined) {
+        return entry.input.unitPrice?.toDecimalPlaces(2) ?? null;
       }
-      const recostForVat = costed && !vatRatePct.eq(header.vatRatePct);
-      const receivedOn = header.effectiveDate ?? businessDate();
-      /** The books of a priced receipt follow its new date. */
-      const redateBooks = async () => {
-        if (docDateChange === null || !costed) return;
-        await this.purchases.receiptRedatedInTx(tx, ctx, {
-          receiptId: id,
-          date: docDateAfter ?? receivedOn,
-          bookDate: receivedOn,
-        });
-      };
-      const headerChanges = [noteChange, docDateChange].filter(
-        (change): change is IssueRevisionChange => change !== null,
+      const whole = wholeAmountOf(entry);
+      if (whole) return whole.dividedBy(entry.input.enteredQty).toDecimalPlaces(2);
+      if (!entry.source) return null;
+      const price = unitPriceOf(entry.source);
+      const converted = inOtherUnit.get(entry);
+      // Another count in another unit: the price per base unit stays.
+      return converted && price
+        ? price
+            .times(converted.factorSnapshot)
+            .dividedBy(entry.source.factorSnapshot)
+            .toDecimalPlaces(2)
+        : price;
+    };
+    /** Where a kept line's goods are to lie: the warehouse asked for, else its own. */
+    const warehouseOf = (entry: (typeof wanted)[number]) =>
+      entry.input.warehouseId ?? (entry.source ? placeOf(entry.source) : undefined);
+    const moved = (entry: (typeof wanted)[number]) =>
+      entry.source !== null && warehouseOf(entry) !== placeOf(entry.source);
+    /** Unit, count, bonus and price as they stand, wherever the goods lie. */
+    const sameContent = (entry: (typeof wanted)[number]) =>
+      entry.source !== null &&
+      entry.source.productUnitId === entry.input.productUnitId &&
+      entry.source.enteredQty.equals(entry.input.enteredQty) &&
+      freeGoodsOf(entry) === freeOf(entry.source) &&
+      (entry.input.amount === undefined || sameMoney(entry.input.amount, amountOf(entry.source))) &&
+      (priceOf(entry)?.toFixed(2) ?? null) === (unitPriceOf(entry.source)?.toFixed(2) ?? null);
+    /**
+     * The same goods at the same amount, written in another unit in the same place (ADR-0419):
+     * the line's own row takes the unit; no stock, cost or debt moves.
+     */
+    const rewritten = (entry: (typeof wanted)[number]) => {
+      const converted = inOtherUnit.get(entry);
+      if (!converted || !entry.source || moved(entry)) return false;
+      if (converted.qtyBase.isZero() || !converted.qtyBase.eq(entry.source.qtyBase)) return false;
+      const free = freeGoodsOf(entry);
+      if (free !== freeOf(entry.source)) return false;
+      const { unitPrice, amount, enteredQty } = entry.input;
+      if (free || (unitPrice === undefined && amount === undefined)) return true;
+      const typed = amount ?? (unitPrice == null ? null : lineAmountOf(unitPrice, enteredQty));
+      return sameMoney(typed, amountOf(entry.source));
+    };
+    const same = (entry: (typeof wanted)[number]) =>
+      (sameContent(entry) && !moved(entry)) || rewritten(entry);
+    /** Only the place changes (owner 2026-12-25): every amount and mark stays to the mongo. */
+    const moveOnly = (entry: (typeof wanted)[number]) => sameContent(entry) && moved(entry);
+    const removed = live.filter((line) => !kept.has(line.id));
+    const changed = wanted.filter((entry) => !same(entry));
+    // «Гүйлгээний утга» (owner 2026-12-14 «Батлагдсан барааны орлогоны гүйлгээний утгыг засдаг
+    // болго»): only text, so it moves no stock and no books; it goes into the same history.
+    const noteAfter = input.note === undefined ? header.note : (optionalText(input.note) ?? null);
+    const noteChange: IssueRevisionChange | null =
+      noteAfter === header.note
+        ? null
+        : {
+            kind: 'NOTE',
+            productSku: '',
+            productName: '',
+            unitName: '',
+            warehouseName: '',
+            warehouseNameBefore: null,
+            qtyBefore: null,
+            qtyAfter: null,
+            priceBefore: null,
+            priceAfter: null,
+            noteBefore: header.note,
+            noteAfter,
+          };
+    // The delivery note's date (owner 2026-12-18): a mistyped date kept «Үнэ батлах» from
+    // booking. Once the prices are confirmed the bill moves with it (ADR-0419).
+    const docDateAfter =
+      input.supplierDocDate === undefined ? header.supplierDocDate : input.supplierDocDate;
+    const docDateChange: IssueRevisionChange | null =
+      docDateAfter === header.supplierDocDate
+        ? null
+        : {
+            kind: 'DOC_DATE',
+            productSku: '',
+            productName: '',
+            unitName: '',
+            warehouseName: '',
+            warehouseNameBefore: null,
+            qtyBefore: null,
+            qtyAfter: null,
+            priceBefore: null,
+            priceAfter: null,
+            noteBefore: header.supplierDocDate,
+            noteAfter: docDateAfter,
+          };
+    if (docDateChange !== null && costed && docDateAfter !== null) {
+      if (docDateAfter > businessDate()) {
+        throw invalid('supplierDocDate', 'future', 'the books take no date after today');
+      }
+    }
+    // The supplier's VAT status is read on the note's date: a new date reads it again. A priced
+    // receipt keeps the rate it was priced at unless the company's own differs between the dates.
+    let vatRatePct = header.vatRatePct;
+    if (docDateChange !== null) {
+      const rate = await this.vatRateOf(tx, header.supplierId, docDateAfter);
+      if (
+        !costed ||
+        !rate.eq(await this.vatRateOf(tx, header.supplierId, header.supplierDocDate))
+      ) {
+        vatRatePct = rate;
+      }
+    }
+    const recostForVat = costed && !vatRatePct.eq(header.vatRatePct);
+    const receivedOn = header.effectiveDate ?? businessDate();
+    /** The books of a priced receipt follow its new date. */
+    const redateBooks = async () => {
+      if (docDateChange === null || !costed) return;
+      await this.purchases.receiptRedatedInTx(tx, ctx, {
+        receiptId: id,
+        date: docDateAfter ?? receivedOn,
+        bookDate: receivedOn,
+      });
+    };
+    const headerChanges = [noteChange, docDateChange].filter(
+      (change): change is IssueRevisionChange => change !== null,
+    );
+    const rewrites = wanted.filter(rewritten);
+    const unitChanges: IssueRevisionChange[] = [];
+    if (removed.length === 0 && changed.length === 0 && !recostForVat) {
+      if (headerChanges.length === 0 && rewrites.length === 0) return new Map();
+      unitChanges.push(...(await this.rewriteUnitsInTx(tx, rewrites, inOtherUnit, amountOf)));
+      await tx
+        .update(goodsReceipts)
+        .set({
+          note: noteAfter,
+          supplierDocDate: docDateAfter,
+          vatRatePct,
+          updatedAt: new Date(),
+        })
+        .where(eq(goodsReceipts.id, id));
+      await redateBooks();
+      const revision = await this.saveRevision(
+        tx,
+        ctx,
+        id,
+        [...unitChanges, ...headerChanges],
+        input.reason,
       );
-      const rewrites = wanted.filter(rewritten);
-      const unitChanges: IssueRevisionChange[] = [];
-      if (removed.length === 0 && changed.length === 0 && !recostForVat) {
-        if (headerChanges.length === 0 && rewrites.length === 0) return this.get(id, tx);
-        unitChanges.push(...(await this.rewriteUnitsInTx(tx, rewrites, inOtherUnit, amountOf)));
-        await tx
-          .update(goodsReceipts)
-          .set({
-            note: noteAfter,
-            supplierDocDate: docDateAfter,
-            vatRatePct,
-            updatedAt: new Date(),
-          })
-          .where(eq(goodsReceipts.id, id));
-        await redateBooks();
-        const revision = await this.saveRevision(
-          tx,
-          ctx,
-          id,
-          [...unitChanges, ...headerChanges],
-          input.reason,
-        );
-        await this.audit.record(tx, ctx, {
-          action: 'REVISE',
-          entity: 'goods_receipts',
-          entityId: id,
-          before: { note: header.note, supplierDocDate: header.supplierDocDate },
-          after: {
-            revision,
-            note: noteAfter,
-            supplierDocDate: docDateAfter,
-            ...(unitChanges.length > 0
-              ? { units: unitChanges.map((change) => `${change.qtyBefore} = ${change.qtyAfter}`) }
-              : {}),
-          },
-        });
-        return this.get(id, tx);
-      }
-      const replaced = [
-        ...removed,
-        ...changed.flatMap((entry) => (entry.source ? [entry.source] : [])),
-      ];
-      // A line an expiry record names (ADR-0127) stays as it is.
-      if (replaced.length > 0) {
-        const { rows: named } = await tx.execute<{ line_id: string }>(sql`
+      await this.audit.record(tx, ctx, {
+        action: 'REVISE',
+        entity: 'goods_receipts',
+        entityId: id,
+        before: { note: header.note, supplierDocDate: header.supplierDocDate },
+        after: {
+          revision,
+          note: noteAfter,
+          supplierDocDate: docDateAfter,
+          ...(unitChanges.length > 0
+            ? { units: unitChanges.map((change) => `${change.qtyBefore} = ${change.qtyAfter}`) }
+            : {}),
+        },
+      });
+      return new Map();
+    }
+    const replaced = [
+      ...removed,
+      ...changed.flatMap((entry) => (entry.source ? [entry.source] : [])),
+    ];
+    // A line an expiry record names (ADR-0127) stays as it is.
+    if (replaced.length > 0) {
+      const { rows: named } = await tx.execute<{ line_id: string }>(sql`
           SELECT receipt_line_id::text AS line_id FROM expiry_item_sources
            WHERE receipt_line_id IN (${sql.join(
              replaced.map((line) => sql`${line.id}`),
@@ -2177,449 +2748,493 @@ export class ReceiptsService implements OnModuleInit {
              replaced.map((line) => sql`${line.id}`),
              sql`, `,
            )})`);
-        if (named.length > 0) {
-          throw new AppError(
-            'RECEIPT_LINE_EXPIRY',
-            `receipt line ${named[0]?.line_id} has expiry records`,
-            {
-              lineId: int(named[0]?.line_id ?? '0'),
-            },
-          );
-        }
+      if (named.length > 0) {
+        throw new AppError(
+          'RECEIPT_LINE_EXPIRY',
+          `receipt line ${named[0]?.line_id} has expiry records`,
+          {
+            lineId: int(named[0]?.line_id ?? '0'),
+          },
+        );
       }
+    }
+    for (const entry of changed) {
+      if (entry.source === null) continue;
+      const converted = await this.convert(entry.input.productUnitId, entry.input.enteredQty, tx);
+      if (converted.productId !== entry.source.productId) {
+        throw invalid('productUnitId', 'product', 'a line keeps its product');
+      }
+      if (moved(entry)) {
+        // A store receiving's lines stay in its store (ADR-0272); an office receipt's line moves
+        // to another active warehouse or to a store's hall (owner 2026-12-25).
+        if (header.origin === 'STORE') {
+          throw invalid('warehouseId', 'store', "a store receiving's lines stay in its store");
+        }
+        await this.assertReceivesGoods(tx, warehouseOf(entry) ?? 0);
+      }
+    }
+    // A costed receipt is costed again with the edit: a new line needs its price.
+    if (costed) {
       for (const entry of changed) {
-        if (entry.source === null) continue;
-        const converted = await this.convert(entry.input.productUnitId, entry.input.enteredQty, tx);
-        if (converted.productId !== entry.source.productId) {
-          throw invalid('productUnitId', 'product', 'a line keeps its product');
-        }
-        if (moved(entry)) {
-          // A store receiving's lines stay in its store (ADR-0272); an office receipt's line moves
-          // to another active warehouse or to a store's hall (owner 2026-12-25).
-          if (header.origin === 'STORE') {
-            throw invalid('warehouseId', 'store', "a store receiving's lines stay in its store");
-          }
-          await this.assertReceivesGoods(tx, warehouseOf(entry) ?? 0);
+        if (!freeGoodsOf(entry) && priceOf(entry) === null) {
+          throw invalid('unitPrice', 'required', "a priced receipt needs every line's price");
         }
       }
-      // A costed receipt is costed again with the edit: a new line needs its price.
-      if (costed) {
-        for (const entry of changed) {
-          if (!freeGoodsOf(entry) && priceOf(entry) === null) {
-            throw invalid('unitPrice', 'required', "a priced receipt needs every line's price");
-          }
-        }
-      }
-      const previous = costed ? (await this.bookFacts(id, tx, null)).totals : null;
-      const provisional = costed ? null : await this.posting.receiptCosts(id, tx);
-      const before = await this.describeLines(tx, live);
-      const beforeById = new Map(before.map((line) => [line.id, line]));
-      const at = (line: { enteredQty: Decimal; unitName: string }) =>
-        `${line.enteredQty.toFixed()} ${line.unitName}`;
-      const changes: IssueRevisionChange[] = removed.map((line) => {
-        const view = beforeById.get(line.id);
-        return {
-          kind: 'REMOVED',
-          productSku: view?.productSku ?? '',
-          productName: view?.productName ?? '',
-          unitName: view?.unitName ?? '',
-          warehouseName: view?.warehouseName ?? '',
-          warehouseNameBefore: null,
-          qtyBefore: view ? at(view) : null,
-          qtyAfter: null,
-          priceBefore: unitPriceOf(line)?.toFixed(2) ?? null,
-          priceAfter: null,
-        };
-      });
+    }
+    const previous = costed ? (await this.bookFacts(id, tx, null)).totals : null;
+    const provisional = costed ? null : await this.posting.receiptCosts(id, tx);
+    const before = await this.describeLines(tx, live);
+    const beforeById = new Map(before.map((line) => [line.id, line]));
+    const at = (line: { enteredQty: Decimal; unitName: string }) =>
+      `${line.enteredQty.toFixed()} ${line.unitName}`;
+    const changes: IssueRevisionChange[] = removed.map((line) => {
+      const view = beforeById.get(line.id);
+      return {
+        kind: 'REMOVED',
+        productSku: view?.productSku ?? '',
+        productName: view?.productName ?? '',
+        unitName: view?.unitName ?? '',
+        warehouseName: view?.warehouseName ?? '',
+        warehouseNameBefore: null,
+        qtyBefore: view ? at(view) : null,
+        qtyAfter: null,
+        priceBefore: unitPriceOf(line)?.toFixed(2) ?? null,
+        priceAfter: null,
+      };
+    });
 
-      const now = new Date();
-      const by = actorUserId(ctx);
-      changes.push(...(await this.rewriteUnitsInTx(tx, rewrites, inOtherUnit, amountOf)));
-      if (replaced.length > 0) {
-        await tx
-          .update(goodsReceiptLines)
-          .set({ supersededAt: now, supersededBy: by, updatedAt: now })
-          .where(
-            inArray(
-              goodsReceiptLines.id,
-              replaced.map((line) => line.id),
-            ),
-          );
-      }
-      // The receipt's new lines: a changed line keeps its warehouse (unless moved), shelf and
-      // references; a new one goes where a line typed on the draft would.
-      const recosted = costed ? await this.recostedBases(tx, id, live) : null;
-      const fresh = new Map<number, LineRow>();
-      /** Each replaced line's successor, for the discounts that named it. */
-      const successor = new Map<number, number>();
-      const amounts = new Map<number, Decimal | null>();
-      const storeWarehouseId = header.origin === 'STORE' ? live[0]?.warehouseId : undefined;
-      for (const entry of wanted) {
-        if (same(entry)) continue;
-        const price = priceOf(entry);
-        const free = freeGoodsOf(entry);
-        const qty = entry.input.enteredQty;
-        const whole = wholeAmountOf(entry);
-        /** The price per unit, unless it is only the rounded share of a whole amount. */
-        const exactPrice =
-          price !== null && (whole === null || lineAmountOf(price, qty).eq(whole)) ? price : null;
-        let lineId: number;
-        if (entry.source) {
-          const source = entry.source;
-          const converted = await this.convert(entry.input.productUnitId, qty, tx);
-          const sameAmount = sameMoney(whole, amountOf(source));
-          // The supplier's price follows a corrected price or unit (ADR-0363); an edit of the
-          // count alone, the same goods in another unit, and a bonus line keep the line's own.
-          const repriced =
-            !free &&
-            !(whole !== null && sameAmount && converted.qtyBase.eq(source.qtyBase)) &&
-            ((whole !== null && !sameAmount && qty.eq(source.enteredQty)) ||
-              source.productUnitId !== converted.unitId ||
-              (price?.toFixed(2) ?? null) !== (unitPriceOf(source)?.toFixed(2) ?? null));
-          const printed = repriced
-            ? referenceOf(
-                exactPrice === null && whole !== null
-                  ? { docAmount: whole }
-                  : { docUnitPrice: price },
-                converted.factorSnapshot,
-                converted.qtyBase,
-              )
-            : ((free ? undefined : recosted?.get(source.id)) ?? {
-                amount: source.printedUnitPrice,
-                qtyBase: source.printedPriceFactor,
-              });
-          const warehouseId = warehouseOf(entry) ?? source.warehouseId;
-          // A moved line waits on the new warehouse's receiving shelf; its own shelf is found below.
-          const binId =
-            warehouseId === source.warehouseId
-              ? source.binId
-              : (await this.bins.systemBin(warehouseId, 'RECEIVING', tx)).id;
-          const [row] = await tx
-            .insert(goodsReceiptLines)
-            .values({
-              receiptId: id,
-              productId: source.productId,
-              productUnitId: converted.unitId,
-              enteredQty: qty,
-              factorSnapshot: converted.factorSnapshot,
-              qtyBase: converted.qtyBase,
-              lotId: source.lotId,
-              warehouseId,
-              binId,
-              docUnitPrice: moveOnly(entry)
-                ? source.docUnitPrice
-                : free || price === null
-                  ? null
-                  : exactPrice,
-              docAmount: moveOnly(entry)
-                ? source.docAmount
-                : free || price === null
-                  ? null
-                  : (whole ?? lineAmountOf(price, qty)),
-              freeGoods: free,
-              printedUnitPrice: printed.amount,
-              printedPriceFactor: printed.qtyBase,
-              salePrice: source.salePrice,
-              expectedQty: expectedIn(source, converted.factorSnapshot),
-              checkedAt: moveOnly(entry) ? source.checkedAt : now,
-              note: source.note,
-            })
-            .returning({ id: goodsReceiptLines.id });
-          if (!row) throw new Error('receipt line insert returned no row');
-          lineId = row.id;
-          successor.set(source.id, lineId);
-        } else {
-          lineId = await this.insertLine(
-            tx,
-            ctx,
-            header,
-            {
-              productUnitId: entry.input.productUnitId,
-              enteredQty: qty,
-              ...(free
-                ? {}
-                : exactPrice === null && whole !== null
-                  ? { docAmount: whole }
-                  : { docUnitPrice: price }),
-              freeGoods: free,
-            },
-            storeWarehouseId,
-            { posted: true },
-          );
-        }
+    const now = new Date();
+    const by = actorUserId(ctx);
+    changes.push(...(await this.rewriteUnitsInTx(tx, rewrites, inOtherUnit, amountOf)));
+    if (replaced.length > 0) {
+      await tx
+        .update(goodsReceiptLines)
+        .set({ supersededAt: now, supersededBy: by, updatedAt: now })
+        .where(
+          inArray(
+            goodsReceiptLines.id,
+            replaced.map((line) => line.id),
+          ),
+        );
+    }
+    // The receipt's new lines: a changed line keeps its warehouse (unless moved), shelf and
+    // references; a new one goes where a line typed on the draft would.
+    const recosted = costed ? await this.recostedBases(tx, id, live) : null;
+    const fresh = new Map<number, LineRow>();
+    /** Each replaced line's successor, for the discounts that named it. */
+    const successor = new Map<number, number>();
+    const partOf = new Map((split?.parts ?? []).map((part) => [part.sourceId, part]));
+    /** What did not come yet of a line of which a part arrived (ADR-0421). */
+    const rests = new Map<number, number>();
+    // While all of the receipt is awaited, a line added to it is awaited with it.
+    const held = live.filter((line) => line.qtyBase.gt(0));
+    const awaitedOn = held.every(isAwaited)
+      ? held.reduce<string | null>(
+          (day, line) => (day === null || (line.expectedOn ?? '') > day ? line.expectedOn : day),
+          null,
+        )
+      : null;
+    const amounts = new Map<number, Decimal | null>();
+    const storeWarehouseId = header.origin === 'STORE' ? live[0]?.warehouseId : undefined;
+    for (const entry of wanted) {
+      if (same(entry)) continue;
+      const price = priceOf(entry);
+      const free = freeGoodsOf(entry);
+      const qty = entry.input.enteredQty;
+      const whole = wholeAmountOf(entry);
+      /** The price per unit, unless it is only the rounded share of a whole amount. */
+      const exactPrice =
+        price !== null && (whole === null || lineAmountOf(price, qty).eq(whole)) ? price : null;
+      let lineId: number;
+      if (entry.source) {
+        const source = entry.source;
+        const converted = await this.convert(entry.input.productUnitId, qty, tx);
+        const sameAmount = sameMoney(whole, amountOf(source));
+        // The supplier's price follows a corrected price or unit (ADR-0363); an edit of the
+        // count alone, the same goods in another unit, and a bonus line keep the line's own.
+        const repriced =
+          !free &&
+          !partOf.has(source.id) &&
+          !(whole !== null && sameAmount && converted.qtyBase.eq(source.qtyBase)) &&
+          ((whole !== null && !sameAmount && qty.eq(source.enteredQty)) ||
+            source.productUnitId !== converted.unitId ||
+            (price?.toFixed(2) ?? null) !== (unitPriceOf(source)?.toFixed(2) ?? null));
+        const printed = repriced
+          ? referenceOf(
+              exactPrice === null && whole !== null
+                ? { docAmount: whole }
+                : { docUnitPrice: price },
+              converted.factorSnapshot,
+              converted.qtyBase,
+            )
+          : ((free ? undefined : recosted?.get(source.id)) ?? {
+              amount: source.printedUnitPrice,
+              qtyBase: source.printedPriceFactor,
+            });
+        const awaited = isAwaited(source);
+        const place = warehouseOf(entry) ?? placeOf(source);
+        const warehouseId = awaited ? source.warehouseId : place;
+        // A moved line waits on the new warehouse's receiving shelf; its own shelf is found below.
+        const binId =
+          warehouseId === source.warehouseId
+            ? source.binId
+            : (await this.bins.systemBin(warehouseId, 'RECEIVING', tx)).id;
         const [row] = await tx
-          .select()
-          .from(goodsReceiptLines)
-          .where(eq(goodsReceiptLines.id, lineId));
-        if (!row) throw new Error(`receipt line ${lineId} vanished`);
-        fresh.set(row.id, row);
-        const valuation = entry.source ? latest.get(entry.source.id) : undefined;
-        amounts.set(
-          row.id,
-          moveOnly(entry) && valuation && !free
-            ? (valuation.docAmount ?? valuation.amount)
-            : free
-              ? new Decimal(0)
-              : price === null
+          .insert(goodsReceiptLines)
+          .values({
+            receiptId: id,
+            productId: source.productId,
+            productUnitId: converted.unitId,
+            enteredQty: qty,
+            factorSnapshot: converted.factorSnapshot,
+            qtyBase: converted.qtyBase,
+            lotId: source.lotId,
+            warehouseId,
+            binId,
+            docUnitPrice: moveOnly(entry)
+              ? source.docUnitPrice
+              : free || price === null
+                ? null
+                : exactPrice,
+            docAmount: moveOnly(entry)
+              ? source.docAmount
+              : free || price === null
                 ? null
                 : (whole ?? lineAmountOf(price, qty)),
-        );
-        const was = entry.source ? beforeById.get(entry.source.id) : undefined;
-        const [view] = await this.describeLines(tx, [row]);
-        if (!view) continue;
-        changes.push({
-          kind: was ? 'CHANGED' : 'ADDED',
-          productSku: view.productSku,
-          productName: view.productName,
-          unitName: view.unitName,
-          warehouseName: view.warehouseName,
-          warehouseNameBefore:
-            was && was.warehouseName !== view.warehouseName ? was.warehouseName : null,
-          qtyBefore: was ? at(was) : null,
-          qtyAfter: at(view),
-          priceBefore: entry.source ? (unitPriceOf(entry.source)?.toFixed(2) ?? null) : null,
-          priceAfter: free ? null : (price?.toFixed(2) ?? null),
-          ...(entry.input.amount !== undefined && !free
-            ? {
-                amountBefore: entry.source ? (amountOf(entry.source)?.toFixed(2) ?? null) : null,
-                amountAfter: entry.input.amount.toFixed(2),
-              }
-            : {}),
-        });
-      }
-      const added = [...fresh.values()];
-      const movedOnly = new Set(
-        changed.flatMap((entry) =>
-          entry.source && moveOnly(entry) ? [successor.get(entry.source.id)] : [],
-        ),
-      );
-      const onlyMoves = removed.length === 0 && changed.every(moveOnly);
-      const arrived = added.filter((line) => line.qtyBase.gt(0));
-      if (arrived.length > 0) {
-        for (const product of new Set(arrived.map((line) => line.productId))) {
-          await this.assertActiveProducts(tx, [product], true);
+            freeGoods: free,
+            printedUnitPrice: printed.amount,
+            printedPriceFactor: printed.qtyBase,
+            salePrice: source.salePrice,
+            expectedQty: expectedIn(source, converted.factorSnapshot),
+            checkedAt: moveOnly(entry) ? source.checkedAt : now,
+            note: source.note,
+            expectedOn: source.expectedOn,
+            arrivalWarehouseId: awaited ? place : null,
+            arrivedAt: source.arrivedAt,
+            arrivedBy: source.arrivedBy,
+          })
+          .returning();
+        if (!row) throw new Error('receipt line insert returned no row');
+        lineId = row.id;
+        successor.set(source.id, lineId);
+        const part = partOf.get(source.id);
+        if (part) {
+          const rest = await this.insertRestInTx(
+            tx,
+            row,
+            part,
+            amountOf(source),
+            unitPriceOf(source),
+          );
+          rests.set(source.id, rest.id);
+          fresh.set(rest.id, rest);
+          amounts.set(
+            rest.id,
+            free ? new Decimal(0) : price === null ? null : (rest.docAmount ?? new Decimal(0)),
+          );
         }
-        const binIds = await this.shelvesOf(tx, ctx, arrived);
-        for (const line of arrived) {
-          const binId = binIds.get(line.id);
-          if (binId !== undefined && binId !== line.binId) {
-            await tx
-              .update(goodsReceiptLines)
-              .set({ binId })
-              .where(eq(goodsReceiptLines.id, line.id));
-            line.binId = binId;
-          }
-        }
-      }
-
-      // Under the receipt's number: the new lines come in first, so goods partly sold since can
-      // still be counted again; then the replaced lines go out, their own cost layer first.
-      const outgoing = replaced.filter((line) => line.qtyBase.gt(0));
-      const part = [
-        {
-          docType: 'GR' as const,
-          docId: id,
-          expectedStatus: 'POSTED',
-          nextStatus: 'POSTED',
-          partial: true,
-        },
-      ];
-      const movementOf = (
-        line: LineRow,
-        movementType: 'RECEIPT' | 'RECEIPT_REVERSAL',
-      ): Movement => ({
-        docType: 'GR',
-        docId: id,
-        docLineId: line.id,
-        movementType,
-        leg: 1,
-        warehouseId: line.warehouseId,
-        binId: line.binId,
-        productId: line.productId,
-        lotId: line.lotId,
-        qtyBase: movementType === 'RECEIPT' ? line.qtyBase : line.qtyBase.negated(),
-        enteredQty: line.enteredQty,
-        productUnitId: line.productUnitId,
-        factorSnapshot: line.factorSnapshot,
-      });
-      if (arrived.length > 0) {
-        await this.posting.post(tx, ctx, {
-          docs: part,
-          movements: arrived.map((line) => movementOf(line, 'RECEIPT')),
-        });
-      }
-      const reversals: Movement[] = [];
-      for (const line of outgoing)
-        reversals.push(...(await this.reversalLegs(tx, line, movementOf)));
-      const result =
-        reversals.length > 0
-          ? await this.posting.post(tx, ctx, { docs: part, movements: reversals })
-          : null;
-      // What the replaced lines were worth in the books less what their goods took out again.
-      let gap = new Decimal(0);
-      for (const line of outgoing) {
-        const worth = costed
-          ? (latest.get(line.id)?.amount ?? new Decimal(0))
-          : valueOf(line.qtyBase, provisional?.get(line.id) ?? new Decimal(0));
-        let out = new Decimal(0);
-        for (const leg of reversals.filter((one) => one.docLineId === line.id)) {
-          const cost = result?.unitCosts.get(`${line.id}:RECEIPT_REVERSAL:${leg.leg}`);
-          if (cost === undefined) throw new Error(`receipt line ${line.id} did not go out`);
-          out = out.plus(valueOf(leg.qtyBase.negated(), cost));
-        }
-        gap = gap.plus(worth).minus(out);
-      }
-      const current = await this.linesOf(tx, id);
-      const noteTotalQty = current.reduce((sum, line) => sum.plus(line.qtyBase), new Decimal(0));
-      let noteTotalAmount = header.noteTotalAmount;
-      if (!costed && noteTotalAmount !== null) {
-        // The note's total moves by what the edit changed in the typed amounts.
-        const was = replaced.reduce((sum, line) => sum.plus(line.docAmount ?? 0), new Decimal(0));
-        const now_ = added.reduce((sum, line) => sum.plus(line.docAmount ?? 0), new Decimal(0));
-        noteTotalAmount = Decimal.max(0, noteTotalAmount.plus(now_).minus(was));
-      }
-      await tx
-        .update(goodsReceipts)
-        .set({
-          noteTotalQty: onlyMoves ? header.noteTotalQty : noteTotalQty,
-          noteTotalAmount,
-          note: noteAfter,
-          supplierDocDate: docDateAfter,
-          vatRatePct,
-          updatedAt: now,
-        })
-        .where(eq(goodsReceipts.id, id));
-      await redateBooks();
-
-      changes.push(...headerChanges);
-      const reason = optionalText(input.reason) ?? null;
-      const revision = await this.saveRevision(tx, ctx, id, changes, reason);
-      await this.purchases.receiptRevisedInTx(tx, ctx, {
-        receiptId: id,
-        number: header.number,
-        supplierId: header.supplierId,
-        date: docDateAfter ?? header.effectiveDate ?? businessDate(),
-        bookDate: header.effectiveDate ?? businessDate(),
-        revision,
-        gap: gap.toDecimalPlaces(2),
-        warehouseIds: [...new Set([...replaced, ...added].map((line) => line.warehouseId))],
-      });
-      const brought = arrived.filter((line) => !movedOnly.has(line.id));
-      if (brought.length > 0) await this.linkSupplierInTx(tx, ctx, header.supplierId, brought);
-      await this.audit.record(tx, ctx, {
-        action: 'REVISE',
-        entity: 'goods_receipts',
-        entityId: id,
-        before: {
-          lines: replaced.map((line) => line.id),
-          ...(docDateChange ? { supplierDocDate: header.supplierDocDate } : {}),
-        },
-        after: {
-          revision,
-          lines: added.map((line) => line.id),
-          reason,
-          gap: gap.toFixed(2),
-          ...(docDateChange ? { supplierDocDate: docDateAfter } : {}),
-        },
-      });
-
-      if (costed) {
-        // The discounts follow the lines that replaced theirs; a line removed leaves them.
-        const stored = await this.discountsOf(tx, id);
-        const discounts = stored.flatMap((discount) => {
-          if (discount.kind !== 'LINES') return [discount];
-          const lineIds = discount.lineIds.flatMap((lineId) => {
-            if (liveById.has(lineId) && kept.has(lineId) && !successor.has(lineId)) {
-              const entry = wanted.find((one) => one.source?.id === lineId);
-              return entry && same(entry) ? [lineId] : [];
-            }
-            const next = successor.get(lineId);
-            return next === undefined ? [] : [next];
-          });
-          return lineIds.length === 0 ? [] : [{ ...discount, lineIds }];
-        });
-        const pricedLines = current.filter((line) => !line.qtyBase.isZero());
-        header = await this.lockHeader(tx, id);
-        await this.costLocked(
+      } else {
+        lineId = await this.insertLine(
           tx,
           ctx,
           header,
           {
-            discounts: discounts.map((discount) => ({
-              kind: discount.kind,
-              pct: discount.pct,
-              amount: discount.amount,
-              lineIds: discount.lineIds,
-              onGross: discount.onGross,
-            })),
-            lines: pricedLines.map((line) => {
-              const own = amounts.get(line.id);
-              const valuation = latest.get(line.id);
-              const free = fresh.has(line.id) ? line.freeGoods : (valuation?.freeGoods ?? false);
-              const amount =
-                own !== undefined
-                  ? own
-                  : valuation
-                    ? (valuation.docAmount ?? valuation.amount)
-                    : line.docAmount;
-              return {
-                lineId: line.id,
-                freeGoods: free,
-                ...(free ? {} : { amount: amount ?? new Decimal(0) }),
-              };
-            }),
+            productUnitId: entry.input.productUnitId,
+            enteredQty: qty,
+            ...(free
+              ? {}
+              : exactPrice === null && whole !== null
+                ? { docAmount: whole }
+                : { docUnitPrice: price }),
+            freeGoods: free,
           },
-          { noteFollows: true, previous },
+          storeWarehouseId,
+          { posted: true },
         );
-        if (onlyMoves) {
-          // Moving the goods is no price check: who confirmed the prices, and when, stays.
-          await tx
-            .update(goodsReceipts)
-            .set({
-              costedAt: header.costedAt,
-              costedBy: header.costedBy,
-              noteTotalAmount: header.noteTotalAmount,
-            })
-            .where(eq(goodsReceipts.id, id));
+        if (awaitedOn !== null) {
+          const [added] = await tx
+            .select()
+            .from(goodsReceiptLines)
+            .where(eq(goodsReceiptLines.id, lineId));
+          if (added) await this.awaitLinesInTx(tx, [added], awaitedOn);
         }
       }
-      // The products the edit touched are priced again from the receipt as it stands (ADR-0363):
-      // «Үнэ хянах» and the base price must not keep a price the edit corrected.
-      if (this.supplierPrices && header.postedAt) {
-        // A line that only moved keeps its price: its product is not priced again.
-        const touched = new Set(
-          [
-            ...removed,
-            ...changed.flatMap((entry) => (entry.source && !moveOnly(entry) ? [entry.source] : [])),
-            ...added.filter((line) => !movedOnly.has(line.id)),
-          ].map((line) => line.productId),
-        );
-        const standing = current.filter(
-          (line) => touched.has(line.productId) && line.qtyBase.gt(0),
-        );
-        const bases = costed
-          ? await this.recostedBases(tx, id, standing)
-          : new Map<number, PrintedBasis>();
-        if (touched.size > 0)
-          await this.supplierPrices.applyInTx(tx, ctx, {
-            receiptId: id,
-            receiptNumber: header.number ?? '',
-            supplierId: header.supplierId,
-            postedAt: header.postedAt,
-            phase: 'REVISED',
-            removedProductIds: [...touched].filter(
-              (productId) => !standing.some((line) => line.productId === productId),
-            ),
-            lines: standing.map((line) => ({
-              receiptLineId: line.id,
-              productId: line.productId,
-              qtyBase: line.qtyBase,
-              ...ratioFacts(bases.get(line.id) ?? printedBasisOf(line)),
-            })),
-          });
+      const [row] = await tx
+        .select()
+        .from(goodsReceiptLines)
+        .where(eq(goodsReceiptLines.id, lineId));
+      if (!row) throw new Error(`receipt line ${lineId} vanished`);
+      fresh.set(row.id, row);
+      const valuation = entry.source ? latest.get(entry.source.id) : undefined;
+      amounts.set(
+        row.id,
+        moveOnly(entry) && valuation && !free
+          ? (valuation.docAmount ?? valuation.amount)
+          : free
+            ? new Decimal(0)
+            : price === null
+              ? null
+              : (whole ?? lineAmountOf(price, qty)),
+      );
+      const was = entry.source ? beforeById.get(entry.source.id) : undefined;
+      const [view] = await this.describeLines(tx, [row]);
+      if (!view) continue;
+      changes.push({
+        kind: was ? 'CHANGED' : 'ADDED',
+        productSku: view.productSku,
+        productName: view.productName,
+        unitName: view.unitName,
+        warehouseName: view.warehouseName,
+        warehouseNameBefore:
+          was && was.warehouseName !== view.warehouseName ? was.warehouseName : null,
+        qtyBefore: was ? at(was) : null,
+        qtyAfter: at(view),
+        priceBefore: entry.source ? (unitPriceOf(entry.source)?.toFixed(2) ?? null) : null,
+        priceAfter: free ? null : (price?.toFixed(2) ?? null),
+        ...(entry.input.amount !== undefined && !free
+          ? {
+              amountBefore: entry.source ? (amountOf(entry.source)?.toFixed(2) ?? null) : null,
+              amountAfter: entry.input.amount.toFixed(2),
+            }
+          : {}),
+      });
+    }
+    const added = [...fresh.values()];
+    const movedOnly = new Set(
+      changed.flatMap((entry) =>
+        entry.source && moveOnly(entry) ? [successor.get(entry.source.id)] : [],
+      ),
+    );
+    const onlyMoves = removed.length === 0 && changed.every(moveOnly);
+    const arrived = added.filter((line) => line.qtyBase.gt(0));
+    if (arrived.length > 0) {
+      for (const product of new Set(arrived.map((line) => line.productId))) {
+        // The goods of an arrival are the company's already, whatever the product is by now.
+        if (!split) await this.assertActiveProducts(tx, [product], true);
       }
-      return this.get(id, tx);
+      const binIds = await this.shelvesOf(tx, ctx, arrived);
+      for (const line of arrived) {
+        const binId = binIds.get(line.id);
+        if (binId !== undefined && binId !== line.binId) {
+          await tx
+            .update(goodsReceiptLines)
+            .set({ binId })
+            .where(eq(goodsReceiptLines.id, line.id));
+          line.binId = binId;
+        }
+      }
+    }
+
+    // Under the receipt's number: the new lines come in first, so goods partly sold since can
+    // still be counted again; then the replaced lines go out, their own cost layer first.
+    const outgoing = replaced.filter((line) => line.qtyBase.gt(0));
+    const part = [
+      {
+        docType: 'GR' as const,
+        docId: id,
+        expectedStatus: 'POSTED',
+        nextStatus: 'POSTED',
+        partial: true,
+      },
+    ];
+    const awaitedCosts = await this.awaitedCosts(tx, arrived);
+    const movementOf = (line: LineRow, movementType: 'RECEIPT' | 'RECEIPT_REVERSAL'): Movement => ({
+      docType: 'GR',
+      docId: id,
+      docLineId: line.id,
+      movementType,
+      leg: 1,
+      warehouseId: line.warehouseId,
+      binId: line.binId,
+      productId: line.productId,
+      lotId: line.lotId,
+      qtyBase: movementType === 'RECEIPT' ? line.qtyBase : line.qtyBase.negated(),
+      enteredQty: line.enteredQty,
+      productUnitId: line.productUnitId,
+      factorSnapshot: line.factorSnapshot,
+      ...(movementType === 'RECEIPT' ? awaitedCostOf(awaitedCosts, line) : {}),
     });
+    if (arrived.length > 0) {
+      await this.posting.post(tx, ctx, {
+        docs: part,
+        movements: arrived.map((line) => movementOf(line, 'RECEIPT')),
+      });
+    }
+    const reversals: Movement[] = [];
+    for (const line of outgoing) reversals.push(...(await this.reversalLegs(tx, line, movementOf)));
+    const result =
+      reversals.length > 0
+        ? await this.posting.post(tx, ctx, { docs: part, movements: reversals })
+        : null;
+    // What the replaced lines were worth in the books less what their goods took out again.
+    let gap = new Decimal(0);
+    for (const line of outgoing) {
+      const worth = costed
+        ? (latest.get(line.id)?.amount ?? new Decimal(0))
+        : valueOf(line.qtyBase, provisional?.get(line.id) ?? new Decimal(0));
+      let out = new Decimal(0);
+      for (const leg of reversals.filter((one) => one.docLineId === line.id)) {
+        const cost = result?.unitCosts.get(`${line.id}:RECEIPT_REVERSAL:${leg.leg}`);
+        if (cost === undefined) throw new Error(`receipt line ${line.id} did not go out`);
+        out = out.plus(valueOf(leg.qtyBase.negated(), cost));
+      }
+      gap = gap.plus(worth).minus(out);
+    }
+    const current = await this.linesOf(tx, id);
+    const noteTotalQty = current.reduce((sum, line) => sum.plus(line.qtyBase), new Decimal(0));
+    let noteTotalAmount = header.noteTotalAmount;
+    if (!costed && noteTotalAmount !== null) {
+      // The note's total moves by what the edit changed in the typed amounts.
+      const was = replaced.reduce((sum, line) => sum.plus(line.docAmount ?? 0), new Decimal(0));
+      const now_ = added.reduce((sum, line) => sum.plus(line.docAmount ?? 0), new Decimal(0));
+      noteTotalAmount = Decimal.max(0, noteTotalAmount.plus(now_).minus(was));
+    }
+    await tx
+      .update(goodsReceipts)
+      .set({
+        noteTotalQty: onlyMoves ? header.noteTotalQty : noteTotalQty,
+        noteTotalAmount,
+        note: noteAfter,
+        supplierDocDate: docDateAfter,
+        vatRatePct,
+        updatedAt: now,
+      })
+      .where(eq(goodsReceipts.id, id));
+    await redateBooks();
+
+    changes.push(...headerChanges);
+    if (split) changes.splice(0, changes.length, ...split.changes);
+    const reason = optionalText(input.reason) ?? null;
+    const revision = await this.saveRevision(tx, ctx, id, changes, reason);
+    await this.purchases.receiptRevisedInTx(tx, ctx, {
+      receiptId: id,
+      number: header.number,
+      supplierId: header.supplierId,
+      date: docDateAfter ?? header.effectiveDate ?? businessDate(),
+      bookDate: header.effectiveDate ?? businessDate(),
+      revision,
+      gap: gap.toDecimalPlaces(2),
+      warehouseIds: [...new Set([...replaced, ...added].map(placeOf))],
+    });
+    const brought = arrived.filter((line) => !movedOnly.has(line.id));
+    if (brought.length > 0) await this.linkSupplierInTx(tx, ctx, header.supplierId, brought);
+    await this.audit.record(tx, ctx, {
+      action: 'REVISE',
+      entity: 'goods_receipts',
+      entityId: id,
+      before: {
+        lines: replaced.map((line) => line.id),
+        ...(docDateChange ? { supplierDocDate: header.supplierDocDate } : {}),
+      },
+      after: {
+        revision,
+        lines: added.map((line) => line.id),
+        reason,
+        gap: gap.toFixed(2),
+        ...(docDateChange ? { supplierDocDate: docDateAfter } : {}),
+      },
+    });
+
+    if (costed) {
+      // The discounts follow the lines that replaced theirs; a line removed leaves them.
+      const stored = await this.discountsOf(tx, id);
+      const discounts = stored.flatMap((discount) => {
+        if (discount.kind !== 'LINES') return [discount];
+        const lineIds = discount.lineIds.flatMap((lineId) => {
+          if (liveById.has(lineId) && kept.has(lineId) && !successor.has(lineId)) {
+            const entry = wanted.find((one) => one.source?.id === lineId);
+            return entry && same(entry) ? [lineId] : [];
+          }
+          const next = successor.get(lineId);
+          const rest = rests.get(lineId);
+          return [next, rest].filter((one): one is number => one !== undefined);
+        });
+        return lineIds.length === 0 ? [] : [{ ...discount, lineIds }];
+      });
+      const pricedLines = current.filter((line) => !line.qtyBase.isZero());
+      header = await this.lockHeader(tx, id);
+      await this.costLocked(
+        tx,
+        ctx,
+        header,
+        {
+          discounts: discounts.map((discount) => ({
+            kind: discount.kind,
+            pct: discount.pct,
+            amount: discount.amount,
+            lineIds: discount.lineIds,
+            onGross: discount.onGross,
+          })),
+          lines: pricedLines.map((line) => {
+            const own = amounts.get(line.id);
+            const valuation = latest.get(line.id);
+            const free = fresh.has(line.id) ? line.freeGoods : (valuation?.freeGoods ?? false);
+            const amount =
+              own !== undefined
+                ? own
+                : valuation
+                  ? (valuation.docAmount ?? valuation.amount)
+                  : line.docAmount;
+            return {
+              lineId: line.id,
+              freeGoods: free,
+              ...(free ? {} : { amount: amount ?? new Decimal(0) }),
+            };
+          }),
+        },
+        { noteFollows: true, previous },
+      );
+      if (onlyMoves || split) {
+        // Moving or splitting the goods is no price check: who confirmed the prices, and when, stays.
+        await tx
+          .update(goodsReceipts)
+          .set({
+            costedAt: header.costedAt,
+            costedBy: header.costedBy,
+            noteTotalAmount: header.noteTotalAmount,
+          })
+          .where(eq(goodsReceipts.id, id));
+      }
+    }
+    // The products the edit touched are priced again from the receipt as it stands (ADR-0363):
+    // «Үнэ хянах» and the base price must not keep a price the edit corrected.
+    if (this.supplierPrices && header.postedAt) {
+      // A line that only moved keeps its price: its product is not priced again.
+      const touched = new Set(
+        [
+          ...removed,
+          ...changed.flatMap((entry) => (entry.source && !moveOnly(entry) ? [entry.source] : [])),
+          ...added.filter((line) => !movedOnly.has(line.id)),
+        ]
+          // Goods not here yet have priced nothing (ADR-0421): their arrival will.
+          .filter((line) => !isAwaited(line))
+          .map((line) => line.productId),
+      );
+      const standing = current.filter(
+        (line) => touched.has(line.productId) && line.qtyBase.gt(0) && !isAwaited(line),
+      );
+      const bases = costed
+        ? await this.recostedBases(tx, id, standing)
+        : new Map<number, PrintedBasis>();
+      if (touched.size > 0)
+        await this.supplierPrices.applyInTx(tx, ctx, {
+          receiptId: id,
+          receiptNumber: header.number ?? '',
+          supplierId: header.supplierId,
+          postedAt: cameAt(header.postedAt, standing),
+          phase: 'REVISED',
+          removedProductIds: [...touched].filter(
+            (productId) => !standing.some((line) => line.productId === productId),
+          ),
+          lines: standing.map((line) => ({
+            receiptLineId: line.id,
+            productId: line.productId,
+            qtyBase: line.qtyBase,
+            ...ratioFacts(bases.get(line.id) ?? printedBasisOf(line)),
+          })),
+        });
+    }
+    return successor;
   }
 
   /**
@@ -3073,6 +3688,7 @@ export class ReceiptsService implements OnModuleInit {
       costingStatus: header.costingStatus,
       costingVersion: header.costingVersion,
       recostUntil: header.effectiveDate ? costingDeadline(header.effectiveDate) : null,
+      expectedOn: header.expectedOn,
       note: header.note,
       paymentMethod: header.paymentMethod,
       moneyAccountId: header.moneyAccountId,
@@ -3208,7 +3824,7 @@ export class ReceiptsService implements OnModuleInit {
     // Spelled out: Drizzle leaves the columns of a single-table select unqualified.
     if (query.warehouseId) {
       filters.push(
-        sql`EXISTS (SELECT 1 FROM goods_receipt_lines l WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL AND l.warehouse_id = ${query.warehouseId})`,
+        sql`EXISTS (SELECT 1 FROM goods_receipt_lines l WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL AND coalesce(l.arrival_warehouse_id, l.warehouse_id) = ${query.warehouseId})`,
       );
     }
     if (query.productId) {
@@ -3223,6 +3839,11 @@ export class ReceiptsService implements OnModuleInit {
     if (query.costingPending) {
       filters.push(
         sql`${goodsReceipts.status} = 'POSTED' AND ${goodsReceipts.costingStatus} = 'PENDING'`,
+      );
+    }
+    if (query.awaited) {
+      filters.push(
+        sql`${goodsReceipts.status} = 'POSTED' AND EXISTS (SELECT 1 FROM goods_receipt_lines l WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL AND l.arrival_warehouse_id IS NOT NULL)`,
       );
     }
     if (query.supplierId) filters.push(eq(goodsReceipts.supplierId, query.supplierId));
@@ -3261,6 +3882,11 @@ export class ReceiptsService implements OnModuleInit {
         typedTotal: sql<
           string | null
         >`(SELECT sum(l.doc_amount) FROM goods_receipt_lines l WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL)`,
+        awaitedLines: sql<string>`(SELECT count(*) FROM goods_receipt_lines l WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL AND l.arrival_warehouse_id IS NOT NULL)`,
+        // The draft's day; once posted, the earliest its goods are still awaited on (ADR-0421).
+        expectedOn: sql<
+          string | null
+        >`CASE WHEN goods_receipts.status = 'DRAFT' THEN goods_receipts.expected_on ELSE (SELECT min(l.expected_on) FROM goods_receipt_lines l WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL AND l.arrival_warehouse_id IS NOT NULL) END::text`,
       })
       .from(goodsReceipts)
       .where(and(...filters))
@@ -3287,6 +3913,7 @@ export class ReceiptsService implements OnModuleInit {
         ...row,
         createdByName: createdBy === null ? null : (people.get(createdBy) ?? null),
         lineCount: Number.parseInt(row.lineCount, 10),
+        awaitedLines: Number.parseInt(row.awaitedLines, 10),
         weightKg: weights.get(row.id)?.kg ?? new Decimal(0),
         weightMissing: weights.get(row.id)?.missing ?? 0,
         supplierName: suppliers.get(row.supplierId)?.name ?? '',
@@ -3326,7 +3953,7 @@ export class ReceiptsService implements OnModuleInit {
         lineCount: sql<string>`(SELECT count(*) FROM goods_receipt_lines l WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL)`,
         warehouses: sql<
           string | null
-        >`(SELECT string_agg(DISTINCT w.name, ', ') FROM goods_receipt_lines l JOIN warehouses w ON w.id = l.warehouse_id WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL)`,
+        >`(SELECT string_agg(DISTINCT w.name, ', ') FROM goods_receipt_lines l JOIN warehouses w ON w.id = coalesce(l.arrival_warehouse_id, l.warehouse_id) WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL)`,
       })
       .from(goodsReceipts)
       .where(
@@ -3529,7 +4156,7 @@ export class ReceiptsService implements OnModuleInit {
       totals,
       previous,
       counterAccountCode: header.counterAccountCode,
-      warehouseIds: [...new Set(rows.map((row) => row.warehouseId))],
+      warehouseIds: [...new Set(rows.map(placeOf))],
     };
   }
 
@@ -3977,10 +4604,7 @@ export class ReceiptsService implements OnModuleInit {
     }
     const homes = await this.locations.homeOf([...products.keys()], executor);
     const warehouseNames = new Map<number, string>();
-    for (const warehouseId of new Set([
-      ...lines.map((line) => line.warehouseId),
-      ...homes.values(),
-    ])) {
+    for (const warehouseId of new Set([...lines.map(placeOf), ...homes.values()])) {
       warehouseNames.set(warehouseId, (await this.org.getWarehouse(warehouseId, executor)).name);
     }
     const binCodes = new Map(
@@ -4013,14 +4637,14 @@ export class ReceiptsService implements OnModuleInit {
       enteredQty: line.enteredQty,
       factorSnapshot: line.factorSnapshot,
       qtyBase: line.qtyBase,
-      warehouseId: line.warehouseId,
-      warehouseName: warehouseNames.get(line.warehouseId) ?? '',
+      warehouseId: placeOf(line),
+      warehouseName: warehouseNames.get(placeOf(line)) ?? '',
       homeWarehouseName:
-        (homes.get(line.productId) ?? line.warehouseId) === line.warehouseId
+        (homes.get(line.productId) ?? placeOf(line)) === placeOf(line)
           ? null
           : (warehouseNames.get(homes.get(line.productId) ?? 0) ?? null),
       binId: line.binId,
-      binCode: binCodes.get(line.binId) ?? '',
+      binCode: isAwaited(line) ? '' : (binCodes.get(line.binId) ?? ''),
       lotId: line.lotId,
       weightKg: products.get(line.productId)?.weightKg ?? null,
       salePrice: line.salePrice,
@@ -4036,6 +4660,9 @@ export class ReceiptsService implements OnModuleInit {
       expectedQty: line.expectedQty,
       checkedAt: line.checkedAt,
       note: line.note,
+      awaited: isAwaited(line),
+      expectedOn: line.expectedOn,
+      arrivedAt: line.arrivedAt,
     }));
   }
 
@@ -4100,6 +4727,36 @@ function lineFacts(line: LineRow) {
 
 /** The file kind of a delivery note's photo (ADR-0115). */
 const NOTE_PHOTO = 'inventory.receipt_note';
+
+/** A day goods are awaited on: a real day, not one already gone. */
+function assertComing(field: string, day: string): void {
+  if (!isIsoDate(day)) throw invalid(field, 'date', 'a calendar day');
+  if (day < businessDate()) throw invalid(field, 'past', 'today or later');
+}
+
+/** Only a receipt typed here waits for its goods: an order's or a store's receiving counts them. */
+function assertAwaitable(origin: ReceiptOrigin, expectedOn: string): void {
+  if (origin === 'ORDER' || origin === 'STORE') {
+    throw invalid('expectedOn', 'origin', 'its goods are counted as they arrive');
+  }
+  assertComing('expectedOn', expectedOn);
+}
+
+/** A history row without anything but its kind. */
+function emptyChange(kind: IssueRevisionChange['kind']): IssueRevisionChange {
+  return {
+    kind,
+    productSku: '',
+    productName: '',
+    unitName: '',
+    warehouseName: '',
+    warehouseNameBefore: null,
+    qtyBefore: null,
+    qtyAfter: null,
+    priceBefore: null,
+    priceAfter: null,
+  };
+}
 
 /** The delivery note's total pieces: null clears, else at least zero with three decimals. */
 function noteQtyOf(value: Decimal | null | undefined): Decimal | null {

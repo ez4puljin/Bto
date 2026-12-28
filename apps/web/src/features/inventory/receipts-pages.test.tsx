@@ -84,6 +84,9 @@ const RICE_LINE: Schemas['ReceiptLine'] = {
   weightKg: null,
   salePrice: null,
   expectedQty: null,
+  awaited: false,
+  expectedOn: null,
+  arrivedAt: null,
   checkedAt: STAMP,
   note: null,
 };
@@ -232,6 +235,7 @@ const POSTED: Detail = {
   number: 'GR-2026-000005',
   costingStatus: 'PENDING',
   recostUntil: '2026-11-30',
+  expectedOn: null,
   effectiveDate: '2026-10-11',
   lines: [{ ...BOX_LINE, enteredQty: '2', qtyBase: '48' }],
 };
@@ -293,6 +297,8 @@ const summary = (id: number, fields: Partial<Schemas['ReceiptSummary']> = {}) =>
     lineCount: 1,
     weightKg: '2359.60',
     weightMissing: 1,
+    expectedOn: null,
+    awaitedLines: 0,
     effectiveDate: '2026-10-11',
     createdAt: STAMP,
     ...fields,

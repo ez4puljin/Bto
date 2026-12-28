@@ -177,6 +177,10 @@ export const ReceiptPage = lazyPage(
   () => import('@/features/inventory/receipts-pages'),
   'ReceiptPage',
 );
+export const ArrivalsPage = lazyPage(
+  () => import('@/features/inventory/arrivals-page'),
+  'ArrivalsPage',
+);
 export const ReceiptsPage = lazyPage(
   () => import('@/features/inventory/receipts-pages'),
   'ReceiptsPage',

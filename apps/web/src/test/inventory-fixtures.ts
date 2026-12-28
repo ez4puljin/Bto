@@ -89,6 +89,7 @@ export const DRAFT: Schemas['ReceiptDetail'] = {
   costingStatus: null,
   costingVersion: 0,
   recostUntil: null,
+  expectedOn: null,
   note: null,
   paymentMethod: 'CREDIT',
   moneyAccountId: null,
@@ -135,6 +136,9 @@ export const BOX_LINE: Schemas['ReceiptLine'] = {
   weightKg: null,
   salePrice: null,
   expectedQty: null,
+  awaited: false,
+  expectedOn: null,
+  arrivedAt: null,
   checkedAt: STAMP,
   note: null,
 };

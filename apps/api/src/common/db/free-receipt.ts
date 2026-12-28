@@ -5,6 +5,8 @@ import { type SQL, sql } from 'drizzle-orm';
  * original flag in either direction. Read one version per posted line so re-costing never
  * multiplies quantities, and fall back to the receipt until its first costing. Only the
  * document's signed product lines net the original receipt against all its reversed bin legs.
+ * The line's id decides, not its warehouse: awaited goods come in at TRANSIT and are costed where
+ * they lie by then (ADR-0421).
  */
 export function freeReceipt(
   alias: 'l' | 'stock_ledger',
@@ -19,10 +21,10 @@ export function freeReceipt(
   return sql<boolean>`CASE WHEN ${l}.doc_type = 'GR' AND (${movement}) THEN coalesce(
     (SELECT v.free_goods FROM public.stock_valuation_adjustments v
       WHERE v.doc_type = 'GR' AND v.doc_id = ${l}.doc_id AND v.doc_line_id = ${l}.doc_line_id
-        AND v.product_id = ${l}.product_id AND v.warehouse_id = ${l}.warehouse_id
+        AND v.product_id = ${l}.product_id
       ORDER BY v.version DESC LIMIT 1),
     (SELECT r.free_goods FROM public.goods_receipt_lines r
       WHERE r.id = ${l}.doc_line_id AND r.receipt_id = ${l}.doc_id
-        AND r.product_id = ${l}.product_id AND r.warehouse_id = ${l}.warehouse_id),
+        AND r.product_id = ${l}.product_id),
     false) ELSE false END`;
 }

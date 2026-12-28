@@ -145,7 +145,8 @@ export class ReceiptPriceQueryService {
     }>(sql`
       SELECT r.id, r.effective_date::text AS effective_date, r.posted_by::text AS posted_by,
              (SELECT array_agg(DISTINCT w.name ORDER BY w.name)
-                FROM goods_receipt_lines l JOIN warehouses w ON w.id = l.warehouse_id
+                FROM goods_receipt_lines l
+                JOIN warehouses w ON w.id = coalesce(l.arrival_warehouse_id, l.warehouse_id)
                WHERE l.receipt_id = r.id AND l.superseded_at IS NULL AND l.qty_base > 0) AS warehouses,
              (SELECT array_agg(people.user_id::text ORDER BY people.user_id)
                 FROM (
