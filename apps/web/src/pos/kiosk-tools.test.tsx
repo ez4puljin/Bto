@@ -1,10 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
-import type {
-  EdgeParkedBasket,
-  EdgeQuickGroup,
-} from '@tugeel/shared/pos';
+import type { EdgeParkedBasket, EdgeQuickGroup } from '@tugeel/shared/pos';
 import { posReceiptBarcode } from '@tugeel/shared/pos';
 import { describe, expect, it, vi } from 'vitest';
 import { wedgeScan } from '@/test/scan';
