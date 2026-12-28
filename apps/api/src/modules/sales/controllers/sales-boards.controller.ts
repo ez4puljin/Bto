@@ -11,7 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
+import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
 import {
   SalesBoardDto,
   SalesBoardRequestDto,
@@ -23,12 +23,18 @@ import {
   SalesOverviewOrderDto,
   SalesPipelineCountDto,
 } from '../dto/sales-board-overview.dto';
+import {
+  TransferBoardDto,
+  TransferDispatchDto,
+  TransferDispatchRequestDto,
+} from '../dto/sales-transfer-board.dto';
 import { READ } from '../services/sales-access.service';
 import {
   type OverviewOrderRow,
   SalesBoardOverviewService,
 } from '../services/sales-board-overview.service';
 import { SalesBoardsService } from '../services/sales-boards.service';
+import { SalesTransferBoardService } from '../services/sales-transfer-board.service';
 
 /**
  * Boards (ADR-0057 #1): every reader of orders lists the boards with the pipelines they see;
@@ -40,6 +46,7 @@ export class SalesBoardsController {
   constructor(
     private readonly boards: SalesBoardsService,
     private readonly overviews: SalesBoardOverviewService,
+    private readonly transferBoard: SalesTransferBoardService,
   ) {}
 
   /** The unfinished orders of every pipeline the caller sees: the number beside its name (ADR-0404). */
@@ -68,6 +75,27 @@ export class SalesBoardsController {
       next: view.next.map(toOverviewOrder),
       watch: view.watch.map(toOverviewOrder),
     };
+  }
+
+  /** The hall movements of every TRANSFER pipeline the caller sees, as one table (ADR-0413). */
+  @Get('transfers')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: TransferBoardDto })
+  transfers(@CurrentUser() ctx: AuthContext): Promise<TransferBoardDto> {
+    return this.transferBoard.board(ctx);
+  }
+
+  /** «Ачилт болгож хэвлэх» (ADR-0413): waiting orders to the warehouses, a batch per hall. */
+  @Post('transfers/dispatch')
+  @HttpCode(200)
+  @RequirePermission(READ)
+  @Idempotent()
+  @ApiOkResponse({ type: TransferDispatchDto })
+  dispatchTransfers(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: TransferDispatchRequestDto,
+  ): Promise<TransferDispatchDto> {
+    return this.transferBoard.dispatch(ctx, body.orderIds, body.target);
   }
 
   @Get()

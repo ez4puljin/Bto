@@ -34340,6 +34340,100 @@
         ]
       }
     },
+    "/api/v1/sales-boards/transfers": {
+      "get": {
+        "operationId": "SalesBoards_transfers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferBoard"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The hall movements of every TRANSFER pipeline the caller sees, as one table (ADR-0413).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-boards/transfers/dispatch": {
+      "post": {
+        "operationId": "SalesBoards_dispatchTransfers",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferDispatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferDispatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Ачилт болгож хэвлэх» (ADR-0413): waiting orders to the warehouses, a batch per hall.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-boards": {
       "get": {
         "operationId": "SalesBoards_tree",
@@ -109187,6 +109281,355 @@
           "watch"
         ]
       },
+      "TransferHall": {
+        "type": "object",
+        "properties": {
+          "pipelineId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "canSend": {
+            "type": "boolean",
+            "description": "The caller may send its waiting orders to the warehouses"
+          }
+        },
+        "required": [
+          "pipelineId",
+          "name",
+          "canSend"
+        ]
+      },
+      "TransferBoardWarehouse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "TransferWaiting": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "pipelineId": {
+            "type": "number"
+          },
+          "urgent": {
+            "type": "boolean"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "promisedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdById": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "products": {
+            "type": "number",
+            "description": "How many different products"
+          },
+          "warehouseIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "orderId",
+          "number",
+          "pipelineId",
+          "urgent",
+          "late",
+          "promisedAt",
+          "createdById",
+          "createdByName",
+          "createdAt",
+          "note",
+          "products",
+          "warehouseIds"
+        ]
+      },
+      "TransferRowOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "APPROVAL_PENDING",
+              "CONFIRMED",
+              "PICKING",
+              "PACKED",
+              "DISPATCHED",
+              "DELIVERED",
+              "DELIVERY_FAILED",
+              "INVOICED",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "createdById": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "createdById",
+          "createdByName"
+        ]
+      },
+      "TransferCell": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "PICKING",
+              "DONE"
+            ],
+            "type": "string"
+          },
+          "pickerNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "products": {
+            "type": "number"
+          },
+          "short": {
+            "type": "number",
+            "description": "Once done: the products prepared short of the order"
+          },
+          "sent": {
+            "type": "boolean",
+            "description": "Once done: whether any goods went to the hall"
+          },
+          "doneAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "warehouseId",
+          "status",
+          "pickerNames",
+          "products",
+          "short",
+          "sent",
+          "doneAt"
+        ]
+      },
+      "TransferRow": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: an order that goes alone"
+          },
+          "pipelineId": {
+            "type": "number"
+          },
+          "urgent": {
+            "type": "boolean"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "promisedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferRowOrder"
+            }
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferCell"
+            }
+          },
+          "canMove": {
+            "type": "boolean",
+            "description": "The caller may change the batch"
+          },
+          "finishStageId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Ready before ADR-0413 and still open: the stage that ends it"
+          }
+        },
+        "required": [
+          "batchId",
+          "pipelineId",
+          "urgent",
+          "late",
+          "promisedAt",
+          "since",
+          "closedAt",
+          "orders",
+          "cells",
+          "canMove",
+          "finishStageId"
+        ]
+      },
+      "TransferBoard": {
+        "type": "object",
+        "properties": {
+          "halls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferHall"
+            }
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferBoardWarehouse"
+            }
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferWaiting"
+            }
+          },
+          "open": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferRow"
+            }
+          },
+          "doneToday": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferRow"
+            }
+          }
+        },
+        "required": [
+          "halls",
+          "warehouses",
+          "waiting",
+          "open",
+          "doneToday"
+        ]
+      },
+      "TransferDispatchRequest": {
+        "type": "object",
+        "properties": {
+          "orderIds": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "target": {
+            "enum": [
+              "WAREHOUSE",
+              "LEAD"
+            ],
+            "type": "string",
+            "description": "Where the pick lists print: each warehouse’s 80 mm printer, or the lead’s PC"
+          }
+        },
+        "required": [
+          "orderIds",
+          "target"
+        ]
+      },
+      "TransferDispatch": {
+        "type": "object",
+        "properties": {
+          "batchIds": {
+            "description": "One per hall with two orders or more",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "orderIds": {
+            "description": "The orders that went alone",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "batchIds",
+          "orderIds"
+        ]
+      },
       "SalesPipelineSummary": {
         "type": "object",
         "properties": {
@@ -113500,6 +113943,11 @@
           "customerName": {
             "type": "string"
           },
+          "createdById": {
+            "type": "number",
+            "nullable": true,
+            "description": "Who entered the order"
+          },
           "createdByName": {
             "type": "string",
             "nullable": true
@@ -113514,6 +113962,7 @@
           "number",
           "status",
           "customerName",
+          "createdById",
           "createdByName",
           "total"
         ]
@@ -153757,6 +154206,15 @@
             "type": "string",
             "nullable": true
           },
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The paper is the whole batch’s (ADR-0413); orderId is one of its orders"
+          },
+          "orders": {
+            "type": "number",
+            "description": "The orders on it"
+          },
           "pipelineId": {
             "type": "number",
             "nullable": true
@@ -153777,7 +154235,16 @@
           },
           "orderedByName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Null on a batch’s paper"
+          },
+          "target": {
+            "enum": [
+              "WAREHOUSE",
+              "LEAD"
+            ],
+            "type": "string",
+            "description": "WAREHOUSE: its own 80 mm printer; LEAD: the warehouse lead’s PC"
           },
           "state": {
             "description": "Waiting for the lead's PC: lead (its own), or the warehouse's printer did not print it: no_printer, not_ready, failed, late (nothing in a minute). Else printing or printed there, or taken by the lead's PC",
@@ -153786,6 +154253,10 @@
                 "$ref": "#/components/schemas/TransferPaperState"
               }
             ]
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "Every warehouse is done: the movement ended"
           },
           "createdAt": {
             "format": "date-time",
@@ -153802,13 +154273,17 @@
           "kind",
           "orderId",
           "orderNumber",
+          "batchId",
+          "orders",
           "pipelineId",
           "urgent",
           "warehouseId",
           "warehouseName",
           "hallName",
           "orderedByName",
+          "target",
           "state",
+          "closed",
           "createdAt",
           "printedAt"
         ]
@@ -159673,6 +160148,7 @@
           "SALE_NOTHING_PREPARED",
           "ORDER_IN_BATCH",
           "BATCH_DISSOLVED",
+          "TRANSFER_SENT_ALREADY",
           "ORDER_CHANGED",
           "ORDER_ALREADY_LOADED",
           "ORDER_NOT_LOADABLE",

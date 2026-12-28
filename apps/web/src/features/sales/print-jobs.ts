@@ -12,6 +12,15 @@ export interface PrintPart {
   orderIds: readonly number[];
 }
 
+/**
+ * «Хөдөлгөөний баримт» of one warehouse: of an order, or of a whole batch, its goods by who ordered
+ * them (ADR-0413).
+ */
+export type MovementDoc = Pick<
+  TransferPaper,
+  'orderId' | 'batchId' | 'warehouseId' | 'warehouseName' | 'hallName' | 'urgent' | 'orderedByName'
+>;
+
 /** The paper a sales screen asked for: a document of some orders, or a batch's sheets (ADR-0280). */
 export type PrintJob =
   | {
@@ -32,7 +41,7 @@ export type PrintJob =
   | {
       /** The hall movements' documents, a warehouse's part each (ADR-0411). */
       sheet: 'MOVEMENTS';
-      papers: readonly TransferPaper[];
+      papers: readonly MovementDoc[];
       format: PrintFormat;
     };
 
@@ -115,7 +124,7 @@ export function printLeftParts(job: PrintJob, parts: readonly PrintPart[]) {
 }
 
 /** Hall movements' documents, a hundred to a printout (ADR-0411). */
-export function printMovementPapers(papers: readonly TransferPaper[], format: PrintFormat) {
+export function printMovementPapers(papers: readonly MovementDoc[], format: PrintFormat) {
   for (let start = 0; start < papers.length; start += BOARD_LIMITS.maxPrint) {
     enqueue({
       sheet: 'MOVEMENTS',

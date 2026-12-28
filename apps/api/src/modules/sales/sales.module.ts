@@ -49,6 +49,7 @@ import { LiveStockHub } from './services/live-stock.hub';
 import { SalesTransferCorrectionsController } from './controllers/sales-transfer-corrections.controller';
 import { SalesTransferCorrectionsService } from './services/sales-transfer-corrections.service';
 import { SalesTransferChecksController } from './controllers/sales-transfer-checks.controller';
+import { SalesTransferBoardService } from './services/sales-transfer-board.service';
 import { SalesTransferChecksService } from './services/sales-transfer-checks.service';
 
 /**
@@ -75,6 +76,7 @@ import { SalesTransferChecksService } from './services/sales-transfer-checks.ser
     TransferPapersService,
     SalesPicksService,
     SalesBatchesService,
+    SalesTransferBoardService,
     SalesLoadingService,
     SalesTransferCorrectionsService,
     SalesTransferChecksService,
@@ -100,6 +102,7 @@ import { SalesTransferChecksService } from './services/sales-transfer-checks.ser
     SalesCardAdvanceService,
     SalesPicksService,
     SalesBatchesService,
+    SalesTransferBoardService,
     SalesLoadingService,
     SalesTransferCorrectionsService,
     SalesTransferChecksService,

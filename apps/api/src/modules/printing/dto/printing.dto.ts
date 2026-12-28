@@ -25,7 +25,9 @@ import {
   type PrinterHealth,
   type PrintWidth,
   TRANSFER_PAPER_KINDS,
+  TRANSFER_PAPER_TARGETS,
   type TransferPaperKind,
+  type TransferPaperTarget,
 } from '../printing.rules';
 import { PAPER_STATES, type PaperState } from '../services/transfer-papers.service';
 
@@ -439,13 +441,26 @@ export class TransferPaperDto {
   kind: TransferPaperKind;
   @ApiProperty() orderId: number;
   @ApiProperty({ type: String, nullable: true }) orderNumber: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'The paper is the whole batch’s (ADR-0413); orderId is one of its orders',
+  })
+  batchId: number | null;
+  @ApiProperty({ description: 'The orders on it' }) orders: number;
   @ApiProperty({ type: Number, nullable: true }) pipelineId: number | null;
   @ApiProperty() urgent: boolean;
   @ApiProperty() warehouseId: number;
   @ApiProperty() warehouseName: string;
   @ApiProperty({ type: String, nullable: true, description: 'The hall the goods go to' })
   hallName: string | null;
-  @ApiProperty({ type: String, nullable: true }) orderedByName: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Null on a batch’s paper' })
+  orderedByName: string | null;
+  @ApiProperty({
+    enum: TRANSFER_PAPER_TARGETS,
+    description: 'WAREHOUSE: its own 80 mm printer; LEAD: the warehouse lead’s PC',
+  })
+  target: TransferPaperTarget;
   @ApiProperty({
     enum: PAPER_STATES,
     enumName: 'TransferPaperState',
@@ -453,6 +468,7 @@ export class TransferPaperDto {
       "Waiting for the lead's PC: lead (its own), or the warehouse's printer did not print it: no_printer, not_ready, failed, late (nothing in a minute). Else printing or printed there, or taken by the lead's PC",
   })
   state: PaperState;
+  @ApiProperty({ description: 'Every warehouse is done: the movement ended' }) closed: boolean;
   @ApiProperty({ format: 'date-time' }) createdAt: Date;
   @ApiProperty({ type: Date, format: 'date-time', nullable: true }) printedAt: Date | null;
 }

@@ -28,10 +28,11 @@ export function usePrintStations() {
 }
 
 /** Every warehouse's 80 mm printer and today's slips (ADR-0410), asked again every half minute. */
-export function useWarehousePrinterList() {
+export function useWarehousePrinterList({ enabled = true }: { enabled?: boolean } = {}) {
   const api = useApiClient();
   return useQuery({
     queryKey: KEYS.warehouses,
+    enabled,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/printing/warehouses', { signal })),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,

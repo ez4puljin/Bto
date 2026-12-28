@@ -239,6 +239,8 @@ export const ErrorCode = {
   // ADR-0280: «Ачилтаар бэлдэх».
   ORDER_IN_BATCH: 'ORDER_IN_BATCH',
   BATCH_DISSOLVED: 'BATCH_DISSOLVED',
+  // ADR-0413: a hall movement sent to the warehouses twice.
+  TRANSFER_SENT_ALREADY: 'TRANSFER_SENT_ALREADY',
   ORDER_CHANGED: 'ORDER_CHANGED',
   // ADR-0179: a driver's loading.
   ORDER_ALREADY_LOADED: 'ORDER_ALREADY_LOADED',

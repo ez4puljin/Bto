@@ -3,7 +3,7 @@ import type { components } from '@tugeel/api-client';
 import { useCallback, useSyncExternalStore } from 'react';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
-import type { PrintFormat } from '@/lib/print-format';
+import { PRINT_FORMATS, type PrintFormat } from '@/lib/print-format';
 import { printLeftParts, printMovementPapers } from './print-jobs';
 
 type Schemas = components['schemas'];
@@ -23,10 +23,11 @@ const WAITING: ReadonlySet<TransferPaperState> = new Set<TransferPaperState>([
 export const paperWaits = (paper: TransferPaper) => WAITING.has(paper.state);
 
 /** Every open hall movement's papers and where each stands (ADR-0411), the newest first. */
-export function useTransferPapers() {
+export function useTransferPapers({ enabled = true }: { enabled?: boolean } = {}) {
   const api = useApiClient();
   return useQuery({
     queryKey: [...KEY, 'all'],
+    enabled,
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
     queryFn: async ({ signal }) =>
@@ -56,11 +57,34 @@ export function useWaitingPapers({ enabled, auto }: { enabled: boolean; auto: bo
   });
 }
 
-/** Papers on this PC's printer: the movement documents, and pick lists of one warehouse each. */
+/**
+ * Papers on this PC's printer, each on its own size: the lead's are A4 («Миний A4», ADR-0413), a
+ * warehouse's that its printer did not print go on the paper this PC prints.
+ */
 function printPapers(papers: readonly TransferPaper[], format: PrintFormat) {
+  for (const size of PRINT_FORMATS) {
+    printOn(
+      papers.filter((paper) => (paper.target === 'LEAD' ? 'A4' : format) === size),
+      size,
+    );
+  }
+}
+
+/** The movement documents, and pick lists of one warehouse each. */
+function printOn(papers: readonly TransferPaper[], format: PrintFormat) {
   const movements = papers.filter((paper) => paper.kind === 'MOVEMENT');
   if (movements.length > 0) printMovementPapers(movements, format);
-  const lists = papers.filter((paper) => paper.kind === 'PICK_LIST');
+  const pickLists = papers.filter((paper) => paper.kind === 'PICK_LIST');
+  for (const batchId of new Set(pickLists.map((paper) => paper.batchId))) {
+    if (batchId === null) continue;
+    printLeftParts(
+      { sheet: 'BATCH', batchId, warehouseId: null, format },
+      pickLists
+        .filter((paper) => paper.batchId === batchId)
+        .map((paper) => ({ warehouseId: paper.warehouseId, orderIds: [] })),
+    );
+  }
+  const lists = pickLists.filter((paper) => paper.batchId === null);
   if (lists.length > 0) {
     printLeftParts(
       {
@@ -93,6 +117,29 @@ export function usePrintPapers(format: PrintFormat) {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
+}
+
+/**
+ * Prints on this PC the pick lists just sent to the lead (ADR-0413). They are taken from the server
+ * as every other, so a PC that prints by itself never prints them a second time.
+ */
+export function usePrintSentLists(format: PrintFormat) {
+  const api = useApiClient();
+  const print = usePrintPapers(format);
+  return async ({ batchIds, orderIds }: { batchIds: number[]; orderIds: number[] }) => {
+    const waiting = unwrap(
+      await api.GET('/api/v1/printing/transfer-papers', { params: { query: { waiting: true } } }),
+    );
+    const mine = waiting.filter(
+      (paper) =>
+        paper.kind === 'PICK_LIST' &&
+        paper.target === 'LEAD' &&
+        (paper.batchId === null
+          ? orderIds.includes(paper.orderId)
+          : batchIds.includes(paper.batchId)),
+    );
+    if (mine.length > 0) await print.mutateAsync(mine);
+  };
 }
 
 /**

@@ -200,12 +200,18 @@ export interface OrderDetail extends Omit<
 
 /** An open order whose papers print by themselves (ADR-0411). */
 export interface PaperFacts {
+  orderId: number;
+  batchId: number | null;
   number: string | null;
   pipelineId: number | null;
   urgent: boolean;
   /** The hall its TRANSFER pipeline fills. */
   hallId: number | null;
   createdByName: string | null;
+  /** Every part of it is done and the movement ended (ADR-0413). */
+  closed: boolean;
+  /** The warehouses with a part of it. */
+  warehouseIds: ReadonlySet<number>;
   /** The warehouses whose part is prepared. */
   doneWarehouseIds: ReadonlySet<number>;
 }
@@ -485,7 +491,7 @@ export class SalesOrderQueryService {
   }
 
   /** Up to `BOARD_LIMITS.maxPrint` orders for printing, in the order asked; unseen ones left out. */
-  async batch(ctx: AuthContext, ids: readonly number[]): Promise<OrderDetail[]> {
+  async batch(ctx: Actor | AuthContext, ids: readonly number[]): Promise<OrderDetail[]> {
     const wanted = [...new Set(ids)].slice(0, BOARD_LIMITS.maxPrint);
     if (wanted.length === 0) return [];
     const access = await this.access.load(ctx);
@@ -504,16 +510,23 @@ export class SalesOrderQueryService {
   }
 
   /**
-   * What a hall movement's waiting papers need of their orders (ADR-0411): the open ones the caller
-   * sees, with the hall they go to and the warehouses whose part is prepared.
+   * What a hall movement's papers need of their orders (ADR-0411): these and every order of these
+   * batches that the caller sees, unfinished or in the hall already, with the hall they go to and
+   * the warehouses whose part is prepared.
    */
-  async paperFacts(ctx: AuthContext, ids: readonly number[]): Promise<Map<number, PaperFacts>> {
-    if (ids.length === 0) return new Map();
+  async paperFacts(
+    ctx: AuthContext,
+    ids: readonly number[],
+    batchIds: readonly number[],
+  ): Promise<PaperFacts[]> {
+    if (ids.length === 0 && batchIds.length === 0) return [];
     const access = await this.access.load(ctx);
     const rows = await this.db
       .select({
         id: salesOrders.id,
+        batchId: salesOrders.batchId,
         number: salesOrders.number,
+        status: salesOrders.status,
         urgent: salesOrders.urgent,
         pipelineId: salesOrders.pipelineId,
         createdBy: salesOrders.createdBy,
@@ -521,45 +534,51 @@ export class SalesOrderQueryService {
       .from(salesOrders)
       .where(
         and(
-          idIn(salesOrders.id, ids),
-          inArray(salesOrders.status, ['CONFIRMED', 'PICKING', 'PACKED']),
-          isNull(salesOrders.archivedAt),
+          or(idIn(salesOrders.id, ids), idIn(salesOrders.batchId, batchIds)),
+          inArray(salesOrders.status, ['CONFIRMED', 'PICKING', 'PACKED', 'DELIVERED']),
           access.visibleSql(),
         ),
-      );
-    const done = await this.db
-      .select({ orderId: salesOrderPicks.orderId, warehouseId: salesOrderPicks.warehouseId })
-      .from(salesOrderPicks)
-      .where(
-        and(
+      )
+      .orderBy(asc(salesOrders.id));
+    const parts = Map.groupBy(
+      await this.db
+        .select({
+          orderId: salesOrderPicks.orderId,
+          warehouseId: salesOrderPicks.warehouseId,
+          status: salesOrderPicks.status,
+        })
+        .from(salesOrderPicks)
+        .where(
           idIn(
             salesOrderPicks.orderId,
             rows.map((row) => row.id),
           ),
-          eq(salesOrderPicks.status, 'DONE'),
         ),
-      );
+      (part) => part.orderId,
+    );
     const names = await this.names.namesOf(
       rows.flatMap((row) => (row.createdBy === null ? [] : [row.createdBy])),
     );
-    return new Map(
-      rows.map((row) => [
-        row.id,
-        {
-          number: row.number,
-          pipelineId: row.pipelineId,
-          urgent: row.urgent,
-          hallId:
-            row.pipelineId === null
-              ? null
-              : (access.pipeline(row.pipelineId)?.transferWarehouseId ?? null),
-          createdByName: row.createdBy === null ? null : (names.get(row.createdBy) ?? null),
-          doneWarehouseIds: new Set(
-            done.flatMap((part) => (part.orderId === row.id ? [part.warehouseId] : [])),
-          ),
-        },
-      ]),
-    );
+    return rows.map((row) => {
+      const mine = parts.get(row.id) ?? [];
+      return {
+        orderId: row.id,
+        batchId: row.batchId,
+        number: row.number,
+        pipelineId: row.pipelineId,
+        urgent: row.urgent,
+        hallId:
+          row.pipelineId === null
+            ? null
+            : (access.pipeline(row.pipelineId)?.transferWarehouseId ?? null),
+        createdByName: row.createdBy === null ? null : (names.get(row.createdBy) ?? null),
+        closed: row.status === 'DELIVERED',
+        warehouseIds: new Set(mine.map((part) => part.warehouseId)),
+        doneWarehouseIds: new Set(
+          mine.flatMap((part) => (part.status === 'DONE' ? [part.warehouseId] : [])),
+        ),
+      };
+    });
   }
 
   /**

@@ -15,7 +15,7 @@ import { products } from '../catalog/schema';
 import { money } from '../../common/db/types';
 import { users, warehouses } from '../identity/schema';
 import { posTills } from '../pos/schema';
-import { salesOrders } from '../sales/schema';
+import { salesOrders, salesPickBatches } from '../sales/schema';
 import {
   PRINT_JOB_KINDS,
   PRINT_JOB_STATUSES,
@@ -202,8 +202,8 @@ export const priceLabelPrints = pgTable(
 );
 
 /**
- * A paper of a hall movement that prints by itself (ADR-0411), one row per order and warehouse each
- * time it is called for: written with the change that calls for it. A WAREHOUSE one is claimed once by
+ * A paper of a hall movement that prints by itself (ADR-0411), one row per order (or batch, ADR-0413)
+ * and warehouse each time it is called for: written with the change that calls for it. A WAREHOUSE one is claimed once by
  * the worker (`claimed_at`) and either has its `job_id` or says in `miss` why no printer took it; a
  * LEAD one, and a WAREHOUSE one whose printer failed, waits for the warehouse lead's PC, which takes
  * it once (`taken_at`) and prints it in the browser. Never deleted: migration 0258 revokes DELETE.
@@ -215,6 +215,8 @@ export const transferPapers = pgTable(
     orderId: ref('order_id')
       .notNull()
       .references(() => salesOrders.id),
+    /** ADR-0413: the paper is the whole batch's; `order_id` is one of its orders. Null: the order's. */
+    batchId: ref('batch_id').references(() => salesPickBatches.id),
     warehouseId: ref('warehouse_id')
       .notNull()
       .references(() => warehouses.id),
@@ -237,6 +239,9 @@ export const transferPapers = pgTable(
     ),
     check('transfer_papers_taken', sql`(${t.takenAt} IS NULL) = (${t.takenBy} IS NULL)`),
     index('transfer_papers_order_idx').on(t.orderId),
+    index('transfer_papers_batch_idx')
+      .on(t.batchId)
+      .where(sql`${t.batchId} IS NOT NULL`),
     index('transfer_papers_created_idx').on(t.createdAt),
   ],
 );

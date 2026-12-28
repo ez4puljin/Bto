@@ -275,14 +275,22 @@ describe('pos hall minimum orders', () => {
     await move(pickedId, stage('Бэлдэх').id).expect(200);
     const lines = (await salesApi(app, admin).get(pickedId)).lines;
     await http()
+      .post(`/api/v1/sales-orders/${pickedId}/picks/${lines[0]?.warehouseId}/take`)
+      .set(bearer(admin))
+      .send({})
+      .expect(200);
+    const refused = (await order([{ productUnitId: pcs(bag), qty: '1' }]).expect(409))
+      .body as ProblemJson;
+    expect(refused.code).toBe('HALL_ALREADY_ORDERED');
+    // Picked whole, it is in the hall and closed by itself (ADR-0413): the seller may order again.
+    await http()
       .post(`/api/v1/sales-orders/${pickedId}/pick`)
       .set(bearer(admin))
       .set(idempotency())
       .send({ lines: lines.map((line) => ({ lineId: line.id, qty: line.qty, binId: shelf })) })
       .expect(200);
-    const refused = (await order([{ productUnitId: pcs(bag), qty: '1' }]).expect(409))
-      .body as ProblemJson;
-    expect(refused.code).toBe('HALL_ALREADY_ORDERED');
+    expect((await salesApi(app, admin).get(pickedId)).status).toBe('DELIVERED');
+    await order([{ productUnitId: pcs(bag), qty: '1' }]).expect(201);
     expect(sellerBag.id).toBeGreaterThan(0);
   });
 });

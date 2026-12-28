@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
-import { EmptyState, FilterBar } from '@/components/list';
+import { EmptyState, FilterBar, SegmentedControl } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -22,7 +22,7 @@ import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
-import { AuthorFilter } from './author-filter';
+import { AuthorFilter, AuthorSelect } from './author-filter';
 import { BoardOverview } from './board-overview';
 import { BoardView } from './board-view';
 import {
@@ -61,6 +61,9 @@ import {
 } from './pipelines-api';
 import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
+import { TransferBoard } from './transfer-board';
+import { useTransferBoard } from './transfer-board-api';
+import { authorsOf, narrowBoard, type TransferFilters } from './transfer-rows';
 import { WaitingPapersStrip } from './transfer-papers';
 import { useMover } from './use-mover';
 import { orderTabOf, WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
@@ -87,7 +90,8 @@ const withoutAuthor = (params: URLSearchParams) =>
  * (`?order=20261031_0003`, an old link's id still opens it) with its pipeline beside it. «Excel
  * татах» downloads the lines of the orders the board or the list shows. Whoever holds
  * `sales.boards.overview` lands on «Бэлтгэлийн хяналт» (ADR-0388) when the address names nothing
- * to show; `?view=overview` opens it from a board.
+ * to show; `?view=overview` opens it from a board. A transfer pipeline has no stages to move cards
+ * over: its board is the table of the hall movements (ADR-0413), of one hall or of all of them.
  */
 export function SalesWorkPage() {
   const { t } = useTranslation();
@@ -120,20 +124,32 @@ export function SalesWorkPage() {
   // The transfer boards alone name their orders by who entered them, and are filtered by it.
   const transfers = current?.kind === 'TRANSFER';
   const asked = readOrderFilters(params);
-  const filters = boardFilters(asked, current?.kind ?? 'SALES');
+  // Its table is looked through by the number and the employee alone.
+  const tabled = transfers && view === 'BOARD' && !showsOverview;
+  const filters = tabled
+    ? { ...(asked.author === undefined ? {} : { author: asked.author }) }
+    : boardFilters(asked, current?.kind ?? 'SALES');
   const listFilters = readListFilters(params);
   const [search, setSearch] = useState(params.get('q') ?? '');
   const q = useDeferredValue(search.trim());
   const query = orderFilterQuery(filters, q);
   const cards = useStageCards(
-    view === 'BOARD' && !showsOverview ? (current?.id ?? null) : null,
+    view === 'BOARD' && !showsOverview && !transfers ? (current?.id ?? null) : null,
     query,
   );
+  const table = useTransferBoard(tabled);
+  const tableFilters: TransferFilters = {
+    hall: prefs.allHalls ? null : (current?.id ?? null),
+    author: filters.author,
+    q,
+  };
+  const allHalls = tabled && prefs.allHalls && (table.data?.halls.length ?? 0) > 1;
   const counts = usePipelineCounts();
   const prefetch = usePrefetchPipeline();
   /** Another board, as it will open: without this one's employee (`choose`). */
   const readAhead = (id: number) => {
     const kind = pipelines.find((entry) => entry.id === id)?.kind ?? 'SALES';
+    if (kind === 'TRANSFER' && view === 'BOARD') return;
     prefetch(id, orderFilterQuery(boardFilters({ ...asked, author: undefined }, kind), q));
   };
   const [listCount, setListCount] = useState<number | null>(null);
@@ -198,7 +214,9 @@ export function SalesWorkPage() {
       if (narrowed.get('view') === 'overview') narrowed.delete('view');
       return narrowed;
     });
-    update({ pipelineId: id });
+    // A hall's tab shows that hall.
+    const hall = pipelines.find((entry) => entry.id === id)?.kind === 'TRANSFER';
+    update({ pipelineId: id, ...(hall ? { allHalls: false } : {}) });
   };
   /** The overview, and from it a board: steps the browser's «back» walks back. */
   const openOverview = () => setParams({ view: 'overview' });
@@ -287,9 +305,18 @@ export function SalesWorkPage() {
       saveBlob(blob, `${current?.name ?? t('sales.export.title')} ${businessDate()}.xlsx`);
       toast.success(t('sales.work.exportDone'));
     });
-  const count =
-    view === 'BOARD' ? (cards.data ?? []).reduce((sum, stage) => sum + stage.count, 0) : listCount;
-  const searchLabel = transfers ? 'sales.work.searchNumber' : 'sales.work.search';
+  const onTable = table.data ? narrowBoard(table.data, tableFilters) : null;
+  const count = tabled
+    ? onTable &&
+      onTable.waiting.length + onTable.open.reduce((sum, row) => sum + row.orders.length, 0)
+    : view === 'BOARD'
+      ? (cards.data ?? []).reduce((sum, stage) => sum + stage.count, 0)
+      : listCount;
+  const searchLabel = tabled
+    ? 'sales.transferBoard.search'
+    : transfers
+      ? 'sales.work.searchNumber'
+      : 'sales.work.search';
   // One pill more than a sales board has: a till PC's bar stays on its row without the count, which
   // the pill and the pipeline's name say, and with the file's mark alone.
   const crowded = transfers && view === 'BOARD';
@@ -339,7 +366,13 @@ export function SalesWorkPage() {
     <div className="space-y-2">
       <PageHeader
         dense
-        title={showsOverview ? t('sales.overview.title') : (current?.name ?? t('sales.work.title'))}
+        title={
+          showsOverview
+            ? t('sales.overview.title')
+            : allHalls
+              ? t('sales.transferBoard.title')
+              : (current?.name ?? t('sales.work.title'))
+        }
         switcher={
           tabbed ? (
             <>
@@ -411,7 +444,10 @@ export function SalesWorkPage() {
       />
       <ProblemAlert
         problem={
-          problemFromError(tree.error) ?? problemFromError(pipeline.error) ?? exporting.problem
+          problemFromError(tree.error) ??
+          problemFromError(pipeline.error) ??
+          problemFromError(table.error) ??
+          exporting.problem
         }
       />
       {!tree.isPending && current === null ? (
@@ -458,7 +494,8 @@ export function SalesWorkPage() {
             </div>
           ) : (
             <div className="min-w-0 flex-1">
-              <WaitingPapersStrip />
+              {/* The table has them in its cells and heads. */}
+              {tabled ? null : <WaitingPapersStrip />}
               <FilterBar
                 end={
                   <>
@@ -529,10 +566,24 @@ export function SalesWorkPage() {
                     <PanelLeftOpen />
                   </Button>
                 ) : null}
+                {tabled && table.data && table.data.halls.length > 1 ? (
+                  <SegmentedControl
+                    name={t('sales.transferBoard.halls')}
+                    options={['', ...table.data.halls.map((hall) => String(hall.pipelineId))]}
+                    value={allHalls ? '' : String(current.id)}
+                    label={(value) =>
+                      table.data?.halls.find((hall) => String(hall.pipelineId) === value)?.name ??
+                      t('sales.transferBoard.allHalls')
+                    }
+                    onChange={(value) =>
+                      value === '' ? update({ allHalls: true }) : choose(Number.parseInt(value, 10))
+                    }
+                  />
+                ) : null}
                 <WorkSearch
                   key={current.id}
                   // A till PC's window keeps the bar on one row.
-                  className="sm:w-60 xl:w-72"
+                  className={tabled ? 'sm:w-52' : 'sm:w-60 xl:w-72'}
                   label={t(searchLabel)}
                   value={search}
                   onSearch={(text) => {
@@ -541,7 +592,13 @@ export function SalesWorkPage() {
                   }}
                 />
                 <OrderFinder onOpen={(id) => openAlone(id)} />
-                {transfers ? (
+                {tabled ? (
+                  <AuthorSelect
+                    authors={table.data ? authorsOf(table.data, tableFilters.hall) : []}
+                    value={filters.author}
+                    onChange={(next) => setFilters({ ...asked, author: next })}
+                  />
+                ) : transfers ? (
                   <AuthorFilter
                     key={current.id}
                     pipelineId={current.id}
@@ -550,7 +607,9 @@ export function SalesWorkPage() {
                     onChange={(next) => setFilters({ ...filters, author: next })}
                   />
                 ) : null}
-                <OrderFilterMenu kind={current.kind} filters={filters} onChange={setFilters} />
+                {tabled ? null : (
+                  <OrderFilterMenu kind={current.kind} filters={filters} onChange={setFilters} />
+                )}
                 {view === 'LIST' ? (
                   <ListFilterPills
                     pipeline={pipeline.data ?? null}
@@ -564,7 +623,22 @@ export function SalesWorkPage() {
                   <MoveFailures mover={mover} />
                 </div>
               ) : null}
-              {view === 'BOARD' && pipeline.data ? (
+              {tabled ? (
+                table.data ? (
+                  <TransferBoard
+                    board={table.data}
+                    filters={tableFilters}
+                    onOpenOrder={(id, orders, section) => {
+                      setAround(orders);
+                      openOrder(id, section);
+                    }}
+                    onClear={narrowed ? clearFilters : undefined}
+                  />
+                ) : table.isPending ? (
+                  <div aria-hidden className="h-64 animate-pulse rounded-xl bg-fill" />
+                ) : null
+              ) : null}
+              {view === 'BOARD' && !transfers && pipeline.data ? (
                 <BoardView
                   pipeline={pipeline.data}
                   filters={query}

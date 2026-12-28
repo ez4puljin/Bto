@@ -55,27 +55,34 @@ const NOTHING_TYPED: WarehouseCounts = {};
  */
 export function BatchEditDialog({
   id,
+  warehouseId = null,
   kind,
   onClose,
 }: {
   id: number | null;
+  /** The warehouse it opens on; left out, the first one not done. */
+  warehouseId?: number | null;
   /** Its board's kind: a transfer's orders are named by who entered them. */
   kind: PipelineKind;
   onClose: () => void;
 }) {
   return (
     <Dialog open={id !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      {id !== null ? <BatchEditBody key={id} id={id} kind={kind} onClose={onClose} /> : null}
+      {id !== null ? (
+        <BatchEditBody key={id} id={id} first={warehouseId} kind={kind} onClose={onClose} />
+      ) : null}
     </Dialog>
   );
 }
 
 function BatchEditBody({
   id,
+  first,
   kind,
   onClose,
 }: {
   id: number;
+  first: number | null;
   kind: PipelineKind;
   onClose: () => void;
 }) {
@@ -86,7 +93,7 @@ function BatchEditBody({
     id,
     warehouses.map((entry) => entry.warehouseId),
   );
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [chosen, setChosen] = useState(first);
   // By warehouse: what was typed for one stays while another is looked at.
   const [typed, setTyped] = useState<Readonly<Record<number, WarehouseCounts>>>({});
   const touched = (warehouseId: number) => Object.keys(typed[warehouseId] ?? {}).length > 0;

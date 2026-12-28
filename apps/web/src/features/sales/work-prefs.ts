@@ -14,6 +14,8 @@ export interface WorkPrefs {
    * tabs on top then, and its width is one more column of cards.
    */
   panelOpen: boolean;
+  /** The transfer table shows every hall (ADR-0413); false: the hall chosen last. */
+  allHalls: boolean;
   /** The section an order opens on: the one of these the user looked at last (ADR-0404). */
   orderTab: OrderTab;
 }
@@ -28,6 +30,7 @@ const DEFAULTS: WorkPrefs = {
   pipelineId: null,
   view: 'BOARD',
   panelOpen: false,
+  allHalls: true,
   orderTab: 'overview',
 };
 
@@ -40,6 +43,7 @@ function read(key: string): WorkPrefs {
       pipelineId: typeof value.pipelineId === 'number' ? value.pipelineId : null,
       view: WORK_VIEWS.find((view) => view === value.view) ?? 'BOARD',
       panelOpen: value.panelOpen === true,
+      allHalls: value.allHalls !== false,
       orderTab: orderTabOf(value.orderTab) ?? 'overview',
     };
   } catch {

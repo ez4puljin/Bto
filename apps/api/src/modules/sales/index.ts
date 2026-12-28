@@ -29,6 +29,7 @@ export {
   TRANSFER_PAPER_PRINTER,
   type TransferPaperNotice,
   type TransferPaperPrinter,
+  type TransferPaperTarget,
 } from './hooks';
 export {
   type CustomerOrderDetail,
@@ -56,6 +57,7 @@ export {
 export {
   type OrderCard,
   type OrderDetail,
+  type PaperFacts,
   type OrderFilters,
   type OrderLine,
   type OrderQuery,

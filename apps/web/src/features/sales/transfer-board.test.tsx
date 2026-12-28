@@ -5,7 +5,7 @@ import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it } from 'vitest';
 import { bodyOf, calls, list } from '@/test/inventory-fixtures';
 import { stubPrinter } from '@/test/printer';
-import { json, renderApp, signedIn } from '@/test/render-app';
+import { json, type Me, renderApp, signedIn } from '@/test/render-app';
 import {
   boardRoutes,
   cardOf,
@@ -71,6 +71,120 @@ const BOARD = columns({
   1: [ordered(12, { createdByName: 'Болормаа', customerOverdue: DEBT }), ordered(11)],
 });
 
+/** What the table shows of it: orders 11 and 12 waiting, a batch and an urgent order on their way. */
+const waitingOf = (id: number, createdById: number, createdByName: string) => ({
+  orderId: id,
+  number: numberOf(id) ?? null,
+  pipelineId: 11,
+  urgent: false,
+  late: false,
+  promisedAt: null,
+  createdById,
+  createdByName,
+  createdAt: '2026-12-28T01:00:00.000Z',
+  note: null,
+  products: 3,
+  warehouseIds: [1, 2],
+});
+const cellOf = (
+  warehouseId: number,
+  fields: Partial<Schemas['TransferCell']> = {},
+): Schemas['TransferCell'] => ({
+  warehouseId,
+  status: 'OPEN',
+  pickerNames: [],
+  products: 4,
+  short: 0,
+  sent: false,
+  doneAt: null,
+  ...fields,
+});
+const DONE = { status: 'DONE', sent: true, doneAt: '2026-12-28T02:30:00.000Z' } as const;
+const rowOf = (fields: Partial<Schemas['TransferRow']>): Schemas['TransferRow'] => ({
+  batchId: null,
+  pipelineId: 11,
+  urgent: false,
+  late: false,
+  promisedAt: null,
+  since: '2026-12-28T01:10:00.000Z',
+  closedAt: null,
+  orders: [],
+  cells: [],
+  canMove: true,
+  finishStageId: null,
+  ...fields,
+});
+const inRow = (id: number, createdById: number, createdByName: string) => ({
+  id,
+  number: numberOf(id) ?? null,
+  status: 'CONFIRMED' as const,
+  createdById,
+  createdByName,
+});
+const TABLE: Schemas['TransferBoard'] = {
+  halls: [
+    { pipelineId: 11, name: 'Агуулах → Заал', canSend: true },
+    { pipelineId: 12, name: 'Заалны архи', canSend: true },
+  ],
+  warehouses: [
+    { id: 1, name: 'Төв агуулах' },
+    { id: 2, name: 'Архины агуулах' },
+    { id: 3, name: 'Усны агуулах' },
+  ],
+  waiting: [waitingOf(12, 7, 'Болормаа'), waitingOf(11, 8, 'Отгонбаяр')],
+  open: [
+    rowOf({
+      urgent: true,
+      orders: [inRow(21, 8, 'Отгонбаяр')],
+      cells: [cellOf(1, { ...DONE, short: 1 }), cellOf(2)],
+    }),
+    rowOf({
+      batchId: 77,
+      orders: [inRow(31, 8, 'Отгонбаяр'), inRow(33, 7, 'Болормаа')],
+      cells: [cellOf(1, { status: 'PICKING', pickerNames: ['Нярав Бат'] }), cellOf(2)],
+    }),
+    rowOf({
+      batchId: 78,
+      pipelineId: 12,
+      orders: [inRow(41, 9, 'Сарангэрэл')],
+      cells: [cellOf(2)],
+    }),
+  ],
+  doneToday: [
+    rowOf({
+      batchId: 70,
+      closedAt: '2026-12-28T03:00:00.000Z',
+      orders: [inRow(5, 8, 'Отгонбаяр')],
+      cells: [cellOf(1, DONE)],
+    }),
+  ],
+};
+const T = mn.sales.transferBoard;
+const LEAD: Me = {
+  ...OFFICE_ME,
+  permissions: [...OFFICE_ME.permissions, 'sales.boards.overview'],
+};
+const paperOf = (over: Partial<Schemas['TransferPaper']>): Schemas['TransferPaper'] => ({
+  id: 1,
+  kind: 'PICK_LIST',
+  orderId: 31,
+  orderNumber: numberOf(31) ?? null,
+  batchId: 77,
+  orders: 2,
+  pipelineId: 11,
+  urgent: false,
+  warehouseId: 2,
+  warehouseName: 'Архины агуулах',
+  hallName: 'Агуулах → Заал',
+  orderedByName: null,
+  target: 'WAREHOUSE',
+  state: 'printed',
+  closed: false,
+  createdAt: '2026-12-28T01:10:00.000Z',
+  printedAt: null,
+  ...over,
+});
+
 /** A warehouse's part of an order. */
 const part = (warehouseId: number, warehouseName: string, status: 'OPEN' | 'DONE') => ({
   warehouseId,
@@ -94,7 +208,13 @@ const BATCH_NAME = batchTexts.title.replace('{{id}}', '77');
 const nextOfBatch = (stageName: string) =>
   boards.next.label.replace('{{stage}}', stageName).replace('{{name}}', BATCH_NAME);
 
-async function openBoard(extra: Routes = {}, search = '', me = OFFICE_ME) {
+async function openBoard(
+  extra: Routes = {},
+  search = '',
+  me = OFFICE_ME,
+  /** A sales board's cards stand on stages, a transfer board's orders on the table. */
+  kind: Schemas['SalesPipeline']['kind'] = 'TRANSFER',
+) {
   const fetchMock = signedIn(
     me,
     boardRoutes({
@@ -102,13 +222,11 @@ async function openBoard(extra: Routes = {}, search = '', me = OFFICE_ME) {
         json([
           {
             ...TREE[0]!,
-            pipelines: [
-              summary(10, PIPELINE.name),
-              { ...summary(11, HALLS.name), kind: 'TRANSFER' as const },
-            ],
+            pipelines: [summary(10, PIPELINE.name), { ...summary(11, HALLS.name), kind }],
           },
         ]),
-      'GET /api/v1/sales-pipelines/11': () => json(HALLS),
+      'GET /api/v1/sales-pipelines/11': () => json({ ...HALLS, kind }),
+      'GET /api/v1/sales-boards/transfers': () => json(TABLE),
       'GET /api/v1/sales-pipelines/11/cards': () => json(BOARD),
       'GET /api/v1/sales-pipelines/11/authors': () =>
         json([
@@ -120,7 +238,9 @@ async function openBoard(extra: Routes = {}, search = '', me = OFFICE_ME) {
     }),
   );
   const { router } = renderApp(`/sales/boards?pipeline=11${search}`, fetchMock);
-  await screen.findAllByRole('article');
+  await (kind === 'TRANSFER'
+    ? screen.findByRole('region', { name: T.waiting.title })
+    : screen.findAllByRole('article'));
   const asked = (pipelineId: number) =>
     Object.fromEntries(
       new URL(
@@ -136,47 +256,287 @@ const offered = (select: HTMLElement) =>
     .getAllByRole('option')
     .map((option) => option.textContent);
 
+const rowName = (name: string) => T.openRow.replace('{{name}}', name);
+const send = (count: number) => T.waiting.send.replace('{{count}}', String(count));
+const cell = (name: string, warehouse: string, state: keyof typeof T.states) =>
+  screen.getByRole('button', {
+    name: T.openCell
+      .replace('{{name}}', name)
+      .replace('{{warehouse}}', warehouse)
+      .replace('{{state}}', T.states[state]),
+  });
+/** A warehouse of a batch, as its sheet names it. */
+const sheetOf = (warehouseId: number, warehouseName: string) => ({
+  warehouseId,
+  warehouseName,
+  status: 'OPEN' as const,
+  pickerNames: [],
+  orderIds: [31, 33],
+});
+
 describe('a transfer board (owner 2026-12-26)', () => {
   it('is narrowed by who entered the orders, and another board is not', async () => {
-    const { asked, router, user } = await openBoard();
+    const { router, user } = await openBoard();
     const select = await pill();
-    await within(select).findByRole('option', { name: 'Отгонбаяр (1)' });
-    // Whoever has nothing on the board is not offered there; the list finds their archived ones.
-    expect(offered(select)).toEqual([work.allAuthors, 'Болормаа (1)', 'Отгонбаяр (1)']);
-    await user.selectOptions(select, 'Отгонбаяр (1)');
-    await waitFor(() => expect(asked(11)).toEqual({ createdById: '8' }));
-    expect(router.state.location.search).toBe('?pipeline=11&a=8');
+    // Everybody with an unfinished order on the table, by name.
+    expect(offered(select)).toEqual([
+      work.allAuthors,
+      'Болормаа (2)',
+      'Отгонбаяр (3)',
+      'Сарангэрэл (1)',
+    ]);
+    await user.selectOptions(select, 'Болормаа (2)');
+    expect(router.state.location.search).toBe('?pipeline=11&a=7');
+    expect(screen.queryByRole('button', { name: rowName(numberOf(21)) })).toBeNull();
+    expect(screen.getByRole('button', { name: rowName(BATCH_NAME) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: send(1) })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: work.display }));
     await user.click(await screen.findByRole('menuitemradio', { name: work.views.LIST }));
-    expect(offered(await pill())).toContain('Сарангэрэл');
-    expect(await pill()).toHaveValue('8');
+    await waitFor(async () => expect(offered(await pill())).toContain('Сарангэрэл'));
+    expect(await pill()).toHaveValue('7');
 
     const tabs = screen.getByRole('navigation', { name: work.boards });
     await user.click(within(tabs).getByRole('button', { name: new RegExp(PIPELINE.name) }));
     await waitFor(() => expect(router.state.location.search).toContain('pipeline=10'));
-    expect(router.state.location.search).not.toContain('a=8');
+    expect(router.state.location.search).not.toContain('a=7');
     expect(screen.queryByRole('combobox', { name: work.author })).toBeNull();
   });
 
   it('says that it is narrowed when the chosen employee is not one of its own', async () => {
-    const { asked } = await openBoard({}, '&a=99');
+    const { user } = await openBoard({}, '&a=99');
     const select = await pill();
-    expect(asked(11)).toEqual({ createdById: '99' });
-    await within(select).findByRole('option', { name: 'Отгонбаяр (1)' });
     expect(within(select).getByRole('option', { name: work.author })).toHaveProperty(
       'selected',
       true,
     );
+    await user.click(screen.getByRole('button', { name: mn.common.clearFilters }));
+    expect(await screen.findByRole('table', { name: T.title })).toBeInTheDocument();
   });
 
-  it('names the employee on its cards, nothing of the customer', async () => {
-    await openBoard();
-    const card = screen.getByRole('article', { name: numberOf(12) });
-    expect(within(card).getByText('Болормаа')).toBeInTheDocument();
-    expect(card).not.toHaveTextContent(HALL);
-    // A hall owes nothing.
-    expect(within(card).queryByRole('img', { name: /250,000/ })).toBeNull();
-    expect(screen.getByPlaceholderText(work.searchNumber)).toBeInTheDocument();
+  it('is a table of the movements by warehouse, and nothing on it is dragged', async () => {
+    const { fetchMock, user } = await openBoard();
+    const table = screen.getByRole('table', { name: T.title });
+    // A warehouse nobody takes goods from has no column.
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((head) => head.textContent),
+    ).toEqual([T.column, 'Төв агуулах', 'Архины агуулах']);
+    const urgent = within(table).getByRole('row', { name: new RegExp(numberOf(21)) });
+    expect(urgent).toHaveTextContent(mn.sales.priority.urgent);
+    expect(urgent).toHaveTextContent('Отгонбаяр');
+    expect(cell(numberOf(21), 'Төв агуулах', 'MOVED')).toHaveTextContent('10:30');
+    expect(cell(numberOf(21), 'Төв агуулах', 'MOVED')).toHaveTextContent(
+      T.short.replace('{{count}}', '1'),
+    );
+    expect(cell(BATCH_NAME, 'Төв агуулах', 'PICKING')).toHaveTextContent('Нярав Бат');
+    expect(document.querySelector('[draggable=true]')).toBeNull();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(document.body).not.toHaveTextContent(HALL);
+    expectNoPayment(table);
+    // No stage is read, and no paper by those who do not oversee them.
+    expect(calls(fetchMock, 'GET', '/api/v1/sales-pipelines/11/cards')).toHaveLength(0);
+    expect(calls(fetchMock, 'GET', '/api/v1/printing/transfer-papers')).toHaveLength(0);
+    // What ended today comes out on request.
+    const ended = rowName(batchTexts.title.replace('{{id}}', '70'));
+    expect(screen.queryByRole('button', { name: ended })).toBeNull();
+    await user.click(screen.getByRole('button', { name: T.doneToday.replace('{{count}}', '1') }));
+    expect(screen.getByRole('button', { name: ended })).toBeInTheDocument();
+  });
+
+  it('shows every hall or one of them', async () => {
+    const { user } = await openBoard();
+    const theirs = rowName(batchTexts.title.replace('{{id}}', '78'));
+    expect(screen.getByRole('button', { name: theirs })).toBeInTheDocument();
+    const halls = screen.getByRole('tablist', { name: T.halls });
+    await user.click(within(halls).getByRole('tab', { name: 'Агуулах → Заал' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: theirs })).toBeNull());
+    await user.click(within(halls).getByRole('tab', { name: T.allHalls }));
+    expect(await screen.findByRole('button', { name: theirs })).toBeInTheDocument();
+  });
+
+  it('sends the ticked orders to the warehouses’ printers with one press', async () => {
+    const { fetchMock, user } = await openBoard({
+      'POST /api/v1/sales-boards/transfers/dispatch': () => json({ batchIds: [80], orderIds: [] }),
+    });
+    const tick = (id: number) =>
+      screen.getByRole('checkbox', { name: T.waiting.tick.replace('{{number}}', numberOf(id)) });
+    expect(tick(11)).toBeChecked();
+    await user.click(tick(12));
+    await user.click(screen.getByRole('button', { name: send(1) }));
+    const sent = () => calls(fetchMock, 'POST', '/api/v1/sales-boards/transfers/dispatch');
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(await bodyOf(sent()[0])).toEqual({ orderIds: [11], target: 'WAREHOUSE' });
+    // The lead's own printer is for those who oversee the papers.
+    expect(screen.queryByRole('tab', { name: T.waiting.targets.LEAD })).toBeNull();
+    expect(await screen.findByText(T.waiting.sent.replace('{{count}}', '1'))).toBeInTheDocument();
+  });
+
+  it('prints the pick lists on the lead’s own A4 printer when that is chosen', async () => {
+    const printer = stubPrinter();
+    window.localStorage.clear();
+    let sent = false;
+    const mine = [
+      paperOf({ id: 5, batchId: 80, warehouseId: 1, target: 'LEAD', state: 'lead' }),
+      paperOf({ id: 6, batchId: 80, warehouseId: 2, target: 'LEAD', state: 'lead' }),
+    ];
+    const product = (id: number, name: string) => ({
+      productId: id,
+      productSku: String(id),
+      productName: name,
+      baseUnitName: 'ш',
+      qtyBase: '6',
+      qtyPicked: null,
+      shares: [{ orderId: 11, lineId: id, qtyBase: '6', qtyPicked: null }],
+    });
+    const { fetchMock, user } = await openBoard(
+      {
+        'POST /api/v1/sales-boards/transfers/dispatch': () => {
+          sent = true;
+          return json({ batchIds: [80], orderIds: [] });
+        },
+        'GET /api/v1/printing/transfer-papers': () => json(sent ? mine : []),
+        'POST /api/v1/printing/transfer-papers/take': () => json(mine),
+        'GET /api/v1/sales-batches/80': () =>
+          json({
+            ...BATCH,
+            id: 80,
+            orders: [{ ...inRow(11, 8, 'Отгонбаяр'), customerName: HALL, total: null }],
+            warehouses: [
+              { ...sheetOf(1, 'Төв агуулах'), products: [product(1, 'Чихэр')] },
+              { ...sheetOf(2, 'Архины агуулах'), products: [product(2, 'Дарс')] },
+            ],
+          }),
+        'GET /api/v1/sales-batches/80/picks/1/info': () => json([]),
+        'GET /api/v1/sales-batches/80/picks/2/info': () => json([]),
+      },
+      '',
+      LEAD,
+    );
+    await user.click(screen.getByRole('tab', { name: T.waiting.targets.LEAD }));
+    await user.click(screen.getByRole('button', { name: send(2) }));
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+    expect(printer.printed[0]?.text).toContain('Чихэр');
+    expect(printer.printed[0]?.text).toContain('Дарс');
+    expect(
+      await bodyOf(calls(fetchMock, 'POST', '/api/v1/sales-boards/transfers/dispatch')[0]),
+    ).toEqual({ orderIds: [12, 11], target: 'LEAD' });
+    expect(
+      await bodyOf(calls(fetchMock, 'POST', '/api/v1/printing/transfer-papers/take')[0]),
+    ).toEqual({ ids: [5, 6] });
+    window.localStorage.clear();
+    printer.restore();
+  });
+
+  it('says where a paper did not come out, and prints it here', async () => {
+    const { fetchMock, user } = await openBoard(
+      {
+        'GET /api/v1/printing/transfer-papers': () =>
+          json([
+            paperOf({ id: 9, state: 'no_printer' }),
+            paperOf({ id: 8, orderId: 21, batchId: null, warehouseId: 2 }),
+          ]),
+        'POST /api/v1/printing/transfer-papers/take': () => json([]),
+      },
+      '',
+      LEAD,
+    );
+    await waitFor(() => cell(BATCH_NAME, 'Архины агуулах', 'NOT_PRINTED'));
+    expect(cell(BATCH_NAME, 'Архины агуулах', 'NOT_PRINTED')).toHaveTextContent(
+      mn.sales.papers.states.no_printer,
+    );
+    expect(cell(numberOf(21), 'Архины агуулах', 'PRINTED')).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', {
+        name: T.printHereLabel
+          .replace('{{name}}', BATCH_NAME)
+          .replace('{{warehouse}}', 'Архины агуулах'),
+      }),
+    );
+    const taken = () => calls(fetchMock, 'POST', '/api/v1/printing/transfer-papers/take');
+    await waitFor(() => expect(taken()).toHaveLength(1));
+    expect(await bodyOf(taken()[0])).toEqual({ ids: [9] });
+  });
+
+  it('prints a batch’s movement document by the person who ordered', async () => {
+    const printer = stubPrinter();
+    const done = {
+      ...TABLE,
+      open: [
+        rowOf({
+          batchId: 77,
+          orders: [inRow(31, 8, 'Отгонбаяр'), inRow(33, 7, 'Болормаа')],
+          cells: [cellOf(1, DONE), cellOf(2)],
+        }),
+      ],
+    };
+    const { user } = await openBoard({
+      'GET /api/v1/sales-boards/transfers': () => json(done),
+      'GET /api/v1/sales-batches/77': () =>
+        json({
+          ...BATCH,
+          orders: [inRow(31, 8, 'Отгонбаяр'), inRow(33, 7, 'Болормаа')].map((order) => ({
+            ...order,
+            customerName: HALL,
+            total: null,
+          })),
+          warehouses: [
+            {
+              ...sheetOf(1, 'Төв агуулах'),
+              status: 'DONE',
+              products: [
+                {
+                  productId: 1,
+                  productSku: '1',
+                  productName: 'Чихэр',
+                  baseUnitName: 'ш',
+                  qtyBase: '10',
+                  qtyPicked: '9',
+                  shares: [
+                    { orderId: 31, lineId: 1, qtyBase: '6', qtyPicked: '6' },
+                    { orderId: 33, lineId: 2, qtyBase: '4', qtyPicked: '3' },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      'GET /api/v1/sales-batches/77/picks/1/info': () => json([]),
+    });
+    await user.click(cell(BATCH_NAME, 'Төв агуулах', 'MOVED'));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Болормаа')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: T.cell.printMovement }));
+    await waitFor(() => expect(printer.printed).toHaveLength(1));
+    const text = printer.printed[0]?.text ?? '';
+    expect(text).toContain(`${mn.sales.movementPaper.title} · ${BATCH_NAME}`);
+    expect(text.indexOf('1. Отгонбаяр')).toBeGreaterThan(-1);
+    expect(text.indexOf('2. Болормаа')).toBeGreaterThan(text.indexOf('1. Отгонбаяр'));
+    expect(text).toContain(mn.sales.movementPaper.ordered.replace('{{qty}}', '4'));
+    expect(text).not.toContain(HALL);
+    printer.restore();
+  });
+
+  it('ends with one press what was ready before movements ended by themselves', async () => {
+    const { fetchMock, user } = await openBoard({
+      'GET /api/v1/sales-boards/transfers': () =>
+        json({
+          ...TABLE,
+          open: [
+            rowOf({
+              batchId: 77,
+              orders: [inRow(31, 8, 'Отгонбаяр')],
+              cells: [cellOf(1, DONE)],
+              finishStageId: 3,
+            }),
+          ],
+        }),
+      'POST /api/v1/sales-batches/77/move': () => json({ batch: BATCH, print: [], orderIds: [31] }),
+    });
+    await user.click(screen.getByRole('button', { name: `${T.finish}: ${BATCH_NAME}` }));
+    const moves = () => calls(fetchMock, 'POST', '/api/v1/sales-batches/77/move');
+    await waitFor(() => expect(moves()).toHaveLength(1));
+    expect(await bodyOf(moves()[0])).toEqual({ stageId: 3 });
   });
 
   it('names the employee in its list and in the open order', async () => {
@@ -206,31 +566,22 @@ describe('a transfer board (owner 2026-12-26)', () => {
     expect(head).not.toHaveTextContent(HALL);
   });
 
-  it('says nothing of a payment on its cards, in its list and among its filters', async () => {
+  it('says nothing of a payment in its list and among its filters', async () => {
     const { asked, router, user } = await openBoard(
       {
-        'GET /api/v1/sales-pipelines/11/cards': () =>
-          json(columns({ 1: [ordered(12, { status: 'DRAFT', total: null }), ordered(11)] })),
         'GET /api/v1/sales-orders': () =>
           json({ data: [{ ...ROW, pipelineId: 11 }], nextCursor: null, total: 1 }),
       },
       '&p=CREDIT',
     );
-    for (const card of screen.getAllByRole('article')) {
-      expectNoPayment(card);
-      expect(card).toHaveTextContent(boards.card.lines.replace('{{count}}', '1'));
-    }
-    // The one chosen on a sales board narrows nothing here, and waits there.
-    expect(asked(11)).toEqual({});
+    await user.click(screen.getByRole('button', { name: work.display }));
+    await user.click(await screen.findByRole('menuitemradio', { name: work.views.LIST }));
+    await screen.findByRole('button', { name: ROW.number! });
     const { filters } = mn.sales;
     await user.click(screen.getByRole('button', { name: filters.menu }));
     await screen.findByRole('menuitem', { name: filters.fields.channel });
     expect(screen.queryByRole('menuitem', { name: filters.fields.payment })).toBeNull();
     await user.keyboard('{Escape}');
-
-    await user.click(screen.getByRole('button', { name: work.display }));
-    await user.click(await screen.findByRole('menuitemradio', { name: work.views.LIST }));
-    await screen.findByRole('button', { name: ROW.number! });
     expect(screen.getByRole('columnheader', { name: work.columns.total })).toBeInTheDocument();
     expectNoPayment(screen.getByRole('table'));
     await user.click(screen.getByRole('button', { name: mn.common.columns }));
@@ -314,7 +665,10 @@ describe('a transfer board (owner 2026-12-26)', () => {
       paymentMethod: 'CASH',
     });
   });
+});
 
+// A sales board's filter (its warehouse, its priority) hides orders of a batch the same way.
+describe('a batch’s card under a filter', () => {
   it('tells how many orders of a batch go along unseen', async () => {
     const printer = stubPrinter();
     const packed = { status: 'PACKED' as const, picks: [part(1, 'Төв агуулах', 'DONE')] };
@@ -327,7 +681,9 @@ describe('a transfer board (owner 2026-12-26)', () => {
         'POST /api/v1/sales-batches/77/move': () =>
           json({ batch: BATCH, print: ['DELIVERY_NOTE'], orderIds: [31, 32, 33, 34, 35] }),
       },
-      '&a=8',
+      '',
+      OFFICE_ME,
+      'SALES',
     );
     const shown = screen.getByRole('article', { name: BATCH_NAME });
     const all = batchTexts.orders.replace('{{count}}', '5');
@@ -370,8 +726,9 @@ describe('a transfer board (owner 2026-12-26)', () => {
     });
     await openBoard(
       { 'GET /api/v1/sales-pipelines/11/cards': () => json(columns({ 2: [theirs] })) },
-      '&a=8',
+      '',
       { ...OFFICE_ME, permissions: [...OFFICE_ME.permissions, 'sales.orders.pick'] },
+      'SALES',
     );
     const shown = within(screen.getByRole('article', { name: BATCH_NAME }));
     const warehouse = (name: string) => shown.getByText(name).closest('li');
@@ -404,12 +761,14 @@ describe('a transfer board (owner 2026-12-26)', () => {
       });
       const { user } = await openBoard(
         {
-          'GET /api/v1/sales-pipelines/11': () => json(picking),
+          'GET /api/v1/sales-pipelines/11': () => json({ ...picking, kind: 'SALES' }),
           'GET /api/v1/sales-pipelines/11/cards': () => json(columns({ 1: [theirs] })),
           'POST /api/v1/sales-batches/77/move': () =>
             json({ batch: BATCH, print: [], orderIds: [31, 32] }),
         },
-        '&a=8',
+        '',
+        OFFICE_ME,
+        'SALES',
       );
       await user.click(screen.getByRole('button', { name: nextOfBatch('Бэлдсэн захиалга') }));
       await screen.findByText(

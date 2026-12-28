@@ -1,6 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
-import type { OrderLine } from '../../sales';
-import { movementSlip } from './movement-slip';
+import type { BatchDetail, BatchWarehouse, OrderLine } from '../../sales';
+import { batchMovementSlip, movementSlip } from './movement-slip';
 import { renderSlip } from './slip-render';
 
 // «Хөдөлгөөний баримт» of a warehouse's prepared part (ADR-0411).
@@ -77,5 +77,60 @@ describe('movement slip (ADR-0411)', () => {
     expect(
       movementSlip({ ...INPUT, order: { ...ORDER, lines: [line(3, 1, '6', '0')] } }),
     ).toBeNull();
+  });
+
+  it('puts a batch’s goods under who ordered them, on one paper (ADR-0413)', async () => {
+    const orders = ['Туршилт Оюунчимэг', 'Туршилт Болор'].map((createdByName, index) => ({
+      id: index + 1,
+      number: `20261227_000${index + 1}`,
+      createdById: index + 11,
+      createdByName,
+    }));
+    const product = (productId: number, shares: [number, string, string][]) => ({
+      productId,
+      productName: `Туршилт бараа ${productId}`,
+      baseUnitName: 'ш',
+      shares: shares.map(([orderId, qtyBase, qtyPicked]) => ({
+        orderId,
+        qtyBase: new Decimal(qtyBase),
+        qtyPicked: new Decimal(qtyPicked),
+      })),
+    });
+    const paper = (products: ReturnType<typeof product>[]) =>
+      batchMovementSlip({
+        batch: { id: 37, orders } as unknown as BatchDetail,
+        warehouse: { warehouseName: 'Архины агуулах', products } as unknown as BatchWarehouse,
+        hallName: 'Үндсэн заал',
+        at: INPUT.at,
+      });
+    const blocks =
+      paper([
+        product(5, [
+          [1, '6', '6'],
+          [2, '4', '3'],
+        ]),
+        product(6, [
+          [1, '2', '0'],
+          [2, '1', '1'],
+        ]),
+      ]) ?? [];
+    const said = blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []));
+    expect(said[0]).toBe('Хөдөлгөөний баримт · Ачилт №37');
+    expect(said.filter((text) => /^\d+\. /.test(text))).toEqual([
+      '1. Туршилт Оюунчимэг',
+      '1. Туршилт бараа 5',
+      '2. Туршилт Болор',
+      '1. Туршилт бараа 5',
+      '2. Туршилт бараа 6',
+    ]);
+    expect(blocks).toContainEqual({
+      kind: 'row',
+      left: 'Захиалсан тоо: 4',
+      right: '3 ш',
+      px: 14.3,
+    });
+    expect(blocks).toContainEqual({ kind: 'barcode', text: '20261227_0001' });
+    expect((await renderSlip(blocks)).width).toBe(576);
+    expect(paper([product(5, [[1, '6', '0']])])).toBeNull();
   });
 });

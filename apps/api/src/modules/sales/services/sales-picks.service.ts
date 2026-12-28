@@ -343,7 +343,7 @@ export class SalesPicksService {
       part.status = 'PICKING';
       part.pickerId = ctx.userId;
     }
-    return this.pickInTx(tx, ctx, order, warehouseId, input);
+    return this.pickInTx(tx, ctx, order, warehouseId, input, { inBatch: true });
   }
 
   /** The lines of these orders' parts in a warehouse that are not picked yet, by order. */
@@ -490,7 +490,8 @@ export class SalesPicksService {
     order: OrderRow,
     warehouseId: number,
     given: readonly PartPickInput[],
-    options: { implicit?: boolean } = {},
+    /** `inBatch`: the batch asks for one movement document of all its orders (ADR-0413). */
+    options: { implicit?: boolean; inBatch?: boolean } = {},
   ): Promise<boolean> {
     this.assertPicking(order);
     this.scope.assertCanWriteWarehouse(ctx, warehouseId);
@@ -652,7 +653,19 @@ export class SalesPicksService {
         short: input.filter((entry) => entry.qty.lt(byLine.get(entry.lineId)?.qtyBase ?? 0)).length,
       },
     });
-    await this.pushPartInTx(tx, ctx, order, warehouseId);
+    const sent = await this.pushPartInTx(tx, ctx, order, warehouseId);
+    // ADR-0411: its movement document prints by itself, the goods leave with it.
+    if (sent && !options.inBatch) {
+      await this.papers.requestInTx(tx, ctx.userId, [
+        {
+          orderId: order.id,
+          batchId: null,
+          warehouseId,
+          kind: 'MOVEMENT',
+          target: order.urgent ? 'WAREHOUSE' : null,
+        },
+      ]);
+    }
     await this.touchOrder(tx, order.id);
     const packed = (await this.missingInTx(tx, order.id)).length === 0;
     const status: OrderStatus = packed ? 'PACKED' : 'PICKING';
@@ -834,24 +847,24 @@ export class SalesPicksService {
    * is done, without waiting for the other warehouses: its picked goods leave the warehouse's
    * STAGING in one received push noted with the order's number (as the TRANSFER stage does), its
    * lines count as delivered, and the part remembers the push. A part that sent nothing moves no
-   * goods and stays without a push.
+   * goods and stays without a push (false).
    */
   private async pushPartInTx(
     tx: Tx,
     ctx: AuthContext,
     order: OrderRow,
     warehouseId: number,
-  ): Promise<void> {
-    if (order.pipelineId === null) return;
+  ): Promise<boolean> {
+    if (order.pipelineId === null) return false;
     const [pipeline] = await tx
       .select({ kind: salesPipelines.kind, hallId: salesPipelines.transferWarehouseId })
       .from(salesPipelines)
       .where(eq(salesPipelines.id, order.pipelineId));
-    if (!pipeline || pipeline.kind !== 'TRANSFER' || pipeline.hallId === null) return;
+    if (!pipeline || pipeline.kind !== 'TRANSFER' || pipeline.hallId === null) return false;
     const lines = (await this.linesOf(tx, order.id)).filter(
       (line) => line.warehouseId === warehouseId && (line.qtyPicked?.gt(0) ?? false),
     );
-    if (lines.length === 0) return;
+    if (lines.length === 0) return false;
     const perProduct = new Map<number, Decimal>();
     for (const line of lines) {
       perProduct.set(
@@ -891,10 +904,7 @@ export class SalesPicksService {
       entityId: order.id,
       after: { number: order.number, warehouseId, transfer: transfer.number },
     });
-    // ADR-0411: its movement document prints by itself, the goods leave with it.
-    await this.papers.requestInTx(tx, ctx.userId, [
-      { orderId: order.id, warehouseId, kind: 'MOVEMENT', urgent: order.urgent },
-    ]);
+    return true;
   }
 
   /**

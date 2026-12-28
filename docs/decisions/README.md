@@ -390,6 +390,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0410](ADR-0410-pick-lists-on-the-warehouses-printers.md) | An 80 mm pick list prints on each warehouse's own printer (what no printer takes, in the browser); the bridge says how its printer stands and the warehouse lead sees it | Accepted (amends ADR-0226, ADR-0404) | 2026-12-27 |
 | [ADR-0411](ADR-0411-hall-movements-main-load-or-urgent.md) | The staff app sends a hall movement as the main load or urgent; an urgent one is confirmed at once and its pick lists, then each warehouse’s movement document, print by themselves; what a printer did not print falls to the warehouse lead, who follows every paper | Accepted (amends ADR-0409, ADR-0410, ADR-0399) | 2026-12-27 |
 | [ADR-0412](ADR-0412-receipt-line-place.md) | A receipt line starts at its product's home and may go to any warehouse or hall chosen by hand; «Урамшуулал» is a tick on the entry from the first line on | Accepted (amends ADR-0033 #2, ADR-0099 #1, ADR-0103, ADR-0156, ADR-0401 #2) | 2026-12-28 |
+| [ADR-0413](ADR-0413-hall-movements-as-a-table.md) | A transfer board is a table: a row a movement, a column a warehouse; one press makes the waiting main load a batch per hall and prints; each warehouse’s final document prints where its pick list did, a batch’s goods by who ordered; the movement ends by itself when the last warehouse is done | Accepted (amends ADR-0411 #3, #7, ADR-0399 #2, ADR-0280) | 2026-12-28 |
 
 ## Template
 

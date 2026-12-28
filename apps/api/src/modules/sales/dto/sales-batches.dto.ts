@@ -51,6 +51,8 @@ export class SalesBatchOrderDto {
   @ApiProperty({ type: String, nullable: true }) number: string | null;
   @ApiProperty({ enum: ORDER_STATUSES }) status: OrderStatus;
   @ApiProperty() customerName: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'Who entered the order' })
+  createdById: number | null;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
   @ApiProperty({ type: String, nullable: true }) total: string | null;
 }
