@@ -38,6 +38,7 @@ import {
   narrowBoard,
   type TransferFilters,
   waitsForPaper,
+  type TransferWindow,
 } from './transfer-rows';
 import { TransferWaitingPanel } from './transfer-waiting';
 import { type TransferPaper, usePrintPapers, useTransferPapers } from './transfer-papers-api';
@@ -60,7 +61,7 @@ function peopleOf(row: TransferRow) {
 
 /**
  * «Заалны хөдөлгөөн» as one table (ADR-0413, owner 2026-12-28: a board where a person moves orders by
- * hand is hardly of use). A row is an urgent order or a batch, a column a warehouse; the cell says how
+ * hand is hardly of use), in two windows: the main load and the urgent orders. A row is an urgent order or a batch, a column a warehouse; the cell says how
  * that warehouse stands, and nothing is dragged: a movement goes on with its papers and its
  * warehouses' counts and leaves the table when the last of them is done. Beside it the main load
  * waits to be sent with one press.
@@ -68,11 +69,15 @@ function peopleOf(row: TransferRow) {
 const NO_PAPERS: readonly TransferPaper[] = [];
 
 export function TransferBoard({
+  window,
   board,
   filters,
   onOpenOrder,
   onClear,
 }: {
+  /** Which of the two windows it is: the main load, or the urgent orders. */
+  window: TransferWindow;
+  /** What stands in it (`inWindow`). */
   board: TransferBoardData;
   filters: TransferFilters;
   onOpenOrder: (id: number, around: readonly number[], section?: PanelTab) => void;
@@ -84,6 +89,8 @@ export function TransferBoard({
   const printers = useWarehousePrinterList({ enabled: oversees }).data ?? [];
   const [format] = usePrintFormat();
   const print = usePrintPapers(format);
+  // What was unticked, kept while the other window is looked at: it must not go by mistake.
+  const [left, setLeft] = useState<ReadonlySet<number>>(new Set());
   const [showsDone, setShowsDone] = useState(false);
   const [cell, setCell] = useState<{ key: string; warehouseId: number } | null>(null);
   const [batch, setBatch] = useState<string | null>(null);
@@ -124,23 +131,33 @@ export function TransferBoard({
     <div className="@container">
       <ProblemAlert problem={problemFromError(print.error)} />
       <div className="flex flex-col gap-3 @5xl:flex-row @5xl:items-start">
-        <TransferWaitingPanel
-          className="@5xl:w-76 @5xl:shrink-0"
-          waiting={shown.waiting}
-          halls={board.halls}
-          hallOf={(pipelineId) =>
-            filters.hall === null && board.halls.length > 1 ? (halls.get(pipelineId) ?? null) : null
-          }
-          printers={printers}
-          oversees={oversees}
-          onOpen={open}
-        />
+        {/* An urgent order goes to the warehouses as it is sent: there is seldom one to send. */}
+        {window === 'LOAD' || shown.waiting.length > 0 ? (
+          <TransferWaitingPanel
+            className="@5xl:w-76 @5xl:shrink-0"
+            window={window}
+            left={left}
+            onLeft={setLeft}
+            waiting={shown.waiting}
+            halls={board.halls}
+            hallOf={(pipelineId) =>
+              filters.hall === null && board.halls.length > 1
+                ? (halls.get(pipelineId) ?? null)
+                : null
+            }
+            printers={printers}
+            oversees={oversees}
+            onOpen={open}
+          />
+        ) : null}
         <div className="min-w-0 flex-1 space-y-2">
           <ListCard>
             {rows.length === 0 ? (
               <EmptyState
                 title={t(
-                  narrowed ? 'sales.transferBoard.nothingFound' : 'sales.transferBoard.empty',
+                  narrowed
+                    ? 'sales.transferBoard.nothingFound'
+                    : (`sales.transferBoard.empty.${window}` as const),
                 )}
                 {...(narrowed && onClear ? { onClearFilters: onClear } : {})}
               />
@@ -148,7 +165,7 @@ export function TransferBoard({
               <div className="overflow-x-auto [scrollbar-width:thin]">
                 <table
                   className="w-full table-fixed border-separate border-spacing-0 text-sm"
-                  aria-label={t('sales.transferBoard.title')}
+                  aria-label={t(`sales.transferBoard.windows.${window}`)}
                   style={{ minWidth: `${12 + columns.length * 8.5}rem` }}
                 >
                   <colgroup>
@@ -160,7 +177,7 @@ export function TransferBoard({
                   <thead>
                     <tr className="text-left text-xs text-muted-foreground">
                       <th className="sticky left-0 z-10 border-b border-border bg-card px-3 py-2 font-medium">
-                        {t('sales.transferBoard.column')}
+                        {t(`sales.transferBoard.column.${window}`)}
                       </th>
                       {columns.map((warehouse) => (
                         <th
