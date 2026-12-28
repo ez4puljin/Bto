@@ -1,10 +1,19 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Client } from 'pg';
 import request from 'supertest';
+import { DB } from '../../src/common/db/db.tokens';
+import type { Db } from '../../src/common/db/db.types';
+import { inTransaction } from '../../src/common/db/transaction';
+import { ReceiptsService } from '../../src/modules/inventory';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
+import {
+  expectReconciled,
+  inventoryApi,
+  postReceipt,
+  type WarehouseJson,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface LineJson {
@@ -239,11 +248,18 @@ describe('store receivings', () => {
       origin_ref: string;
       status: string;
       costing_status: string;
+      costed_by_poster: boolean;
+      payable: string;
       note_total_amount: string;
       supplier_doc_no: string;
       warehouses: string[];
     }>(
       `SELECT r.origin, r.origin_ref, r.status, r.costing_status, r.note_total_amount::text,
+              r.costed_by = r.posted_by AS costed_by_poster,
+              (SELECT sum(i.open_amount)::text FROM fin.open_items i
+                 JOIN fin.documents d ON d.id = i.document_id
+                WHERE d.source_doc_type = 'GOODS_RECEIPT' AND d.source_doc_id = r.id::text
+                  AND i.side = 'CREDIT') AS payable,
               r.supplier_doc_no,
               array(SELECT DISTINCT l.warehouse_id::text FROM goods_receipt_lines l
                      WHERE l.receipt_id = r.id) AS warehouses
@@ -254,7 +270,10 @@ describe('store receivings', () => {
       origin: 'STORE',
       origin_ref: `SR-${id}`,
       status: 'POSTED',
-      costing_status: 'PENDING',
+      // The organizer's approval confirms the prices too: the payable exists at once (ADR-0414).
+      costing_status: 'COSTED',
+      costed_by_poster: true,
+      payable: '76800.00',
       note_total_amount: '76800.00',
       supplier_doc_no: 'P-77',
       warehouses: [String(store.id)],
@@ -284,6 +303,48 @@ describe('store receivings', () => {
       (item) => item.id === approved.receiptId,
     );
     expect(row?.receivers.map((item) => String(item.id))).toEqual([receipt.entered_by]);
+  });
+
+  it('a receipt matched before ADR-0414 is costed once, in the name of who matched it', async () => {
+    // Such a receipt, made by hand: a keeper's receipt nobody costed, turned into a store's.
+    const { body } = await http()
+      .post('/api/v1/receipts')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        supplierId: supplier,
+        lines: [
+          {
+            productUnitId: pcs(water),
+            enteredQty: '4',
+            docUnitPrice: '800',
+            warehouseId: store.id,
+          },
+        ],
+      })
+      .expect(201);
+    const { id, number } = body as { id: number; number: string };
+    await postReceipt(app, admin, id);
+    const receipts = app.get(ReceiptsService);
+    await expect(
+      inTransaction(app.get<Db>(DB), (tx) => receipts.costMatchedInTx(tx, id)),
+    ).rejects.toMatchObject({ code: 'DOC_STATE_INVALID' });
+    await sql.query(`UPDATE goods_receipts SET origin = 'STORE' WHERE id = $1`, [id]);
+    expect(await receipts.uncostedStoreReceipts([number])).toEqual([id]);
+    const done = await inTransaction(app.get<Db>(DB), (tx) => receipts.costMatchedInTx(tx, id));
+    expect(done).toMatchObject({ number });
+    expect(done.payable.toFixed(2)).toBe('3200.00');
+    const { rows } = await sql.query<{ status: string; same: boolean }>(
+      `SELECT costing_status AS status, costed_by = posted_by AS same FROM goods_receipts
+        WHERE id = $1`,
+      [id],
+    );
+    expect(rows[0]).toEqual({ status: 'COSTED', same: true });
+    expect(await receipts.uncostedStoreReceipts([number])).toEqual([]);
+    await expect(
+      inTransaction(app.get<Db>(DB), (tx) => receipts.costMatchedInTx(tx, id)),
+    ).rejects.toMatchObject({ code: 'DOC_STATE_INVALID' });
+    await expectReconciled(app);
   });
 
   it('a changed price is shown to the organizer and told to the price-alert holders', async () => {
