@@ -327,6 +327,8 @@ export interface ReceiptDetail {
   effectiveDate: string | null;
   postedAt: Date | null;
   createdAt: Date;
+  /** Who made the receipt (owner 2026-12-28); null: the system. */
+  createdByName: string | null;
   updatedAt: Date;
   lines: ReceiptLine[];
   /** Cost data, like the lines' prices. */
@@ -375,6 +377,8 @@ export interface ReceiptSummary {
   netAmount: Decimal | null;
   effectiveDate: string | null;
   createdAt: Date;
+  /** Who made the receipt (owner 2026-12-28); null: the system. */
+  createdByName: string | null;
 }
 
 /** A posted receipt as «Ebarimt» sums it (ADR-0168). */
@@ -2792,6 +2796,10 @@ export class ReceiptsService implements OnModuleInit {
     const counter = header.counterAccountCode
       ? counters.find((row) => row.code === header.counterAccountCode)
       : counters.find((row) => row.isDefault);
+    const people = await this.userNames.namesOf(
+      [header.createdBy, header.costedBy].flatMap((id) => (id === null ? [] : [id])),
+      executor,
+    );
     return {
       id: header.id,
       number: header.number,
@@ -2820,15 +2828,12 @@ export class ReceiptsService implements OnModuleInit {
       origin: header.origin,
       originRef: header.originRef,
       confirmations: await this.confirmationViews(executor, id),
-      costedBy:
-        header.costedBy === null
-          ? null
-          : ((await this.userNames.namesOf([header.costedBy], executor)).get(header.costedBy) ??
-            null),
+      costedBy: header.costedBy === null ? null : (people.get(header.costedBy) ?? null),
       costedAt: header.costedAt,
       effectiveDate: header.effectiveDate,
       postedAt: header.postedAt,
       createdAt: header.createdAt,
+      createdByName: header.createdBy === null ? null : (people.get(header.createdBy) ?? null),
       updatedAt: header.updatedAt,
       lines: priced,
       totals: {
@@ -2989,6 +2994,7 @@ export class ReceiptsService implements OnModuleInit {
         originRef: goodsReceipts.originRef,
         effectiveDate: goodsReceipts.effectiveDate,
         createdAt: goodsReceipts.createdAt,
+        createdBy: goodsReceipts.createdBy,
         // Spelled out: Drizzle leaves columns of a single-table select unqualified, and a bare "id"
         // inside the subquery would mean the line’s own id.
         lineCount: sql<string>`(SELECT count(*) FROM goods_receipt_lines l WHERE l.receipt_id = goods_receipts.id AND l.superseded_at IS NULL)`,
@@ -3013,9 +3019,13 @@ export class ReceiptsService implements OnModuleInit {
       page.data.filter((row) => row.costingVersion === 0).map((row) => row.id),
     );
     const weights = await this.receiptWeights(page.data.map((row) => row.id));
+    const people = await this.userNames.namesOf([
+      ...new Set(page.data.flatMap((row) => (row.createdBy === null ? [] : [row.createdBy]))),
+    ]);
     return {
-      data: page.data.map(({ costingVersion, typedTotal, ...row }) => ({
+      data: page.data.map(({ costingVersion, typedTotal, createdBy, ...row }) => ({
         ...row,
+        createdByName: createdBy === null ? null : (people.get(createdBy) ?? null),
         lineCount: Number.parseInt(row.lineCount, 10),
         weightKg: weights.get(row.id)?.kg ?? new Decimal(0),
         weightMissing: weights.get(row.id)?.missing ?? 0,

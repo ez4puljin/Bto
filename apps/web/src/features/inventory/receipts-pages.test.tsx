@@ -356,6 +356,7 @@ describe('the receipts list (ADR-0099)', () => {
             paymentMethod: 'CASH',
             supplierDocNo: 'П-1',
             note: 'Цагаан будаа',
+            createdByName: 'Нярав Дорж',
           }),
         ]),
     });
@@ -370,6 +371,11 @@ describe('the receipts list (ADR-0099)', () => {
     );
     // «Гүйлгээний утга» stands where «Падаан» stood (owner 2026-12-16).
     expect(screen.getByText('Цагаан будаа')).toBeInTheDocument();
+    // Who made it (owner 2026-12-28).
+    expect(
+      screen.getByRole('columnheader', { name: mn.inventory.receipts.createdBy }),
+    ).toBeVisible();
+    expect(screen.getByText('Нярав Дорж')).toBeInTheDocument();
     const query = () =>
       new URL(calls(fetchMock, 'GET', '/api/v1/receipts').at(-1)!.url).searchParams;
     expect(query().get('from')).toBe('2026-10-01');
@@ -405,6 +411,25 @@ describe('the receipts list (ADR-0099)', () => {
     await user.type(to, '2026-10-15');
     await waitFor(() => expect(query().get('to')).toBe('2026-10-15'));
   }, 20_000);
+
+  it('finds the receipts whose cost waits, among the statuses', async () => {
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/warehouses': warehouses,
+      'GET /api/v1/receipts': () => list([summary(5)]),
+    });
+    renderApp('/inventory/receipts?status=DRAFT', fetchMock);
+    const user = userEvent.setup();
+    const query = () =>
+      new URL(calls(fetchMock, 'GET', '/api/v1/receipts').at(-1)!.url).searchParams;
+    const statuses = await screen.findByRole('combobox', { name: mn.inventory.status });
+    await user.selectOptions(statuses, mn.inventory.receipts.costingPending);
+    await waitFor(() => expect(query().get('costingPending')).toBe('true'));
+    expect(query().get('status')).toBeNull();
+    expect(statuses).toHaveDisplayValue(mn.inventory.receipts.costingPending);
+    await user.selectOptions(statuses, mn.inventory.docStatus.POSTED);
+    await waitFor(() => expect(query().get('status')).toBe('POSTED'));
+    expect(query().get('costingPending')).not.toBe('true');
+  });
 
   it('picks the supplier and the product to filter by', async () => {
     const fetchMock = signedIn(WAREHOUSE_ME, {
@@ -1928,6 +1953,27 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     ).toEqual(['costingVersion', 'lines']);
   });
 
+  it('says in words that a product has no receipt before this one', async () => {
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...editorRoutes,
+      'GET /api/v1/receipts/5': () =>
+        json({ ...COSTED_POSTED, createdByName: 'Нярав Дорж', lines: [RICE_LINE] }),
+      'GET /api/v1/receipts/5/costing': () =>
+        json({
+          receiptId: 5,
+          lines: [{ lineId: RICE_LINE.id, previousUnitPrice: null, previousDate: null }],
+        }),
+    });
+    renderApp('/inventory/receipts/5', fetchMock);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: POSTED.number ?? '' });
+    await unfold(user, form.linesTitle);
+    expect(await screen.findByText(mn.inventory.receipt.check.noHistory)).toBeInTheDocument();
+    // The header names who made the receipt.
+    await unfold(user, form.header);
+    expect(screen.getByText('Нярав Дорж')).toBeInTheDocument();
+  });
+
   it('checks each price against the previous receipt; no note total is typed (ADR-0347)', async () => {
     const check = mn.inventory.receipt.check;
     const fetchMock = signedIn(ACCOUNTANT_ME, {
@@ -2023,6 +2069,45 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
       lines: [{ lineId: BOX_LINE.id, unitPrice: '26400' }],
     });
   }, 15_000);
+
+  it('shows the sale price in Bto and its difference under the unit price', async () => {
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...editorRoutes,
+      'GET /api/v1/product-prices/current': () =>
+        json([
+          {
+            productId: BOX_LINE.productId,
+            warehousePrice: '1500',
+            profileId: 1,
+            profileName: 'Үндсэн',
+            wholeUomId: null,
+          },
+        ] satisfies Schemas['CurrentTerms'][]),
+      'GET /api/v1/receipts/5': () =>
+        json({
+          ...COSTED_POSTED,
+          lines: [
+            // 24 pieces to the box at 1,500: the box sells for 36,000.
+            { ...BOX_LINE, enteredQty: '2', qtyBase: '48', docUnitPrice: null, docAmount: '60000' },
+            // No sale price is set for it: nothing under its price.
+            RICE_LINE,
+          ],
+        }),
+    });
+    renderApp('/inventory/receipts/5', fetchMock);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: POSTED.number ?? '' });
+    await unfold(user, form.linesTitle);
+    const sale = await screen.findByText(form.systemPrice.replace('{{price}}', '36,000'));
+    expect(within(sale.closest('td') as HTMLElement).getByText('+20.0%')).toBeInTheDocument();
+    expect(screen.getAllByTitle(form.systemPriceTitle)).toHaveLength(1);
+    // A price typed above the sale price turns the difference around at once.
+    const field = screen.getByRole('textbox', {
+      name: new RegExp(`^${form.unitPrice}: .*${BOX_LINE.productName}`),
+    });
+    await user.type(field, '72000');
+    expect(within(sale.closest('td') as HTMLElement).getByText('-50.0%')).toBeInTheDocument();
+  });
 
   it('never shows costs to the warehouse', async () => {
     const fetchMock = signedIn(WAREHOUSE_ME, {
