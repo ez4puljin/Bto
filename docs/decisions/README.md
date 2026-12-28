@@ -399,6 +399,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0419](ADR-0419-posted-receipt-unit-amount-date.md) | A posted receipt's line is written in another unit (same goods: nothing moves), takes its whole amount, and its date changes after the prices too, the bill moving with it; every edit needs its reason | Accepted (amends ADR-0336, ADR-0326) | 2026-12-28 |
 | [ADR-0420](ADR-0420-note-reading-instructions.md) | «Падаан унших» takes the person's instructions for the model, kept per supplier; a checked note can be read again with others; the note's discounts become the draft's own | Accepted (amends ADR-0210) | 2026-12-28 |
 | [ADR-0423](ADR-0423-another-companys-account.md) | 310104, Kharkhorin's payable, stays in the books but out of «Авлага өглөгийн тайлан» and the Erkhet opening tie-out | Accepted (amends ADR-0297, ADR-0133) | 2026-12-28 |
+| [ADR-0424](ADR-0424-receipt-one-line-in-the-party-ledger.md) | «Авлага өглөгийн тайлан» shows a goods receipt once, at the net of its bill, discounts and corrections; the turnover counts the same way, the balances stay the ledger's; the corrections are read on the receipt («Падааны дүнгийн өөрчлөлт») | Accepted (amends ADR-0133) | 2026-12-28 |
 
 ## Template
 

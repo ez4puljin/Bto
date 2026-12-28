@@ -92,6 +92,7 @@ import {
 import { ReceiptDateHint } from './receipt-date-hint';
 import { PriceCells, ReceiptTotals } from './receipt-costing';
 import { ReceiptDiscountsCard } from './receipt-discounts';
+import { ReceiptPayableHistory } from './receipt-payable-history';
 import { type DraftShape, type PanelLine, ReceiptLinePanel } from './receipt-line-panel';
 import { PriceReviewLine } from './receipt-price-reviews';
 import { reviewProgress, useReceiptPriceReviews } from './receipt-price-status';
@@ -972,6 +973,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
           }}
         />
       ) : null}
+      <ReceiptPayableHistory steps={costing.data?.payableHistory ?? []} />
       <RevisionHistory revisions={detail.revisions} />
       {editing ? null : (
         <StickyActions

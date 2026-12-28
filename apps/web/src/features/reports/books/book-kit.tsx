@@ -606,7 +606,7 @@ const PeekContext = createContext<((peek: RecordPeek) => void) | null>(null);
  * What a finger gets instead of the hover that says a cut text whole (ADR-0201): the text takes
  * the lines it needs, as it does on paper.
  */
-const TOUCH_WRAP = 'touch:break-words touch:whitespace-normal';
+export const TOUCH_WRAP = 'touch:break-words touch:whitespace-normal';
 
 /** The time a paper is printed, set again just before each print (Ulaanbaatar). */
 function usePrintedAt(): string {
@@ -832,8 +832,8 @@ export function TextCell(props: { text: string; colSpan?: number; className?: st
 
 /**
  * What the Excel of a paper reads off the screen (`book-excel.ts`, owner 2026-12-28): `data-paper`
- * names the parts around the table, `data-row` a table row's kind, `data-indent` how far a cell's
- * text is indented and `data-excel-end` the columns a text at a wide cell's right takes.
+ * names the parts around the table, `data-row` a table row's kind and `data-indent` how far a
+ * cell's text is indented.
  */
 
 /** A body row's opaque ground (the sticky first cell takes it over). */

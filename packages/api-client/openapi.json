@@ -42673,54 +42673,6 @@
         ]
       }
     },
-    "/api/v1/finance/reports/ledger/receipt-discounts": {
-      "get": {
-        "operationId": "LedgerReports_receiptDiscounts",
-        "parameters": [
-          {
-            "name": "receiptId",
-            "required": true,
-            "in": "query",
-            "description": "The goods receipt whose padaan discount is broken down",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LedgerReceiptDiscounts"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "RFC 9457 problem details",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "A receipt's padaan discount by kind, for its «Падааны хөнгөлөлт» row (owner 2026-12-17).",
-        "tags": [
-          "finance"
-        ]
-      }
-    },
     "/api/v1/finance/reports/ledger/xlsx": {
       "get": {
         "operationId": "LedgerReports_xlsx",
@@ -85541,6 +85493,32 @@
           "previousSupplierName"
         ]
       },
+      "ReceiptPayableStep": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byName": {
+            "type": "string",
+            "nullable": true
+          },
+          "payable": {
+            "type": "string",
+            "example": "3298040.00"
+          }
+        },
+        "required": [
+          "version",
+          "at",
+          "byName",
+          "payable"
+        ]
+      },
       "ReceiptCosting": {
         "type": "object",
         "properties": {
@@ -85617,6 +85595,13 @@
             "items": {
               "$ref": "#/components/schemas/ReceiptCostingLine"
             }
+          },
+          "payableHistory": {
+            "description": "What it came to at first and after each correction that changed it",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptPayableStep"
+            }
           }
         },
         "required": [
@@ -85634,7 +85619,8 @@
           "noteTotalQty",
           "noteTotalAmount",
           "hasNotePhoto",
-          "lines"
+          "lines",
+          "payableHistory"
         ]
       },
       "ReceiptCostLineRequest": {
@@ -119944,6 +119930,11 @@
           "balanceAfter": {
             "type": "string"
           },
+          "discount": {
+            "type": "string",
+            "nullable": true,
+            "description": "On a receipt's line: what its discounts took off, already out of the amount"
+          },
           "creator": {
             "nullable": true,
             "description": "Who made the line, when asked (`withCreators`)",
@@ -119975,6 +119966,7 @@
           "credit",
           "counters",
           "balanceAfter",
+          "discount",
           "creator"
         ]
       },
@@ -120126,6 +120118,11 @@
           "balanceAfter": {
             "type": "string"
           },
+          "discount": {
+            "type": "string",
+            "nullable": true,
+            "description": "On a receipt's line: what its discounts took off, already out of the amount"
+          },
           "creator": {
             "nullable": true,
             "description": "Who made the line, when asked (`withCreators`)",
@@ -120160,6 +120157,7 @@
           "credit",
           "counters",
           "balanceAfter",
+          "discount",
           "creator",
           "accountId"
         ]
@@ -120204,51 +120202,6 @@
           "debit",
           "credit",
           "truncated"
-        ]
-      },
-      "LedgerReceiptDiscount": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "enum": [
-              "NOTE",
-              "LINES"
-            ],
-            "type": "string"
-          },
-          "pct": {
-            "type": "string",
-            "nullable": true,
-            "example": "10"
-          },
-          "onGross": {
-            "type": "boolean",
-            "description": "NOTE: before the chosen products’ discounts (ADR-0374)"
-          },
-          "amount": {
-            "type": "string",
-            "example": "497640.00"
-          }
-        },
-        "required": [
-          "kind",
-          "pct",
-          "onGross",
-          "amount"
-        ]
-      },
-      "LedgerReceiptDiscounts": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LedgerReceiptDiscount"
-            }
-          }
-        },
-        "required": [
-          "data"
         ]
       },
       "Aging": {
