@@ -2,6 +2,10 @@ import { gtinCheckDigit } from '@tugeel/shared/gtin';
 import { Decimal } from '@tugeel/shared/money';
 import { scannerUrlOf } from './note-scanner';
 import {
+  draftDiscounts,
+  INSTRUCTIONS_MAX,
+  instructionsOf,
+  joinedInstructions,
   MAX_NOTE_LINES,
   noteBarcodes,
   noteDateOf,
@@ -28,6 +32,8 @@ const line = (patch: Partial<AnswerLine> = {}): AnswerLine => ({
   qty: '24',
   unitPrice: '1500',
   amount: '36000',
+  discountPct: '',
+  discountAmount: '',
   free: false,
   productUnitId: null,
   unsure: false,
@@ -42,6 +48,9 @@ const answer = (patch: Partial<NoteReadAnswer> = {}): NoteReadAnswer => ({
   totalQty: null,
   totalAmount: null,
   pricesIncludeVat: true,
+  noteDiscountPct: '',
+  noteDiscountAmount: '',
+  noteDiscountOnGross: false,
   lines: [line()],
   layoutNotes: 'Columns: №, name, unit, quantity, price, amount.',
   remark: '',
@@ -263,6 +272,7 @@ describe('what the model is given', () => {
     const data = JSON.parse(
       noteReadData({
         supplier: { name: 'МСМ ХХК', regNo: '2075385' },
+        instructions: 'Нэгж үнийг хөнгөлөлтгүй ав.',
         layoutNotes: 'Quantity counts boxes.',
         units: [
           { unitId: 7, productId: 1, sku: '100', name: 'Cola 0.5л', unit: 'ш', factor: '1' },
@@ -272,6 +282,7 @@ describe('what the model is given', () => {
     ) as Record<string, unknown>;
     expect(data).toEqual({
       supplier: { name: 'МСМ ХХК', regNo: '2075385' },
+      instructions: 'Нэгж үнийг хөнгөлөлтгүй ав.',
       layoutNotes: 'Quantity counts boxes.',
       products: ['7 | 100 | Cola 0.5л | ш x 1', '8 | 100 | Cola 0.5л | хайрцаг x 24'],
     });
@@ -305,5 +316,140 @@ describe('a scanner’s address', () => {
     ]) {
       expect(scannerUrlOf(address)).toBeNull();
     }
+  });
+});
+
+describe('discounts the person asked for (ADR-0420)', () => {
+  const read = (patch: Partial<AnswerLine>, header: Partial<NoteReadAnswer> = {}) =>
+    noteProposalOf(answer({ lines: [line(patch)], ...header }), context());
+
+  it('carries none unless the answer gives one', () => {
+    const proposal = read({});
+    expect(proposal.lines[0]?.discount).toBeNull();
+    expect(proposal.discount).toBeNull();
+    expect(read({ discountPct: '0', discountAmount: '0.00' }).lines[0]).toMatchObject({
+      discount: null,
+      unsure: false,
+    });
+  });
+
+  it('keeps the percentage when it makes the printed discount, else the tugriks', () => {
+    expect(read({ discountPct: '5%', discountAmount: '1,800' }).lines[0]).toMatchObject({
+      amount: '36000',
+      discount: { pct: '5', amount: null },
+      unsure: false,
+    });
+    expect(read({ discountPct: '5', discountAmount: '1750' }).lines[0]?.discount).toEqual({
+      pct: null,
+      amount: '1750',
+    });
+    expect(read({ discountAmount: '500' }).lines[0]?.discount).toEqual({
+      pct: null,
+      amount: '500',
+    });
+  });
+
+  it('puts an amount copied after the discount back before it', () => {
+    expect(read({ amount: '34200', discountPct: '5' }).lines[0]).toMatchObject({
+      unitPrice: '1500',
+      amount: '36000',
+      discount: { pct: '5', amount: null },
+      unsure: false,
+    });
+    expect(read({ amount: null, discountAmount: '1000' }).lines[0]?.amount).toBe('36000');
+  });
+
+  it('drops a discount above its line, or one that does not read, and marks the line', () => {
+    for (const odd of [{ discountAmount: '40000' }, { discountPct: '120' }, { discountPct: 'x' }]) {
+      expect(read(odd).lines[0]).toMatchObject({ discount: null, unsure: true });
+    }
+    expect(read({ free: true, discountPct: '5' }).lines[0]?.discount).toBeNull();
+  });
+
+  it('takes the whole note’s discount on what the lines keep, or before their own', () => {
+    const lines = { discountAmount: '6000' };
+    expect(read(lines, { noteDiscountPct: '10' }).discount).toEqual({
+      pct: '10',
+      amount: null,
+      onGross: false,
+    });
+    expect(
+      read(lines, {
+        noteDiscountPct: '10',
+        noteDiscountAmount: '3600',
+        noteDiscountOnGross: true,
+      }).discount,
+    ).toEqual({ pct: '10', amount: null, onGross: true });
+    // Tugriks have no base, and more than the lines keep is no discount.
+    expect(read(lines, { noteDiscountAmount: '3000', noteDiscountOnGross: true }).discount).toEqual(
+      { pct: null, amount: '3000', onGross: false },
+    );
+    expect(read(lines, { noteDiscountAmount: '30001' }).discount).toBeNull();
+  });
+
+  it('raises amounts and discounts printed without VAT so that they make the total', () => {
+    const proposal = noteProposalOf(
+      answer({
+        pricesIncludeVat: false,
+        totalAmount: '53900',
+        lines: [
+          line({ name: 'A', discountAmount: '6000' }),
+          line({ name: 'B', qty: '10', unitPrice: '2000', amount: '20000', discountPct: '5' }),
+        ],
+      }),
+      context(),
+    );
+    // 36,000 − 6,000 + 20,000 − 5% = 49,000, and 10% of VAT below.
+    expect(proposal.vat).toBe('ADDED');
+    expect(proposal.lines.map((row) => [row.amount, row.discount])).toEqual([
+      ['39600.00', { pct: null, amount: '6600.00' }],
+      ['22000.00', { pct: '5', amount: null }],
+    ]);
+  });
+
+  it('writes one discount a percentage on its chosen lines, tugriks on their own line', () => {
+    const saved = (
+      discount: { pct: string | null; amount: string | null } | null,
+      priced = true,
+    ) => ({
+      read: { discount, free: false },
+      priced,
+    });
+    const five = { pct: '5', amount: null };
+    expect(
+      draftDiscounts(
+        [
+          saved(five),
+          saved(null),
+          saved({ pct: null, amount: '700' }),
+          saved({ pct: '5.00', amount: null }),
+          saved({ pct: null, amount: '900' }, false),
+        ],
+        { pct: '10', amount: null, onGross: true },
+      ),
+    ).toEqual([
+      { kind: 'LINES', pct: new Decimal(5), amount: null, onGross: false, lines: [0, 3] },
+      { kind: 'LINES', pct: null, amount: new Decimal(700), onGross: false, lines: [2] },
+      { kind: 'NOTE', pct: new Decimal(10), amount: null, onGross: true, lines: [] },
+    ]);
+    expect(draftDiscounts([saved(null)], undefined)).toEqual([]);
+  });
+});
+
+describe('what the model is told', () => {
+  it('is the typed text, nothing when it is blank', () => {
+    expect(instructionsOf('  Нэгж үнийг хөнгөлөлтгүй ав. \n')).toBe('Нэгж үнийг хөнгөлөлтгүй ав.');
+    expect(instructionsOf(' \n ')).toBeNull();
+    expect(instructionsOf(undefined)).toBeNull();
+  });
+
+  it('joins the supplier’s kept instructions with those typed, each once', () => {
+    expect(joinedInstructions('A', null)).toBe('A');
+    expect(joinedInstructions(null, 'B')).toBe('B');
+    expect(joinedInstructions('A', 'B')).toBe('A\nB');
+    expect(joinedInstructions('A', 'A\nB')).toBe('A\nB');
+    const long = joinedInstructions('к'.repeat(INSTRUCTIONS_MAX), 'typed') ?? '';
+    expect(long).toHaveLength(INSTRUCTIONS_MAX);
+    expect(long.endsWith('\ntyped')).toBe(true);
   });
 });

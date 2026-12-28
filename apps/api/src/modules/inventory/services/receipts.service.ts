@@ -751,6 +751,28 @@ export class ReceiptsService implements OnModuleInit {
   }
 
   /**
+   * The discounts of a draft made in this transaction from a read delivery note (ADR-0420), its
+   * lines named by their place in the draft. They come from the stored reading like its prices, so
+   * no cost right is asked.
+   */
+  async discountNewDraftInTx(
+    tx: Tx,
+    receiptId: number,
+    discounts: readonly (Omit<ReceiptDiscountRequest, 'lineIds'> & { lines: readonly number[] })[],
+  ): Promise<void> {
+    const lines = await this.linesOf(tx, receiptId);
+    await this.writeDiscounts(
+      tx,
+      receiptId,
+      lines,
+      discounts.map(({ lines: places, ...discount }) => ({
+        ...discount,
+        lineIds: places.flatMap((place) => lines[place]?.id ?? []),
+      })),
+    );
+  }
+
+  /**
    * A store receiving's approval (ADR-0272), in its transaction: a goods receipt of origin STORE
    * whose lines all lie in the store warehouse, priced from the delivery note, with the note's
    * photo and totals taken from the lines the floor organizer approved; posted at once (the

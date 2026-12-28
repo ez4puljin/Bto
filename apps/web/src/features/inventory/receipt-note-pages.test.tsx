@@ -25,6 +25,7 @@ const line = (patch: Partial<Schemas['NoteLine']>): Schemas['NoteLine'] => ({
   qty: '5',
   unitPrice: '36000',
   amount: '180000',
+  discount: null,
   free: false,
   unsure: false,
   match: {
@@ -59,6 +60,7 @@ const READY: Schemas['NoteReading'] = {
     totalQty: '18',
     totalAmount: '199500',
     vat: 'INCLUDED',
+    discount: null,
     cut: 0,
     remark: 'Гурав дахь мөрийн код бүдэг байна.',
     lines: [
@@ -92,7 +94,8 @@ const READY: Schemas['NoteReading'] = {
       }),
     ],
   },
-  memory: { readings: 2, lines: 14, layout: true },
+  instructions: null,
+  memory: { readings: 2, lines: 14, layout: true, instructions: null },
 };
 
 const STATUS: Schemas['NoteStatus'] = { read: true, scanners: [{ id: 1, name: 'Оффис' }] };
@@ -163,6 +166,40 @@ describe('«Падаан унших» (ADR-0210)', () => {
     expect(started?.headers.get('Idempotency-Key')).toBeTruthy();
     // The pages are gone: the next note can be gathered while this one is read.
     expect(await screen.findByText(T.noPages)).toBeInTheDocument();
+  });
+
+  it('sends the instructions typed for the model, and whether they are kept', async () => {
+    const user = userEvent.setup();
+    const fetchMock = signedIn(KEEPER, {
+      'GET /api/v1/receipt-notes/status': () => json(STATUS),
+      'GET /api/v1/receipt-notes': () => json([]),
+      'POST /api/v1/receipt-notes/scanners/1/scan': () =>
+        json({ sheets: [{ fileId: 41, preview: 'AAAA' }] }),
+      'POST /api/v1/receipt-notes': () =>
+        json({ ...READY, status: 'READING', proposal: null }, 201),
+    });
+    renderApp('/inventory/receipts/notes', fetchMock);
+    await user.click(await screen.findByRole('button', { name: T.scan }));
+    const field = await screen.findByRole('textbox', { name: T.instructions.label });
+    await user.type(field, 'Хайрцгаар тоол.');
+    // A ready sentence is added on a line of its own, once.
+    const example = screen.getByRole('button', { name: T.instructions.examples.gross.name });
+    await user.click(example);
+    expect(example).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: T.instructions.keep }));
+    await user.click(screen.getByRole('button', { name: T.read }));
+
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/receipt-notes')).toHaveLength(1));
+    const [started] = calls(fetchMock, 'POST', '/api/v1/receipt-notes');
+    expect(await bodyOf(started)).toEqual({
+      fileIds: [41],
+      supplierId: null,
+      instructions: `Хайрцгаар тоол.\n${T.instructions.examples.gross.text}`,
+      keepInstructions: false,
+    });
+    // The next note starts with an empty field.
+    await screen.findByText(T.noPages);
+    expect(screen.getByRole('textbox', { name: T.instructions.label })).toHaveValue('');
   });
 
   it('says in the scanner’s own words why a scan failed', async () => {
@@ -236,6 +273,60 @@ describe('«Падаан унших» (ADR-0210)', () => {
       ],
     });
     expect(request?.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it('shows the discounts read, and the total after them', async () => {
+    const note = READY.proposal;
+    if (!note) throw new Error('the fixture has a proposal');
+    renderApp(
+      '/inventory/receipts/notes/4',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/receipt-notes/4': () =>
+          json({
+            ...READY,
+            proposal: {
+              ...note,
+              totalAmount: '181500',
+              lines: note.lines.map((read) =>
+                read.index === 0 ? { ...read, discount: { pct: '10', amount: null } } : read,
+              ),
+            },
+          }),
+      }),
+    );
+    expect(await screen.findByText('-10%')).toBeInTheDocument();
+    expect(screen.getByText(/хөнгөлөлт -18[\s,’']?000/)).toBeInTheDocument();
+    // 199 500 less 18 000 is the note's own total: nothing is said to differ.
+    expect(screen.getByText(/181[\s,’']?500/)).not.toHaveClass('text-destructive');
+  });
+
+  it('reads a checked note again with other instructions, for the supplier chosen', async () => {
+    const user = userEvent.setup();
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/receipt-notes/4': () => json({ ...READY, instructions: 'Хуучин заавар' }),
+      'POST /api/v1/receipt-notes/4/retry': () =>
+        json({ ...READY, status: 'READING', proposal: null }),
+    });
+    renderApp('/inventory/receipts/notes/4', fetchMock);
+    expect(
+      await screen.findByText(T.instructions.told.replace('{{text}}', 'Хуучин заавар')),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: T.instructions.open }));
+    const field = screen.getByRole('textbox', { name: T.instructions.label });
+    expect(field).toHaveValue('Хуучин заавар');
+    await user.clear(field);
+    await user.type(field, 'Шинэ заавар');
+    await user.click(screen.getByRole('button', { name: T.instructions.again }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/receipt-notes/4/retry')).toHaveLength(1),
+    );
+    const [request] = calls(fetchMock, 'POST', '/api/v1/receipt-notes/4/retry');
+    expect(await bodyOf(request)).toEqual({
+      supplierId: 5,
+      instructions: 'Шинэ заавар',
+      keepInstructions: true,
+    });
+    expect(await screen.findByText(T.readingHint)).toBeInTheDocument();
   });
 
   it('shows a failed reading’s reason and reads it again on request', async () => {
