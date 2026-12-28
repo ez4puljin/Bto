@@ -90,7 +90,8 @@ export function PromptDialog(props: {
    * дэлгэрэнгүй нь check хийгдсэн байна»; unticked it stays so, `?dt=0`); the prompt puts
    * `detailParam(detail)` in the address.
    */
-  onSubmit: (detail: boolean) => void;
+  onSubmit: (detail: boolean, newTab: boolean) => void;
+  newTabByDefault?: boolean;
   valid: boolean;
   dates: ReturnType<typeof usePromptDates>;
   filters: ReactNode;
@@ -103,9 +104,14 @@ export function PromptDialog(props: {
   useEffect(() => {
     if (props.open) setDetail(search.get(DETAIL_PARAM) !== '0');
   }, [props.open, search]);
+  const openReport = (newTab: boolean) => {
+    if (!props.valid) return;
+    if (newTab) applyNextInNewTab();
+    props.onSubmit(detail, newTab);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (props.valid) props.onSubmit(detail);
+    openReport(props.newTabByDefault ?? false);
   };
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -163,14 +169,12 @@ export function PromptDialog(props: {
                 type="button"
                 variant="outline"
                 disabled={!props.valid}
-                onClick={() => {
-                  if (!props.valid) return;
-                  applyNextInNewTab();
-                  props.onSubmit(detail);
-                }}
+                onClick={() => openReport(!props.newTabByDefault)}
               >
-                <ExternalLink />
-                {t('reports.prompt.newTab')}
+                {!props.newTabByDefault && <ExternalLink />}
+                {props.newTabByDefault
+                  ? t('reports.prompt.currentTab')
+                  : t('reports.prompt.newTab')}
               </Button>
             }
           />

@@ -27,6 +27,7 @@ import { MovementRow } from '../../../src/stock/movement-row';
 import { boxesOf, DOC_CHIPS, type Period, PERIODS, periodRange } from '../../../src/stock/rules';
 import { colors, radii, spacing, tabular, type } from '../../../src/theme/tokens';
 import { HeaderSearch } from '../../../src/transfers/header-search';
+import { ScanSheet } from '../../../src/transfers/scan-sheet';
 import { ChoiceChip, PillButton, Segmented } from '../../../src/ui/controls';
 import { Separator } from '../../../src/ui/grouped';
 import { EmptyState, ProblemText } from '../../../src/ui/kit';
@@ -42,7 +43,8 @@ type Tab = 'STOCK' | 'MOVES';
  * product's history; «Хөдөлгөөн» is the location's report of what came in and went out today,
  * over a week or a month, by document. Only the stores of the seller's own scope are offered;
  * the warehouse lead (`inventory.stock.all`, owner 2026-12-23) gets every warehouse and hall, and
- * «Бүгд» with where each product stands. No cost is shown.
+ * «Бүгд» with where each product stands. No cost is shown. The camera reads a product's barcode
+ * into the search (owner 2026-12-28), so the scanned product is the list.
  */
 export default function StockScreen() {
   const { t } = useTranslation();
@@ -59,6 +61,8 @@ export default function StockScreen() {
   const [tab, setTab] = useState<Tab>('STOCK');
   const [text, setText] = useState('');
   const q = useDebounced(text.trim(), 350);
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>('TODAY');
   const [docType, setDocType] = useState<MovementDocType | null>(null);
 
@@ -73,6 +77,10 @@ export default function StockScreen() {
   const stock = useLocationStock(tab === 'STOCK' ? storeId : null, q);
   const rows = useMemo(() => (stock.data?.pages ?? []).flatMap((page) => page.data), [stock.data]);
   const total = stock.data?.pages[0]?.total ?? null;
+  // Until a scanned code is answered the list before it is not shown: its first row would be read
+  // as the scanned product.
+  const looking =
+    scanned !== null && scanned === text && (q !== scanned || stock.isPlaceholderData);
 
   const moves = useLocationMovements(
     tab === 'MOVES' && storeId !== null && today !== null
@@ -200,6 +208,9 @@ export default function StockScreen() {
             onChangeText={setText}
             placeholder={t('mobile.stock.search')}
             accessibilityLabel={t('mobile.stock.search')}
+            onClear={() => setText('')}
+            onScan={() => setScanning(true)}
+            scanLabel={t('mobile.stock.scan')}
           />
         ) : null}
       </StoreHeader>
@@ -251,7 +262,7 @@ export default function StockScreen() {
           {tab === 'STOCK' ? (
             <FlatList
               key="stock"
-              data={rows}
+              data={looking ? [] : rows}
               keyExtractor={(row) => String(row.product.id)}
               renderItem={renderStock}
               style={styles.fill}
@@ -259,7 +270,8 @@ export default function StockScreen() {
               keyboardShouldPersistTaps="handled"
               onEndReachedThreshold={0.5}
               onEndReached={() => {
-                if (stock.hasNextPage && !stock.isFetchingNextPage) void stock.fetchNextPage();
+                if (!looking && stock.hasNextPage && !stock.isFetchingNextPage)
+                  void stock.fetchNextPage();
               }}
               refreshControl={
                 <RefreshControl
@@ -271,7 +283,7 @@ export default function StockScreen() {
                 />
               }
               ListEmptyComponent={
-                stock.isLoading || storeId === null ? (
+                looking || stock.isLoading || storeId === null ? (
                   <ActivityIndicator style={styles.loading} color={colors.primary} />
                 ) : stock.error ? (
                   <ProblemText problem={problemFrom(stock.error)} style={styles.problem} />
@@ -374,6 +386,16 @@ export default function StockScreen() {
           )}
         </>
       )}
+      <ScanSheet
+        visible={scanning}
+        hint={t('mobile.stock.scanHint')}
+        onCode={(code) => {
+          setScanning(false);
+          setScanned(code);
+          setText(code);
+        }}
+        onClose={() => setScanning(false)}
+      />
     </Page>
   );
 }
