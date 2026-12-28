@@ -384,7 +384,7 @@ function LedgerPrompt(props: {
   ];
   const customerId = customer?.id ?? (customerLabel ? idParamOf(search, 'c') : undefined);
   const supplierId = supplier?.id ?? (supplierLabel ? idParamOf(search, 's') : undefined);
-  const submit = (detail: boolean) => {
+  const submit = (detail: boolean, newTab: boolean) => {
     props.state.apply({
       ...detailParam(detail),
       from: dates.start,
@@ -406,7 +406,8 @@ function LedgerPrompt(props: {
       cr: props.kind === 'PARTY' && showCreators ? search.get('cr') : null,
       crn: props.kind === 'PARTY' && showCreators ? search.get('crn') : null,
     });
-    props.onOpenChange(false);
+    // Keep the dates and filters ready for the next customer or supplier.
+    if (props.kind !== 'PARTY' || !newTab) props.onOpenChange(false);
   };
   const accountsField = (
     <MultiPick
@@ -481,6 +482,7 @@ function LedgerPrompt(props: {
       title={props.title}
       valid={dates.valid}
       onSubmit={submit}
+      newTabByDefault={props.kind === 'PARTY'}
       dates={dates}
       filters={
         props.kind === 'PARTY' ? (
