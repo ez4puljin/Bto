@@ -181,6 +181,7 @@ export function toReceiptDetailDto(receipt: ReceiptDetail, withCosts = false): R
     effectiveDate: receipt.effectiveDate,
     postedAt: receipt.postedAt?.toISOString() ?? null,
     createdAt: receipt.createdAt.toISOString(),
+    createdByName: receipt.createdByName,
     updatedAt: receipt.updatedAt.toISOString(),
     lines: receipt.lines.map((line) => toReceiptLineDto(line, withCosts)),
     weightKg: receipt.totals.weightKg.toFixed(),
@@ -256,6 +257,7 @@ export function toReceiptSummaryDto(summary: ReceiptSummary, withCosts = false):
     ...(withCosts ? { netAmount: summary.netAmount?.toFixed(2) ?? null } : {}),
     effectiveDate: summary.effectiveDate,
     createdAt: summary.createdAt.toISOString(),
+    createdByName: summary.createdByName,
   };
 }
 

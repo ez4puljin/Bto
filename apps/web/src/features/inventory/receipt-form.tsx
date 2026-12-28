@@ -56,6 +56,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SupplierSelect } from '@/features/partners/party-select';
 import type { PickedSupplier } from '@/features/partners/supplier-picker';
+import { useCurrentPricesOf } from '@/features/pricing/api';
 import type { ColumnSpec } from '@/lib/column-layout';
 import type { ValidationMessage } from '@/lib/forms';
 import { formatMnt, formatQty, formatTugrik } from '@/lib/money';
@@ -209,6 +210,8 @@ function ReadOnlyHeader({
         ? (detail.counterAccountName ?? t('inventory.receipt.paymentMethods.CREDIT'))
         : (detail.moneyAccountName ?? none),
     ],
+    // Who made the receipt, owner 2026-12-28.
+    [t('inventory.receipts.createdBy'), detail.createdByName ?? none],
     // The accountant who confirmed the prices (the supplier's bill), owner 2026-11-27.
     ...(detail.status === 'POSTED'
       ? [
@@ -381,7 +384,7 @@ function LinesTable(props: {
         { key: 'product', kind: 'text', weight: 3, min: 10 },
         { key: 'warehouse', kind: 'text', weight: 1, min: 6.5, drop: 2 },
         ...(BINS_SOON ? [] : [{ key: 'bin', kind: 'code', width: 8 } as const]),
-        { key: 'unit', kind: 'text', weight: 1, min: 4 },
+        { key: 'unit', kind: 'text', weight: 1, min: 5.25 },
         ...(ordered ? [{ key: 'expected', kind: 'qty', width: 5.5, drop: 1 } as const] : []),
         { key: 'qty', kind: 'qty', width: 5 },
         ...weights,
@@ -393,7 +396,8 @@ function LinesTable(props: {
           : []),
         ...(props.prices
           ? [
-              { key: 'unitPrice', kind: 'money' } as const,
+              // Room for the sale price and its percentage on one line under the field.
+              { key: 'unitPrice', kind: 'money', width: 10 } as const,
               { key: 'amount', kind: 'money' } as const,
               { key: 'freeGoods', kind: 'status', width: 4.5 } as const,
             ]
@@ -620,6 +624,8 @@ function PreviousCells(props: {
   const before = props.previous.of(props.line);
   const now = props.previous.unitPrice(props.line);
   const was = before?.previousUnitPrice == null ? null : new Decimal(before.previousUnitPrice);
+  // Answered, and no priced receipt before this one: said in words, not as a dash (owner 2026-12-28).
+  const firstReceipt = before !== undefined && was === null;
   const diff =
     was === null || now === null || was.isZero() ? null : now.minus(was).dividedBy(was).times(100);
   return (
@@ -635,14 +641,22 @@ function PreviousCells(props: {
             : undefined
         }
       >
-        {was === null ? t('common.none') : formatMnt(was.toString())}
+        {was !== null ? (
+          formatMnt(was.toString())
+        ) : firstReceipt ? (
+          <span className="block font-sans text-xs whitespace-normal text-muted-foreground">
+            {t('inventory.receipt.check.noHistory')}
+          </span>
+        ) : (
+          t('common.none')
+        )}
         {/* Which receipt it comes from, in sight: a finger never opens the title (ADR-0201). */}
         {was !== null && before?.previousDate ? (
           <span className="block text-xs text-muted-foreground">{before.previousDate}</span>
         ) : null}
       </TableCell>
       <TableCell className="text-right font-mono">
-        {diff === null ? (
+        {firstReceipt ? null : diff === null ? (
           t('common.none')
         ) : diff.isZero() ? (
           <span className="text-success">
@@ -828,6 +842,18 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
   const reviewOf = new Map((reviews.data ?? []).map((row) => [row.productId, row]));
   const arrived = arrivedLines(detail);
   const notArrived = detail.lines.length - arrived.length;
+  // Each product's sale price in Bto, under the unit price typed (owner 2026-12-28).
+  const salePrices = useCurrentPricesOf(
+    [...new Set(arrived.map((line) => line.productId))],
+    canCost && detail.status === 'POSTED',
+  );
+  const salePriceOf = new Map(
+    (salePrices.data ?? []).map((row) => [row.productId, row.warehousePrice]),
+  );
+  const unitSalePrice = (line: ReceiptLine): Decimal | null => {
+    const price = salePriceOf.get(line.productId);
+    return price === undefined ? null : new Decimal(price).times(line.factorSnapshot);
+  };
   /** The unit price the line holds now: typed per unit, else its amount over the quantity. */
   const unitPriceOf = (line: ReceiptLine): Decimal | null => {
     const entry = changeable
@@ -914,6 +940,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
                     : entryOfLine(line, detail.costingStatus === 'COSTED')
                 }
                 editable={changeable}
+                salePrice={unitSalePrice(line)}
                 onChange={(patch) => costs.change(line.id, patch)}
                 onEnter={(column, field) => focusNextPrice(table, column, field)}
                 onFree={(free) => costs.change(line.id, { free })}

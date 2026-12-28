@@ -34,6 +34,32 @@ function PreviousUnitPrice(props: { now: Decimal | null; previous: string | null
 }
 
 /**
+ * Under a posted line's unit price: the product's sale price in Bto for this line's unit and how
+ * far it lies above (or below) the price paid (owner 2026-12-28). A price typed for a bag on a line
+ * counted in pieces stands out at once: the sale price then lies far below it, in red.
+ */
+function SystemPrice(props: { paid: Decimal | null; sale: Decimal | null }) {
+  const { t } = useTranslation();
+  const { paid, sale } = props;
+  if (sale === null) return null;
+  const percent =
+    paid === null || paid.isZero() ? null : sale.minus(paid).dividedBy(paid).times(100);
+  return (
+    <span
+      className="mt-1 flex flex-wrap justify-end gap-x-1.5 font-mono text-xs text-muted-foreground"
+      title={t('inventory.receipt.form.systemPriceTitle')}
+    >
+      <span>{t('inventory.receipt.form.systemPrice', { price: formatMnt(sale.toString()) })}</span>
+      {percent === null ? null : (
+        <span className={percent.gt(0) ? 'text-success' : 'text-destructive'}>
+          {`${percent.gt(0) ? '+' : ''}${percent.toFixed(1)}%`}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
  * The three price cells of a line: «Нэгж үнэ» and «Дүн» (the one typed last is the source, the
  * other shows what it comes to) and «Бонус». Read-only, they show the figures.
  */
@@ -49,6 +75,8 @@ export function PriceCells(props: {
   noFreeCell?: boolean;
   /** The price per this line's unit on the receipt posted before (a draft's lines, read-only). */
   previousUnitPrice?: string | null;
+  /** The product's sale price in Bto per this line's unit (a posted receipt's lines). */
+  salePrice?: Decimal | null;
   onChange?: (patch: Partial<CostEntry>) => void;
   onLeave?: (column: PriceColumn) => void;
   onEnter?: (column: PriceColumn, field: HTMLInputElement) => void;
@@ -90,6 +118,7 @@ export function PriceCells(props: {
             now={entry.free ? null : unitPrice}
             previous={props.previousUnitPrice ?? null}
           />
+          <SystemPrice paid={entry.free ? null : unitPrice} sale={props.salePrice ?? null} />
         </TableCell>
         <TableCell className="text-right font-mono">
           {amount === null ? none : formatMnt(amount.toString())}
@@ -157,8 +186,13 @@ export function PriceCells(props: {
         ) : (
           field('unitPrice')
         )}
+        <SystemPrice paid={entry.free ? null : unitPrice} sale={props.salePrice ?? null} />
       </TableCell>
-      <TableCell className="text-right">{field('amount')}</TableCell>
+      <TableCell className="text-right">
+        {field('amount')}
+        {/* The line under the unit price, kept free here: the two fields stand level. */}
+        {props.salePrice ? <span className="mt-1 block h-4" aria-hidden /> : null}
+      </TableCell>
       <TableCell>
         <Switch
           aria-label={`${t('inventory.costing.freeGoods')}: ${props.name}`}

@@ -295,6 +295,8 @@ export class ReceiptDetailDto {
   @ApiProperty({ type: String, format: 'date', nullable: true }) effectiveDate: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) postedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Who made the receipt' })
+  createdByName?: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) updatedAt: string;
   @ApiProperty({ type: [ReceiptLineDto] }) lines: ReceiptLineDto[];
   @ApiProperty({ description: 'Σ base qty × weight, kg (lines with a weight)' }) weightKg: string;
@@ -358,6 +360,8 @@ export class ReceiptSummaryDto {
   netAmount?: string | null;
   @ApiProperty({ type: String, format: 'date', nullable: true }) effectiveDate: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Who made the receipt' })
+  createdByName?: string | null;
 }
 
 @ApiSchema({ name: 'ReceiptPage' })
