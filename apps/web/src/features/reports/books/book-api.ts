@@ -366,19 +366,13 @@ export function useStockDocumentLines(doc: Query<'/api/v1/reports/stock-document
   });
 }
 
-/** The Excel copies of the five reports, downloaded as files. */
+/**
+ * The Excel copies of the stock and sales reports, downloaded as files; the two ledger reports make
+ * theirs from the paper on screen (`book-excel.ts`).
+ */
 export function useBookDownloads() {
   const api = useApiClient();
   return {
-    ledger: useMutation({
-      mutationFn: async (query: LedgerQuery): Promise<Blob> =>
-        unwrap(
-          await api.GET('/api/v1/finance/reports/ledger/xlsx', {
-            params: { query },
-            parseAs: 'blob',
-          }),
-        ),
-    }),
     stockBalance: useMutation({
       mutationFn: async (query: StockBalanceQuery): Promise<Blob> =>
         unwrap(

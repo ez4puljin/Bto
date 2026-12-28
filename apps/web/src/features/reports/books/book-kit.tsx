@@ -640,23 +640,37 @@ export function BookSheet(props: {
   const me = auth.status === 'authenticated' ? auth.me.fullName : '';
   const filters = props.filters.join(', ');
   return (
-    <section className="flex min-h-64 flex-col rounded-xl bg-card px-4 pt-6 pb-4 shadow-card ring-1 ring-black/[0.06] min-[1600px]:px-8 min-[1600px]:pb-6 print:block print:rounded-none print:p-0 print:shadow-none print:ring-0">
+    <section
+      data-paper="sheet"
+      data-orientation={props.orientation}
+      className="flex min-h-64 flex-col rounded-xl bg-card px-4 pt-6 pb-4 shadow-card ring-1 ring-black/[0.06] min-[1600px]:px-8 min-[1600px]:pb-6 print:block print:rounded-none print:p-0 print:shadow-none print:ring-0"
+    >
       <style media="print">{`@page{size:A4 ${props.orientation};margin:10mm 8mm 12mm;@bottom-right{content:counter(page) " / " counter(pages);font-size:8pt}}`}</style>
-      <h1 className="mb-3 shrink-0 text-center text-[1.25rem] leading-tight font-semibold tracking-tight text-balance">
+      <h1
+        data-paper="title"
+        className="mb-3 shrink-0 text-center text-[1.25rem] leading-tight font-semibold tracking-tight text-balance"
+      >
         {props.title}
       </h1>
       {props.period ? (
         <div className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-3 text-[0.8125rem]">
           <div className="text-center">
-            <p className="min-w-56 border-b border-foreground/70 px-4 font-semibold">{company}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p
+              data-paper="company"
+              className="min-w-56 border-b border-foreground/70 px-4 font-semibold"
+            >
+              {company}
+            </p>
+            <p data-paper="company-note" className="mt-0.5 text-xs text-muted-foreground">
               {t('reports.prompt.companyNote')}
             </p>
             <CompanyContacts className="mt-0.5 hidden max-w-[24rem] text-xs print:block" />
           </div>
           <div className="text-right">
-            <p className="tabular-nums">{periodText(props.period.from, props.period.to)}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p data-paper="period" className="tabular-nums">
+              {periodText(props.period.from, props.period.to)}
+            </p>
+            <p data-paper="currency" className="mt-0.5 text-xs text-muted-foreground">
               {t('reports.prompt.currencyNote')}
             </p>
             <p className="mt-0.5 hidden text-xs tabular-nums print:block">
@@ -667,6 +681,7 @@ export function BookSheet(props: {
       ) : null}
       {props.period && filters ? (
         <p
+          data-paper="filters"
           className={cn(
             'mb-3 shrink-0 truncate text-[0.8125rem] print:whitespace-normal',
             TOUCH_WRAP,
@@ -698,7 +713,7 @@ export function BookSheet(props: {
 /** A line to sign: its label, a ruled blank and the name under /…/ when known. */
 function Signature(props: { label: string; name?: string }) {
   return (
-    <p className="flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1">
+    <p data-paper="signature" className="flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1">
       <span>{props.label}</span>
       <span aria-hidden className="inline-block h-4 w-44 border-b border-foreground/60" />
       {props.name ? <span className="text-muted-foreground">{`/${props.name}/`}</span> : null}
@@ -811,6 +826,12 @@ export function TextCell(props: { text: string; colSpan?: number; className?: st
   );
 }
 
+/**
+ * What the Excel of a paper reads off the screen (`book-excel.ts`, owner 2026-12-28): `data-paper`
+ * names the parts around the table, `data-row` a table row's kind, `data-indent` how far a cell's
+ * text is indented and `data-excel-end` the columns a text at a wide cell's right takes.
+ */
+
 /** A body row's opaque ground (the sticky first cell takes it over). */
 const ITEM_ROW = 'bg-card';
 
@@ -819,6 +840,7 @@ export function GroupRow({ children }: { children: ReactNode }) {
   return (
     <tr
       data-slot="table-row"
+      data-row="group"
       className={cn(
         ITEM_ROW,
         'font-semibold text-foreground [&>td]:border-t [&>td]:border-t-foreground/25 [&>td]:pt-2! print:break-after-avoid',
@@ -835,6 +857,7 @@ export function TotalRow({ labelSpan, children }: { labelSpan: number; children:
   return (
     <tr
       data-slot="table-row"
+      data-row="total"
       className={cn(
         ITEM_ROW,
         'font-semibold text-foreground [&>td]:border-t [&>td]:border-t-foreground [&>td]:border-b-[3px]! [&>td]:border-b-foreground! [&>td]:[border-bottom-style:double] print:break-before-avoid',
@@ -891,6 +914,7 @@ export function DrillRow(props: {
   return (
     <tr
       data-slot="table-row"
+      data-row="drill"
       tabIndex={0}
       aria-expanded={props.expanded}
       // The second click of a double click (the old way to open) leaves the row open.
@@ -924,7 +948,7 @@ export function DrillCell(props: {
   drillable?: boolean;
 }) {
   return (
-    <TableCell title={props.text || undefined}>
+    <TableCell title={props.text || undefined} data-indent={1}>
       <span className="flex min-w-0 items-center">
         {props.drillable === false ? (
           <span aria-hidden className="mr-1 size-5 shrink-0 print:hidden" />
@@ -996,6 +1020,7 @@ export function DetailRow(props: {
   return (
     <tr
       data-slot="table-row"
+      data-row="detail"
       role={peek ? 'button' : props.href ? 'link' : undefined}
       aria-label={props.label}
       tabIndex={opens ? 0 : undefined}
@@ -1032,6 +1057,7 @@ export function DetailLabel(props: {
     <TableCell
       colSpan={props.colSpan}
       title={text || undefined}
+      data-indent={2}
       className={cn('truncate pl-8! print:overflow-visible print:whitespace-normal', TOUCH_WRAP)}
     >
       {props.number ? (
@@ -1061,7 +1087,7 @@ export function DetailCapRow({ colSpan, hidden }: { colSpan: number; hidden: num
 /** A full-width message row inside the table (nothing, too many). */
 export function NoteRow({ colSpan, children }: { colSpan: number; children: ReactNode }) {
   return (
-    <tr data-slot="table-row" className={ITEM_ROW}>
+    <tr data-slot="table-row" data-row="note" className={ITEM_ROW}>
       <TableCell colSpan={colSpan} className="text-center whitespace-normal! text-muted-foreground">
         {children}
       </TableCell>
@@ -1104,7 +1130,7 @@ export function SkeletonBody({ columns, rows = 8 }: { columns: number; rows?: nu
   return (
     <TableBody aria-hidden>
       {Array.from({ length: rows }, (_, row) => (
-        <tr key={row} className={ITEM_ROW}>
+        <tr key={row} data-row="loading" className={ITEM_ROW}>
           {Array.from({ length: columns }, (_, column) => (
             <td key={column}>
               <div
@@ -1127,7 +1153,7 @@ export function DetailSkeleton({ colSpan }: { colSpan: number }) {
   return (
     <>
       {['w-1/3', 'w-1/4'].map((width, index) => (
-        <tr key={width} className={DETAIL_ROW}>
+        <tr key={width} data-row="loading" className={DETAIL_ROW}>
           <td colSpan={colSpan} className="pl-8!">
             {index === 0 ? (
               <span role="status" className="sr-only">

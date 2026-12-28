@@ -10,8 +10,8 @@ import { FormField } from '@/components/form';
 import { CustomerPicker, type PickedCustomer } from '@/features/partners/customer-picker';
 import { SupplierPicker, type PickedSupplier } from '@/features/partners/supplier-picker';
 import { saveBlob } from '@/lib/download';
+import { toast } from '@/lib/toast';
 import { problemFromError } from '@/lib/problem';
-import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/native-select';
@@ -22,7 +22,6 @@ import {
   type LedgerLine,
   type LedgerQuery,
   type LedgerRow,
-  useBookDownloads,
   useBookOptions,
   useLedgerAccounts,
   useLedgerCreators,
@@ -47,6 +46,7 @@ import {
   textColumn,
   withoutNumber,
 } from './book-format';
+import { type BookExcelResult, bookExcel, bookLoading } from './book-excel';
 import {
   BookActions,
   BookBlank,
@@ -137,8 +137,7 @@ function LedgerPage({ kind }: { kind: LedgerKind }) {
   const state = useLedgerQuery(kind);
   const [prompting, setPrompting] = useState(!state.ready);
   const report = useLedgerReport(state.query);
-  const downloads = useBookDownloads();
-  const action = useAction();
+  const [excelPending, setExcelPending] = useState(false);
   const accounts = useLedgerAccounts();
   const options = useBookOptions();
   const title = t(`reports.ledger.titles.${kind}`);
@@ -157,6 +156,26 @@ function LedgerPage({ kind }: { kind: LedgerKind }) {
           : PARTY_COLUMNS;
   const openPrompt = () => setPrompting(true);
   const rows = report.data?.data ?? null;
+  // The Excel is the paper as it stands on screen: its open rows, its order (owner 2026-12-28).
+  const excel = async () => {
+    const query = state.query;
+    const paper = document.querySelector<HTMLElement>('[data-paper="sheet"]');
+    if (!query || !paper) return;
+    setExcelPending(true);
+    if (bookLoading(paper)) toast.info(t('reports.prompt.excelWaiting'));
+    let result: BookExcelResult;
+    try {
+      result = await bookExcel(paper);
+    } finally {
+      setExcelPending(false);
+    }
+    if (result.status === 'failed') toast.warning(t('reports.prompt.excelFailed'));
+    if (result.status !== 'ok') return;
+    saveBlob(
+      result.blob,
+      `${kind === 'PARTY' ? 'avlaga-oglog' : 'mongon-hurungu'}-${query.from}-${query.to}.xlsx`,
+    );
+  };
   return (
     <BookPage columns={columns}>
       <div className="print:hidden">
@@ -166,20 +185,12 @@ function LedgerPage({ kind }: { kind: LedgerKind }) {
           actions={
             <BookActions
               views={kind === 'PARTY' ? 'party-ledger' : 'money-ledger'}
-              ready={state.query !== null && report.data !== undefined}
+              // The rows of the conditions before (kept while the new ones load) are not this report.
+              ready={state.query !== null && report.data !== undefined && !report.isPlaceholderData}
               period={state.query}
               onPrompt={openPrompt}
-              excelPending={downloads.ledger.isPending}
-              onExcel={() => {
-                const query = state.query;
-                if (!query) return;
-                void action.run(async () =>
-                  saveBlob(
-                    await downloads.ledger.mutateAsync(query),
-                    `${kind === 'PARTY' ? 'avlaga-oglog' : 'mongon-hurungu'}-${query.from}-${query.to}.xlsx`,
-                  ),
-                );
-              }}
+              excelPending={excelPending}
+              onExcel={() => void excel()}
             />
           }
         />
@@ -191,7 +202,7 @@ function LedgerPage({ kind }: { kind: LedgerKind }) {
         state={state}
         title={title}
       />
-      <ProblemAlert problem={action.problem ?? problemFromError(report.error)} />
+      <ProblemAlert problem={problemFromError(report.error)} />
       {state.showCreators && state.query ? (
         <CreatorPick
           query={state.query}
@@ -919,7 +930,7 @@ function LedgerDetail(props: {
         label={detailText(null, parts)}
       >
         {itemLabel ? (
-          <TableCell colSpan={2} className="pl-14!">
+          <TableCell colSpan={2} data-indent={4} className="pl-14!">
             {itemLabel}
           </TableCell>
         ) : (
@@ -1083,7 +1094,7 @@ function DiscountRow(props: {
         drillable={receiptId !== null}
         className="text-xs"
       >
-        <TableCell colSpan={2} className="pl-10! whitespace-normal">
+        <TableCell colSpan={2} data-indent={3} className="pl-10! whitespace-normal">
           <span className="flex min-w-0 items-center">
             {receiptId === null ? null : (
               <DrillMark expanded={expanded} onToggle={toggle} name={props.label} />
@@ -1109,7 +1120,11 @@ function DiscountRow(props: {
         <>
           {parts.data.data.map((part) => (
             <TableRow key={part.kind} className="bg-card text-xs">
-              <TableCell colSpan={4} className={cn('pl-20! whitespace-normal', GROUP_END)}>
+              <TableCell
+                colSpan={4}
+                data-indent={5}
+                className={cn('pl-20! whitespace-normal', GROUP_END)}
+              >
                 {part.kind === 'NOTE'
                   ? part.pct
                     ? t(
@@ -1153,13 +1168,13 @@ function ReceiptGroup(props: {
   return (
     <>
       <DrillRow expanded={expanded} onToggle={toggle} className="text-xs">
-        <TableCell colSpan={4} className={cn('pl-4! whitespace-normal', GROUP_END)}>
+        <TableCell colSpan={4} data-indent={2} className={cn('pl-4! whitespace-normal', GROUP_END)}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="flex min-w-0 items-center">
               <DrillMark expanded={expanded} onToggle={toggle} name={number} />
               <span className="font-medium wrap-anywhere">{name}</span>
             </span>
-            <span className="ml-auto text-muted-foreground">
+            <span data-excel-end={2} className="ml-auto text-muted-foreground">
               {t('reports.ledger.table.receiptNet')}{' '}
               <strong className="text-foreground tabular-nums whitespace-nowrap">
                 {amount(net, precision, '0')} ₮
