@@ -225,9 +225,15 @@ describe('«Агуулахын борлуулалтын биелэлт» (ADR-04
     await waitFor(() => expect(router.state.location.pathname).toBe('/inventory/sales-progress'));
   });
 
-  it('is in the menu «Агуулах» only for who may see the reports', async () => {
-    renderApp('/', signedIn({ ...WORKER_ME, permissions: ['stock.view'] }));
-    await findSidebar();
-    expect(screen.queryByRole('link', { name: mn.nav.warehouseProgress })).toBeNull();
+  it.each([
+    ['who may see the reports', ADMIN_ME.permissions, true],
+    ['nobody else', ['inventory.issues.manage' as const], false],
+  ])('is in the menu «Агуулах» for %s', async (_who, permissions, there) => {
+    renderApp('/inventory/stock', signedIn({ ...WORKER_ME, permissions: [...permissions] }));
+    const menu = within(await findSidebar());
+    expect(menu.getByRole('link', { name: mn.nav.stock })).toBeInTheDocument();
+    const link = menu.queryByRole('link', { name: mn.nav.warehouseProgress });
+    if (there) expect(link).toHaveAttribute('href', '/inventory/sales-progress');
+    else expect(link).toBeNull();
   });
 });
