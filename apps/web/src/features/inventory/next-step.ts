@@ -33,7 +33,12 @@ export function receiptNextStep(t: T, detail: ReceiptDetail): NextStepText {
             }),
             done: false,
           }
-        : { text: t(`${key}.draft`), done: false };
+        : {
+            text: detail.expectedOn
+              ? t(`${key}.draftLater`, { date: detail.expectedOn })
+              : t(`${key}.draft`),
+            done: false,
+          };
     }
     case 'POSTED':
       if (detail.costingStatus === 'PENDING') return { text: t(`${key}.pricing`), done: false };

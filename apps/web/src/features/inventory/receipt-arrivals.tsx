@@ -44,9 +44,9 @@ export function ExpectedDay({ date }: { date: string }) {
   );
 }
 
-/** What was typed on a line; a line not touched is ticked, whole, for its own warehouse. */
+/** What was typed on a line; one not touched is whole, for its own warehouse. */
 interface Typed {
-  left?: boolean;
+  ticked?: boolean;
   qty?: string;
   warehouseId?: number;
 }
@@ -54,8 +54,8 @@ interface Typed {
 /**
  * Goods of a posted receipt that are not here yet (ADR-0421, owner 2026-12-28): the keeper ticks
  * what came, with the part that did when not all of it, and where it goes, and confirms it onto the
- * stock; or awaits the ticked goods on another day. Every line starts ticked: the usual truck
- * brings everything.
+ * stock; or awaits the ticked goods on another day. The due lines start ticked, every line when none
+ * is due yet: the usual truck brings everything.
  */
 export function AwaitedLines({
   receiptId,
@@ -77,6 +77,8 @@ export function AwaitedLines({
   const [reason, setReason] = useState('');
 
   const today = businessDate();
+  const due = (line: ReceiptLine) => line.expectedOn !== null && line.expectedOn <= today;
+  const someDue = lines.some(due);
   const mayWrite = (warehouseId: number) => writable === null || writable.has(warehouseId);
   const change = (id: number, patch: Typed) =>
     setTyped((current) => new Map(current).set(id, { ...current.get(id), ...patch }));
@@ -88,7 +90,7 @@ export function AwaitedLines({
       count !== null && isQty(count) && new Decimal(count).lte(line.enteredQty) ? count : null;
     return {
       line,
-      ticked: canManage && !own.left,
+      ticked: canManage && (own.ticked ?? (!someDue || due(line))),
       text,
       qty,
       warehouseId: own.warehouseId ?? line.warehouseId,
@@ -148,11 +150,10 @@ export function AwaitedLines({
   const columns: ColumnSpec[] = [
     ...(canManage ? [{ key: 'check', kind: 'check' } as const] : []),
     { key: 'product', kind: 'text', weight: 3, min: 11 },
-    ...(severalDays ? [{ key: 'day', kind: 'status', width: 9 } as const] : []),
     { key: 'awaited', kind: 'qty', width: 7 },
     ...(canManage ? [{ key: 'qty', kind: 'qty', width: 7 } as const] : []),
     canManage
-      ? { key: 'warehouse', kind: 'status', width: 11 }
+      ? { key: 'warehouse', kind: 'status', width: 12 }
       : { key: 'warehouse', kind: 'text', weight: 1, min: 8 },
   ];
   const dayField = (label: string) => (
@@ -185,15 +186,12 @@ export function AwaitedLines({
                         : false
                   }
                   onCheckedChange={(checked) =>
-                    rows.forEach((row) => change(row.line.id, { left: checked !== true }))
+                    rows.forEach((row) => change(row.line.id, { ticked: checked === true }))
                   }
                 />
               </TableHead>
             ) : null}
             <TableHead>{t('inventory.product')}</TableHead>
-            {severalDays ? (
-              <TableHead>{t('inventory.receipt.arrival.expectedOn')}</TableHead>
-            ) : null}
             <TableHead className="text-right">{t('inventory.receipt.arrival.awaited')}</TableHead>
             {canManage ? (
               <TableHead className="text-right">{t('inventory.receipt.arrival.came')}</TableHead>
@@ -216,7 +214,7 @@ export function AwaitedLines({
                       <Checkbox
                         aria-label={t('inventory.receipt.arrival.selectLine', { product })}
                         checked={row.ticked}
-                        onCheckedChange={(checked) => change(line.id, { left: checked !== true })}
+                        onCheckedChange={(checked) => change(line.id, { ticked: checked === true })}
                       />
                     </label>
                   </TableCell>
@@ -236,12 +234,12 @@ export function AwaitedLines({
                       {t('inventory.receipt.panel.free')}
                     </Badge>
                   ) : null}
+                  {severalDays && line.expectedOn ? (
+                    <span className="mt-0.5 block">
+                      <ExpectedDay date={line.expectedOn} />
+                    </span>
+                  ) : null}
                 </TableCell>
-                {severalDays ? (
-                  <TableCell>
-                    {line.expectedOn ? <ExpectedDay date={line.expectedOn} /> : null}
-                  </TableCell>
-                ) : null}
                 <TableCell className="text-right font-mono">
                   {t('inventory.qtyWithUnit', {
                     qty: formatQty(line.enteredQty),

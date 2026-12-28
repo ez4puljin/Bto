@@ -90,8 +90,7 @@ import {
   modalOpen,
   parseMoney,
 } from './helpers';
-import { AwaitedCard, ExpectedDay } from './receipt-arrivals';
-import { expectedDayOf } from './receipt-date';
+import { AwaitedCard } from './receipt-arrivals';
 import { ReceiptDateHint } from './receipt-date-hint';
 import { PriceCells, ReceiptTotals } from './receipt-costing';
 import { ReceiptDiscountsCard } from './receipt-discounts';
@@ -190,7 +189,6 @@ function ReadOnlyHeader({
 }) {
   const { t } = useTranslation();
   const none = t('common.none');
-  const awaitedOn = expectedDayOf(detail);
   const reviewed = reviews ? (
     <span className={reviews.reviewed < reviews.total ? 'text-warning' : 'text-success'}>
       {t('inventory.receipt.priceReview.progressOf', reviews)}
@@ -247,11 +245,6 @@ function ReadOnlyHeader({
           <Fact label={t('inventory.receipts.supplier')}>{detail.supplierName}</Fact>
           <Fact label={t('inventory.receipt.form.date')}>{detail.supplierDocDate ?? none}</Fact>
           <Fact label={t('inventory.receipt.supplierDocNo')}>{detail.number ?? none}</Fact>
-          {awaitedOn ? (
-            <Fact label={t('inventory.receipt.arrival.title')}>
-              <ExpectedDay date={awaitedOn} />
-            </Fact>
-          ) : null}
           {reviewed ? (
             <Fact label={t('inventory.receipt.priceReview.progress')}>{reviewed}</Fact>
           ) : null}
@@ -307,8 +300,10 @@ function LinesTable(props: {
 }) {
   const { t } = useTranslation();
   const countOf = new Map<string, number>();
-  // Bought and given free on one receipt is the usual «1+1», not the same product typed twice.
-  const lineKind = (line: ReceiptLine) => `${line.productId}:${line.freeGoods === true}`;
+  // Bought and given free on one receipt is the usual «1+1», and the part still awaited beside the
+  // part that came (ADR-0421) is one line split: neither is the same product typed twice.
+  const lineKind = (line: ReceiptLine) =>
+    `${line.productId}:${line.freeGoods === true}:${line.awaited}`;
   for (const line of props.lines)
     countOf.set(lineKind(line), (countOf.get(lineKind(line)) ?? 0) + 1);
   const ordered = props.lines.some((line) => line.expectedQty !== null);

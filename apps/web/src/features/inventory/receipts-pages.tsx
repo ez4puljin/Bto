@@ -280,7 +280,7 @@ export function ReceiptsPage() {
                         receipt.expectedOn < businessDate() ? 'text-destructive' : 'text-warning',
                       )}
                     >
-                      {t('inventory.receipt.arrival.on', { date: receipt.expectedOn })}
+                      {t('inventory.receipt.arrival.on', { date: receipt.expectedOn.slice(5) })}
                     </span>
                   ) : null}
                 </TableCell>
