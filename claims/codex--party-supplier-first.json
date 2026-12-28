@@ -1,0 +1,10 @@
+{
+  "who": "codex",
+  "slug": "party-supplier-first",
+  "paths": [
+    "apps/web/src/features/news/content/2026-12-28-party-supplier-first.md",
+    "apps/web/src/features/reports/books/ledger-pages.tsx"
+  ],
+  "what": "Put the supplier picker first in the party ledger filters only",
+  "since": "2026-12-28T08:36:37.197Z"
+}
