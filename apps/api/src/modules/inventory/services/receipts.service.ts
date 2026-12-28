@@ -1546,7 +1546,7 @@ export class ReceiptsService implements OnModuleInit {
     },
   ): Promise<ReceiptDetail> {
     return inTransaction(this.db, async (tx) => {
-      let header = await this.lockPosted(tx, id);
+      await this.lockPosted(tx, id);
       const chosen = await this.awaitedLines(
         tx,
         id,
@@ -1626,7 +1626,7 @@ export class ReceiptsService implements OnModuleInit {
               { parts, changes },
             );
       if (parts.length === 0) revision = await this.saveRevision(tx, ctx, id, changes, null);
-      header = await this.lockPosted(tx, id);
+      const header = await this.lockPosted(tx, id);
 
       const placeById = new Map(
         arrivals.map(({ line, place }) => [successor.get(line.id) ?? line.id, place]),
