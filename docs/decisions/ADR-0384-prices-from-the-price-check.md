@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted |
+| Status | Accepted, amended by ADR-0414 (a supermarket's «Тулгасан» is the price check of its receipt) |
 | Date | 2026-12-22 |
 | Decider | Owner (2026-12-22: «Зөвхөн батлагдсан орлого үнийн өөрчлөлтийн мэдээлэл харагддаг байх»; on the decision card «Нягтлан баталсны дараа»: the sale price changes, and is shown, only after «Үнэ батлах») |
 | Amends | ADR-0246, ADR-0287 (#1, the moment a receipt prices), ADR-0099 (#5, typed sale prices), ADR-0307 (#6), ADR-0363 and ADR-0368 (an edit before the first price check) |

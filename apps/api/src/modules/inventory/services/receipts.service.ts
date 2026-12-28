@@ -746,8 +746,9 @@ export class ReceiptsService implements OnModuleInit {
    * A store receiving's approval (ADR-0272), in its transaction: a goods receipt of origin STORE
    * whose lines all lie in the store warehouse, priced from the delivery note, with the note's
    * photo and totals taken from the lines the floor organizer approved; posted at once (the
-   * organizer's approval is the count's confirmation), so it waits only for the accountant's price
-   * check as every receipt does. Returns the receipt's id and number.
+   * organizer's approval is the count's confirmation) and costed at the approved prices, with the
+   * organizer as the confirmer (ADR-0414): the supplier's bill is made in the same transaction, no
+   * accountant's price check is awaited. Returns the receipt's id and number.
    */
   async createStoreReceiptInTx(
     tx: Tx,
@@ -788,13 +789,55 @@ export class ReceiptsService implements OnModuleInit {
       .update(goodsReceipts)
       .set({ noteTotalQty, noteTotalAmount, notePhotoFileId: input.notePhotoFileId })
       .where(eq(goodsReceipts.id, id));
+    // The prices' lock comes before the stock's, as in every costing.
+    await this.supplierPrices?.lockInTx(tx);
     header = await this.lockHeader(tx, id);
     await this.postLocked(tx, ctx, header, lines);
-    const [posted] = await tx
-      .select({ number: goodsReceipts.number })
+    header = await this.lockHeader(tx, id);
+    await this.costLocked(tx, ctx, header, { lines: matchedCosts(lines) });
+    return { id, number: header.number ?? '' };
+  }
+
+  /** The receipts of matched delivery notes nobody costed yet: those posted before ADR-0414. */
+  async uncostedStoreReceipts(numbers?: readonly string[]): Promise<number[]> {
+    const rows = await this.db
+      .select({ id: goodsReceipts.id })
       .from(goodsReceipts)
-      .where(eq(goodsReceipts.id, id));
-    return { id, number: posted?.number ?? '' };
+      .where(
+        and(
+          eq(goodsReceipts.origin, 'STORE'),
+          eq(goodsReceipts.status, 'POSTED'),
+          eq(goodsReceipts.costingStatus, 'PENDING'),
+          ...(numbers ? [inArray(goodsReceipts.number, [...numbers])] : []),
+        ),
+      )
+      .orderBy(goodsReceipts.id);
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * Costs one of them at its approved prices in the name of the person whose approval posted it,
+   * as the approval itself does since ADR-0414 (`cost-matched-receipts.ts`).
+   */
+  async costMatchedInTx(tx: Tx, id: number): Promise<{ number: string; payable: Decimal }> {
+    await this.supplierPrices?.lockInTx(tx);
+    const header = await this.lockHeader(tx, id);
+    if (
+      header.origin !== 'STORE' ||
+      header.status !== 'POSTED' ||
+      header.costingVersion > 0 ||
+      header.postedBy === null
+    ) {
+      throw new AppError('DOC_STATE_INVALID', `receipt ${id} is not an uncosted store receipt`, {
+        status: header.status,
+      });
+    }
+    const lines = (await this.linesOf(tx, id)).filter((line) => !line.qtyBase.isZero());
+    await this.costLocked(tx, { kind: 'STAFF', userId: header.postedBy }, header, {
+      lines: matchedCosts(lines),
+    });
+    const costed = await this.lockHeader(tx, id);
+    return { number: header.number ?? '', payable: costed.noteTotalAmount ?? new Decimal(0) };
   }
 
   /**
@@ -1545,7 +1588,7 @@ export class ReceiptsService implements OnModuleInit {
    */
   private async costLocked(
     tx: Tx,
-    ctx: AuthContext,
+    ctx: Actor,
     header: ReceiptRow,
     input: CostDiscountInput & CostNoteInput & { lines: readonly CostLineInput[] },
     options: { noteFollows?: boolean; previous?: ReceiptBookTotals | null } = {},
@@ -3960,6 +4003,14 @@ function assertMoney(field: string, value: Decimal): void {
   if (value.isNegative() || value.decimalPlaces() > 2) {
     throw invalid(field, 'money', 'a non-negative amount with at most two decimals');
   }
+}
+
+/** Every line at its approved note amount; goods that came at no price are free goods. */
+function matchedCosts(lines: readonly LineRow[]): CostLineInput[] {
+  return lines.map((line) => {
+    const amount = line.docAmount ?? new Decimal(0);
+    return amount.isZero() ? { lineId: line.id, freeGoods: true } : { lineId: line.id, amount };
+  });
 }
 
 /** A costed line's amount as typed: bonus lines are free, a unit price × the entered quantity. */

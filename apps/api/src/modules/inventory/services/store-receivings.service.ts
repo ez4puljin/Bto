@@ -604,8 +604,9 @@ export class StoreReceivingsService implements OnModuleInit {
 
   /**
    * SUBMITTED → APPROVED (the organizer): a goods receipt of origin STORE is made and posted into
-   * the store warehouse with the approved lines and the note's photo; a price that differs from the
-   * product's last receipt price is told to the price-alert holders in the same transaction.
+   * the store warehouse with the approved lines and the note's photo, and costed at their prices in
+   * the organizer's name, so the supplier's payable exists at once (ADR-0414); a price that differs
+   * from the product's last receipt price is told to the price-alert holders in the same transaction.
    */
   async approve(ctx: AuthContext, id: number): Promise<StoreReceivingDetail> {
     return inTransaction(this.db, async (tx) => {

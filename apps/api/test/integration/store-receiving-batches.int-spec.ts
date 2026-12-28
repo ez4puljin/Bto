@@ -116,15 +116,6 @@ describe('store receiving batches', () => {
         [productId],
       )
     ).rows[0]?.price ?? null;
-  /** The accountant's price check of the supplier's receipts that wait for it. */
-  const checkPrices = async (supplierId: number) => {
-    const { rows } = await sql.query<{ id: number }>(
-      `SELECT id::int FROM goods_receipts
-        WHERE supplier_id = $1 AND costing_status = 'PENDING' ORDER BY id`,
-      [supplierId],
-    );
-    for (const row of rows) await costReceiptAsTyped(app, admin, row.id);
-  };
   const reviews = async () =>
     (
       (await http().get('/api/v1/pricing/reviews').set(bearer(admin)).expect(200)).body as {
@@ -303,10 +294,8 @@ describe('store receiving batches', () => {
     expect(matched.receiptNumber).toMatch(/^R-/);
     expect(await onHand(cola.id)).toBe('24.000');
     expect(await onHand(water.id)).toBe('12.000');
-    // Nothing is priced before the accountant's check (ADR-0384); then the supplier's rule does
+    // The match is the price check too (ADR-0414): the supplier's rule prices at once
     // (1,000 a piece + 10 %).
-    expect(await price(cola.id)).toBeNull();
-    await checkPrices(ruled);
     expect(await price(cola.id)).toBe('1100.00');
 
     // After a match the next seller of that supplier starts a new receiving.
@@ -316,7 +305,6 @@ describe('store receiving batches', () => {
       .post(`/api/v1/store-receivings/${plainId}/approve`)
       .set(bearer(organizer))
       .expect(200);
-    await checkPrices(plain);
     await http()
       .post(`/api/v1/store-receiving-batches/${made.id}/close`)
       .set(bearer(organizer))
@@ -907,7 +895,7 @@ describe('store receiving batches', () => {
       expect(detail).toMatchObject({ status: 'CLOSED', supplierCount: 2, matchedCount: 2 });
       expect(new Set(detail.suppliers.map((row) => row.receiptNumber)).size).toBeGreaterThan(1);
 
-      // The price review of a closed day: nothing before the accountant's check, then who and how many.
+      // The price review of a closed day: each matched supplier is checked; who answered and how many.
       const progress = async () =>
         (
           (
@@ -918,11 +906,10 @@ describe('store receiving batches', () => {
               .expect(200)
           ).body as { receivingId: number; checked: boolean; reviewed: number; waiting: number }[]
         ).map((row) => [row.receivingId, row.checked, row.reviewed, row.waiting]);
-      expect(await progress()).toEqual([
-        [first, false, 0, 0],
-        [second, false, 0, 0],
+      expect((await progress()).map((row) => row.slice(0, 2))).toEqual([
+        [first, true],
+        [second, true],
       ]);
-      await checkPrices(plain);
       const waiting = (await progress()).reduce((sum, row) => sum + Number(row[3]), 0);
       expect(waiting).toBe(3);
       const review = (await reviews()).find((row) => row.productId === water.id);
