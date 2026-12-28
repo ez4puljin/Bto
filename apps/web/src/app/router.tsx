@@ -22,6 +22,7 @@ import {
   AppStaffMenusPage,
   AppStoresPage,
   ArchivePage,
+  ArrivalsPage,
   AttendanceDashboardPage,
   AttendanceDaysPage,
   AttendanceSetupPage,
@@ -744,6 +745,17 @@ export const routes: RouteObject[] = [
             ),
           },
           { path: 'inventory/receipts', handle: { width: 'wide' }, element: <ReceiptsPage /> },
+          {
+            path: 'inventory/arrivals',
+            handle: { width: 'record' },
+            element: (
+              <RequirePermission
+                permission={['inventory.receipts.manage', 'inventory.costs.manage']}
+              >
+                <ArrivalsPage />
+              </RequirePermission>
+            ),
+          },
           {
             path: 'inventory/archive',
             handle: { width: 'wide' },

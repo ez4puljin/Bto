@@ -14,6 +14,7 @@ const NOTHING: Schemas['InventoryAttention'] = {
   adjustmentsToApprove: 0,
   stocktakesToReview: 0,
   receiptsToCost: 0,
+  receiptsToArrive: 0,
   lowStock: { count: 0, warehouseId: null },
   cap: 100,
 };

@@ -242,6 +242,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: '/inventory/stock', label: 'nav.stock', icon: Boxes },
       { to: '/inventory/receipts', label: 'nav.receipts', icon: PackagePlus },
       {
+        // ADR-0421: goods taken onto a receipt before they came, confirmed or put off here.
+        to: '/inventory/arrivals',
+        label: 'nav.arrivals',
+        icon: PackageCheck,
+        permission: ['inventory.receipts.manage', 'inventory.costs.manage'],
+      },
+      {
         to: '/inventory/archive',
         label: 'nav.archive',
         // ADR-0362: what was deleted from the ledgers, and the place it is deleted for good.
@@ -1385,6 +1392,7 @@ export type AttentionCount =
   | 'adjustmentsToApprove'
   | 'stocktakesToReview'
   | 'receiptsToCost'
+  | 'receiptsToArrive'
   | 'lowStock'
   | 'productsWaitingForPrices'
   | 'overdueReceivables'
@@ -1449,6 +1457,13 @@ export const ATTENTION_TILES: readonly AttentionTile[] = [
     icon: ReceiptText,
     permission: 'inventory.costs.manage',
     to: '/inventory/receipts?costing=pending',
+  },
+  {
+    count: 'receiptsToArrive',
+    label: 'home.attention.receiptsToArrive',
+    icon: PackagePlus,
+    permission: 'inventory.receipts.manage',
+    to: '/inventory/arrivals',
   },
   {
     count: 'productsWaitingForPrices',

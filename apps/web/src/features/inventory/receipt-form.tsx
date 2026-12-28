@@ -44,6 +44,7 @@ import { StickyActions } from '@/components/sticky-actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -89,6 +90,8 @@ import {
   modalOpen,
   parseMoney,
 } from './helpers';
+import { AwaitedCard, ExpectedDay } from './receipt-arrivals';
+import { expectedDayOf } from './receipt-date';
 import { ReceiptDateHint } from './receipt-date-hint';
 import { PriceCells, ReceiptTotals } from './receipt-costing';
 import { ReceiptDiscountsCard } from './receipt-discounts';
@@ -117,6 +120,7 @@ const FIELD_MESSAGES: Record<string, ValidationMessage> = {
   supplierDocDate: 'validation.date',
   note: 'validation.tooLong',
   moneyAccountId: 'validation.moneyAccountRequired',
+  expectedOn: 'validation.notPast',
 };
 
 const fieldError = (problem: ProblemDetails | null, path: string): ValidationMessage | undefined =>
@@ -186,6 +190,7 @@ function ReadOnlyHeader({
 }) {
   const { t } = useTranslation();
   const none = t('common.none');
+  const awaitedOn = expectedDayOf(detail);
   const reviewed = reviews ? (
     <span className={reviews.reviewed < reviews.total ? 'text-warning' : 'text-success'}>
       {t('inventory.receipt.priceReview.progressOf', reviews)}
@@ -194,6 +199,10 @@ function ReadOnlyHeader({
   const items: [string, ReactNode][] = [
     [t('inventory.receipt.form.date'), detail.supplierDocDate ?? none],
     [t('inventory.receipts.supplier'), `${detail.supplierName} · ${detail.supplierCode}`],
+    // The goods came, or come, after the receipt (ADR-0421).
+    ...(detail.expectedOn
+      ? [[t('inventory.receipt.arrival.expectedOn'), detail.expectedOn] as [string, ReactNode]]
+      : []),
     [t('inventory.receipt.supplierDocNo'), detail.number ?? none],
     // A number from a sheet or from before ADR-0153.
     ...(detail.supplierDocNo
@@ -238,6 +247,11 @@ function ReadOnlyHeader({
           <Fact label={t('inventory.receipts.supplier')}>{detail.supplierName}</Fact>
           <Fact label={t('inventory.receipt.form.date')}>{detail.supplierDocDate ?? none}</Fact>
           <Fact label={t('inventory.receipt.supplierDocNo')}>{detail.number ?? none}</Fact>
+          {awaitedOn ? (
+            <Fact label={t('inventory.receipt.arrival.title')}>
+              <ExpectedDay date={awaitedOn} />
+            </Fact>
+          ) : null}
           {reviewed ? (
             <Fact label={t('inventory.receipt.priceReview.progress')}>{reviewed}</Fact>
           ) : null}
@@ -529,6 +543,11 @@ function LinesTable(props: {
                     {line.productName}
                   </Link>
                 )}
+                {line.awaited && line.expectedOn ? (
+                  <Badge variant="warning" className="ml-2">
+                    {t('inventory.receipt.arrival.badge', { date: line.expectedOn })}
+                  </Badge>
+                ) : null}
                 {entry && notArrived(line) ? (
                   <Badge variant="secondary" className="ml-2">
                     {t('inventory.receipt.receive.notArrived')}
@@ -879,6 +898,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
     <div className="space-y-3">
       {head()}
       <ReadOnlyHeader detail={detail} reviews={reviewProgress(reviews.data)} />
+      {editing ? null : <AwaitedCard detail={detail} />}
       {editing ? <ReceiptRevisionEditor detail={detail} onClose={() => setEditing(false)} /> : null}
       <FoldCard
         title={t('inventory.receipt.form.linesTitle')}
@@ -1193,10 +1213,13 @@ function DraftEditor(props: {
   );
   const [docDate, setDocDate] = useState(detail ? (detail.supplierDocDate ?? '') : businessDate());
   const [note, setNote] = useState(detail?.note ?? '');
+  // «Бараа дараа ирнэ» (ADR-0421): the day its goods are awaited on.
+  const [later, setLater] = useState(detail?.expectedOn != null);
+  const [expectedOn, setExpectedOn] = useState(detail?.expectedOn ?? '');
   const [method, setMethod] = useState<ReceiptPaymentMethod>(detail?.paymentMethod ?? 'CREDIT');
   const [counter, setCounter] = useState<string | null>(detail?.counterAccountCode ?? null);
   const [headerProblem, setHeaderProblem] = useState<ProblemDetails | null>(null);
-  const [required, setRequired] = useState({ supplier: false, account: false });
+  const [required, setRequired] = useState({ supplier: false, account: false, expected: false });
   const [editing, setEditing] = useState<ReceiptLine | null>(null);
 
   const draftId = useRef<number | null>(detail?.id ?? null);
@@ -1281,6 +1304,7 @@ function DraftEditor(props: {
         supplierId: supplier.id,
         ...(docDate ? { supplierDocDate: docDate } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
+        ...(later && expectedOn ? { expectedOn } : {}),
         paymentMethod: method,
         ...(counter === null ? {} : { counterAccountCode: counter }),
         ...(first ? { lines: [first] } : {}),
@@ -1361,6 +1385,11 @@ function DraftEditor(props: {
     });
 
   const askPost = () => {
+    if (later && (expectedOn === '' || expectedOn < businessDate())) {
+      setRequired((previous) => ({ ...previous, expected: true }));
+      document.getElementById('receipt-expected')?.focus();
+      return;
+    }
     if (method !== 'CREDIT' && detail?.moneyAccountId == null) {
       setRequired((previous) => ({ ...previous, account: true }));
       return;
@@ -1417,6 +1446,23 @@ function DraftEditor(props: {
     if (text === (detail.note ?? '')) return;
     patchHeader({ note: text || null });
   };
+
+  /** The awaited day of a draft, '' for goods that are here; saved at once, like the header. */
+  const changeExpected = (value: string) => {
+    const before = expectedOn;
+    setExpectedOn(value);
+    setRequired((previous) => ({ ...previous, expected: false }));
+    if (detail !== null && (value || null) !== detail.expectedOn) {
+      patchHeader({ expectedOn: value || null }, () => setExpectedOn(before));
+    }
+  };
+  // An order's and a store's receiving count their goods as they arrive.
+  const mayWait = detail?.origin !== 'ORDER' && detail?.origin !== 'STORE';
+  const expectedError = required.expected
+    ? expectedOn === ''
+      ? 'validation.required'
+      : 'validation.notPast'
+    : fieldError(headerProblem, 'expectedOn');
 
   const supplierError = required.supplier
     ? 'validation.required'
@@ -1524,6 +1570,44 @@ function DraftEditor(props: {
             />
           </FormField>
         </div>
+        {mayWait ? (
+          <div className="mt-2 flex min-h-8.5 flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
+            <label className="flex cursor-pointer items-center gap-2 font-medium touch:min-h-11">
+              <Checkbox
+                checked={later}
+                onCheckedChange={(checked) => {
+                  setLater(checked === true);
+                  if (checked !== true) changeExpected('');
+                  else
+                    window.setTimeout(() => document.getElementById('receipt-expected')?.focus());
+                }}
+              />
+              {t('inventory.receipt.arrival.later')}
+            </label>
+            {later ? (
+              <>
+                <DateInput
+                  id="receipt-expected"
+                  className="w-40"
+                  aria-label={t('inventory.receipt.arrival.expectedOn')}
+                  aria-invalid={expectedError !== undefined}
+                  min={businessDate()}
+                  value={expectedOn}
+                  onChange={changeExpected}
+                />
+                {expectedError ? (
+                  <span role="alert" className="text-destructive">
+                    {t(expectedError)}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">
+                    {t('inventory.receipt.arrival.laterHint')}
+                  </span>
+                )}
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -1762,7 +1846,11 @@ function DraftEditor(props: {
         open={confirm === 'post'}
         variant="default"
         title={t('inventory.receipt.postTitle')}
-        description={t('inventory.receipt.postDescription')}
+        description={
+          later && expectedOn
+            ? t('inventory.receipt.arrival.postDescription', { date: expectedOn })
+            : t('inventory.receipt.postDescription')
+        }
         confirmLabel={t('inventory.receipt.post')}
         pending={mutations.postReceipt.isPending}
         problem={action.problem}

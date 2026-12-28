@@ -319,6 +319,55 @@ function changeTexts(t: TFunction, change: IssueRevision['changes'][number], ind
       ),
     ];
   }
+  if (change.kind === 'ARRIVED') {
+    return [
+      item(
+        'arrived',
+        t('inventory.revision.arrived', {
+          product,
+          qty: change.qtyAfter ?? '',
+          warehouse: change.warehouseName,
+        }),
+      ),
+      ...(change.warehouseNameBefore
+        ? [
+            item(
+              'moved',
+              t('inventory.revision.moved', {
+                product,
+                before: change.warehouseNameBefore,
+                after: change.warehouseName,
+              }),
+            ),
+          ]
+        : []),
+      ...(change.qtyBefore
+        ? [
+            item(
+              'rest',
+              t('inventory.revision.arrivedRest', {
+                product,
+                qty: change.qtyBefore,
+                date: change.noteAfter ?? '',
+              }),
+            ),
+          ]
+        : []),
+    ];
+  }
+  if (change.kind === 'POSTPONED') {
+    return [
+      item(
+        'postponed',
+        t('inventory.revision.postponed', {
+          product,
+          qty: change.qtyAfter ?? '',
+          before: change.noteBefore ?? t('common.none'),
+          after: change.noteAfter ?? t('common.none'),
+        }),
+      ),
+    ];
+  }
   if (change.kind === 'UNIT') {
     return [
       item(
