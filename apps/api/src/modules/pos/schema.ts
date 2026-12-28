@@ -2147,9 +2147,29 @@ export const posOfficeReturns = pgTable(
     /** The credit note (`credit_notes.id`) of a CREDIT return and its number (ADR-0364). */
     creditNoteId: ref('credit_note_id'),
     creditNoteNumber: text('credit_note_number'),
+    /**
+     * ADR-0417: how a CASH return was settled beside money: off the debt of a sale partly on credit
+     * (its credit note holds the whole return), and as points back onto the bonus card. The money is
+     * `returned_total` less the two.
+     */
+    creditTotal: money('credit_total')
+      .notNull()
+      .default(sql`0`),
+    pointsTotal: money('points_total')
+      .notNull()
+      .default(sql`0`),
+    /** The earned points taken back from the card, and the lifetime spend taken off it. */
+    pointsClawback: money('points_clawback')
+      .notNull()
+      .default(sql`0`),
+    spendBack: money('spend_back')
+      .notNull()
+      .default(sql`0`),
     receiptState: text('receipt_state', { enum: OFFICE_RETURN_RECEIPT_STATES })
       .notNull()
       .default('NONE'),
+    /** The receipt that corrects or takes back the sale's (`ebarimt_receipts.id`, ADR-0417). */
+    receiptId: ref('receipt_id'),
     note: text('note'),
     createdBy: userRef('created_by').notNull(),
     createdAt: createdAt(),
@@ -2175,8 +2195,15 @@ export const posOfficeReturns = pgTable(
     ),
     check(
       'pos_office_returns_credit',
-      sql`(${t.creditNoteId} IS NULL) = (${t.creditNoteNumber} IS NULL) AND (${t.creditNoteId} IS NULL OR ${t.mode} = 'CREDIT') AND (${t.mode} <> 'CREDIT' OR (${t.moneyAccountId} IS NULL AND ${t.paymentId} IS NULL AND ${t.journalEntryId} IS NULL))`,
+      sql`(${t.creditNoteId} IS NULL) = (${t.creditNoteNumber} IS NULL) AND (${t.creditNoteId} IS NULL OR ${t.mode} = 'CREDIT' OR (${t.mode} = 'CASH' AND ${t.creditTotal} > 0)) AND (${t.mode} <> 'CREDIT' OR (${t.moneyAccountId} IS NULL AND ${t.paymentId} IS NULL AND ${t.journalEntryId} IS NULL))`,
     ),
+    check(
+      'pos_office_returns_split',
+      sql`${t.creditTotal} >= 0 AND ${t.pointsTotal} >= 0 AND ${t.pointsClawback} >= 0 AND ${t.spendBack} >= 0 AND ${t.creditTotal} + ${t.pointsTotal} <= ${t.returnedTotal} AND ${t.pointsTotal} = trunc(${t.pointsTotal}) AND ${t.pointsClawback} = trunc(${t.pointsClawback}) AND (${t.mode} = 'CASH' OR (${t.creditTotal} = 0 AND ${t.pointsTotal} = 0 AND ${t.pointsClawback} = 0 AND ${t.spendBack} = 0))`,
+    ),
+    index('pos_office_returns_receipt_idx')
+      .on(t.id)
+      .where(sql`${t.receiptState} IN ('QUEUED', 'REQUESTED')`),
     check(
       'pos_office_returns_note',
       sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND ${lim(OFFICE_RETURN_LIMITS.maxNote)}`,

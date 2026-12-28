@@ -35,6 +35,7 @@ const CONFIRMED: Receipt = {
   ddtd: '000000000000000000000000000000001',
   posapiDate: '2026-11-11 10:00:01',
   issuedAt: '2026-11-11T02:00:01.000Z',
+  inactiveId: null,
   cancelStatus: null,
   cancelReason: null,
   cancelMessage: null,

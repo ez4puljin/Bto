@@ -1,4 +1,4 @@
-import type { Decimal } from '../money';
+import { Decimal, type DecimalInput } from '../money';
 import {
   buildPosapiReceipt,
   type EbarimtPaymentCode,
@@ -89,6 +89,18 @@ export interface RelayIssueOperation {
   lines: RelayReceiptLine[];
   payments: RelayPayment[];
   total: string;
+  /**
+   * ADR-0417: the ДДТД this receipt replaces at the tax office (a till's sale partly returned at the
+   * office). Handed only to an edge that said it replaces (`RelayClaimRequest`): one that would
+   * ignore it would leave two receipts for one sale.
+   */
+  inactiveId?: string | null;
+}
+
+/** What an edge says of itself when it asks for work; an older one sends nothing. */
+export interface RelayClaimRequest {
+  /** It puts `inactiveId` on the receipt it issues (ADR-0417). */
+  replaces?: boolean;
 }
 
 /** A voided invoice's receipt to cancel: `DELETE /rest/receipt` with the verbatim date. */
@@ -195,6 +207,8 @@ export interface RelayReceiptRequest {
   consumerNo: string | null;
   lines: readonly RelayReceiptLine[];
   payments: readonly RelayPayment[];
+  /** The ДДТД it replaces (ADR-0417); none for a first receipt. */
+  inactiveId?: string | null;
 }
 
 /** What the store adds to a relayed request: PosAPI's merchant and the store's own codes. */
@@ -223,7 +237,7 @@ export function buildRelayReceipt(
     posNo: facts.posNo,
     customerTin: request.customerTin,
     consumerNo: request.consumerNo,
-    inactiveId: null,
+    inactiveId: request.inactiveId ?? null,
     lines: request.lines.map((line) => ({
       ...line,
       classificationCode: line.classificationCode ?? facts.defaultClassificationCode ?? '',
@@ -246,4 +260,71 @@ export function checkRelayReceipt(request: RelayReceiptRequest): { total: Decima
     defaultClassificationCode: CHECK_FACTS.classificationCode,
   });
   return { total: built.totalAmount };
+}
+
+/** The amounts of a receipt line that a change of its money moves together. */
+interface ScalableLine {
+  total: string;
+  vat: string;
+  cityTax?: string;
+}
+
+/**
+ * The lines brought down to `target` (≤ their sum) in proportion to each line, money to 2 places,
+ * the last line taking what rounding leaves; each line's VAT in the same proportion (ADR-0284).
+ */
+export function scaleReceiptLines<T extends ScalableLine>(
+  lines: readonly T[],
+  target: DecimalInput,
+): T[] {
+  const wanted = new Decimal(target);
+  const full = lines.reduce((sum, line) => sum.plus(line.total), new Decimal(0));
+  if (lines.length === 0 || full.lte(0) || wanted.gte(full)) return [...lines];
+  let left = wanted;
+  return lines.map((line, index) => {
+    const was = new Decimal(line.total);
+    const total =
+      index === lines.length - 1 ? left : was.times(wanted).div(full).toDecimalPlaces(2);
+    left = left.minus(total);
+    const share = (amount: string) =>
+      was.gt(0) ? new Decimal(amount).times(total).div(was).toFixed(2) : '0.00';
+    return {
+      ...line,
+      total: total.toFixed(2),
+      vat: share(line.vat),
+      ...(line.cityTax ? { cityTax: share(line.cityTax) } : {}),
+    };
+  });
+}
+
+/**
+ * ADR-0284: what partner vouchers paid is taken off a till's receipt like bonus points (owner
+ * 2026-12-04: «Ваучер ч гэсэн мөн адил»). Off would keep it on the receipt as a payment.
+ */
+export const VOUCHERS_OFF_RECEIPT: boolean = true;
+
+/** What of a till's sale its receipt does not cover: bonus points, and vouchers when switched. */
+export function offReceipt(voucher: Decimal, points: Decimal): Decimal {
+  return VOUCHERS_OFF_RECEIPT ? points.plus(voucher) : points;
+}
+
+/**
+ * The payments of a receipt that replaces another for less money: the card and the transfer are
+ * kept up to the new total, the rest is cash (ADR-0065).
+ */
+export function replacementPayments(
+  paid: { card: DecimalInput; transfer: DecimalInput },
+  total: DecimalInput,
+): RelayPayment[] {
+  const card = Decimal.min(paid.card, total);
+  const transfer = Decimal.min(paid.transfer, new Decimal(total).minus(card));
+  const cash = new Decimal(total).minus(card).minus(transfer);
+  const parts: [EbarimtPaymentCode, Decimal][] = [
+    ['CASH', cash],
+    ['PAYMENT_CARD', card],
+    ['BANK_TRANSFER', transfer],
+  ];
+  return parts
+    .filter(([, amount]) => amount.gt(0))
+    .map(([code, amount]) => ({ code, amount: amount.toFixed(2) }));
 }

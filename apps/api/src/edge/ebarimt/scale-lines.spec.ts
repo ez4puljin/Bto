@@ -1,6 +1,7 @@
 import { Decimal } from '@tugeel/shared/money';
 import type { EdgeReceiptLine } from '../db/schema';
-import { issueReportMonth, offReceipt, scaleLines, VOUCHERS_OFF_RECEIPT } from './ebarimt.service';
+import { offReceipt, scaleReceiptLines, VOUCHERS_OFF_RECEIPT } from '@tugeel/shared/mn';
+import { issueReportMonth } from './ebarimt.service';
 
 const line = (name: string, total: string, vat: string): EdgeReceiptLine => ({
   name,
@@ -18,14 +19,14 @@ const line = (name: string, total: string, vat: string): EdgeReceiptLine => ({
 const sum = (lines: EdgeReceiptLine[], key: 'total' | 'vat') =>
   lines.reduce((acc, item) => acc.plus(item[key]), new Decimal(0));
 
-describe('scaleLines (ADR-0284)', () => {
+describe('scaleReceiptLines (ADR-0284)', () => {
   it('brings the lines down to what the customer pays, exactly, with their VAT in proportion', () => {
     const lines = [
       line('a', '1300.00', '118.18'),
       line('b', '2000.00', '181.82'),
       line('c', '999.00', '90.82'),
     ];
-    const scaled = scaleLines(lines, new Decimal('4000'));
+    const scaled = scaleReceiptLines(lines, new Decimal('4000'));
     expect(sum(scaled, 'total').toFixed(2)).toBe('4000.00');
     for (const [index, item] of scaled.entries()) {
       const was = lines[index];
@@ -41,7 +42,7 @@ describe('scaleLines (ADR-0284)', () => {
 
   it('leaves the lines as they are when nothing is taken off', () => {
     const lines = [line('a', '1300.00', '118.18')];
-    expect(scaleLines(lines, new Decimal('1300'))).toEqual(lines);
+    expect(scaleReceiptLines(lines, new Decimal('1300'))).toEqual(lines);
   });
 
   it('takes bonus points off the receipt; partner vouchers only when switched', () => {
@@ -52,7 +53,7 @@ describe('scaleLines (ADR-0284)', () => {
 
 it('keeps the city tax with the same scaled line', () => {
   const item = { ...line('city', '5600.00', '500.00'), cityTax: '100.00' };
-  expect(scaleLines([item], new Decimal(2800))[0]).toMatchObject({
+  expect(scaleReceiptLines([item], new Decimal(2800))[0]).toMatchObject({
     total: '2800.00',
     vat: '250.00',
     cityTax: '50.00',

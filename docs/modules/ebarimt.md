@@ -5,7 +5,7 @@
 | Status | Built 2026-11-11 (ADR-0185): the wholesale invoices' e-Barimt receipts, issued by the store PC's PosAPI through the store edge that pulls them. Off until `EBARIMT_WHOLESALE_RELAY` is on at the store edge **and** «e-Barimt гаргах» is ticked on a sales stage |
 | ADRs | ADR-0185 (the relay), ADR-0074 (keyed by the source document, the request by value), ADR-0017 (never a blind retry, the lottery and QR never stored), ADR-0340 (a wholesale receipt's lottery and QR kept sealed for every print), ADR-0065 (the store PosAPI and `buildPosapiReceipt`) |
 | Depends on | identity (audit, rights) (`MODULE_DEPS.ebarimt`); `@tugeel/shared/mn` for the rules and the wire shapes |
-| Imported by | finance (prepares and cancels receipts, shows a receipt on its invoice), pos (lends the store edge's sync channel to the relay) |
+| Imported by | finance (prepares and cancels receipts, shows a receipt on its invoice), pos (lends the store edge's sync channel to the relay; corrects a till's receipt after an office return, ADR-0417) |
 
 Not to be confused with `ebarimt-check` («Ebarimt», ADR-0168): that module compares purchases with the tax office's file and issues nothing.
 
@@ -13,7 +13,7 @@ Not to be confused with `ebarimt-check` («Ebarimt», ADR-0168): that module com
 
 | Table | Holds | Guards |
 |---|---|---|
-| `ebarimt_receipts` | a source document's receipt: the key `company_code`, `source_system`, `source_doc_type`, `source_doc_id` (text, no foreign key), `source_revision`; what the list shows (`doc_number`, `order_number`, `buyer_name`); the business request (`receipt_type` B2C / B2B, `customer_tin`, `consumer_no`, `lines` and `payments` jsonb as `RelayReceiptLine` / `RelayPayment`, `total`, `vat_total`, `city_tax_total`); the state (`status`, `error_code`, `message`, `attempt`, `claimed_at`, `claimed_node_id` + `claimed_node_code`, `next_attempt_at`); the facts PosAPI answered (`ddtd`, `posapi_date` verbatim, `issued_at`, `merchant_tin`, `merchant_name`); a person's decision (`resolved_by`, `resolved_at`); the cancellation (`cancel_status`, `cancel_reason`, `cancel_requested_at`, `cancel_attempt`, `cancel_claimed_at`, `cancel_node_id`, `cancel_next_attempt_at`, `cancel_message`, `cancelled_at`) | the source key unique; `status` and `cancel_status` lists; `total > 0`; CONFIRMED names its ДДТД and date; SENDING names its claim; the ДДТД is 20–40 digits; `REVOKE DELETE, TRUNCATE` from `app`. The lottery and QR data only sealed, in `print_secrets_sealed` (ADR-0340), emptied on cancel |
+| `ebarimt_receipts` | a source document's receipt: the key `company_code`, `source_system`, `source_doc_type`, `source_doc_id` (text, no foreign key), `source_revision`; what the list shows (`doc_number`, `order_number`, `buyer_name`); the business request (`receipt_type` B2C / B2B, `customer_tin`, `consumer_no`, `lines` and `payments` jsonb as `RelayReceiptLine` / `RelayPayment`, `total`, `vat_total`, `city_tax_total`); the state (`status`, `error_code`, `message`, `attempt`, `claimed_at`, `claimed_node_id` + `claimed_node_code`, `next_attempt_at`); the facts PosAPI answered (`ddtd`, `posapi_date` verbatim, `issued_at`, `merchant_tin`, `merchant_name`); `inactive_id`, the ДДТД this receipt replaces (ADR-0417); a person's decision (`resolved_by`, `resolved_at`); the cancellation (`cancel_status`, `cancel_reason`, `cancel_requested_at`, `cancel_attempt`, `cancel_claimed_at`, `cancel_node_id`, `cancel_next_attempt_at`, `cancel_message`, `cancelled_at`) | the source key unique; `status` and `cancel_status` lists; `total > 0`; CONFIRMED names its ДДТД and date; SENDING names its claim; the ДДТД is 20–40 digits; `REVOKE DELETE, TRUNCATE` from `app`. The lottery and QR data only sealed, in `print_secrets_sealed` (ADR-0340), emptied on cancel |
 
 The request never holds the merchant's TIN, `posNo`, district or branch number: the store edge adds them. `claimed_node_id` is a plain id (`pos_edge_nodes` belongs to pos, above this module).
 
@@ -45,7 +45,7 @@ The request never holds the merchant's TIN, `posNo`, district or branch number: 
 | `ReceiptSecretsCache` | the fallback when no sealing secret is set: the api process's memory for the lottery and QR data: `put`, `take` (once), `has`, `forget`; 30 minutes, 500 receipts |
 | `EbarimtReceiptDto`, `toReceiptDto`, `EbarimtRelayResultDto`, `EbarimtRelayResultResponseDto` | shapes other modules' routes answer or take |
 
-`PrepareRequest`: `source` (`companyCode`, `system`, `docType`, `docId`), `docNumber`, `orderNumber`, `buyerName`, `buyer` (`kind`, `tin`, `consumerNo`), `lines`, `payments`, `total`, `vatTotal`, `cityTaxTotal`. The module reads no business table.
+`PrepareRequest`: `source` (`companyCode`, `system`, `docType`, `docId`), `docNumber`, `orderNumber`, `buyerName`, `buyer` (`kind`, `tin`, `consumerNo`), `lines`, `payments`, `total`, `vatTotal`, `cityTaxTotal`, `inactiveId?`. The module reads no business table.
 
 ## 4. REST surface (`/api/v1`)
 
@@ -67,6 +67,7 @@ The request never holds the merchant's TIN, `posNo`, district or branch number: 
 - **The check at prepare.** `checkRelayReceipt` builds the request with placeholder merchant facts; a line without a classification code passes (the store's default fills it at the edge).
 - **The claim.** In one transaction: stale claims become INDETERMINATE (audited as `ebarimt:sweep`); a row this node already holds is handed again with the same attempt; else the oldest due PENDING row without a cancellation, then the oldest due cancellation of a CONFIRMED row; `FOR UPDATE SKIP LOCKED`.
 - **The result.** Under the row's lock. ISSUED applies to the attempt it answers unless the row is CONFIRMED or CANCELLED; every other outcome only while the row is SENDING, or INDETERMINATE with no decision yet. NOT_SENT waits 30 s doubling to 30 minutes. A document voided meanwhile: a not-issued outcome closes the row as CANCELLED.
+- **A replacement (ADR-0417).** A row with `inactive_id` is handed only to an edge that claims with `{ replaces: true }`: an older one would issue it without `inactiveId`, a second receipt. Once CONFIRMED, the row whose ДДТД it replaced is closed as CANCELLED with no `cancel_reason` (`cancel_message` names the new ДДТД).
 - **Secrets.** `result` splits `lottery` and `qrData` off the wire before anything is written and, after the commit, seals them onto the row while it is CONFIRMED with that ДДТД (ADR-0340), or `put`s them in the cache when no sealing secret is set. Nothing else in the module ever sees them in the clear.
 - **Lock order.** The invoice's own locks (customer, invoice) come first in finance; this module locks only its own row.
 
@@ -84,5 +85,5 @@ The request never holds the merchant's TIN, `posNo`, district or branch number: 
 
 ## 9. Open items
 
-- TODO-VERIFY with the accountant: the PosAPI payment code and tax point of a credit sale; whether the wholesale centre needs its own branch number at PosAPI; credit notes and partial returns through `inactiveId`.
+- TODO-VERIFY with the accountant: the PosAPI payment code and tax point of a credit sale; whether the wholesale centre needs its own branch number at PosAPI; a wholesale credit note through `inactiveId` (a till sale's return at the office does it, ADR-0417); whether PosAPI cancels a company's receipt by DELETE.
 - Not built: `ai` views, `ebarimt_config`, a submission log, `billIdSuffix`, the jobs of ADR-0017.

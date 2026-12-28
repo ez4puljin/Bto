@@ -59,6 +59,7 @@ import { PosApprovalCodesService } from './services/pos-approval-codes.service';
 import { PosCashiersService } from './services/pos-cashiers.service';
 import { PosConversionsService } from './services/pos-conversions.service';
 import { PosSaleDeletionsService } from './services/pos-sale-deletions.service';
+import { PosReturnReceiptsService } from './services/pos-return-receipts.service';
 import { PosOfficeReturnsService } from './services/pos-office-returns.service';
 import { PosOverstockService } from './services/pos-overstock.service';
 import { PosStockDecisionsService } from './services/pos-stock-decisions.service';
@@ -122,6 +123,7 @@ const SERVICES = [
   PosOverstockService,
   PosStockDecisionsService,
   PosHallOrdersService,
+  PosReturnReceiptsService,
   PosOfficeReturnsService,
   PosSaleDeletionsService,
 ];

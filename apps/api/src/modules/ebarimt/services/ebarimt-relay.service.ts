@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   DDTD_PATTERN,
   POSAPI_DATE_PATTERN,
+  type RelayClaimRequest,
   type RelayOperation,
   type RelayResultWire,
   type WholesaleErrorCode,
@@ -55,16 +56,25 @@ export class EbarimtRelayService {
     return this.seen;
   }
 
-  /** One operation for the edge, or null when nothing is due. */
-  async claim(node: RelayNode, actor: Actor): Promise<RelayOperation | null> {
+  /**
+   * One operation for the edge, or null when nothing is due. A receipt that replaces another
+   * (ADR-0417) waits until the edge says it `replaces`: one that would drop the replaced ДДТД would
+   * issue a second receipt for the same sale.
+   */
+  async claim(
+    node: RelayNode,
+    actor: Actor,
+    edge: RelayClaimRequest = {},
+  ): Promise<RelayOperation | null> {
     this.seen = { at: new Date(), nodeCode: node.code };
+    const issuable = edge.replaces ? undefined : isNull(t.inactiveId);
     return inTransaction(this.db, async (tx) => {
       await this.receipts.sweepInTx(tx);
       // What this edge already holds: its answer was lost, or it stopped before storing it.
       const [held] = await tx
         .select()
         .from(t)
-        .where(and(eq(t.status, 'SENDING'), eq(t.claimedNodeId, node.id)))
+        .where(and(eq(t.status, 'SENDING'), eq(t.claimedNodeId, node.id), issuable))
         .orderBy(asc(t.id))
         .limit(1)
         .for('update', { skipLocked: true });
@@ -85,6 +95,7 @@ export class EbarimtRelayService {
           and(
             eq(t.status, 'PENDING'),
             isNull(t.cancelStatus),
+            issuable,
             or(isNull(t.nextAttemptAt), lte(t.nextAttemptAt, sql`now()`)),
           ),
         )
@@ -239,6 +250,7 @@ export class EbarimtRelayService {
           updatedAt: sql`now()`,
         })
         .where(eq(t.id, row.id));
+      await this.receipts.replacedInTx(tx, actor, row);
       await this.audit.record(tx, actor, {
         action: 'RESULT',
         entity: 'ebarimt_receipts',
@@ -382,6 +394,7 @@ function issueOperation(row: ReceiptRow): RelayOperation {
     lines: row.lines,
     payments: row.payments,
     total: row.total.toFixed(2),
+    ...(row.inactiveId ? { inactiveId: row.inactiveId } : {}),
   };
 }
 

@@ -22,15 +22,31 @@ type Line = components['schemas']['EbarimtReceiptLine'];
  * keeps the answer only while it is open: the secrets are never stored in the browser.
  */
 export function EbarimtReceiptPrintPage() {
-  const { t } = useTranslation();
   const api = useApiClient();
   const id = Number.parseInt(useParams().id ?? '', 10);
+  return (
+    <EbarimtReceiptPrint
+      queryKey={['finance', 'ebarimt-receipts', 'print', id]}
+      enabled={id > 0}
+      ask={async () =>
+        unwrap(await api.POST('/api/v1/ebarimt/receipts/{id}/print', { params: { path: { id } } }))
+      }
+    />
+  );
+}
+
+/** The printed receipt of whichever route answers it: the e-Barimt list's or an office return's. */
+export function EbarimtReceiptPrint(props: {
+  queryKey: readonly unknown[];
+  enabled: boolean;
+  ask: () => Promise<Printable>;
+}) {
+  const { t } = useTranslation();
   const printable = useQuery({
     // Asked once per page: the first answer carries the secrets, a second would be a copy.
-    queryKey: ['finance', 'ebarimt-receipts', 'print', id],
-    queryFn: async () =>
-      unwrap(await api.POST('/api/v1/ebarimt/receipts/{id}/print', { params: { path: { id } } })),
-    enabled: id > 0,
+    queryKey: props.queryKey,
+    queryFn: props.ask,
+    enabled: props.enabled,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
     retry: false,

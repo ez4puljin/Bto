@@ -65,6 +65,11 @@ export const ebarimtReceipts = pgTable(
     /** PosAPI's `date`, verbatim (architecture M12). */
     posapiDate: text('posapi_date'),
     issuedAt: at('issued_at'),
+    /**
+     * ADR-0417: the ДДТД this receipt replaces (`inactiveId` of its request): a till's sale partly
+     * returned at the office. Handed only to an edge that says it replaces.
+     */
+    inactiveId: text('inactive_id'),
     /** The merchant PosAPI issued it for, as the edge reported (for the printed receipt). */
     merchantTin: text('merchant_tin'),
     merchantName: text('merchant_name'),
@@ -121,6 +126,10 @@ export const ebarimtReceipts = pgTable(
     ),
     check('ebarimt_receipts_sending', sql`${t.status} <> 'SENDING' OR ${t.claimedAt} IS NOT NULL`),
     check('ebarimt_receipts_ddtd', sql`${t.ddtd} IS NULL OR ${t.ddtd} ~ '^[0-9]{20,40}$'`),
+    check(
+      'ebarimt_receipts_inactive_id',
+      sql`${t.inactiveId} IS NULL OR ${t.inactiveId} ~ '^[0-9]{20,40}$'`,
+    ),
     // PosAPI's date is kept as it came; only its length is bounded.
     check(
       'ebarimt_receipts_posapi_date',

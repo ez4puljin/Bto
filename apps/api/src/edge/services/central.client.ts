@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { RelayClaimResponse, RelayResultResponse, RelayResultWire } from '@tugeel/shared/mn';
+import type {
+  RelayClaimRequest,
+  RelayClaimResponse,
+  RelayResultResponse,
+  RelayResultWire,
+} from '@tugeel/shared/mn';
 import type {
   ApprovalCodeConsumedWire,
   ApprovalCodeIssuedWire,
@@ -119,9 +124,13 @@ export class CentralClient {
     return this.call<CashierPinChangedWire>('POST', '/cashier-pin', request, timeoutMs);
   }
 
-  /** ADR-0185: one wholesale receipt operation for the store PosAPI, or none. */
+  /**
+   * ADR-0185: one receipt operation for the store PosAPI, or none. This edge replaces receipts
+   * (ADR-0417), so the centre may hand it a correction.
+   */
   ebarimtClaim(): Promise<RelayClaimResponse> {
-    return this.call<RelayClaimResponse>('POST', '/ebarimt/claim', {});
+    const asks: RelayClaimRequest = { replaces: true };
+    return this.call<RelayClaimResponse>('POST', '/ebarimt/claim', asks);
   }
 
   /**
