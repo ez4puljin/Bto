@@ -547,8 +547,11 @@ export class StockPostingService implements OnModuleInit {
               own,
               qty,
               // A transfer's leg out of TRANSIT takes its own line's layers first (ADR-0035 #4), a
-              // receipt line replaced by an edit its own (ADR-0336).
-              movement.docType === 'TR' || movement.movementType === 'RECEIPT_REVERSAL'
+              // receipt line replaced by an edit its own (ADR-0336), awaited goods that arrive
+              // theirs (ADR-0421).
+              movement.docType === 'TR' ||
+                movement.movementType === 'RECEIPT_REVERSAL' ||
+                (movement.docType === 'GR' && movement.movementType === 'TRANSFER_OUT')
                 ? { docType: movement.docType, docLineId: movement.docLineId }
                 : undefined,
             );

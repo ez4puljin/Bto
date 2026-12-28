@@ -1744,6 +1744,13 @@
       "when": 1798450000000,
       "tag": "0263_receipt_redated",
       "breakpoints": true
+    },
+    {
+      "idx": 259,
+      "version": "7",
+      "when": 1798453000000,
+      "tag": "0265_receipt_arrivals",
+      "breakpoints": true
     }
   ]
 }

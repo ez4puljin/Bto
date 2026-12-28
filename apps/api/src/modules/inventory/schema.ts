@@ -352,6 +352,11 @@ export const goodsReceipts = pgTable(
     origin: text('origin', { enum: RECEIPT_ORIGINS }).notNull().default('MANUAL'),
     /** The purchase order's number of an ORDER receipt (procurement owns the link). */
     originRef: text('origin_ref'),
+    /**
+     * The day the goods are expected when they come later than the receipt (ADR-0421); NULL: they
+     * are here. Its posting puts the lines in TRANSIT until their arrival is confirmed.
+     */
+    expectedOn: date('expected_on', { mode: 'string' }),
     ...postingColumns(),
   },
   (t) => [
@@ -406,7 +411,10 @@ export const goodsReceiptLines = pgTable(
       .notNull()
       .references(() => goodsReceipts.id),
     ...lineQtyColumns(),
-    /** The line's wholesale warehouse: its product's home when the line was entered (ADR-0099 #1). */
+    /**
+     * Where the line's goods lie: its product's home or the place chosen on it (ADR-0099 #1,
+     * ADR-0412); TRANSIT while they are awaited (ADR-0421, `arrivalWarehouseId`).
+     */
     warehouseId: ref('warehouse_id')
       .notNull()
       .references(() => warehouses.id),
@@ -436,11 +444,26 @@ export const goodsReceiptLines = pgTable(
     /** Set when an edit of the posted receipt replaced this line (ADR-0336): kept as history only. */
     supersededAt: timestamp('superseded_at', { withTimezone: true }),
     supersededBy: userRef('superseded_by'),
+    /** The day the goods are awaited on, or were until they arrived (ADR-0421); NULL: never awaited. */
+    expectedOn: date('expected_on', { mode: 'string' }),
+    /** Where awaited goods go when they arrive; set exactly while the line lies in TRANSIT. */
+    arrivalWarehouseId: ref('arrival_warehouse_id').references(() => warehouses.id),
+    /** When awaited goods were confirmed here, and by whom. */
+    arrivedAt: timestamp('arrived_at', { withTimezone: true }),
+    arrivedBy: userRef('arrived_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('goods_receipt_lines_receipt_idx').on(t.receiptId, t.id),
+    index('goods_receipt_lines_awaited_idx')
+      .on(t.expectedOn, t.receiptId)
+      .where(sql`${t.arrivalWarehouseId} IS NOT NULL AND ${t.supersededAt} IS NULL`),
+    check(
+      'goods_receipt_lines_awaited',
+      sql`(${t.arrivalWarehouseId} IS NULL OR (${t.expectedOn} IS NOT NULL AND ${t.arrivedAt} IS NULL))
+        AND (${t.arrivedAt} IS NULL OR ${t.expectedOn} IS NOT NULL)`,
+    ),
     check(
       'goods_receipt_lines_note',
       sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 500`,
