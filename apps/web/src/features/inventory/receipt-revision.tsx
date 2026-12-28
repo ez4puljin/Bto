@@ -25,6 +25,7 @@ import { randomUuid } from '@/lib/uuid';
 import { type ReceiptDetail, type ReceiptRevise, useInventoryMutations } from './api';
 import { isQty, useWarehouseOptions } from './helpers';
 import { BoxCount } from './receipt-boxes';
+import { ReceiptDateHint } from './receipt-date-hint';
 import { ProductSearch, WarehouseSelect } from './shared';
 
 const RECEIPT_WAREHOUSES = ['WHOLESALE', 'STORE'] as const;
@@ -238,6 +239,9 @@ export function ReceiptRevisionEditor({
                   disabled={priced}
                   onChange={(value) => setDocDate(value)}
                 />
+                {priced ? null : (
+                  <ReceiptDateHint date={docDate} receivedOn={detail.effectiveDate} />
+                )}
               </FormField>
               <FormField label={t('inventory.receipt.form.note')} htmlFor="receipt-revision-note">
                 <Input
