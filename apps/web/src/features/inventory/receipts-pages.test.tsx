@@ -2024,6 +2024,45 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     });
   }, 15_000);
 
+  it('shows the sale price in Bto and its difference under the unit price', async () => {
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...editorRoutes,
+      'GET /api/v1/product-prices/current': () =>
+        json([
+          {
+            productId: BOX_LINE.productId,
+            warehousePrice: '1500',
+            profileId: 1,
+            profileName: 'Үндсэн',
+            wholeUomId: null,
+          },
+        ] satisfies Schemas['CurrentTerms'][]),
+      'GET /api/v1/receipts/5': () =>
+        json({
+          ...COSTED_POSTED,
+          lines: [
+            // 24 pieces to the box at 1,500: the box sells for 36,000.
+            { ...BOX_LINE, enteredQty: '2', qtyBase: '48', docUnitPrice: null, docAmount: '60000' },
+            // No sale price is set for it: nothing under its price.
+            RICE_LINE,
+          ],
+        }),
+    });
+    renderApp('/inventory/receipts/5', fetchMock);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: POSTED.number ?? '' });
+    await unfold(user, form.linesTitle);
+    const sale = await screen.findByText(form.systemPrice.replace('{{price}}', '36,000'));
+    expect(within(sale.closest('td') as HTMLElement).getByText('+20.0%')).toBeInTheDocument();
+    expect(screen.getAllByTitle(form.systemPriceTitle)).toHaveLength(1);
+    // A price typed above the sale price turns the difference around at once.
+    const field = screen.getByRole('textbox', {
+      name: new RegExp(`^${form.unitPrice}: .*${BOX_LINE.productName}`),
+    });
+    await user.type(field, '72000');
+    expect(within(sale.closest('td') as HTMLElement).getByText('-50.0%')).toBeInTheDocument();
+  });
+
   it('never shows costs to the warehouse', async () => {
     const fetchMock = signedIn(WAREHOUSE_ME, {
       ...editorRoutes,
