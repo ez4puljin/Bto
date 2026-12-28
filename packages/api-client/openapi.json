@@ -97287,7 +97287,7 @@
           },
           "lines": {
             "minItems": 1,
-            "maxItems": 300,
+            "maxItems": 3000,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuoteLineRequest"
@@ -133946,7 +133946,7 @@
         "properties": {
           "lines": {
             "minItems": 1,
-            "maxItems": 300,
+            "maxItems": 3000,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuoteLineRequest"
@@ -134136,7 +134136,7 @@
           },
           "lines": {
             "minItems": 1,
-            "maxItems": 300,
+            "maxItems": 3000,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CustomerAppOrderLineRequest"

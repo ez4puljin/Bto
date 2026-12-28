@@ -207,7 +207,7 @@ export const PARTY_EDIT_STATUSES: readonly OrderStatus[] = [
 ];
 
 /** Lines one «Засвар» save may touch, added ones included. */
-export const LINE_EDIT_LIMIT = 300;
+export const LINE_EDIT_LIMIT = 3_000;
 
 export function isEditable(status: OrderStatus): boolean {
   return EDITABLE_STATUSES.includes(status);
@@ -389,7 +389,7 @@ export function renderOrderNumber(
 }
 
 /** «Хөдөлгөөний засвар» (ADR-0314): the note that says why a transfer is corrected. */
-export const TRANSFER_CORRECTION_LIMITS = { maxNote: 300, maxLines: 500 } as const;
+export const TRANSFER_CORRECTION_LIMITS = { maxNote: 300, maxLines: 3_000 } as const;
 
 /**
  * «Хөдөлгөөн тулгах» (ADR-0375): a transfer order's part from one warehouse, checked by the hall.
@@ -403,10 +403,14 @@ export const TRANSFER_CHECK_STATES = ['NOT_CHECKED', ...TRANSFER_CHECK_STATUSES]
 export type TransferCheckState = (typeof TRANSFER_CHECK_STATES)[number];
 /** Transfer orders delivered on this Ulaanbaatar day or later are checked (the feature's start). */
 export const TRANSFER_CHECKS_FROM = '2026-12-17';
-export const TRANSFER_CHECK_LIMITS = { maxReason: 300, maxLines: 500 } as const;
+export const TRANSFER_CHECK_LIMITS = { maxReason: 300, maxLines: 3_000 } as const;
 
 export const ORDER_LIMITS = {
-  maxLines: 300,
+  /**
+   * No person meets this (owner 2026-12-28 «лимитгүй болго»; it was 300): it is what one stock
+   * transfer holds (`MAX_TRANSFER_LINES`) and what a phone can keep in one stored value.
+   */
+  maxLines: 3_000,
   maxNote: 500,
   maxContactName: 120,
   maxCancelReason: 500,

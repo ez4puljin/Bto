@@ -64,11 +64,45 @@ describe('the cart (ADR-0061 #8)', () => {
   });
 
   it('holds at most the lines an order takes', () => {
-    let cart: Cart = EMPTY_CART;
-    for (let id = 1; id <= MAX_LINES + 5; id += 1) {
+    let cart: Cart = {
+      ...EMPTY_CART,
+      lines: Array.from({ length: MAX_LINES - 2 }, (_, index) => ({
+        ...unit(index + 1),
+        qty: '1',
+      })),
+    };
+    for (let id = MAX_LINES - 1; id <= MAX_LINES + 5; id += 1) {
       cart = cartReducer(cart, { type: 'add', line: unit(id), qty: 1 });
     }
     expect(cart.lines).toHaveLength(MAX_LINES);
+  });
+
+  it('goes on past 300 lines with the cart an app of the 300 line limit left (owner 2026-12-28)', () => {
+    // What staff app 0.32.0 kept on the phone, as it reads back after the update.
+    const kept = JSON.stringify({
+      lines: Array.from({ length: 300 }, (_, index) => ({
+        ...unit(index + 1),
+        qty: String(index + 1),
+      })),
+      customer: { id: 9, code: '1009', name: 'Дэлгүүр' },
+      fulfilment: 'DELIVERY',
+      addressId: 31,
+      deliveryDate: '2026-12-28',
+      paymentMethod: 'CASH',
+      note: 'n',
+      urgent: false,
+      promisedAt: null,
+    } satisfies Cart);
+    let cart = cartFrom(JSON.parse(kept));
+    expect(JSON.stringify(cart)).toBe(kept);
+    for (let id = 301; id <= 450; id += 1) {
+      cart = cartReducer(cart, { type: 'setLine', line: unit(id), qty: 2 });
+    }
+    const { lines } = orderRequestOf(cart, 5);
+    expect(lines).toHaveLength(450);
+    expect(lines[0]).toEqual({ productUnitId: 1, qty: '1' });
+    expect(lines[299]).toEqual({ productUnitId: 300, qty: '300' });
+    expect(lines[449]).toEqual({ productUnitId: 450, qty: '2' });
   });
 
   it('delivers to the customer’s default address, or lets them pick up without one', () => {

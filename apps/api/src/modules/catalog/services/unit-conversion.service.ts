@@ -44,8 +44,23 @@ export class UnitConversionService {
     enteredQty: Decimal,
     executor: Db | Tx = this.db,
   ): Promise<ConvertedQty> {
-    const [unit] = await executor
+    const [converted] = await this.toBaseMany([{ unitId, qty: enteredQty }], executor);
+    if (!converted) throw notFound('product unit', unitId);
+    return converted;
+  }
+
+  /**
+   * `toBase` of a whole document in one read, in the lines' order (an order may hold thousands);
+   * the first line that is refused names the refusal.
+   */
+  async toBaseMany(
+    lines: readonly { unitId: number; qty: Decimal }[],
+    executor: Db | Tx = this.db,
+  ): Promise<ConvertedQty[]> {
+    if (lines.length === 0) return [];
+    const rows = await executor
       .select({
+        id: productUnits.id,
         productId: productUnits.productId,
         factorToBase: productUnits.factorToBase,
         supersededAt: productUnits.supersededAt,
@@ -53,26 +68,30 @@ export class UnitConversionService {
           WHERE b.product_id = product_units.product_id AND b.is_base)`,
       })
       .from(productUnits)
-      .where(eq(productUnits.id, unitId));
-    if (!unit) throw notFound('product unit', unitId);
-    if (unit.supersededAt) {
-      throw new AppError('UNIT_SUPERSEDED', `unit ${unitId} is no longer current`, { id: unitId });
-    }
-    if (!isValidEnteredQty(enteredQty, unit.factorToBase, unit.baseFractional)) {
-      throw new AppError(
-        'UNIT_FACTOR_INEXACT',
-        `${enteredQty.toString()} of unit ${unitId} is not exact`,
-        {
+      .where(idIn(productUnits.id, [...new Set(lines.map((line) => line.unitId))]));
+    const units = new Map(rows.map((row) => [row.id, row]));
+    return lines.map(({ unitId, qty }) => {
+      const unit = units.get(unitId);
+      if (!unit) throw notFound('product unit', unitId);
+      if (unit.supersededAt) {
+        throw new AppError('UNIT_SUPERSEDED', `unit ${unitId} is no longer current`, {
           id: unitId,
-        },
-      );
-    }
-    return {
-      productId: unit.productId,
-      unitId,
-      factorSnapshot: unit.factorToBase,
-      qtyBase: toBase(enteredQty, unit.factorToBase),
-    };
+        });
+      }
+      if (!isValidEnteredQty(qty, unit.factorToBase, unit.baseFractional)) {
+        throw new AppError(
+          'UNIT_FACTOR_INEXACT',
+          `${qty.toString()} of unit ${unitId} is not exact`,
+          { id: unitId },
+        );
+      }
+      return {
+        productId: unit.productId,
+        unitId,
+        factorSnapshot: unit.factorToBase,
+        qtyBase: toBase(qty, unit.factorToBase),
+      };
+    });
   }
 
   /** Names and factors of units by id, superseded ones included (lines keep their unit). */
