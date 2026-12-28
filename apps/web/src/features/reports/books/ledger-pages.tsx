@@ -487,6 +487,7 @@ function LedgerPrompt(props: {
       filters={
         props.kind === 'PARTY' ? (
           <>
+            {supplierField}
             <MultiPick
               label={t('reports.ledger.prompt.accountGroups')}
               options={groupOptions}
@@ -503,7 +504,6 @@ function LedgerPrompt(props: {
               />
             ) : null}
             {customerField}
-            {supplierField}
             {descriptionField}
             {counterField}
           </>
