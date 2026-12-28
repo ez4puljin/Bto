@@ -307,6 +307,12 @@ async function openDiscounts(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: new RegExp(discountsText.open) }));
   return within(await screen.findByRole('region', { name: discountsText.title }));
 }
+/** A posted receipt's sections open folded (owner 2026-12-28): «Дэлгэрэнгүй» shows the rest. */
+async function unfold(user: ReturnType<typeof userEvent.setup>, title: string) {
+  await user.click(
+    await screen.findByRole('button', { name: mn.common.detailsOf.replace('{{name}}', title) }),
+  );
+}
 /** The query of each product lookup the page made, in order. */
 const lookups = (fetchMock: ReturnType<typeof signedIn>) =>
   calls(fetchMock, 'GET', '/api/v1/products/lookup').map(
@@ -1308,7 +1314,15 @@ describe('the delivery note header', () => {
           }),
       }),
     );
+    const user = userEvent.setup();
     const header = within(await screen.findByRole('region', { name: form.header }));
+    // Folded: whose goods, the day and the number; the rest on «Дэлгэрэнгүй».
+    expect(header.getByText(SUPPLIER.name)).toBeInTheDocument();
+    expect(header.getByText('GR-2026-000005')).toBeInTheDocument();
+    expect(header.queryByText('П-123')).toBeNull();
+    const lines = within(screen.getByRole('region', { name: form.linesTitle }));
+    expect(lines.queryByRole('table')).toBeNull();
+    await unfold(user, form.header);
     expect(header.getByText('П-123')).toBeInTheDocument();
     expect(header.getByText('GR-2026-000005')).toBeInTheDocument();
     expect(header.getByText('Касс')).toBeInTheDocument();
@@ -1590,8 +1604,57 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
     const chosen = within(
       await card.findByRole('row', { name: new RegExp(discountsText.kinds.LINES) }),
     );
-    expect(chosen.getByText(`${COLA_UNIT}, ${RICE_UNIT}`)).toBeInTheDocument();
+    // The first product and how many more; all of them on a press.
+    expect(chosen.queryByText(RICE_UNIT)).toBeNull();
+    await user.click(chosen.getByRole('button', { name: startingWith(COLA_UNIT) }));
+    expect(chosen.getByText(RICE_UNIT)).toBeInTheDocument();
     expect(chosen.getByText('-1,000₮')).toBeInTheDocument();
+  }, 20_000);
+
+  it('marks the lines that already have a discount when another is added', async () => {
+    const line = (id: number, pct: string | null, amount: string | null, lineIds: number[]) =>
+      ({ id, kind: 'LINES', pct, amount, lineIds, onGross: false, total: '100' }) as const;
+    let receipt: Detail = { ...PRICED_DRAFT, discounts: [NOTE_5, line(2, '4', null, [1])] };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...editorRoutes,
+      'GET /api/v1/receipts/5': () => json(receipt),
+    });
+    const box = (card: ReturnType<typeof within>, name: string) =>
+      card.getByRole('checkbox', { name: startingWith(name) });
+    const user = userEvent.setup();
+    const addLines = async () => {
+      renderApp('/inventory/receipts/5', fetchMock);
+      const card = await openDiscounts(user);
+      await user.click(card.getByRole('button', { name: discountsText.add }));
+      await user.click(await screen.findByRole('menuitem', { name: discountsText.kinds.LINES }));
+      return card;
+    };
+
+    // The note's own discount marks no line; a chosen product's shows its figure.
+    let card = await addLines();
+    expect(box(card, COLA_UNIT)).toHaveAccessibleName(
+      expect.stringContaining(`${discountsText.discounted} · 4%`),
+    );
+    expect(box(card, RICE_UNIT)).not.toHaveAccessibleName(
+      expect.stringContaining(discountsText.discounted),
+    );
+    // It can still be chosen again: a supplier may give two discounts on one product.
+    await user.click(box(card, COLA_UNIT));
+    expect(box(card, COLA_UNIT)).toBeChecked();
+    cleanup();
+
+    // An amount spread over several lines is not one line's figure.
+    receipt = {
+      ...receipt,
+      discounts: [line(2, '4', null, [1]), line(3, null, '700', [1]), line(4, null, '900', [1, 2])],
+    };
+    card = await addLines();
+    expect(box(card, COLA_UNIT)).toHaveAccessibleName(
+      expect.stringContaining(`${discountsText.discounted} · 4% + 700₮`),
+    );
+    expect(box(card, RICE_UNIT)).toHaveAccessibleName(
+      expect.stringMatching(new RegExp(`${discountsText.discounted}$`)),
+    );
   }, 20_000);
 
   it('removes a discount and saves the rest; one above its lines is named', async () => {
@@ -1732,6 +1795,10 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     });
     const { router } = renderApp('/inventory/receipts/5', fetchMock);
     const user = userEvent.setup();
+    // Folded, the section still says that prices are missing.
+    const missing = (count: string) => form.missingPrices.replace('{{count}}', count);
+    expect(await screen.findByText(missing('2'))).toBeInTheDocument();
+    await unfold(user, form.linesTitle);
     const price = await screen.findByRole('textbox', { name: `${form.unitPrice}: ${COLA_UNIT}` });
     const next = screen.getByRole('button', { name: mn.inventory.costing.saveAndNext });
     expect(next).toBeDisabled();
@@ -1745,6 +1812,14 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     await user.click(
       screen.getByRole('switch', { name: `${mn.inventory.costing.freeGoods}: ${RICE_UNIT}` }),
     );
+    expect(screen.queryByText(missing('1'))).toBeNull();
+    // What was typed stays while the section is folded.
+    await user.click(
+      screen.getByRole('button', {
+        name: mn.common.hideDetailsOf.replace('{{name}}', form.linesTitle),
+      }),
+    );
+    expect(price).not.toBeInTheDocument();
     await user.click(next);
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/inventory/receipts/4'));
@@ -1785,6 +1860,11 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     renderApp('/inventory/receipts/5', fetchMock);
     const user = userEvent.setup();
     const card = within(await screen.findByRole('region', { name: discountsText.title }));
+    // Folded: how many discounts and what they take off.
+    expect(card.getByText('-2,400₮')).toBeInTheDocument();
+    expect(card.queryByRole('table')).toBeNull();
+    await unfold(user, discountsText.title);
+    await unfold(user, form.linesTitle);
     // The free rice is listed with the discounts, not among the lines bought.
     const free = within(card.getByRole('region', { name: discountsText.freeList }));
     expect(free.getByRole('cell', { name: 'Будаа' })).toBeInTheDocument();
@@ -1833,6 +1913,7 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     });
     renderApp('/inventory/receipts/5', fetchMock);
     const user = userEvent.setup();
+    await unfold(user, form.linesTitle);
     const amount = await screen.findByRole('textbox', { name: `${form.amount}: ${COLA_UNIT}` });
     await user.type(amount, '48000');
     await user.click(
@@ -1912,8 +1993,11 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     renderApp('/inventory/receipts/5', fetchMock);
     const user = userEvent.setup();
     // 26,400 against 24,000 before: +10%, one line changed; the rice that did not arrive is left out.
+    // The changed price is said before the lines are unfolded.
+    expect(await screen.findByText(check.differing.replace('{{count}}', '1'))).toBeInTheDocument();
+    expect(screen.queryByText('+10.0%')).toBeNull();
+    await unfold(user, form.linesTitle);
     expect(await screen.findByText('+10.0%')).toBeInTheDocument();
-    expect(screen.getByText(check.differing.replace('{{count}}', '1'))).toBeInTheDocument();
     expect(screen.getByText(check.notArrived.replace('{{count}}', '1'))).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: `${form.unitPrice}: ${RICE_UNIT}` })).toBeNull();
     // No note total is typed or compared (ADR-0347): the payable is the lines' 52,800.

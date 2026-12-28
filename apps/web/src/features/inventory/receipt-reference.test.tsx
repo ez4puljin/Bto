@@ -131,6 +131,8 @@ describe('free receipt printed reference', () => {
       }),
     );
     const name = `${line.productName} (${line.unitName})`;
+    const unfold = mn.common.detailsOf.replace('{{name}}', mn.inventory.receipt.discounts.title);
+    await user.click(await screen.findByRole('button', { name: unfold }));
     const field = await screen.findByLabelText(`${mn.pricing.settings.printedUnitPrice}: ${name}`);
     await user.type(field, '24000');
     await user.click(screen.getByRole('button', { name: mn.inventory.receipt.check.confirm }));
@@ -156,7 +158,7 @@ describe('free receipt printed reference', () => {
     };
     render(
       <I18nextProvider i18n={i18n}>
-        <ReceiptDiscountsCard lines={[line]} discounts={[]} editable={false} />
+        <ReceiptDiscountsCard plain lines={[line]} discounts={[]} editable={false} />
       </I18nextProvider>,
     );
     expect(screen.getByText('100')).toBeInTheDocument();
