@@ -80,6 +80,7 @@ import { RevisionHistory } from './issue-revision';
 import { BoxCount } from './receipt-boxes';
 import { ReceiptRevisionButton, ReceiptRevisionEditor } from './receipt-revision';
 import { BELOW_LAPTOP, BELOW_TILL_PC, type CostEntry, modalOpen, parseMoney } from './helpers';
+import { ReceiptDateHint } from './receipt-date-hint';
 import { PriceCells, ReceiptTotals } from './receipt-costing';
 import { ReceiptDiscountsCard } from './receipt-discounts';
 import { type DraftShape, type PanelLine, ReceiptLinePanel } from './receipt-line-panel';
@@ -192,7 +193,15 @@ function ReadOnlyHeader({
   const { t } = useTranslation();
   const none = t('common.none');
   const items: [string, ReactNode][] = [
-    [t('inventory.receipt.form.date'), detail.supplierDocDate ?? none],
+    [
+      t('inventory.receipt.form.date'),
+      <span key="date" className="flex flex-col gap-0.5">
+        {detail.supplierDocDate ?? none}
+        {detail.costingStatus === 'PENDING' ? (
+          <ReceiptDateHint date={detail.supplierDocDate} receivedOn={detail.effectiveDate} />
+        ) : null}
+      </span>,
+    ],
     [t('inventory.receipts.supplier'), `${detail.supplierName} · ${detail.supplierCode}`],
     [t('inventory.receipt.supplierDocNo'), detail.number ?? none],
     // A number from a sheet or from before ADR-0153.
@@ -1381,6 +1390,7 @@ function DraftEditor(props: {
                 }
               }}
             />
+            <ReceiptDateHint date={docDate} />
           </FormField>
           <FormField label={t('inventory.receipt.supplierDocNo')} htmlFor="receipt-number">
             <Input

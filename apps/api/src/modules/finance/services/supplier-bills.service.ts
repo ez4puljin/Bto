@@ -352,7 +352,7 @@ export class SupplierBillsService implements PurchaseBooks {
       documentType: string;
       date: string;
       /**
-       * The receipt's own day: the entry goes there when the chart has no account yet for one of
+       * The receipt's own day: the entry goes there when the chart has no active account for one of
        * its keys on the delivery note's date (owner 2026-12-18, a note dated before the books).
        */
       bookDate?: string;
@@ -372,15 +372,21 @@ export class SupplierBillsService implements PurchaseBooks {
     let accountingDate = await postingDate(doc.date);
     // A delivery note dated before the chart's accounts (a typo, an old note): the receipt's day.
     if (doc.bookDate !== undefined && doc.bookDate !== accountingDate) {
-      const rules = await this.chart.rules(
-        this.books.source(),
-        { company, on: accountingDate },
-        this.books.executor(tx),
+      const source = this.books.source();
+      const executor = this.books.executor(tx);
+      const rules = await this.chart.rules(source, { company, on: accountingDate }, executor);
+      const accountIds = lines.map(
+        (line) => rules.get(line.key ?? POSTING_KEY_OF_ROLE[line.role].code)?.accountId ?? null,
       );
-      const unmapped = lines.some((line) => {
-        const key = line.key ?? POSTING_KEY_OF_ROLE[line.role].code;
-        return (rules.get(key)?.accountId ?? null) === null;
-      });
+      const accounts = await this.chart.accountsByIds(
+        source,
+        { company, ids: accountIds.filter((id) => id !== null) },
+        executor,
+      );
+      // An account retired since takes no entry either: live's stock account before 2026-11-05.
+      const unmapped = accountIds.some(
+        (id) => id === null || accounts.get(id)?.status !== 'ACTIVE',
+      );
       if (unmapped) accountingDate = await postingDate(doc.bookDate);
     }
     const body: PostBody = {

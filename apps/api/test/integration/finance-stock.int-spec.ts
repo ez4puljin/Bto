@@ -671,6 +671,37 @@ describe('finance stock and cost', () => {
       )
     ).rows;
     expect(bill).toEqual({ document_date: '1999-12-20', accounting_date: today });
+    // The same when the account of that day was retired since (live 2026-12-28: a note of
+    // 2021-12-27, the stock account until 2026-11-05 no longer active).
+    const migrator = await connectAs('migrator');
+    await migrator.query(
+      `WITH retired AS (
+         INSERT INTO fin.accounts (company_id, code, name, kind, normal_side, status)
+         SELECT company_id, '140199', 'Хуучин бараа материал', kind, normal_side, 'INACTIVE'
+           FROM fin.accounts WHERE code = '140101'
+         RETURNING id, company_id)
+       INSERT INTO fin.posting_rules (company_id, posting_key, account_id, effective_from)
+       SELECT company_id, 'INVENTORY', id, DATE '2001-01-01' FROM retired
+       UNION ALL
+       SELECT company_id, 'INVENTORY', id, DATE '2002-01-01' FROM fin.accounts WHERE code = '140101'`,
+    );
+    await migrator.end();
+    const retired = await receive('3', '3000');
+    const retiredLine = (await app.get(ReceiptsService).get(retired)).lines[0];
+    await revise(retired, {
+      supplierDocDate: '2001-12-27',
+      lines: [{ lineId: retiredLine?.id, productUnitId: pcs, enteredQty: '3' }],
+    });
+    await costReceiptAsTyped(app, admin, retired);
+    expect(await owed(retired)).toBe('3000.00');
+    const [late] = (
+      await sql.query<{ document_date: string; accounting_date: string }>(
+        `SELECT document_date::text, accounting_date::text FROM fin.documents
+          WHERE source_doc_type = 'GOODS_RECEIPT' AND source_doc_id = $1`,
+        [String(retired)],
+      )
+    ).rows;
+    expect(late).toEqual({ document_date: '2001-12-27', accounting_date: today });
     // Prices are cost data: a keeper without the cost right cannot send one.
     const keeper = (await login(app, await seedUser(app, { roles: ['WAREHOUSE'] }))).accessToken;
     await revise(
