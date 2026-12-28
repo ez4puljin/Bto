@@ -84353,6 +84353,11 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who made the receipt"
           }
         },
         "required": [
@@ -84906,6 +84911,11 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who made the receipt"
           },
           "updatedAt": {
             "type": "string",

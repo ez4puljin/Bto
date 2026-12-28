@@ -3630,7 +3630,8 @@
       "payment": "Төлбөр",
       "amount": "Дүн",
       "weightKg": "Нийт жин (кг)",
-      "unweighted": "{{count}} жингүй"
+      "unweighted": "{{count}} жингүй",
+      "createdBy": "Үүсгэсэн"
     },
     "costingStatus": {
       "PENDING": "Үнэ шалгаж байна",
@@ -3695,6 +3696,7 @@
         "hint": "Падааны үнийг өмнөх орлогын үнэтэй харьцуулж шалгаад батална. Батлахад нийлүүлэгчийн өглөг үүснэ.",
         "previous": "Өмнөх үнэ",
         "previousOf": "{{date}} · {{supplier}}",
+        "noHistory": "Орлогын түүх байхгүй",
         "diff": "Зөрүү",
         "differing": "Үнэ өөрчлөгдсөн {{count}} мөр",
         "noteAmount": "Падааны дүн",

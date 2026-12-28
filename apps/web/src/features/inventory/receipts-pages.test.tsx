@@ -356,6 +356,7 @@ describe('the receipts list (ADR-0099)', () => {
             paymentMethod: 'CASH',
             supplierDocNo: 'П-1',
             note: 'Цагаан будаа',
+            createdByName: 'Нярав Дорж',
           }),
         ]),
     });
@@ -370,6 +371,11 @@ describe('the receipts list (ADR-0099)', () => {
     );
     // «Гүйлгээний утга» stands where «Падаан» stood (owner 2026-12-16).
     expect(screen.getByText('Цагаан будаа')).toBeInTheDocument();
+    // Who made it (owner 2026-12-28).
+    expect(
+      screen.getByRole('columnheader', { name: mn.inventory.receipts.createdBy }),
+    ).toBeVisible();
+    expect(screen.getByText('Нярав Дорж')).toBeInTheDocument();
     const query = () =>
       new URL(calls(fetchMock, 'GET', '/api/v1/receipts').at(-1)!.url).searchParams;
     expect(query().get('from')).toBe('2026-10-01');
@@ -1926,6 +1932,27 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     expect(
       Object.keys((await bodyOf(calls(fetchMock, 'PUT', '/api/v1/receipts/5/costs')[0])) as object),
     ).toEqual(['costingVersion', 'lines']);
+  });
+
+  it('says in words that a product has no receipt before this one', async () => {
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...editorRoutes,
+      'GET /api/v1/receipts/5': () =>
+        json({ ...COSTED_POSTED, createdByName: 'Нярав Дорж', lines: [RICE_LINE] }),
+      'GET /api/v1/receipts/5/costing': () =>
+        json({
+          receiptId: 5,
+          lines: [{ lineId: RICE_LINE.id, previousUnitPrice: null, previousDate: null }],
+        }),
+    });
+    renderApp('/inventory/receipts/5', fetchMock);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: POSTED.number ?? '' });
+    await unfold(user, form.linesTitle);
+    expect(await screen.findByText(mn.inventory.receipt.check.noHistory)).toBeInTheDocument();
+    // The header names who made the receipt.
+    await unfold(user, form.header);
+    expect(screen.getByText('Нярав Дорж')).toBeInTheDocument();
   });
 
   it('checks each price against the previous receipt; no note total is typed (ADR-0347)', async () => {

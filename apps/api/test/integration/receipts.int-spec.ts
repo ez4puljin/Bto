@@ -198,7 +198,18 @@ describe('goods receipts', () => {
       .query({ costingPending: 'true' })
       .set(bearer(accountant))
       .expect(200);
-    expect(pending.body.data).toEqual([expect.objectContaining({ id: draft.id, lineCount: 2 })]);
+    // The list and the receipt name who made it (owner 2026-12-28).
+    const maker = (
+      await sql.query<{ full_name: string }>(
+        `SELECT u.full_name FROM goods_receipts r JOIN users u ON u.id = r.created_by WHERE r.id = $1`,
+        [draft.id],
+      )
+    ).rows[0]?.full_name;
+    expect(maker).toBeTruthy();
+    expect(pending.body.data).toEqual([
+      expect.objectContaining({ id: draft.id, lineCount: 2, createdByName: maker }),
+    ]);
+    expect(posted).toMatchObject({ createdByName: maker });
 
     const again = await post(worker, draft.id, 409);
     expect(again.body.code).toBe('DOC_ALREADY_POSTED');

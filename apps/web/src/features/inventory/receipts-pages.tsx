@@ -55,16 +55,18 @@ const isStatus = (value: string | null): value is ReceiptStatus =>
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'number', kind: 'number' },
   { key: 'date', kind: 'date' },
-  { key: 'supplier', kind: 'text', weight: 3, min: 12 },
+  { key: 'supplier', kind: 'text', weight: 3, min: 9 },
   // «Гүйлгээний утга» in place of «Падаан» (owner 2026-12-16).
-  { key: 'note', kind: 'text', weight: 3, min: 12 },
-  { key: 'payment', kind: 'text', weight: 1 },
+  { key: 'note', kind: 'text', weight: 3, min: 9 },
+  { key: 'payment', kind: 'text', weight: 1, drop: 1 },
   { key: 'amount', kind: 'money' },
-  { key: 'lines', kind: 'count' },
+  { key: 'lines', kind: 'count', drop: 2 },
   // «Нийт жин (кг)» (owner 2026-12-14): «2,359.6» and the «N жингүй» under it.
   { key: 'weight', kind: 'qty', width: 8 },
   // Two pills: the document's status and, for a cost holder, the costing's.
   { key: 'status', kind: 'status', width: 13 },
+  // Who made it (owner 2026-12-28); the payment and the line count leave a narrow window first.
+  { key: 'createdBy', kind: 'text', weight: 1, min: 7, drop: 3 },
   { key: 'chevron', kind: 'chevron' },
 ];
 const COLUMNS_NO_COSTS = COLUMNS.filter((column) => column.key !== 'amount');
@@ -241,11 +243,12 @@ export function ReceiptsPage() {
               <TableHead className="text-right">{t('inventory.lines')}</TableHead>
               <TableHead className="text-right">{t('inventory.receipts.weightKg')}</TableHead>
               <TableHead>{t('inventory.status')}</TableHead>
+              <TableHead>{t('inventory.receipts.createdBy')}</TableHead>
               <ChevronHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {receipts.isPending ? <SkeletonRows columns={canCost ? 10 : 9} /> : null}
+            {receipts.isPending ? <SkeletonRows columns={canCost ? 11 : 10} /> : null}
             {rows.map((receipt) => (
               <LinkRow key={receipt.id} to={`/inventory/receipts/${receipt.id}`}>
                 <TableCell className="font-mono">
@@ -285,6 +288,7 @@ export function ReceiptsPage() {
                     ) : null}
                   </div>
                 </TableCell>
+                <TruncateCell text={receipt.createdByName ?? t('common.none')} />
               </LinkRow>
             ))}
           </TableBody>

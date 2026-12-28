@@ -210,6 +210,8 @@ function ReadOnlyHeader({
         ? (detail.counterAccountName ?? t('inventory.receipt.paymentMethods.CREDIT'))
         : (detail.moneyAccountName ?? none),
     ],
+    // Who made the receipt, owner 2026-12-28.
+    [t('inventory.receipts.createdBy'), detail.createdByName ?? none],
     // The accountant who confirmed the prices (the supplier's bill), owner 2026-11-27.
     ...(detail.status === 'POSTED'
       ? [
@@ -622,6 +624,8 @@ function PreviousCells(props: {
   const before = props.previous.of(props.line);
   const now = props.previous.unitPrice(props.line);
   const was = before?.previousUnitPrice == null ? null : new Decimal(before.previousUnitPrice);
+  // Answered, and no priced receipt before this one: said in words, not as a dash (owner 2026-12-28).
+  const firstReceipt = before !== undefined && was === null;
   const diff =
     was === null || now === null || was.isZero() ? null : now.minus(was).dividedBy(was).times(100);
   return (
@@ -637,14 +641,22 @@ function PreviousCells(props: {
             : undefined
         }
       >
-        {was === null ? t('common.none') : formatMnt(was.toString())}
+        {was !== null ? (
+          formatMnt(was.toString())
+        ) : firstReceipt ? (
+          <span className="block font-sans text-xs whitespace-normal text-muted-foreground">
+            {t('inventory.receipt.check.noHistory')}
+          </span>
+        ) : (
+          t('common.none')
+        )}
         {/* Which receipt it comes from, in sight: a finger never opens the title (ADR-0201). */}
         {was !== null && before?.previousDate ? (
           <span className="block text-xs text-muted-foreground">{before.previousDate}</span>
         ) : null}
       </TableCell>
       <TableCell className="text-right font-mono">
-        {diff === null ? (
+        {firstReceipt ? null : diff === null ? (
           t('common.none')
         ) : diff.isZero() ? (
           <span className="text-success">
