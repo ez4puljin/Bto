@@ -3614,7 +3614,7 @@
       "title": "Орлого",
       "create": "Шинэ орлого",
       "searchPlaceholder": "Дугаар эсвэл падааны №",
-      "costingPending": "Үнэ шалгах",
+      "costingPending": "Өртөг батлаагүй",
       "empty": "Орлого алга",
       "supplier": "Нийлүүлэгч",
       "supplierDoc": "Падаан",
@@ -3634,7 +3634,7 @@
       "createdBy": "Үүсгэсэн"
     },
     "costingStatus": {
-      "PENDING": "Үнэ шалгаж байна",
+      "PENDING": "Өртөг батлаагүй",
       "COSTED": "Өртөг батлагдсан"
     },
     "receipt": {

@@ -9,7 +9,6 @@ import {
   EmptyState,
   FilterBar,
   FilterChip,
-  FilterToggle,
   LinkRow,
   ListCard,
   ListTable,
@@ -48,6 +47,9 @@ import { DocStatusBadge, NextStep, ProductSearch, WarehouseSelect } from './shar
 const RECEIPT_STATUSES: readonly ReceiptStatus[] = ['DRAFT', 'POSTED', 'CANCELLED'];
 const RECEIVING_KINDS = ['WHOLESALE', 'STORE'] as const;
 
+/** The status filter's last choice: posted receipts whose cost waits for the accountant. */
+const COSTING_PENDING = 'COSTING_PENDING';
+
 const isStatus = (value: string | null): value is ReceiptStatus =>
   RECEIPT_STATUSES.some((status) => status === value);
 
@@ -55,16 +57,16 @@ const isStatus = (value: string | null): value is ReceiptStatus =>
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'number', kind: 'number' },
   { key: 'date', kind: 'date' },
-  { key: 'supplier', kind: 'text', weight: 3, min: 9 },
+  { key: 'supplier', kind: 'text', weight: 3, min: 8 },
   // «Гүйлгээний утга» in place of «Падаан» (owner 2026-12-16).
-  { key: 'note', kind: 'text', weight: 3, min: 9 },
+  { key: 'note', kind: 'text', weight: 3, min: 8 },
   { key: 'payment', kind: 'text', weight: 1, drop: 1 },
   { key: 'amount', kind: 'money' },
   { key: 'lines', kind: 'count', drop: 2 },
   // «Нийт жин (кг)» (owner 2026-12-14): «2,359.6» and the «N жингүй» under it.
   { key: 'weight', kind: 'qty', width: 8 },
   // Two pills: the document's status and, for a cost holder, the costing's.
-  { key: 'status', kind: 'status', width: 13 },
+  { key: 'status', kind: 'status', width: 15.5 },
   // Who made it (owner 2026-12-28); the payment and the line count leave a narrow window first.
   { key: 'createdBy', kind: 'text', weight: 1, min: 7, drop: 3 },
   { key: 'chevron', kind: 'chevron' },
@@ -209,8 +211,12 @@ export function ReceiptsPage() {
         <NativeSelect
           variant="filter"
           aria-label={t('inventory.status')}
-          value={status ?? ''}
-          onChange={(event) => setParam('status', event.target.value)}
+          value={costingPending ? COSTING_PENDING : (status ?? '')}
+          onChange={(event) => {
+            const pending = event.target.value === COSTING_PENDING;
+            setParam('costing', pending ? 'pending' : '');
+            setParam('status', pending ? '' : event.target.value);
+          }}
         >
           <option value="">{t('inventory.adjustments.allStatuses')}</option>
           {RECEIPT_STATUSES.map((value) => (
@@ -218,14 +224,11 @@ export function ReceiptsPage() {
               {t(`inventory.docStatus.${value}`)}
             </option>
           ))}
+          {/* In the row's own words, among the statuses, where it is looked for (owner 2026-12-28). */}
+          {canCost || costingPending ? (
+            <option value={COSTING_PENDING}>{t('inventory.receipts.costingPending')}</option>
+          ) : null}
         </NativeSelect>
-        {canCost ? (
-          <FilterToggle
-            label={t('inventory.receipts.costingPending')}
-            checked={costingPending}
-            onCheckedChange={(checked) => setParam('costing', checked ? 'pending' : '')}
-          />
-        ) : null}
       </FilterBar>
       <ProblemAlert problem={problemFromError(receipts.error)} onRetry={receipts.refetch} />
       <ListCard scroll>

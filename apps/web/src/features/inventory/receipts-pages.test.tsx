@@ -412,6 +412,25 @@ describe('the receipts list (ADR-0099)', () => {
     await waitFor(() => expect(query().get('to')).toBe('2026-10-15'));
   }, 20_000);
 
+  it('finds the receipts whose cost waits, among the statuses', async () => {
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/warehouses': warehouses,
+      'GET /api/v1/receipts': () => list([summary(5)]),
+    });
+    renderApp('/inventory/receipts?status=DRAFT', fetchMock);
+    const user = userEvent.setup();
+    const query = () =>
+      new URL(calls(fetchMock, 'GET', '/api/v1/receipts').at(-1)!.url).searchParams;
+    const statuses = await screen.findByRole('combobox', { name: mn.inventory.status });
+    await user.selectOptions(statuses, mn.inventory.receipts.costingPending);
+    await waitFor(() => expect(query().get('costingPending')).toBe('true'));
+    expect(query().get('status')).toBeNull();
+    expect(statuses).toHaveDisplayValue(mn.inventory.receipts.costingPending);
+    await user.selectOptions(statuses, mn.inventory.docStatus.POSTED);
+    await waitFor(() => expect(query().get('status')).toBe('POSTED'));
+    expect(query().get('costingPending')).not.toBe('true');
+  });
+
   it('picks the supplier and the product to filter by', async () => {
     const fetchMock = signedIn(WAREHOUSE_ME, {
       'GET /api/v1/warehouses': warehouses,
