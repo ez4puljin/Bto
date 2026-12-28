@@ -266,4 +266,82 @@ describe('finance journal correction', () => {
     expect(list).not.toContain(reversalId);
     expect(await listed(false)).toEqual(expect.arrayContaining([original.id, reversalId]));
   });
+
+  it('leaves another company’s account out of the party report, its balance in the books (ADR-0423)', async () => {
+    const listed = (await http().get('/api/v1/gl-accounts').set(bearer(admin)).expect(200))
+      .body as AccountJson[];
+    const hidden =
+      listed.find((row) => row.code === '310104') ??
+      ((
+        await http()
+          .post('/api/v1/gl-accounts')
+          .set(bearer(admin))
+          .send({
+            code: '310104',
+            name: 'Компанид өгөх өглөг Хархорин',
+            journal: 'RECEIVABLE_PAYABLE',
+          })
+          .expect(201)
+      ).body as AccountJson);
+    const supplierId = (
+      (
+        await http()
+          .post('/api/v1/suppliers')
+          .set(bearer(admin))
+          .set(idempotency())
+          .send({ code: '0783', name: 'Хархорины нийлүүлэгч' })
+          .expect(201)
+      ).body as { id: number }
+    ).id;
+    await http()
+      .post('/api/v1/journal-entries')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        entryDate: today,
+        description: 'Хархорины өглөг',
+        lines: [
+          { accountId: debt.id, debit: '900', customerId: first },
+          { accountId: hidden.id, credit: '900', supplierId },
+        ],
+      })
+      .expect(201);
+
+    const report = async (query: object) =>
+      (
+        await http()
+          .get('/api/v1/finance/reports/ledger')
+          .query({ kind: 'PARTY', from: today, to: today, ...query })
+          .set(bearer(admin))
+          .expect(200)
+      ).body as { data: { code: string }[] };
+    const whole = await report({});
+    expect(whole.data.map((row) => row.code)).toContain('122778');
+    expect(whole.data.map((row) => row.code)).not.toContain('310104');
+    // Picked by its id too: nothing.
+    expect((await report({ accountIds: String(hidden.id) })).data).toEqual([]);
+
+    const lines = (
+      await http()
+        .get('/api/v1/finance/reports/ledger/lines')
+        .query({ kind: 'PARTY', from: today, to: today, accountId: debt.id })
+        .set(bearer(admin))
+        .expect(200)
+    ).body as { data: { counters: string[] }[] };
+    expect(lines.data.length).toBeGreaterThan(0);
+    expect(JSON.stringify(lines.data)).not.toContain('310104');
+
+    const options = await http()
+      .get('/api/v1/finance/reports/ledger/accounts')
+      .set(bearer(admin))
+      .expect(200);
+    expect(JSON.stringify(options.body)).not.toContain('310104');
+    // The books keep it: the trial balance still has the account.
+    const trial = await http()
+      .get('/api/v1/finance/reports/trial-balance')
+      .query({ from: today, to: today })
+      .set(bearer(admin))
+      .expect(200);
+    expect(JSON.stringify(trial.body)).toContain('310104');
+  });
 });
