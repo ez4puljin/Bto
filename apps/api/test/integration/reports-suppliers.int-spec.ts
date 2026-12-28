@@ -306,6 +306,7 @@ describe('supplier report: discount view', () => {
       .set(bearer(admin))
       .set(idempotency())
       .send({
+        reason: 'Үнэ буруу',
         lines: lines.map((line) => ({
           lineId: line.id,
           productUnitId: unitOf(line.productId === water.id ? water : juice, 'PCS').id,

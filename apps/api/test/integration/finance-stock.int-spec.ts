@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { businessDate } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { DB } from '../../src/common/db/db.tokens';
@@ -532,7 +532,7 @@ describe('finance stock and cost', () => {
         .post(`/api/v1/receipts/${id}/revise`)
         .set(bearer(token))
         .set(idempotency())
-        .send(body)
+        .send({ reason: 'Засвар', ...body })
         .expect(status);
     /** What a receipt owes in the books: its bill and every re-costing's difference. */
     const owed = async (id: number) =>
@@ -635,13 +635,40 @@ describe('finance stock and cost', () => {
       expect.objectContaining({ kind: 'NOTE', noteBefore: null, noteAfter: 'Шинэ утга' }),
     ]);
     expect(await owed(priced)).toBe('6600.00');
-    // The delivery note's date (owner 2026-12-18) changes only before the prices: a priced
-    // receipt's bill is booked on it.
+    // The delivery note's date of a priced receipt (ADR-0419): its bill and its re-costing move to
+    // the new day, the payable with them; the lines, the stock and the prices stay.
+    const datesOf = async (id: number) =>
+      (
+        await sql.query<{ document: string; accounting: string; entry: string }>(
+          `SELECT DISTINCT d.document_date::text AS document, d.accounting_date::text AS accounting,
+                  e.entry_date::text AS entry
+             FROM fin.documents d
+             JOIN fin.journal_entries e ON e.company_id = d.company_id AND e.document_id = d.id
+            WHERE (d.source_doc_type = 'GOODS_RECEIPT' AND d.source_doc_id = $1)
+               OR (d.source_doc_type = 'RECEIPT_RECOST' AND d.source_doc_id LIKE $2)`,
+          [String(id), `${id}:%`],
+        )
+      ).rows;
+    const earlier = addDays(today, -1);
+    const sameLines = [{ lineId: edited.lines[0]?.id, productUnitId: pcs, enteredQty: '6' }];
+    const dated = (await revise(priced, { supplierDocDate: earlier, lines: sameLines }))
+      .body as Detail & { supplierDocDate: string | null };
+    expect(dated.supplierDocDate).toBe(earlier);
+    expect(dated.costingVersion).toBe(2);
+    expect(dated.lines[0]?.id).toBe(edited.lines[0]?.id);
+    expect(dated.revisions.at(-1)?.changes).toEqual([
+      expect.objectContaining({ kind: 'DOC_DATE', noteBefore: today, noteAfter: earlier }),
+    ]);
+    expect(await datesOf(priced)).toEqual([
+      { document: earlier, accounting: earlier, entry: earlier },
+    ]);
+    expect(await owed(priced)).toBe('6600.00');
+    // The books take no date after today.
     await revise(
       priced,
       {
-        supplierDocDate: '2026-01-02',
-        lines: [{ lineId: edited.lines[0]?.id, productUnitId: pcs, enteredQty: '6' }],
+        supplierDocDate: addDays(today, 1),
+        lines: sameLines,
       },
       admin,
       422,

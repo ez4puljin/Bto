@@ -89,7 +89,7 @@ describe('a posted receipt’s edit prices its products again', () => {
         .post(`/api/v1/receipts/${id}/revise`)
         .set(bearer(admin))
         .set(idempotency())
-        .send({ lines })
+        .send({ reason: 'Үнэ буруу', lines })
         .expect(200)
     ).body as ReceiptJson;
   const lineOf = (doc: ReceiptJson, item: ProductJson) => {

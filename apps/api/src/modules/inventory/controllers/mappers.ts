@@ -124,6 +124,7 @@ export function toReceiptLineDto(line: ReceiptLine, withCosts = false): ReceiptL
     box: line.box
       ? { factor: line.box.factor.toFixed(), baseUnitName: line.box.baseUnitName }
       : null,
+    units: line.units.map((unit) => ({ ...unit, factor: unit.factor.toFixed() })),
     enteredQty: line.enteredQty.toFixed(),
     factorSnapshot: line.factorSnapshot.toFixed(),
     qtyBase: line.qtyBase.toFixed(),
@@ -207,7 +208,15 @@ export function toReceiptDetailDto(receipt: ReceiptDetail, withCosts = false): R
       reason: row.reason,
       // A receipt's price is cost data (ADR-0099 #8).
       changes: row.changes.map((change) =>
-        withCosts ? change : { ...change, priceBefore: null, priceAfter: null },
+        withCosts
+          ? change
+          : {
+              ...change,
+              priceBefore: null,
+              priceAfter: null,
+              amountBefore: null,
+              amountAfter: null,
+            },
       ),
     })),
     ...(withCosts

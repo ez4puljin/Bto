@@ -157,9 +157,10 @@ export interface IssueRevisionLineInput {
 export interface IssueRevisionChange {
   /**
    * `NOTE`: a receipt's «Гүйлгээний утга» changed (no product; `noteBefore` → `noteAfter`);
-   * `DOC_DATE`: its delivery note's date, in the same two fields.
+   * `DOC_DATE`: its delivery note's date, in the same two fields. `UNIT`: a receipt line written in
+   * another unit, the same goods at the same amount (ADR-0419).
    */
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'NOTE' | 'DOC_DATE';
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'UNIT' | 'NOTE' | 'DOC_DATE';
   productSku: string;
   productName: string;
   unitName: string;
@@ -170,6 +171,9 @@ export interface IssueRevisionChange {
   qtyAfter: string | null;
   priceBefore: string | null;
   priceAfter: string | null;
+  /** A receipt line's whole amount, when the edit typed it (ADR-0419). */
+  amountBefore?: string | null;
+  amountAfter?: string | null;
   noteBefore?: string | null;
   noteAfter?: string | null;
 }

@@ -5,7 +5,13 @@ import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import type { Tx } from '../../../common/db/db.types';
 import { AppError } from '../../../common/errors/app-error';
-import { FinChartService, FinPurge, finPurgeRefusal, FinReader } from '../../../finance-core';
+import {
+  FinChartService,
+  FinPurge,
+  finPurgeRefusal,
+  FinReader,
+  FinRedate,
+} from '../../../finance-core';
 import { BTO_SOURCE, FIN_DOC_TYPES, FinPartiesBridge, POSTING_KEY_OF_ROLE } from '../../fin-bridge';
 import { type Actor, OrgService } from '../../identity';
 import {
@@ -62,6 +68,7 @@ export class SupplierBillsService implements PurchaseBooks {
     private readonly org: OrgService,
     private readonly stock: StockPostingService,
     private readonly purge: FinPurge,
+    private readonly redate: FinRedate,
     private readonly chart: FinChartService,
   ) {}
 
@@ -241,6 +248,50 @@ export class SupplierBillsService implements PurchaseBooks {
         );
       }
       throw error;
+    }
+  }
+
+  /**
+   * A costed receipt whose delivery note's date was corrected (ADR-0419): its bill, re-costings and
+   * edits move to the new date, paid or not, with nothing reversed. The entries go to that day when
+   * its month is open and its rules name the accounts they stand on, else to the receipt's own day,
+   * else they stay where they are. RECEIPT_DATE_PERIOD_CLOSED when they lie in a closed month.
+   */
+  async receiptRedatedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: { receiptId: number; date: string; bookDate: string },
+  ): Promise<void> {
+    const documents = await this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
+      { docType: FIN_DOC_TYPES.SUPPLIER_BILL.docType, docId: String(facts.receiptId) },
+      { docType: FIN_DOC_TYPES.RECEIPT_RECOST.docType, docIdLike: `${facts.receiptId}:%` },
+    ]);
+    if (documents.length === 0) return;
+    const company = await this.books.company();
+    const source = this.books.source(actor);
+    const executor = this.books.executor(tx);
+    const posted = await this.redate.accountsInTx(
+      tx,
+      documents.map((document) => document.id),
+    );
+    let accountingDate: string | null = null;
+    for (const date of new Set([facts.date, facts.bookDate])) {
+      if ((await this.reader.postingDate(source, { company, date }, executor)) !== date) continue;
+      const rules = await this.chart.rules(source, { company, on: date }, executor);
+      if (posted.every((line) => rules.get(line.key)?.accountId === line.accountId)) {
+        accountingDate = date;
+        break;
+      }
+    }
+    try {
+      await this.redate.redateInTx(tx, documents, { documentDate: facts.date, accountingDate });
+    } catch (error) {
+      if (finPurgeRefusal(error) !== 'PERIOD_CLOSED') throw error;
+      throw new AppError(
+        'RECEIPT_DATE_PERIOD_CLOSED',
+        `receipt ${facts.receiptId} is booked in a closed month`,
+        {},
+      );
     }
   }
 

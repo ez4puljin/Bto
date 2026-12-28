@@ -141,6 +141,8 @@ export const ErrorCode = {
   RECEIPT_GOODS_USED: 'RECEIPT_GOODS_USED',
   RECEIPT_PAID: 'RECEIPT_PAID',
   RECEIPT_PERIOD_CLOSED: 'RECEIPT_PERIOD_CLOSED',
+  /** ADR-0419: a priced receipt's date moves its books, so both months must be open. */
+  RECEIPT_DATE_PERIOD_CLOSED: 'RECEIPT_DATE_PERIOD_CLOSED',
   /** ADR-0367: what keeps a till's sale from being deleted at the office. */
   POS_SALE_DELETE_RETURN: 'POS_SALE_DELETE_RETURN',
   POS_SALE_DELETE_RETURNED: 'POS_SALE_DELETE_RETURNED',
