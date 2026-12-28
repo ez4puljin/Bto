@@ -10,6 +10,7 @@ import {
   type LoyaltyEntryKind,
   type LoyaltyIssue,
   type LoyaltyMemberStatus,
+  type LoyaltyReturnSplit,
   loyaltyEarnBase,
   loyaltyReturn,
   nextTierOf,
@@ -663,23 +664,7 @@ export class PosLoyaltyService {
         });
       }
     } else {
-      if (loyalty.givenBack.gt(0)) {
-        entries.push({
-          memberId: member.id,
-          kind: 'RETURN_SPEND',
-          points: loyalty.givenBack,
-          saleId,
-        });
-      }
-      if (loyalty.clawback.gt(0) || !loyalty.spendDelta.isZero()) {
-        entries.push({
-          memberId: member.id,
-          kind: 'RETURN_EARN',
-          points: loyalty.clawback.negated(),
-          spendDelta: loyalty.spendDelta,
-          saleId,
-        });
-      }
+      entries.push(...returnEntries(member.id, saleId, loyalty));
     }
     const change = entries.reduce((sum, entry) => sum.plus(entry.points), ZERO);
     const balance = member.balance.plus(change);
@@ -703,6 +688,71 @@ export class PosLoyaltyService {
       balanceAfter: balance,
       issue: locked.issue,
     });
+    return { balance };
+  }
+
+  // ------------------------------------------------------------------ a return at the office
+
+  /** The bonus card's part of a sale, for its return at the office; null without a card. */
+  async soldWith(
+    executor: Db | Tx,
+    saleId: number,
+  ): Promise<{ memberId: number; earned: Decimal; spent: Decimal; earnBase: Decimal } | null> {
+    const [row] = await executor
+      .select({
+        memberId: posSaleLoyalty.memberId,
+        earned: posSaleLoyalty.earned,
+        spent: posSaleLoyalty.spent,
+        earnBase: posSaleLoyalty.earnBase,
+      })
+      .from(posSaleLoyalty)
+      .where(eq(posSaleLoyalty.saleId, saleId));
+    return row ?? null;
+  }
+
+  /** What the tills' returns of a sale already gave back to and took from its card. */
+  async tillReturnsOf(
+    executor: Db | Tx,
+    saleId: number,
+  ): Promise<{ givenBack: Decimal; clawedBack: Decimal; spendBack: Decimal }> {
+    const [row] = await executor
+      .select({
+        givenBack: sql<string>`coalesce(sum(${posSaleLoyalty.givenBack}), 0)`,
+        clawback: sql<string>`coalesce(sum(${posSaleLoyalty.clawback}), 0)`,
+        spendDelta: sql<string>`coalesce(sum(${posSaleLoyalty.spendDelta}), 0)`,
+      })
+      .from(posSaleLoyalty)
+      .innerJoin(posSales, eq(posSales.id, posSaleLoyalty.saleId))
+      .where(eq(posSales.refundsSaleId, saleId));
+    return {
+      givenBack: new Decimal(row?.givenBack ?? 0),
+      clawedBack: new Decimal(row?.clawback ?? 0),
+      spendBack: new Decimal(row?.spendDelta ?? 0).negated(),
+    };
+  }
+
+  /**
+   * ADR-0417: an office return settles the card of the sale it takes back: the member's row locked,
+   * the points given back and taken back as entries of that sale, the balance and the lifetime
+   * spend. The return keeps its own amounts; `pos_sale_loyalty` stays the tills'.
+   */
+  async officeReturnInTx(
+    tx: Tx,
+    input: { saleId: number; memberId: number; split: LoyaltyReturnSplit },
+  ): Promise<{ balance: Decimal }> {
+    const member = await this.lockMember(tx, input.memberId);
+    const entries = returnEntries(member.id, input.saleId, input.split);
+    if (entries.length === 0) return { balance: member.balance };
+    const balance = entries.reduce((sum, entry) => sum.plus(entry.points), member.balance);
+    await tx.insert(posLoyaltyEntries).values(entries);
+    await tx
+      .update(posLoyaltyMembers)
+      .set({
+        balance,
+        lifetimeSpend: member.lifetimeSpend.plus(input.split.spendDelta),
+        updatedAt: sql`now()`,
+      })
+      .where(eq(posLoyaltyMembers.id, member.id));
     return { balance };
   }
 
@@ -897,4 +947,30 @@ function memberAudit(row: MemberRow) {
     gender: row.gender,
     note: row.note,
   };
+}
+
+/** A return's lines of the member's history: the points given back, the earned ones taken back. */
+function returnEntries(
+  memberId: number,
+  saleId: number,
+  split: Pick<LoyaltyReturnSplit, 'givenBack' | 'clawback' | 'spendDelta'>,
+): (Pick<typeof posLoyaltyEntries.$inferInsert, 'memberId' | 'kind' | 'saleId' | 'spendDelta'> & {
+  points: Decimal;
+})[] {
+  return [
+    ...(split.givenBack.gt(0)
+      ? [{ memberId, kind: 'RETURN_SPEND' as const, points: split.givenBack, saleId }]
+      : []),
+    ...(split.clawback.gt(0) || !split.spendDelta.isZero()
+      ? [
+          {
+            memberId,
+            kind: 'RETURN_EARN' as const,
+            points: split.clawback.negated(),
+            spendDelta: split.spendDelta,
+            saleId,
+          },
+        ]
+      : []),
+  ];
 }

@@ -51109,6 +51109,16 @@
       "post": {
         "operationId": "PosSync_ebarimtClaim",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EbarimtRelayClaimRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -52533,6 +52543,98 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/office-returns/{id}/receipt/retry": {
+      "post": {
+        "operationId": "PosOfficeReturns_retryReceipt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosOfficeReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Дахин илгээх»: a correction, or a taking back, the tax office refused (ADR-0417).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/office-returns/{id}/receipt/print": {
+      "post": {
+        "operationId": "PosOfficeReturns_printReceipt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EbarimtPrintableReceipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The new VAT receipt for the customer, with its lottery and QR. A POST, never cached.",
         "tags": [
           "pos"
         ]
@@ -115633,6 +115735,11 @@
             "nullable": true,
             "format": "date-time"
           },
+          "inactiveId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The ДДТД it replaces: a till sale partly returned at the office (ADR-0417)"
+          },
           "cancelStatus": {
             "nullable": true,
             "enum": [
@@ -115689,6 +115796,7 @@
           "ddtd",
           "posapiDate",
           "issuedAt",
+          "inactiveId",
           "cancelStatus",
           "cancelReason",
           "cancelMessage",
@@ -129497,6 +129605,15 @@
           "serverTime"
         ]
       },
+      "EbarimtRelayClaimRequest": {
+        "type": "object",
+        "properties": {
+          "replaces": {
+            "type": "boolean",
+            "description": "It issues a receipt that replaces another (ADR-0417)"
+          }
+        }
+      },
       "EbarimtRelayResult": {
         "type": "object",
         "properties": {
@@ -130785,15 +130902,22 @@
           "withinWindow": {
             "type": "boolean"
           },
-          "block": {
-            "nullable": true,
-            "enum": [
-              "CREDIT",
-              "VOUCHER",
-              "LOYALTY",
-              "EXPIRY"
-            ],
-            "type": "string"
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CREDIT",
+                "VOUCHER",
+                "LOYALTY",
+                "EXPIRY"
+              ]
+            },
+            "description": "What the return settles beside money (ADR-0417)"
+          },
+          "moneyOnly": {
+            "type": "boolean",
+            "description": "No exchange: the return is for money alone"
           },
           "creditOnly": {
             "type": "boolean",
@@ -130829,7 +130953,8 @@
           "ebarimtStatus",
           "windowDays",
           "withinWindow",
-          "block",
+          "kinds",
+          "moneyOnly",
           "creditOnly",
           "creditCustomerName",
           "lines",
@@ -131000,6 +131125,14 @@
           "difference": {
             "type": "string",
             "description": "Positive: paid to the customer; negative: taken from them"
+          },
+          "creditTotal": {
+            "type": "string",
+            "description": "Off the debt of a sale partly on credit"
+          },
+          "pointsTotal": {
+            "type": "string",
+            "description": "Points back onto the bonus card"
           }
         },
         "required": [
@@ -131007,7 +131140,48 @@
           "given",
           "returnedTotal",
           "givenTotal",
-          "difference"
+          "difference",
+          "creditTotal",
+          "pointsTotal"
+        ]
+      },
+      "PosOfficeReturnReceipt": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "enum": [
+              "MANUAL",
+              "WAITING",
+              "ISSUED",
+              "CANCELLED",
+              "REPLACED",
+              "ERROR",
+              "CHECK"
+            ],
+            "type": "string"
+          },
+          "ddtd": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "printable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "view",
+          "ddtd",
+          "total",
+          "message",
+          "printable"
         ]
       },
       "PosOfficeReturn": {
@@ -131078,14 +131252,33 @@
             "type": "string",
             "nullable": true
           },
+          "creditTotal": {
+            "type": "string",
+            "description": "Off the debt of a sale partly on credit"
+          },
+          "pointsTotal": {
+            "type": "string",
+            "description": "Points back onto the bonus card"
+          },
           "receiptState": {
             "enum": [
               "NONE",
               "PENDING",
               "DONE",
-              "ERROR"
+              "ERROR",
+              "QUEUED",
+              "REQUESTED"
             ],
             "type": "string"
+          },
+          "receipt": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosOfficeReturnReceipt"
+              }
+            ]
           },
           "note": {
             "type": "string",
@@ -131117,7 +131310,10 @@
           "journalNumber",
           "creditNoteId",
           "creditNoteNumber",
+          "creditTotal",
+          "pointsTotal",
           "receiptState",
+          "receipt",
           "note",
           "createdByName",
           "createdAt"
@@ -131210,14 +131406,33 @@
             "type": "string",
             "nullable": true
           },
+          "creditTotal": {
+            "type": "string",
+            "description": "Off the debt of a sale partly on credit"
+          },
+          "pointsTotal": {
+            "type": "string",
+            "description": "Points back onto the bonus card"
+          },
           "receiptState": {
             "enum": [
               "NONE",
               "PENDING",
               "DONE",
-              "ERROR"
+              "ERROR",
+              "QUEUED",
+              "REQUESTED"
             ],
             "type": "string"
+          },
+          "receipt": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosOfficeReturnReceipt"
+              }
+            ]
           },
           "note": {
             "type": "string",
@@ -131261,13 +131476,353 @@
           "journalNumber",
           "creditNoteId",
           "creditNoteNumber",
+          "creditTotal",
+          "pointsTotal",
           "receiptState",
+          "receipt",
           "note",
           "createdByName",
           "createdAt",
           "returnedVat",
           "givenVat",
           "lines"
+        ]
+      },
+      "EbarimtReceiptLine": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "barCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "barCodeType": {
+            "enum": [
+              "GS1",
+              "ISBN",
+              "UNDEFINED"
+            ],
+            "type": "string"
+          },
+          "classificationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "taxType": {
+            "enum": [
+              "VAT_ABLE",
+              "VAT_FREE",
+              "VAT_ZERO",
+              "NO_VAT"
+            ],
+            "type": "string"
+          },
+          "taxProductCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "measureUnit": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "example": "2.000"
+          },
+          "total": {
+            "type": "string",
+            "example": "5500.00"
+          },
+          "vat": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "cityTax": {
+            "type": "string",
+            "example": "0.00"
+          }
+        },
+        "required": [
+          "name",
+          "barCode",
+          "barCodeType",
+          "classificationCode",
+          "taxType",
+          "taxProductCode",
+          "measureUnit",
+          "qty",
+          "total",
+          "vat",
+          "cityTax"
+        ]
+      },
+      "EbarimtReceiptPayment": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "CASH",
+              "PAYMENT_CARD",
+              "BANK_TRANSFER"
+            ],
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "example": "5500.00"
+          }
+        },
+        "required": [
+          "code",
+          "amount"
+        ]
+      },
+      "EbarimtReceiptDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "sourceSystem": {
+            "type": "string"
+          },
+          "sourceDocType": {
+            "type": "string",
+            "example": "SALES_INVOICE"
+          },
+          "sourceDocId": {
+            "type": "string",
+            "description": "The source document id (an invoice id)"
+          },
+          "docNumber": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "buyerName": {
+            "type": "string"
+          },
+          "receiptType": {
+            "enum": [
+              "B2C",
+              "B2B"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SENDING",
+              "CONFIRMED",
+              "ERROR",
+              "INDETERMINATE",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "errorCode": {
+            "nullable": true,
+            "enum": [
+              "TIN_PENDING",
+              "NO_LINES",
+              "TAX_PRODUCT_CODE_MISSING",
+              "CLASSIFICATION_CODE_INVALID",
+              "CUSTOMER_TIN_INVALID",
+              "PAYMENTS_MISMATCH",
+              "POSAPI_REFUSED",
+              "EDGE_BUILD"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerTin": {
+            "type": "string",
+            "nullable": true
+          },
+          "consumerNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "string",
+            "example": "5500.00"
+          },
+          "vatTotal": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "cityTaxTotal": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "attempt": {
+            "type": "number"
+          },
+          "claimedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "claimedNodeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "ddtd": {
+            "type": "string",
+            "nullable": true
+          },
+          "posapiDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-11 10:00:00"
+          },
+          "issuedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "inactiveId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The ДДТД it replaces: a till sale partly returned at the office (ADR-0417)"
+          },
+          "cancelStatus": {
+            "nullable": true,
+            "enum": [
+              "PENDING",
+              "SENDING",
+              "DONE",
+              "ERROR",
+              "INDETERMINATE"
+            ],
+            "type": "string"
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "printable": {
+            "type": "boolean",
+            "description": "The next print still carries the lottery and the QR code"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EbarimtReceiptLine"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EbarimtReceiptPayment"
+            }
+          },
+          "merchantTin": {
+            "type": "string",
+            "nullable": true
+          },
+          "merchantName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "sourceSystem",
+          "sourceDocType",
+          "sourceDocId",
+          "docNumber",
+          "orderNumber",
+          "buyerName",
+          "receiptType",
+          "status",
+          "errorCode",
+          "message",
+          "customerTin",
+          "consumerNo",
+          "total",
+          "vatTotal",
+          "cityTaxTotal",
+          "attempt",
+          "claimedAt",
+          "claimedNodeCode",
+          "ddtd",
+          "posapiDate",
+          "issuedAt",
+          "inactiveId",
+          "cancelStatus",
+          "cancelReason",
+          "cancelMessage",
+          "cancelledAt",
+          "printable",
+          "createdAt",
+          "lines",
+          "payments",
+          "merchantTin",
+          "merchantName"
+        ]
+      },
+      "EbarimtPrintSecrets": {
+        "type": "object",
+        "properties": {
+          "lottery": {
+            "type": "string",
+            "nullable": true
+          },
+          "qrData": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lottery",
+          "qrData"
+        ]
+      },
+      "EbarimtPrintableReceipt": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/EbarimtReceiptDetail"
+          },
+          "secrets": {
+            "nullable": true,
+            "description": "Only on the one print while the api still holds them; never stored",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EbarimtPrintSecrets"
+              }
+            ]
+          },
+          "copy": {
+            "type": "boolean",
+            "description": "«ХУУЛБАР»: printed before, or the secrets are gone"
+          }
+        },
+        "required": [
+          "receipt",
+          "secrets",
+          "copy"
         ]
       },
       "PosDevOpenShiftRequest": {
@@ -148024,337 +148579,6 @@
           "orderNumbers"
         ]
       },
-      "EbarimtReceiptLine": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "barCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "barCodeType": {
-            "enum": [
-              "GS1",
-              "ISBN",
-              "UNDEFINED"
-            ],
-            "type": "string"
-          },
-          "classificationCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "taxType": {
-            "enum": [
-              "VAT_ABLE",
-              "VAT_FREE",
-              "VAT_ZERO",
-              "NO_VAT"
-            ],
-            "type": "string"
-          },
-          "taxProductCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "measureUnit": {
-            "type": "string"
-          },
-          "qty": {
-            "type": "string",
-            "example": "2.000"
-          },
-          "total": {
-            "type": "string",
-            "example": "5500.00"
-          },
-          "vat": {
-            "type": "string",
-            "example": "500.00"
-          },
-          "cityTax": {
-            "type": "string",
-            "example": "0.00"
-          }
-        },
-        "required": [
-          "name",
-          "barCode",
-          "barCodeType",
-          "classificationCode",
-          "taxType",
-          "taxProductCode",
-          "measureUnit",
-          "qty",
-          "total",
-          "vat",
-          "cityTax"
-        ]
-      },
-      "EbarimtReceiptPayment": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "enum": [
-              "CASH",
-              "PAYMENT_CARD",
-              "BANK_TRANSFER"
-            ],
-            "type": "string"
-          },
-          "amount": {
-            "type": "string",
-            "example": "5500.00"
-          }
-        },
-        "required": [
-          "code",
-          "amount"
-        ]
-      },
-      "EbarimtReceiptDetail": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "sourceSystem": {
-            "type": "string"
-          },
-          "sourceDocType": {
-            "type": "string",
-            "example": "SALES_INVOICE"
-          },
-          "sourceDocId": {
-            "type": "string",
-            "description": "The source document id (an invoice id)"
-          },
-          "docNumber": {
-            "type": "string"
-          },
-          "orderNumber": {
-            "type": "string",
-            "nullable": true
-          },
-          "buyerName": {
-            "type": "string"
-          },
-          "receiptType": {
-            "enum": [
-              "B2C",
-              "B2B"
-            ],
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "PENDING",
-              "SENDING",
-              "CONFIRMED",
-              "ERROR",
-              "INDETERMINATE",
-              "CANCELLED"
-            ],
-            "type": "string"
-          },
-          "errorCode": {
-            "nullable": true,
-            "enum": [
-              "TIN_PENDING",
-              "NO_LINES",
-              "TAX_PRODUCT_CODE_MISSING",
-              "CLASSIFICATION_CODE_INVALID",
-              "CUSTOMER_TIN_INVALID",
-              "PAYMENTS_MISMATCH",
-              "POSAPI_REFUSED",
-              "EDGE_BUILD"
-            ],
-            "type": "string"
-          },
-          "message": {
-            "type": "string",
-            "nullable": true
-          },
-          "customerTin": {
-            "type": "string",
-            "nullable": true
-          },
-          "consumerNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "total": {
-            "type": "string",
-            "example": "5500.00"
-          },
-          "vatTotal": {
-            "type": "string",
-            "example": "500.00"
-          },
-          "cityTaxTotal": {
-            "type": "string",
-            "example": "0.00"
-          },
-          "attempt": {
-            "type": "number"
-          },
-          "claimedAt": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time"
-          },
-          "claimedNodeCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "ddtd": {
-            "type": "string",
-            "nullable": true
-          },
-          "posapiDate": {
-            "type": "string",
-            "nullable": true,
-            "example": "2026-11-11 10:00:00"
-          },
-          "issuedAt": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time"
-          },
-          "cancelStatus": {
-            "nullable": true,
-            "enum": [
-              "PENDING",
-              "SENDING",
-              "DONE",
-              "ERROR",
-              "INDETERMINATE"
-            ],
-            "type": "string"
-          },
-          "cancelReason": {
-            "type": "string",
-            "nullable": true
-          },
-          "cancelMessage": {
-            "type": "string",
-            "nullable": true
-          },
-          "cancelledAt": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time"
-          },
-          "printable": {
-            "type": "boolean",
-            "description": "The next print still carries the lottery and the QR code"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "lines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EbarimtReceiptLine"
-            }
-          },
-          "payments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EbarimtReceiptPayment"
-            }
-          },
-          "merchantTin": {
-            "type": "string",
-            "nullable": true
-          },
-          "merchantName": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "sourceSystem",
-          "sourceDocType",
-          "sourceDocId",
-          "docNumber",
-          "orderNumber",
-          "buyerName",
-          "receiptType",
-          "status",
-          "errorCode",
-          "message",
-          "customerTin",
-          "consumerNo",
-          "total",
-          "vatTotal",
-          "cityTaxTotal",
-          "attempt",
-          "claimedAt",
-          "claimedNodeCode",
-          "ddtd",
-          "posapiDate",
-          "issuedAt",
-          "cancelStatus",
-          "cancelReason",
-          "cancelMessage",
-          "cancelledAt",
-          "printable",
-          "createdAt",
-          "lines",
-          "payments",
-          "merchantTin",
-          "merchantName"
-        ]
-      },
-      "EbarimtPrintSecrets": {
-        "type": "object",
-        "properties": {
-          "lottery": {
-            "type": "string",
-            "nullable": true
-          },
-          "qrData": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "lottery",
-          "qrData"
-        ]
-      },
-      "EbarimtPrintableReceipt": {
-        "type": "object",
-        "properties": {
-          "receipt": {
-            "$ref": "#/components/schemas/EbarimtReceiptDetail"
-          },
-          "secrets": {
-            "nullable": true,
-            "description": "Only on the one print while the api still holds them; never stored",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/EbarimtPrintSecrets"
-              }
-            ]
-          },
-          "copy": {
-            "type": "boolean",
-            "description": "«ХУУЛБАР»: printed before, or the secrets are gone"
-          }
-        },
-        "required": [
-          "receipt",
-          "secrets",
-          "copy"
-        ]
-      },
       "EbarimtOrderPrintable": {
         "type": "object",
         "properties": {
@@ -160258,7 +160482,6 @@
           "POS_PRODUCT_NOT_ON_TILL",
           "POS_RETURN_EXCEEDS",
           "POS_RETURN_WINDOW",
-          "POS_OFFICE_RETURN_BLOCKED",
           "POS_TILL_RETURNS_OFF",
           "POS_OFFICE_RETURN_NOT_SET",
           "POS_NUMBER_TAKEN",

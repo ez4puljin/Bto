@@ -76,6 +76,7 @@ export const toReceiptDto = (view: ReceiptView): EbarimtReceiptDto => ({
   ddtd: view.ddtd,
   posapiDate: view.posapiDate,
   issuedAt: view.issuedAt?.toISOString() ?? null,
+  inactiveId: view.inactiveId,
   cancelStatus: view.cancelStatus,
   cancelReason: view.cancelReason,
   cancelMessage: view.cancelMessage,
@@ -84,7 +85,7 @@ export const toReceiptDto = (view: ReceiptView): EbarimtReceiptDto => ({
   createdAt: view.createdAt.toISOString(),
 });
 
-const toDetailDto = (detail: ReceiptDetail): EbarimtReceiptDetailDto => ({
+export const toReceiptDetailDto = (detail: ReceiptDetail): EbarimtReceiptDetailDto => ({
   ...toReceiptDto(detail),
   lines: detail.lines,
   payments: detail.payments,
@@ -139,7 +140,7 @@ export class EbarimtReceiptsController {
         status: row.status,
         printable: row.printable
           ? {
-              receipt: toDetailDto(row.printable.receipt),
+              receipt: toReceiptDetailDto(row.printable.receipt),
               secrets: row.printable.secrets,
               copy: row.printable.copy,
             }
@@ -170,7 +171,7 @@ export class EbarimtReceiptsController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<EbarimtReceiptDetailDto> {
     requireReader(ctx);
-    return toDetailDto(await this.receipts.get(id));
+    return toReceiptDetailDto(await this.receipts.get(id));
   }
 
   /**
@@ -189,7 +190,7 @@ export class EbarimtReceiptsController {
     requireReader(ctx);
     const printable = await this.receipts.printable(id);
     return {
-      receipt: toDetailDto(printable.receipt),
+      receipt: toReceiptDetailDto(printable.receipt),
       secrets: printable.secrets,
       copy: printable.copy,
     };
@@ -204,7 +205,7 @@ export class EbarimtReceiptsController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: EbarimtReceiptResolveDto,
   ): Promise<EbarimtReceiptDetailDto> {
-    return toDetailDto(await this.receipts.resolve(ctx, id, body));
+    return toReceiptDetailDto(await this.receipts.resolve(ctx, id, body));
   }
 
   @Post(':id/cancel-resolve')
@@ -216,6 +217,6 @@ export class EbarimtReceiptsController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: EbarimtCancelResolveDto,
   ): Promise<EbarimtReceiptDetailDto> {
-    return toDetailDto(await this.receipts.resolveCancel(ctx, id, body.outcome));
+    return toReceiptDetailDto(await this.receipts.resolveCancel(ctx, id, body.outcome));
   }
 }

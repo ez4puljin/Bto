@@ -1,9 +1,9 @@
 import { Decimal } from '@tugeel/shared/money';
 import { OFFICE_RETURN_LIMITS } from '@tugeel/shared/pos';
-import { Banknote, Repeat, Search, Settings2, Trash2, Undo2 } from 'lucide-react';
+import { Banknote, Printer, Repeat, Search, Settings2, Trash2, Undo2 } from 'lucide-react';
 import { type FormEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { EmptyState, ListCard, LoadMore, SkeletonRows } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
@@ -41,7 +41,9 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import {
+  type OfficeReturn,
   type OfficeReturnMode,
+  type OfficeReturnReceipt,
   type OfficeReturnRequest,
   type OfficeReturnableSale,
   useOfficeReturnMutations,
@@ -73,7 +75,9 @@ const validQty = (value: string) => QTY.test(value) && new Decimal(value).gt(0);
  * «Супермаркет → Супермаркетын буцаалт» (ADR-0350): the floor organiser finds a till's receipt by
  * its number (`?number=`), chooses what comes back and how many, and presses «Буцаалт хийх»: the
  * money back from the cash box, or other goods with the difference shown at once. A receipt sold
- * on credit has no such choice (ADR-0364): its goods come off the customer's debt.
+ * on credit has no such choice (ADR-0364): its goods come off the customer's debt. One partly on
+ * credit, paid by a voucher or with a bonus card is taken back for money alone (ADR-0417), and the
+ * list below shows what became of the sale's VAT receipt.
  */
 export function PosOfficeReturnsPage() {
   const { t } = useTranslation();
@@ -164,7 +168,7 @@ function SaleCard({ sale, onDone }: { sale: OfficeReturnableSale; onDone: () => 
   const { t } = useTranslation();
   const [picks, setPicks] = useState<Record<number, Pick>>({});
   const [asking, setAsking] = useState(false);
-  const blocked = sale.block !== null || !sale.withinWindow;
+  const blocked = !sale.withinWindow;
   const setPick = (id: number, pick: Pick | null) =>
     setPicks((current) => {
       const next = { ...current };
@@ -196,14 +200,18 @@ function SaleCard({ sale, onDone }: { sale: OfficeReturnableSale; onDone: () => 
         <span>{sale.warehouseName ?? ''}</span>
         <span className="font-mono font-medium">{formatTugrik(sale.total)}</span>
       </div>
-      {sale.block !== null ? (
-        <p className="border-t border-border px-4 py-3 text-sm text-destructive">
-          {t(`pos.officeReturns.blocks.${sale.block}`)}
-        </p>
-      ) : !sale.withinWindow ? (
+      {blocked ? (
         <p className="border-t border-border px-4 py-3 text-sm text-destructive">
           {t('pos.officeReturns.outsideWindow', { days: sale.windowDays })}
         </p>
+      ) : sale.kinds.length > 0 && !sale.creditOnly ? (
+        <ul className="flex flex-col gap-1 border-t border-border px-4 py-3 text-sm text-muted-foreground">
+          {sale.kinds.map((kind) => (
+            <li key={kind}>
+              {t(`pos.officeReturns.kinds.${kind}`, { customer: sale.creditCustomerName ?? '' })}
+            </li>
+          ))}
+        </ul>
       ) : null}
       <div className="overflow-auto border-t border-border">
         <Table>
@@ -309,7 +317,8 @@ function SaleCard({ sale, onDone }: { sale: OfficeReturnableSale; onDone: () => 
 
 /**
  * «Буцаалт хийх»: the two ways, then the sums of the chosen one and its confirmation. A sale on
- * credit (ADR-0364) shows neither way nor goods to give: only what comes off the debt.
+ * credit (ADR-0364) shows neither way nor goods to give: only what comes off the debt. One whose
+ * goods are not exchanged (ADR-0417) opens on the money, split as it will be paid.
  */
 function ReturnDialog(props: {
   sale: OfficeReturnableSale;
@@ -322,7 +331,9 @@ function ReturnDialog(props: {
   const mutations = useOfficeReturnMutations();
   const action = useAction();
   const onCredit = props.sale.creditOnly;
-  const [mode, setMode] = useState<OfficeReturnMode | null>(onCredit ? 'CREDIT' : null);
+  const [mode, setMode] = useState<OfficeReturnMode | null>(
+    onCredit ? 'CREDIT' : props.sale.moneyOnly ? 'CASH' : null,
+  );
   const [given, setGiven] = useState<GivenLine[]>([]);
   const [note, setNote] = useState('');
   // One key per dialog: pressing again after a lost answer repeats the same return, not a second.
@@ -361,6 +372,11 @@ function ReturnDialog(props: {
       ? new Decimal(returnedTotal).minus(givenTotal)
       : null;
 
+  // What the debt and the bonus card take of a money return (ADR-0417); absent when nothing.
+  const part = (value: string | undefined) =>
+    value !== undefined && new Decimal(value).gt(0) ? value : null;
+  const split = { credit: part(quote.data?.creditTotal), points: part(quote.data?.pointsTotal) };
+
   const add = (line: Omit<GivenLine, 'qty'>) =>
     setGiven((current) =>
       current.some((entry) => entry.productUnitId === line.productUnitId)
@@ -390,7 +406,9 @@ function ReturnDialog(props: {
                     number: props.sale.number,
                     customer: props.sale.creditCustomerName ?? '',
                   })
-                : t('pos.officeReturns.startHint', { number: props.sale.number })}
+                : props.sale.moneyOnly
+                  ? props.sale.number
+                  : t('pos.officeReturns.startHint', { number: props.sale.number })}
             </span>
             <span className="mt-1 block">
               {t('pos.officeReturns.stockBackHint', { warehouse: props.sale.warehouseName ?? '' })}
@@ -402,7 +420,7 @@ function ReturnDialog(props: {
             action.problem ?? problemFromError(quote.error) ?? problemFromError(settings.error)
           }
         />
-        {onCredit ? null : (
+        {onCredit || props.sale.moneyOnly ? null : (
           <div className="grid grid-cols-2 gap-3">
             <Button
               variant={mode === 'EXCHANGE' ? 'default' : 'outline'}
@@ -536,13 +554,29 @@ function ReturnDialog(props: {
               </>
             ) : (
               <>
+                {mode === 'CASH' && split.credit ? (
+                  <>
+                    <dt>{t('pos.officeReturns.sums.offDebt')}</dt>
+                    <dd className="text-right font-mono">{formatTugrik(split.credit)}</dd>
+                  </>
+                ) : null}
+                {mode === 'CASH' && split.points ? (
+                  <>
+                    <dt>{t('pos.officeReturns.sums.points')}</dt>
+                    <dd className="text-right font-mono">{formatTugrik(split.points)}</dd>
+                  </>
+                ) : null}
                 <dt className="font-semibold">
                   {mode === 'CREDIT'
                     ? t('pos.officeReturns.sums.offDebt')
                     : t('pos.officeReturns.sums.payOut')}
                 </dt>
                 <dd className="text-right font-mono text-base font-semibold">
-                  {returnedTotal === null ? '' : formatTugrik(returnedTotal)}
+                  {quote.data === undefined
+                    ? ''
+                    : formatTugrik(
+                        mode === 'CREDIT' ? quote.data.returnedTotal : quote.data.difference,
+                      )}
                 </dd>
               </>
             )}
@@ -557,6 +591,9 @@ function ReturnDialog(props: {
               </>
             )}
           </dl>
+        ) : null}
+        {mode === 'CASH' && props.sale.ebarimtStatus !== 'NONE' ? (
+          <p className="text-sm text-muted-foreground">{t('pos.officeReturns.receipt.hint')}</p>
         ) : null}
         {mode !== null ? (
           <Textarea
@@ -598,6 +635,7 @@ function RecentReturns() {
           <TableHeader>
             <TableRow>
               <TableHead>{t('pos.officeReturns.fields.returnNumber')}</TableHead>
+              <TableHead>{t('pos.officeReturns.receipt.title')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.createdAt')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.number')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.mode')}</TableHead>
@@ -609,12 +647,15 @@ function RecentReturns() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {list.isPending ? <SkeletonRows columns={9} /> : null}
+            {list.isPending ? <SkeletonRows columns={10} /> : null}
             {rows.map((row) => {
               const money = new Decimal(row.difference);
               return (
                 <TableRow key={row.id}>
                   <TableCell className="font-mono font-medium">{row.number}</TableCell>
+                  <TableCell>
+                    {row.receipt ? <ReceiptCell row={row} receipt={row.receipt} /> : null}
+                  </TableCell>
                   <TableCell className="font-mono">
                     {formatUbDateTime(Date.parse(row.createdAt))}
                   </TableCell>
@@ -639,7 +680,7 @@ function RecentReturns() {
                         )}
                   </TableCell>
                   <TableCell className="font-mono">
-                    {row.paymentNumber ?? row.creditNoteNumber ?? ''}
+                    {[row.creditNoteNumber, row.paymentNumber].filter(Boolean).join(' · ')}
                   </TableCell>
                   <TableCell>{row.createdByName ?? ''}</TableCell>
                 </TableRow>
@@ -653,6 +694,60 @@ function RecentReturns() {
         <LoadMore query={list} />
       </ListCard>
     </section>
+  );
+}
+
+const RECEIPT_TONE = {
+  MANUAL: 'outline',
+  WAITING: 'secondary',
+  ISSUED: 'success',
+  CANCELLED: 'outline',
+  REPLACED: 'outline',
+  ERROR: 'destructive',
+  CHECK: 'warning',
+} as const satisfies Record<OfficeReturnReceipt['view'], string>;
+
+/** What became of the sale's VAT receipt: its state, the new one to print, a refusal to send again. */
+function ReceiptCell({ row, receipt }: { row: OfficeReturn; receipt: OfficeReturnReceipt }) {
+  const { t } = useTranslation();
+  const { retryReceipt } = useOfficeReturnMutations();
+  const action = useAction();
+  const retry = () =>
+    void action.run(async () => {
+      await retryReceipt.mutateAsync(row.id);
+      toast.success(t('pos.officeReturns.receipt.retried'));
+    });
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <span className="flex items-center gap-2">
+        <Badge variant={RECEIPT_TONE[receipt.view]}>
+          {t(`pos.officeReturns.receipt.views.${receipt.view}`)}
+        </Badge>
+        {receipt.printable ? (
+          <Button asChild variant="outline" size="sm">
+            <Link
+              to={`/pos/office-returns/${row.id}/receipt/print`}
+              target="_blank"
+              aria-label={`${t('pos.officeReturns.receipt.print')} ${row.number}`}
+            >
+              <Printer />
+              {t('pos.officeReturns.receipt.print')}
+            </Link>
+          </Button>
+        ) : null}
+        {receipt.view === 'ERROR' ? (
+          <Button variant="outline" size="sm" pending={retryReceipt.isPending} onClick={retry}>
+            {t('pos.officeReturns.receipt.retry')}
+          </Button>
+        ) : null}
+      </span>
+      {receipt.message ? (
+        <span className="max-w-80 text-xs whitespace-normal text-destructive">
+          {receipt.message}
+        </span>
+      ) : null}
+      <ProblemAlert problem={action.problem} />
+    </div>
   );
 }
 

@@ -1,13 +1,15 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import {
-  OFFICE_RETURN_BLOCKS,
   OFFICE_RETURN_LIMITS,
   OFFICE_RETURN_MODES,
   OFFICE_RETURN_RECEIPT_STATES,
+  OFFICE_RETURN_RECEIPT_VIEWS,
+  OFFICE_RETURN_SALE_KINDS,
   OFFICE_RETURN_SIDES,
-  type OfficeReturnBlock,
   type OfficeReturnMode,
   type OfficeReturnReceiptState,
+  type OfficeReturnReceiptView,
+  type OfficeReturnSaleKind,
   type OfficeReturnSide,
 } from '@tugeel/shared/pos';
 import { Transform, Type } from 'class-transformer';
@@ -98,7 +100,13 @@ export class OfficeReturnableSaleDto {
   @ApiProperty() ebarimtStatus: string;
   @ApiProperty() windowDays: number;
   @ApiProperty() withinWindow: boolean;
-  @ApiProperty({ enum: OFFICE_RETURN_BLOCKS, nullable: true }) block: OfficeReturnBlock | null;
+  @ApiProperty({
+    enum: OFFICE_RETURN_SALE_KINDS,
+    isArray: true,
+    description: 'What the return settles beside money (ADR-0417)',
+  })
+  kinds: OfficeReturnSaleKind[];
+  @ApiProperty({ description: 'No exchange: the return is for money alone' }) moneyOnly: boolean;
   @ApiProperty({
     description: 'Sold wholly on credit: returned in mode CREDIT only, off the customer debt',
   })
@@ -184,6 +192,18 @@ export class OfficeReturnQuoteDto {
   @ApiProperty() givenTotal: string;
   @ApiProperty({ description: 'Positive: paid to the customer; negative: taken from them' })
   difference: string;
+  @ApiProperty({ description: 'Off the debt of a sale partly on credit' }) creditTotal: string;
+  @ApiProperty({ description: 'Points back onto the bonus card' }) pointsTotal: string;
+}
+
+/** The sale's VAT receipt after a money return (ADR-0417). */
+@ApiSchema({ name: 'PosOfficeReturnReceipt' })
+export class OfficeReturnReceiptDto {
+  @ApiProperty({ enum: OFFICE_RETURN_RECEIPT_VIEWS }) view: OfficeReturnReceiptView;
+  @ApiProperty({ type: String, nullable: true }) ddtd: string | null;
+  @ApiProperty({ type: String, nullable: true }) total: string | null;
+  @ApiProperty({ type: String, nullable: true }) message: string | null;
+  @ApiProperty() printable: boolean;
 }
 
 @ApiSchema({ name: 'PosOfficeReturn' })
@@ -209,7 +229,11 @@ export class OfficeReturnDto {
   @ApiProperty({ type: Number, nullable: true, description: 'The credit note of a CREDIT return' })
   creditNoteId: number | null;
   @ApiProperty({ type: String, nullable: true }) creditNoteNumber: string | null;
+  @ApiProperty({ description: 'Off the debt of a sale partly on credit' }) creditTotal: string;
+  @ApiProperty({ description: 'Points back onto the bonus card' }) pointsTotal: string;
   @ApiProperty({ enum: OFFICE_RETURN_RECEIPT_STATES }) receiptState: OfficeReturnReceiptState;
+  @ApiProperty({ type: OfficeReturnReceiptDto, nullable: true })
+  receipt: OfficeReturnReceiptDto | null;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
   @ApiProperty() createdAt: string;
