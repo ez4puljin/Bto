@@ -10539,7 +10539,8 @@
         "tenders": "Төлбөр",
         "shortfalls": "Үлдэгдлийн зөрүү",
         "returns": "Буцаалтууд",
-        "receipt": "e-Barimt"
+        "receipt": "e-Barimt",
+        "receiptFacts": "Баримтын мэдээлэл"
       },
       "shortfallHint": "Тавиур дээр хүрэлцэхгүй байсан тоо; {{number}} залруулгаар нөхөгдсөн",
       "shortfallNegativeHint": "Тавиур дээр хүрэлцэхгүй байсан тоо; үлдэгдэл хасах руу орсон",
@@ -10548,6 +10549,8 @@
       "creditReview": "Шалгасан",
       "creditReviewDone": "Зээлийн хэтрэлтийг шалгасан гэж тэмдэглэлээ",
       "creditReviewed": "Шалгасан: {{at}}, {{by}}",
+      "copyDdtd": "ДДТД хуулах",
+      "ddtdCopied": "ДДТД хуулагдлаа",
       "copyTitle": "ХУВИЛБАР",
       "copyNote": "Сугалааны дугаар, QR код хуулбар дээр хэвлэгдэхгүй.",
       "printTitle": "Посын баримт {{number}}"
