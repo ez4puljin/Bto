@@ -1594,6 +1594,52 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
     expect(chosen.getByText('-1,000₮')).toBeInTheDocument();
   }, 20_000);
 
+  it('marks the lines that already have a discount when another is added', async () => {
+    const line = (id: number, pct: string | null, amount: string | null, lineIds: number[]) =>
+      ({ id, kind: 'LINES', pct, amount, lineIds, onGross: false, total: '100' }) as const;
+    let receipt: Detail = { ...PRICED_DRAFT, discounts: [NOTE_5, line(2, '4', null, [1])] };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...editorRoutes,
+      'GET /api/v1/receipts/5': () => json(receipt),
+    });
+    const box = (card: ReturnType<typeof within>, name: string) =>
+      card.getByRole('checkbox', { name: startingWith(name) });
+    const user = userEvent.setup();
+    const addLines = async () => {
+      renderApp('/inventory/receipts/5', fetchMock);
+      const card = await openDiscounts(user);
+      await user.click(card.getByRole('button', { name: discountsText.add }));
+      await user.click(await screen.findByRole('menuitem', { name: discountsText.kinds.LINES }));
+      return card;
+    };
+
+    // The note's own discount marks no line; a chosen product's shows its figure.
+    let card = await addLines();
+    expect(box(card, COLA_UNIT)).toHaveAccessibleName(
+      expect.stringContaining(`${discountsText.discounted} · 4%`),
+    );
+    expect(box(card, RICE_UNIT)).not.toHaveAccessibleName(
+      expect.stringContaining(discountsText.discounted),
+    );
+    // It can still be chosen again: a supplier may give two discounts on one product.
+    await user.click(box(card, COLA_UNIT));
+    expect(box(card, COLA_UNIT)).toBeChecked();
+    cleanup();
+
+    // An amount spread over several lines is not one line's figure.
+    receipt = {
+      ...receipt,
+      discounts: [line(2, '4', null, [1]), line(3, null, '700', [1]), line(4, null, '900', [1, 2])],
+    };
+    card = await addLines();
+    expect(box(card, COLA_UNIT)).toHaveAccessibleName(
+      expect.stringContaining(`${discountsText.discounted} · 4% + 700₮`),
+    );
+    expect(box(card, RICE_UNIT)).toHaveAccessibleName(
+      expect.stringMatching(new RegExp(`${discountsText.discounted}$`)),
+    );
+  }, 20_000);
+
   it('removes a discount and saves the rest; one above its lines is named', async () => {
     let receipt: Detail = {
       ...PRICED_DRAFT,

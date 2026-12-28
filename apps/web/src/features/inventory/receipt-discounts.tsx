@@ -4,6 +4,7 @@ import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RowAction, RowActions } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -47,6 +48,7 @@ type DiscountTextKey =
   | 'onGross'
   | 'onGrossHint'
   | 'chooseLines'
+  | 'discounted'
   | 'valueInvalid'
   | 'empty'
   | 'tooLarge'
@@ -153,6 +155,21 @@ export function ReceiptDiscountsCard(props: {
     discount.pct
       ? `${new Decimal(discount.pct).toString()}%`
       : formatTugrik(discount.amount ?? '0');
+
+  /**
+   * What a line already gets from the chosen products' discounts, or null without one. An amount
+   * spread over several lines is not this line's own figure, so it is left out.
+   */
+  const discountedLabel = (lineId: number): string | null => {
+    const own = props.discounts.filter(
+      (discount) => discount.kind === 'LINES' && discount.lineIds?.includes(lineId),
+    );
+    if (own.length === 0) return null;
+    const values = own
+      .filter((discount) => discount.pct || discount.lineIds?.length === 1)
+      .map(valueOf);
+    return [text('discounted'), values.join(' + ')].filter(Boolean).join(' · ');
+  };
 
   return (
     <Card
@@ -271,8 +288,15 @@ export function ReceiptDiscountsCard(props: {
                 </legend>
                 {priced.map((line) => {
                   const id = `${ids}-line-${line.id}`;
+                  const discounted = discountedLabel(line.id);
                   return (
-                    <div key={line.id} className="flex items-center gap-2 text-sm">
+                    <div
+                      key={line.id}
+                      className={cn(
+                        '-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-0.5 text-sm',
+                        discounted && 'bg-success-soft',
+                      )}
+                    >
                       <Checkbox
                         id={id}
                         checked={chosen.includes(line.id)}
@@ -290,6 +314,11 @@ export function ReceiptDiscountsCard(props: {
                           <span className="ml-2 font-mono text-muted-foreground">
                             {formatMnt(line.docAmount)}
                           </span>
+                        ) : null}
+                        {discounted ? (
+                          <Badge variant="success" className="bg-card">
+                            {discounted}
+                          </Badge>
                         ) : null}
                       </Label>
                     </div>
