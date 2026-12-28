@@ -3345,7 +3345,7 @@
       "changedAmount": "{{product}}: дүн {{before}}₮ → {{after}}₮",
       "unitOf": "{{product}}: нэгж",
       "amountOf": "{{product}}: дүн",
-      "unitSame": "{{before}} = {{after}}. Үлдэгдэл, дүн хэвээр.",
+      "unitSame": "{{before}} = {{after}}. Үлдэгдэл хэвээр.",
       "unitDiffers": "Үлдэгдэл {{before}} байсан нь {{after}} болно.",
       "unitAsNumber": "Зөвхөн нэгж буруу байсан: {{qty}} болгох",
       "unitAsGoods": "Бараа хэвээр: {{qty}} болгох",

@@ -1488,24 +1488,24 @@ describe('the delivery note header', () => {
     const qty = editor.getByLabelText(named(revision.qtyOf));
     const price = editor.getByLabelText(named(revision.priceOf));
     const amount = editor.getByLabelText(named(revision.amountOf));
-    expect(price).toHaveValue('24000');
-    expect(amount).toHaveValue('48000');
+    expect(price).toHaveValue('24,000');
+    expect(amount).toHaveValue('48,000');
     // The boxes as pieces: the same goods and money, and the other reading one tap away.
     await user.selectOptions(editor.getByLabelText(named(revision.unitOf)), 'ш');
     expect(qty).toHaveValue('48');
-    expect(price).toHaveValue('1000');
-    expect(amount).toHaveValue('48000');
+    expect(price).toHaveValue('1,000');
+    expect(amount).toHaveValue('48,000');
     await user.click(
       editor.getByRole('button', { name: revision.unitAsNumber.replace('{{qty}}', '2 ш') }),
     );
     expect(qty).toHaveValue('2');
-    expect(price).toHaveValue('24000');
+    expect(price).toHaveValue('24,000');
     // The whole amount typed: the price per piece and the foot follow.
     await user.clear(qty);
     await user.type(qty, '50');
     await user.clear(amount);
     await user.type(amount, '60000');
-    expect(price).toHaveValue('1200');
+    expect(price).toHaveValue('1,200');
     expect(editor.getByRole('row', { name: new RegExp(revision.total) })).toHaveTextContent(
       '60,000',
     );

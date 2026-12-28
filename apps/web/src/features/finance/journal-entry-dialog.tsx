@@ -1,7 +1,7 @@
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import { Trash2 } from 'lucide-react';
-import { type FormEvent, useEffect, useLayoutEffect, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFormFooter, FormField } from '@/components/form';
 import { MoneyInput } from '@/components/money-input';
@@ -31,6 +31,7 @@ import type { PickedSupplier } from '@/features/partners/supplier-picker';
 import { formatMnt } from '@/lib/money';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { useNarrowerThan } from '@/lib/use-narrower-than';
 import { randomUuid } from '@/lib/uuid';
 import {
   type GlAccount,
@@ -106,26 +107,6 @@ const emptyLine = (): LineDraft => ({
 
 /** The lines' box in rem under which a line's note stands under its account, not beside it. */
 const NOTE_COLUMN_FROM = 52;
-
-/**
- * Whether a box is narrower than `rem` wide, kept current as it resizes (its own width, not the
- * window's: ADR-0201). False until measured, and in jsdom, whose boxes have no size.
- */
-function useNarrowerThan(box: HTMLElement | null, rem: number): boolean {
-  const [narrow, setNarrow] = useState(false);
-  useLayoutEffect(() => {
-    if (!box) return;
-    const measure = () => {
-      const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setNarrow(box.clientWidth > 0 && box.clientWidth < rem * root);
-    };
-    measure();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(box);
-    return () => observer?.disconnect();
-  }, [box, rem]);
-  return narrow;
-}
 
 /**
  * «Гараар бичилт» (ADR-0060 #7): a dated, described entry of at least two lines that balance. A

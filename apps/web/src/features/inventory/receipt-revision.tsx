@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { DateInput } from '@/components/date-input';
 import { FormField } from '@/components/form';
+import { MoneyInput } from '@/components/money-input';
 import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { StickyActions } from '@/components/sticky-actions';
@@ -25,6 +26,7 @@ import {
 import { formatMnt, formatQty } from '@/lib/money';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { useNarrowerThan } from '@/lib/use-narrower-than';
 import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
 import { type ReceiptDetail, type ReceiptRevise, useInventoryMutations } from './api';
@@ -73,6 +75,9 @@ export function ReceiptRevisionButton({
 }
 
 const FORM_ID = 'receipt-revision-form';
+
+/** The lines' box in rem under which a line's code and warehouse stand under its product. */
+const COLUMNS_FROM = 68;
 
 /**
  * The posted receipt's lines, editable where they stand: quantities, their unit, prices or amounts
@@ -173,8 +178,24 @@ export function ReceiptRevisionEditor({
   };
   const totals = revisionTotals(rows, detail.discounts);
   const discounted = totals.discount === null || totals.discount.gt(0);
-  /** The columns before the quantity: number, code, product and, on an office receipt, the place. */
-  const leading = movable ? 4 : 3;
+  const [linesBox, setLinesBox] = useState<HTMLDivElement | null>(null);
+  // A till PC and an upright tablet: every box to type in stays in view (ADR-0201).
+  const narrow = useNarrowerThan(linesBox, COLUMNS_FROM);
+  /** The columns before the quantity: the number, the product and, where wide, its code and place. */
+  const leading = narrow ? 2 : movable ? 4 : 3;
+  const placeOf = (row: RevisionRow) =>
+    row.warehouseId === undefined ? null : (
+      <WarehouseSelect
+        className={narrow ? 'mt-1 w-full max-w-48' : 'w-44'}
+        options={warehouses}
+        value={row.warehouseId}
+        emptyLabel={t('inventory.warehouse')}
+        label={t('inventory.revision.warehouseOf', { product: row.productName })}
+        onChange={(id) =>
+          id ? change(row.key, (one) => ({ ...one, warehouseId: id })) : undefined
+        }
+      />
+    );
 
   return (
     <>
@@ -221,25 +242,33 @@ export function ReceiptRevisionEditor({
                 />
               </FormField>
             </div>
-            <div className="min-w-0 overflow-x-auto">
+            <div ref={setLinesBox} className="min-w-0 overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-10 text-right">
+                    <TableHead
+                      className={cn('text-right', narrow ? 'w-8 px-1 first:pl-1.5' : 'w-10')}
+                    >
                       {t('inventory.receipt.form.lineNo')}
                     </TableHead>
-                    <TableHead className="w-24">{t('inventory.sku')}</TableHead>
+                    {narrow ? null : <TableHead className="w-24">{t('inventory.sku')}</TableHead>}
                     <TableHead>{t('inventory.product')}</TableHead>
-                    {movable ? (
-                      <TableHead className="w-44">{t('inventory.warehouse')}</TableHead>
+                    {movable && !narrow ? (
+                      <TableHead className="w-48">{t('inventory.warehouse')}</TableHead>
                     ) : null}
-                    <TableHead className="w-52 text-right">{t('inventory.qty')}</TableHead>
+                    <TableHead className={cn('text-right', narrow ? 'px-1.5' : 'w-52')}>
+                      {t('inventory.qty')}
+                    </TableHead>
                     {withPrice ? (
                       <>
-                        <TableHead className="w-32 text-right">
-                          {t('inventory.revision.receiptPrice')}
+                        <TableHead className={cn('text-right', narrow ? 'px-1.5' : 'w-32')}>
+                          {t(
+                            narrow
+                              ? 'inventory.receipt.form.unitPrice'
+                              : 'inventory.revision.receiptPrice',
+                          )}
                         </TableHead>
-                        <TableHead className="w-36 text-right">
+                        <TableHead className={cn('text-right', narrow ? 'px-1.5' : 'w-36')}>
                           {t('inventory.receipt.form.amount')}
                         </TableHead>
                       </>
@@ -251,46 +280,48 @@ export function ReceiptRevisionEditor({
                 </TableHeader>
                 <TableBody>
                   {rows.map((row, index) => (
-                    <TableRow key={row.key}>
-                      <TableCell className="text-right font-mono text-muted-foreground">
+                    // Lines stand from the top: what a unit does is told under its box alone.
+                    <TableRow key={row.key} className="[&>td]:align-top">
+                      <TableCell
+                        className={cn(
+                          'pt-4 text-right font-mono text-muted-foreground',
+                          narrow && 'px-1 first:pl-1.5',
+                        )}
+                      >
                         {index + 1}
                       </TableCell>
-                      <TableCell className="font-mono text-[0.8125rem]">{row.productSku}</TableCell>
-                      <TableCell className="whitespace-normal">
+                      {narrow ? null : (
+                        <TableCell className="pt-4 font-mono text-[0.8125rem]">
+                          {row.productSku}
+                        </TableCell>
+                      )}
+                      <TableCell className="min-w-36 whitespace-normal">
+                        {narrow ? (
+                          <span className="block font-mono text-xs text-muted-foreground">
+                            {row.productSku}
+                          </span>
+                        ) : null}
                         <span className="font-medium">{row.productName}</span>
                         <BoxCount box={row.box} qtyBase={baseOf(row)?.toFixed() ?? ''} />
+                        {movable && narrow ? placeOf(row) : null}
                       </TableCell>
-                      {movable ? (
-                        <TableCell>
-                          {row.warehouseId === undefined ? null : (
-                            <WarehouseSelect
-                              className="w-40"
-                              options={warehouses}
-                              value={row.warehouseId}
-                              emptyLabel={t('inventory.warehouse')}
-                              label={t('inventory.revision.warehouseOf', {
-                                product: row.productName,
-                              })}
-                              onChange={(id) =>
-                                id
-                                  ? change(row.key, (one) => ({ ...one, warehouseId: id }))
-                                  : undefined
-                              }
-                            />
-                          )}
-                        </TableCell>
-                      ) : null}
-                      <TableCell className="whitespace-normal">
-                        <QtyCell row={row} change={(patch) => change(row.key, patch)} />
+                      {movable && !narrow ? <TableCell>{placeOf(row)}</TableCell> : null}
+                      <TableCell className={cn('whitespace-normal', narrow && 'px-1.5')}>
+                        <QtyCell
+                          row={row}
+                          narrow={narrow}
+                          change={(patch) => change(row.key, patch)}
+                        />
                       </TableCell>
                       {withPrice ? (
                         <MoneyCells
                           row={row}
+                          narrow={narrow}
                           missing={missingPrice(row)}
                           change={(patch) => change(row.key, patch)}
                         />
                       ) : null}
-                      <TableCell>
+                      <TableCell className={narrow ? 'px-1 last:pr-1' : undefined}>
                         <Button
                           type="button"
                           size="icon"
@@ -446,7 +477,15 @@ type RowChange = (patch: (row: RevisionRow) => RevisionRow) => void;
  * 600 pieces); the line under it says what the stock does and offers the other reading, that only
  * the unit was wrong (3,960 boxes were 3,960 pieces).
  */
-function QtyCell({ row, change }: { row: RevisionRow; change: RowChange }) {
+function QtyCell({
+  row,
+  narrow,
+  change,
+}: {
+  row: RevisionRow;
+  narrow: boolean;
+  change: RowChange;
+}) {
   const { t } = useTranslation();
   const unitChange = unitChangeOf(row);
   const base = row.units.find((unit) => new Decimal(unit.factor).eq(1));
@@ -466,7 +505,7 @@ function QtyCell({ row, change }: { row: RevisionRow; change: RowChange }) {
         <Input
           aria-label={t('inventory.revision.qtyOf', { product: row.productName })}
           inputMode="decimal"
-          className="w-24 text-right"
+          className={cn('text-right', narrow ? 'w-18 px-2' : 'w-24')}
           value={row.qty}
           onChange={(event) => {
             const qty = event.target.value;
@@ -476,7 +515,7 @@ function QtyCell({ row, change }: { row: RevisionRow; change: RowChange }) {
         {row.units.length > 1 ? (
           <NativeSelect
             aria-label={t('inventory.revision.unitOf', { product: row.productName })}
-            className="w-26"
+            className={narrow ? 'w-24 pl-2' : 'w-26'}
             value={row.unit.id}
             onChange={(event) => {
               const id = Number.parseInt(event.target.value, 10);
@@ -497,7 +536,7 @@ function QtyCell({ row, change }: { row: RevisionRow; change: RowChange }) {
         <span
           role="status"
           className={cn(
-            'max-w-56 text-right text-xs',
+            'max-w-52 text-right text-xs',
             unitChange.sameGoods ? 'text-muted-foreground' : 'text-warning',
           )}
         >
@@ -517,7 +556,7 @@ function QtyCell({ row, change }: { row: RevisionRow; change: RowChange }) {
           type="button"
           size="sm"
           variant="outline"
-          className="h-auto max-w-56 py-1 text-right whitespace-normal"
+          className="h-auto max-w-52 py-1 text-right whitespace-normal"
           onClick={() => change((one) => withQty(one, offer.qty))}
         >
           {t(offer.text, { qty: counted(offer.qty, row.unit.name) })}
@@ -533,10 +572,12 @@ function QtyCell({ row, change }: { row: RevisionRow; change: RowChange }) {
  */
 function MoneyCells({
   row,
+  narrow,
   missing,
   change,
 }: {
   row: RevisionRow;
+  narrow: boolean;
   missing: boolean;
   change: RowChange;
 }) {
@@ -545,7 +586,7 @@ function MoneyCells({
   if (row.free) {
     return (
       <>
-        <TableCell className="text-right text-muted-foreground">
+        <TableCell className="pt-4 text-right text-muted-foreground">
           {t('inventory.revision.free')}
         </TableCell>
         <TableCell />
@@ -553,20 +594,19 @@ function MoneyCells({
     );
   }
   return (['price', 'amount'] as const).map((figure) => (
-    <TableCell key={figure} className="align-top">
-      <Input
+    <TableCell key={figure} className={narrow ? 'px-1.5' : undefined}>
+      <MoneyInput
         aria-label={t(
           figure === 'price' ? 'inventory.revision.priceOf' : 'inventory.revision.amountOf',
           { product: row.productName },
         )}
         aria-invalid={missing || (row.typed === figure && !moneyValid(row)) || undefined}
-        inputMode="decimal"
-        className={cn('ml-auto text-right', figure === 'price' ? 'w-28' : 'w-32')}
+        className={cn(
+          'ml-auto',
+          narrow ? 'w-24 px-2 @3xl:w-32' : figure === 'price' ? 'w-28' : 'w-32',
+        )}
         value={figures[figure]}
-        onChange={(event) => {
-          const text = event.target.value;
-          change((one) => ({ ...one, typed: figure, text }));
-        }}
+        onValueChange={(text) => change((one) => ({ ...one, typed: figure, text }))}
         // An emptied box goes back to what the receipt says.
         onBlur={() => change((one) => (one.text.trim() === '' ? { ...one, typed: null } : one))}
       />
