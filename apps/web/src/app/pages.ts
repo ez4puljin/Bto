@@ -593,6 +593,14 @@ export const SupplierSalesPage = lazyPage(
   () => import('@/features/reports/supplier-sales-page'),
   'SupplierSalesPage',
 );
+export const WarehouseProgressPage = lazyPage(
+  () => import('@/features/reports/warehouse-progress-page'),
+  'WarehouseProgressPage',
+);
+export const WarehouseProgressReportPage = lazyPage(
+  () => import('@/features/reports/warehouse-progress-report-page'),
+  'WarehouseProgressReportPage',
+);
 export const SuppliersPrintPage = lazyPage(
   () => import('@/features/reports/suppliers-page'),
   'SuppliersPrintPage',

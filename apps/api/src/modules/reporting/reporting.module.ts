@@ -7,6 +7,7 @@ import { ReceivedProductsController } from './controllers/received-products.cont
 import { ReportViewsController } from './controllers/report-views.controller';
 import { ReportsController } from './controllers/reports.controller';
 import { StockOutsController } from './controllers/stock-outs.controller';
+import { WarehouseProgressController } from './controllers/warehouse-progress.controller';
 import { ReportingRefreshJob } from './jobs/refresh.job';
 import { AgingService } from './services/aging.service';
 import { BoardLedgerService } from './services/board-ledger.service';
@@ -27,6 +28,7 @@ import { StockOutsService } from './services/stock-outs.service';
 import { StockReportService } from './services/stock-report.service';
 import { SupplierReportService } from './services/supplier-report.service';
 import { SupplierSalesService } from './services/supplier-sales.service';
+import { WarehouseProgressService } from './services/warehouse-progress.service';
 
 /**
  * Management reports (ADR-0108, docs/modules/reporting.md): read only, imported by nobody. Other
@@ -53,6 +55,7 @@ const SERVICES = [
   StockDocumentsService,
   ReportViewsService,
   ReceivedProductsService,
+  WarehouseProgressService,
 ];
 
 @Module({ imports: [IdentityModule], providers: SERVICES, exports: SERVICES })
@@ -67,6 +70,7 @@ export class ReportingModule {}
     ReportViewsController,
     StockOutsController,
     ReceivedProductsController,
+    WarehouseProgressController,
   ],
 })
 export class ReportingHttpModule {}

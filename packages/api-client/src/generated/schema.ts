@@ -15098,6 +15098,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/warehouse-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WarehouseProgress_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/invoice-checks": {
         parameters: {
             query?: never;
@@ -38586,6 +38602,189 @@ export interface components {
             /** @enum {string} */
             price?: "reviewed" | "open";
         };
+        /** @enum {string} */
+        SalesProgressPeriod: "TODAY" | "WEEK" | "MONTH" | "LAST_MONTH";
+        WarehouseProgressComparison: {
+            /**
+             * Format: date
+             * @description The first day of the period that is compared
+             * @example 2026-12-28
+             */
+            currentFrom: string;
+            /**
+             * Format: date
+             * @example 2026-12-28
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-28
+             */
+            to: string;
+            /** @description `HH:mm`: the last day up to this hour */
+            until: string | null;
+        };
+        WarehouseProgressName: {
+            id: number;
+            name: string;
+        };
+        WarehouseProgressFilter: {
+            warehouse: components["schemas"]["WarehouseProgressName"] | null;
+            supplier: components["schemas"]["WarehouseProgressName"] | null;
+            rep: components["schemas"]["WarehouseProgressName"] | null;
+            customer: components["schemas"]["WarehouseProgressName"] | null;
+            category: components["schemas"]["WarehouseProgressName"] | null;
+        };
+        WarehouseProgressTotals: {
+            /**
+             * @description Money as text, VAT in
+             * @example 300000.00
+             */
+            sales: string;
+            /** @description Of the sales: the days that are compared */
+            comparable: string | null;
+            /** @description The same days before; null without a history */
+            previous: string | null;
+            /** @description Sales documents */
+            orders: number;
+            /** @description Customers who bought */
+            customers: number;
+        };
+        WarehouseProgressCategory: {
+            /**
+             * @description Money as text, VAT in
+             * @example 300000.00
+             */
+            sales: string;
+            /** @description Of the sales: the days that are compared */
+            comparable: string | null;
+            /** @description The same days before; null without a history */
+            previous: string | null;
+            id: number | null;
+            name: string | null;
+            parentId: number | null;
+            parentName: string | null;
+        };
+        WarehouseProgressWarehouse: {
+            /**
+             * @description Money as text, VAT in
+             * @example 300000.00
+             */
+            sales: string;
+            /** @description Of the sales: the days that are compared */
+            comparable: string | null;
+            /** @description The same days before; null without a history */
+            previous: string | null;
+            /** @description Sales documents */
+            orders: number;
+            /** @description Customers who bought */
+            customers: number;
+            id: number;
+            name: string;
+            /** @description Sales by point */
+            sold: string[];
+            /** @description The period before under the same points */
+            previousSold: (string | null)[];
+            categories: components["schemas"]["WarehouseProgressCategory"][];
+        };
+        WarehouseProgressSupplier: {
+            /**
+             * @description Money as text, VAT in
+             * @example 300000.00
+             */
+            sales: string;
+            /** @description Of the sales: the days that are compared */
+            comparable: string | null;
+            /** @description The same days before; null without a history */
+            previous: string | null;
+            /** @description Null: products without a main supplier */
+            id: number | null;
+            name: string | null;
+        };
+        WarehouseProgressRep: {
+            /**
+             * @description Money as text, VAT in
+             * @example 300000.00
+             */
+            sales: string;
+            /** @description Of the sales: the days that are compared */
+            comparable: string | null;
+            /** @description The same days before; null without a history */
+            previous: string | null;
+            /** @description Sales documents */
+            orders: number;
+            /** @description Customers who bought */
+            customers: number;
+            /** @description Null: the customer app, or unknown */
+            userId: number | null;
+            /** @description Orders of the customer app */
+            app: boolean;
+            name: string | null;
+            position: string | null;
+        };
+        WarehouseProgressCustomer: {
+            /**
+             * @description Money as text, VAT in
+             * @example 300000.00
+             */
+            sales: string;
+            /** @description Of the sales: the days that are compared */
+            comparable: string | null;
+            /** @description The same days before; null without a history */
+            previous: string | null;
+            id: number;
+            name: string;
+            orders: number;
+        };
+        WarehouseProgressProduct: {
+            /**
+             * @description Money as text, VAT in
+             * @example 300000.00
+             */
+            sales: string;
+            /** @description Of the sales: the days that are compared */
+            comparable: string | null;
+            /** @description The same days before; null without a history */
+            previous: string | null;
+            id: number;
+            sku: string;
+            name: string;
+            unit: string | null;
+            /** @description Base units */
+            qty: string;
+        };
+        WarehouseProgress: {
+            /** Format: date-time */
+            at: string;
+            period: components["schemas"]["SalesProgressPeriod"];
+            /**
+             * Format: date
+             * @example 2026-12-28
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-28
+             */
+            to: string;
+            /**
+             * Format: date
+             * @description The first day of Bto’s wholesale sales
+             * @example 2026-12-28
+             */
+            since: string | null;
+            comparison: components["schemas"]["WarehouseProgressComparison"] | null;
+            filter: components["schemas"]["WarehouseProgressFilter"];
+            totals: components["schemas"]["WarehouseProgressTotals"];
+            /** @description Hours `00`–`23` for TODAY, else days */
+            points: string[];
+            warehouses: components["schemas"]["WarehouseProgressWarehouse"][];
+            categories: components["schemas"]["WarehouseProgressCategory"][];
+            suppliers: components["schemas"]["WarehouseProgressSupplier"][];
+            reps: components["schemas"]["WarehouseProgressRep"][];
+            customers: components["schemas"]["WarehouseProgressCustomer"][];
+            products: components["schemas"]["WarehouseProgressProduct"][];
+        };
         PurchaseOrderInvoiceCheckLine: {
             productId: number | null;
             sku: string | null;
@@ -43000,8 +43199,6 @@ export interface components {
             /** @description A till left out stays as it is */
             places: components["schemas"]["SalesPlanPlaceRequest"][];
         };
-        /** @enum {string} */
-        SalesProgressPeriod: "TODAY" | "WEEK" | "MONTH" | "LAST_MONTH";
         SalesProgressTotal: {
             /**
              * @description Money as text
@@ -79284,6 +79481,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    WarehouseProgress_read: {
+        parameters: {
+            query: {
+                /** @description WEEK: the last seven days with today */
+                period: components["schemas"]["SalesProgressPeriod"];
+                warehouseId?: number;
+                /** @description The products’ main supplier */
+                supplierId?: number;
+                /** @description Who took the order */
+                repUserId?: number;
+                customerId?: number;
+                /** @description With the categories under it */
+                categoryId?: number;
+                /** @description Also the products */
+                products?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseProgress"];
+                };
             };
             /** @description RFC 9457 problem details */
             default: {

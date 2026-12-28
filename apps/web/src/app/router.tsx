@@ -234,6 +234,8 @@ import {
   SupplierReturnPrintPage,
   SupplierReturnsPage,
   SupplierSalesPage,
+  WarehouseProgressPage,
+  WarehouseProgressReportPage,
   SuppliersPage,
   SuppliersPrintPage,
   SuppliersReportPage,
@@ -724,6 +726,25 @@ export const routes: RouteObject[] = [
           { path: 'inventory/movements', handle: { width: 'wide' }, element: <MovementsPage /> },
           { path: 'inventory/low-stock', handle: { width: 'wide' }, element: <LowStockPage /> },
           { path: 'inventory/stock-outs', handle: { width: 'wide' }, element: <StockOutsPage /> },
+          // ADR-0427: the wholesale sales against the days before, and the report behind a row.
+          {
+            path: 'inventory/sales-progress',
+            handle: { width: 'record' },
+            element: (
+              <RequirePermission permission="reports.view">
+                <WarehouseProgressPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'inventory/sales-progress/report',
+            handle: { width: 'record' },
+            element: (
+              <RequirePermission permission="reports.view">
+                <WarehouseProgressReportPage />
+              </RequirePermission>
+            ),
+          },
           // The register of expiry dates: open to every signed-in person (ADR-0172 #4, #8).
           { path: 'inventory/expiry', handle: { width: 'wide' }, element: <ExpiryPage /> },
           {
