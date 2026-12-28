@@ -17,6 +17,7 @@ import {
   salesStageMoves,
   salesStages,
 } from '../schema';
+import type { TransferPaperTarget } from '../hooks';
 import { isBoundKeeper, SalesAccessService } from './sales-access.service';
 import { TransferPapersService } from './transfer-papers.service';
 
@@ -127,6 +128,69 @@ export class SalesCardAdvanceService {
         ahead.find((stage) => stage.action === 'CONFIRM')
       )?.id;
     });
+  }
+
+  /** The cards where printed orders stand, and a pick list asked of every warehouse. */
+  async toWarehousesInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    members: readonly OrderRow[],
+    batchId: number | null,
+    target: TransferPaperTarget,
+  ): Promise<void> {
+    const ids = members.map((order) => order.id);
+    // As the submit left them.
+    const orders = await tx
+      .select()
+      .from(salesOrders)
+      .where(idIn(salesOrders.id, ids))
+      .orderBy(asc(salesOrders.id));
+    for (const order of orders) await this.sentInTx(tx, ctx, order);
+    const lines = await tx
+      .select({
+        warehouseId: salesOrderLines.warehouseId,
+        orderId: sql<string>`min(${salesOrderLines.orderId})`,
+      })
+      .from(salesOrderLines)
+      .where(idIn(salesOrderLines.orderId, ids))
+      .groupBy(salesOrderLines.warehouseId)
+      .orderBy(asc(salesOrderLines.warehouseId));
+    await this.papers.requestInTx(
+      tx,
+      ctx.userId,
+      lines.map((line) => ({
+        orderId: Number.parseInt(line.orderId, 10),
+        batchId,
+        warehouseId: line.warehouseId,
+        kind: 'PICK_LIST' as const,
+        target,
+      })),
+    );
+  }
+
+  /**
+   * A hall movement that is with the warehouses already becomes urgent (ADR-0418): a warehouse still
+   * to finish its part gets the pick list it was never asked for (the order left a batch, or its
+   * card was moved by hand). One that was asked is not printed twice.
+   */
+  async askMissingListsInTx(tx: Tx, ctx: AuthContext, orderId: number): Promise<void> {
+    const parts = await tx
+      .select({ warehouseId: salesOrderPicks.warehouseId })
+      .from(salesOrderPicks)
+      .where(and(eq(salesOrderPicks.orderId, orderId), sql`${salesOrderPicks.status} <> 'DONE'`))
+      .orderBy(asc(salesOrderPicks.warehouseId));
+    await this.papers.requestInTx(
+      tx,
+      ctx.userId,
+      parts.map(({ warehouseId }) => ({
+        orderId,
+        batchId: null,
+        warehouseId,
+        kind: 'PICK_LIST' as const,
+        target: 'WAREHOUSE' as const,
+        once: true,
+      })),
+    );
   }
 
   /**

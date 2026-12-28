@@ -7,6 +7,7 @@ import {
 import { businessDate } from '@tugeel/shared/time';
 import { Flag } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,9 +19,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/lib/toast';
+import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { useOrderPriority } from './api';
 import { promiseText, useSetsPriority } from './priority';
+import { usePickerSelf } from './use-picker-self';
 
 /** What the order of the work is set on (ADR-0409): a card, a row of the overview, the panel. */
 export interface PriorityOrder {
@@ -39,6 +42,50 @@ export function UrgentBadge({ order }: { order: Pick<PriorityOrder, 'urgent' | '
       <Flag aria-hidden />
       {t('sales.priority.urgent')}
     </Badge>
+  );
+}
+
+/**
+ * «Яаралтай болгох» in an open hall movement (ADR-0418): with one press the order leaves the main
+ * load, and its pick lists go to the warehouses. Not on a batch's order, whose goods stand on the
+ * batch's papers, nor for a keeper bound to their own warehouses.
+ */
+export function MakeUrgentButton({
+  order,
+  disabled = false,
+}: {
+  order: PriorityOrder & { batchId: number | null };
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const allowed = useSetsPriority();
+  const { bound } = usePickerSelf();
+  const setPriority = useOrderPriority();
+  const action = useAction();
+  if (!allowed || bound || order.urgent || order.batchId !== null) return null;
+  if (!PREPARED_FOR_STATUSES.includes(order.status)) return null;
+  const press = () =>
+    void action.run(async () => {
+      await setPriority.mutateAsync({
+        id: order.id,
+        body: { urgent: true, promisedAt: order.promisedAt },
+      });
+      toast.success(t('sales.priority.madeUrgent'));
+    });
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      <Button
+        variant="outline"
+        className="text-destructive"
+        disabled={disabled}
+        pending={setPriority.isPending}
+        onClick={press}
+      >
+        <Flag />
+        {t('sales.priority.makeUrgent')}
+      </Button>
+      <ProblemAlert problem={action.problem} />
+    </div>
   );
 }
 

@@ -38,8 +38,11 @@ export interface Cart {
   deliveryDate: string | null;
   paymentMethod: PaymentMethod | null;
   note: string;
-  /** Prepared before the others (ADR-0409). */
-  urgent: boolean;
+  /**
+   * Prepared before the others (ADR-0409); of a hall movement true is «Яаралтай», false «Үндсэн
+   * ачилт». Null: not chosen, and a hall movement does not go without a choice (ADR-0418).
+   */
+  urgent: boolean | null;
   /** When the goods were promised, ISO; null: no hour given. */
   promisedAt: string | null;
 }
@@ -52,7 +55,7 @@ export const EMPTY_CART: Cart = {
   deliveryDate: null,
   paymentMethod: null,
   note: '',
-  urgent: false,
+  urgent: null,
   promisedAt: null,
 };
 
@@ -74,7 +77,7 @@ export type CartAction =
   | { type: 'deliveryDate'; date: string }
   | { type: 'payment'; method: PaymentMethod }
   | { type: 'note'; note: string }
-  | { type: 'urgent'; urgent: boolean }
+  | { type: 'urgent'; urgent: boolean | null }
   /** A promised hour, with the day it is on: the goods go that day. Null takes it off. */
   | { type: 'promise'; promise: { at: string; date: string } | null }
   | { type: 'sent' }
@@ -190,12 +193,20 @@ export function linesOf(cart: Cart): { productUnitId: number; qty: string }[] {
 }
 
 /** What still keeps the cart from being sent, in the order the screen shows them. */
-export type CartIssue = 'lines' | 'customer' | 'address' | 'deliveryDate' | 'payment' | 'stage';
+export type CartIssue =
+  'lines' | 'customer' | 'sendAs' | 'address' | 'deliveryDate' | 'payment' | 'stage';
 
-export function cartIssues(cart: Cart, today: string, stageId: number | null): CartIssue[] {
+/** `movement`: the stage chosen sends the goods to a hall, as the main load or urgent. */
+export function cartIssues(
+  cart: Cart,
+  today: string,
+  stageId: number | null,
+  movement = false,
+): CartIssue[] {
   const issues: CartIssue[] = [];
   if (cart.lines.length === 0) issues.push('lines');
   if (!cart.customer) issues.push('customer');
+  if (movement && cart.urgent === null) issues.push('sendAs');
   if (cart.fulfilment === 'DELIVERY' && cart.addressId === null) issues.push('address');
   if (!cart.deliveryDate || cart.deliveryDate < today) issues.push('deliveryDate');
   if (!cart.paymentMethod) issues.push('payment');
@@ -215,8 +226,8 @@ export interface OrderRequest {
   contactPhone: string | null;
   paymentMethod: PaymentMethod;
   note: string | null;
-  /** Left out when not set: an order kept before ADR-0409 stays the very same body. */
-  urgent?: true;
+  /** Left out when not chosen: an order kept before ADR-0409 stays the very same body. */
+  urgent?: boolean;
   promisedAt?: string;
   lines: { productUnitId: number; qty: string }[];
 }
@@ -235,7 +246,7 @@ export function orderRequestOf(cart: Cart, stageId: number): OrderRequest {
     contactPhone: null,
     paymentMethod: cart.paymentMethod ?? 'CASH',
     note: textOrNull(cart.note),
-    ...(cart.urgent ? { urgent: true as const } : {}),
+    ...(cart.urgent === null ? {} : { urgent: cart.urgent }),
     ...(cart.promisedAt ? { promisedAt: cart.promisedAt } : {}),
     lines: linesOf(cart),
   };

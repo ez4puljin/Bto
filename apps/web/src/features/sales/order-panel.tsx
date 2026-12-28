@@ -46,6 +46,7 @@ import { PANEL_TABS, type PanelTab } from './order-panel-tabs';
 import { OrderProducts } from './order-products';
 import { OrderProperties } from './order-properties';
 import { OrderNeighbours, OrderNextStage } from './order-steps';
+import { MakeUrgentButton, UrgentBadge } from './priority-menu';
 import { takesPayment } from './pipeline-kinds';
 import { placeName, usePipeline, useSalesMutations } from './pipelines-api';
 import { printOrders, reprintOrder } from './print-jobs';
@@ -269,6 +270,7 @@ function PanelBody({
               {detail ? (
                 <>
                   <OrderStatusBadge status={detail.status} />
+                  {kind === 'TRANSFER' ? <UrgentBadge order={detail} /> : null}
                   {showsPayment ? <PaymentLabel method={detail.paymentMethod} /> : null}
                   {detail.archivedAt ? (
                     <Badge variant="outline">{t('sales.work.archivedBadge')}</Badge>
@@ -287,6 +289,9 @@ function PanelBody({
           <div className="flex flex-col items-end gap-1.5 touch:gap-3.5 @[72rem]/panel:col-start-2 @[72rem]/panel:row-start-2 @[72rem]/panel:flex-row @[72rem]/panel:items-center @[72rem]/panel:justify-self-end">
             {/* Not in the order's own part of the panel: a press on it keeps the focus. */}
             <OrderNeighbours orderId={orderId} around={around} onStep={onStep} />
+            {detail && kind === 'TRANSFER' ? (
+              <MakeUrgentButton key={detail.id} order={detail} disabled={unsaved} />
+            ) : null}
             {detail ? (
               <OrderNextStage
                 order={detail}

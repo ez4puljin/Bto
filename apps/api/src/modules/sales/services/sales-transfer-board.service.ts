@@ -24,7 +24,7 @@ import {
 } from './sales-access.service';
 import { SalesCardAdvanceService } from './sales-card-advance.service';
 import { SalesOrdersService } from './sales-orders.service';
-import { TransferPapersService } from './transfer-papers.service';
+import { isWaiting, liveStages, maySend } from './transfer-sending';
 
 type OrderRow = typeof salesOrders.$inferSelect;
 
@@ -52,6 +52,8 @@ export interface TransferWaiting {
   createdByName: string | null;
   createdAt: Date;
   note: string | null;
+  /** Sent by an app too old to ask whether it is the main load or urgent (ADR-0418). */
+  unchosen: boolean;
   products: number;
   warehouseIds: number[];
 }
@@ -127,7 +129,6 @@ export class SalesTransferBoardService {
     private readonly access: SalesAccessService,
     private readonly orders: SalesOrdersService,
     private readonly advance: SalesCardAdvanceService,
-    private readonly papers: TransferPapersService,
     private readonly names: UserNamesService,
     private readonly org: OrgService,
     private readonly audit: AuditService,
@@ -239,6 +240,7 @@ export class SalesTransferBoardService {
           createdByName: row.createdBy === null ? null : (people.get(row.createdBy) ?? null),
           createdAt: row.createdAt,
           note: row.note,
+          unchosen: row.loadUnchosen,
           products: new Set(mine.map((line) => line.productId)).size,
           warehouseIds: [...new Set(mine.map((line) => line.warehouseId))].sort((a, b) => a - b),
         });
@@ -367,7 +369,13 @@ export class SalesTransferBoardService {
           if (group.length < BATCH_LIMITS.minOrders) {
             for (const order of group) {
               alone.push(order.id);
-              await this.send(tx, ctx, [order], null, order.urgent ? 'WAREHOUSE' : target);
+              await this.advance.toWarehousesInTx(
+                tx,
+                ctx,
+                [order],
+                null,
+                order.urgent ? 'WAREHOUSE' : target,
+              );
             }
             continue;
           }
@@ -387,7 +395,7 @@ export class SalesTransferBoardService {
             entityId: batch.id,
             after: { orderIds: memberIds, papers: target },
           });
-          await this.send(tx, ctx, group, batch.id, target);
+          await this.advance.toWarehousesInTx(tx, ctx, group, batch.id, target);
           batchIds.push(batch.id);
         }
       }
@@ -410,44 +418,6 @@ export class SalesTransferBoardService {
       );
     }
   }
-
-  /** The cards where printed orders stand, and a pick list asked of every warehouse. */
-  private async send(
-    tx: Tx,
-    ctx: AuthContext,
-    members: readonly OrderRow[],
-    batchId: number | null,
-    target: TransferPaperTarget,
-  ): Promise<void> {
-    const ids = members.map((order) => order.id);
-    // As the submit left them.
-    const orders = await tx
-      .select()
-      .from(salesOrders)
-      .where(idIn(salesOrders.id, ids))
-      .orderBy(asc(salesOrders.id));
-    for (const order of orders) await this.advance.sentInTx(tx, ctx, order);
-    const lines = await tx
-      .select({
-        warehouseId: salesOrderLines.warehouseId,
-        orderId: sql<string>`min(${salesOrderLines.orderId})`,
-      })
-      .from(salesOrderLines)
-      .where(idIn(salesOrderLines.orderId, ids))
-      .groupBy(salesOrderLines.warehouseId)
-      .orderBy(asc(salesOrderLines.warehouseId));
-    await this.papers.requestInTx(
-      tx,
-      ctx.userId,
-      lines.map((line) => ({
-        orderId: Number.parseInt(line.orderId, 10),
-        batchId,
-        warehouseId: line.warehouseId,
-        kind: 'PICK_LIST' as const,
-        target,
-      })),
-    );
-  }
 }
 
 type Urgency = Pick<TransferRow, 'urgent' | 'late'>;
@@ -461,46 +431,6 @@ function transferPipelines(access: Access): PipelineView[] {
       pipeline.archivedAt === null &&
       access.pipelineRights(pipeline).view,
   );
-}
-
-const liveStages = (pipeline: PipelineView) =>
-  pipeline.stages.filter((stage) => stage.archivedAt === null);
-
-/** The stage a sent order's card stands on, as `SalesCardAdvanceService.sentInTx` finds it. */
-function sentStageOf(pipeline: PipelineView): StageView | undefined {
-  const stages = liveStages(pipeline);
-  return (
-    stages.find((stage) => stage.id === pipeline.printedStageId) ??
-    stages.find(
-      (stage) => stage.printPickList && ['NONE', 'CONFIRM', 'PICK'].includes(stage.action),
-    ) ??
-    stages.find((stage) => stage.action === 'CONFIRM')
-  );
-}
-
-/** Nobody sent it to the warehouses: a draft, or confirmed and before the printed stage. */
-function isWaiting(
-  order: Pick<OrderRow, 'status' | 'stageId' | 'batchId'>,
-  pipeline: PipelineView,
-): boolean {
-  if (order.batchId !== null) return false;
-  if (order.status === 'DRAFT') return true;
-  if (order.status !== 'CONFIRMED') return false;
-  const stages = liveStages(pipeline);
-  const sent = sentStageOf(pipeline);
-  if (!sent) return false;
-  return stages.findIndex((stage) => stage.id === order.stageId) < stages.indexOf(sent);
-}
-
-/** Sending moves the card into the sent stage and past the confirming ones before it. */
-function maySend(access: Access, pipeline: PipelineView): boolean {
-  const stages = liveStages(pipeline);
-  const sent = sentStageOf(pipeline);
-  if (!sent) return false;
-  return stages
-    .slice(0, stages.indexOf(sent) + 1)
-    .filter((stage) => stage === sent || stage.action === 'CONFIRM')
-    .every((stage) => access.stageRights(pipeline, stage).move);
 }
 
 function finishStageOf(

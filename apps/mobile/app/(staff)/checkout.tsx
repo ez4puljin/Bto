@@ -145,7 +145,9 @@ export default function CheckoutScreen() {
   }, []);
 
   const stageOk = place || noServer ? stageId : null;
-  const issues: CartIssue[] = today ? cartIssues(cart, today, stageOk) : ['lines'];
+  const issues: CartIssue[] = today
+    ? cartIssues(cart, today, stageOk, place?.movement ?? false)
+    : ['lines'];
   const addresses = customer.data?.addresses ?? [];
   const address = addresses.find((entry) => entry.id === cart.addressId);
   const homes = [
@@ -304,7 +306,10 @@ export default function CheckoutScreen() {
           )}
         </Pressable>
 
-        {/* A hall movement goes as the main load or urgent (ADR-0411): what the warehouses do next. */}
+        {/*
+          A hall movement goes as the main load or urgent (ADR-0411): what the warehouses do next.
+          Neither is chosen at first and the order does not go without one (ADR-0418).
+        */}
         {place?.movement ? (
           <>
             <SectionHeader style={styles.section}>
@@ -315,7 +320,7 @@ export default function CheckoutScreen() {
                 icon={(color) => <Package size={18} strokeWidth={2} color={color} />}
                 title={t('mobile.checkout.sendAs.main')}
                 line={t('mobile.checkout.sendAs.mainHint', { stage: place.stageName })}
-                selected={!cart.urgent}
+                selected={cart.urgent === false}
                 disabled={locked}
                 onPress={() => dispatch({ type: 'urgent', urgent: false })}
               />
@@ -323,7 +328,7 @@ export default function CheckoutScreen() {
                 icon={(color) => <Flag size={18} strokeWidth={2} color={color} />}
                 title={t('sales.priority.urgent')}
                 line={t('mobile.checkout.sendAs.urgentHint')}
-                selected={cart.urgent}
+                selected={cart.urgent === true}
                 disabled={locked}
                 onPress={() => dispatch({ type: 'urgent', urgent: true })}
               />
@@ -394,9 +399,9 @@ export default function CheckoutScreen() {
             <Chip
               label={t('sales.priority.urgent')}
               urgent
-              selected={cart.urgent}
+              selected={cart.urgent === true}
               disabled={locked}
-              onPress={() => dispatch({ type: 'urgent', urgent: !cart.urgent })}
+              onPress={() => dispatch({ type: 'urgent', urgent: cart.urgent ? null : true })}
             />
           )}
           {(today ? promiseChoices(today) : []).map((choice) => {

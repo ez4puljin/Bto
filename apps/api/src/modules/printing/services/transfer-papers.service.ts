@@ -73,7 +73,11 @@ export class TransferPapersPrintService implements TransferPaperPrinter {
     private readonly org: OrgService,
   ) {}
 
-  async request(tx: Tx, userId: number, papers: readonly TransferPaperNotice[]): Promise<void> {
+  async request(tx: Tx, userId: number, asked: readonly TransferPaperNotice[]): Promise<void> {
+    const papers: TransferPaperNotice[] = [];
+    for (const paper of asked) {
+      if (!paper.once || !(await this.wasAsked(tx, paper))) papers.push(paper);
+    }
     if (papers.length === 0) return;
     // A part opened and prepared again calls for its paper anew: the older one is worth nothing.
     for (const paper of papers) {
@@ -106,6 +110,21 @@ export class TransferPapersPrintService implements TransferPaperPrinter {
       .returning({ id: transferPapers.id, target: transferPapers.target });
     const ids = rows.flatMap((row) => (row.target === 'WAREHOUSE' ? [row.id] : []));
     if (ids.length > 0) await this.queue.enqueue(tx, 'printing.transferPapers', { ids });
+  }
+
+  private async wasAsked(tx: Tx, paper: TransferPaperNotice): Promise<boolean> {
+    const [found] = await tx
+      .select({ id: transferPapers.id })
+      .from(transferPapers)
+      .where(
+        and(
+          this.sameThing(paper),
+          eq(transferPapers.warehouseId, paper.warehouseId),
+          eq(transferPapers.kind, paper.kind),
+        ),
+      )
+      .limit(1);
+    return found !== undefined;
   }
 
   /** The papers of the same order, or of the same batch. */

@@ -234,6 +234,11 @@ function WaitingOrder({
             {order.createdByName ?? t('sales.movementPaper.nobody')}
           </span>
           {order.urgent ? <Badge variant="destructive">{t('sales.priority.urgent')}</Badge> : null}
+          {order.unchosen && !order.urgent ? (
+            <Badge variant="warning" title={t('sales.transferBoard.waiting.unchosenHint')}>
+              {t('sales.transferBoard.waiting.unchosen')}
+            </Badge>
+          ) : null}
           {order.late ? <Badge variant="warning">{t('sales.overview.counts.late')}</Badge> : null}
         </p>
         <p className="text-muted-foreground">

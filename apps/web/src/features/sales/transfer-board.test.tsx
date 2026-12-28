@@ -83,6 +83,7 @@ const waitingOf = (id: number, createdById: number, createdByName: string) => ({
   createdByName,
   createdAt: '2026-12-28T01:00:00.000Z',
   note: null,
+  unchosen: false,
   products: 3,
   warehouseIds: [1, 2],
 });
@@ -661,6 +662,49 @@ describe('a transfer board (owner 2026-12-26)', () => {
         name: filters.clear.replace('{{name}}', filters.fields.payment),
       }),
     ).toBeInTheDocument();
+  });
+
+  it('makes the opened order urgent with one press, and says why when it cannot (ADR-0418)', async () => {
+    let answer = () => json({ code: 'TRANSFER_SENT_ALREADY', status: 409, title: '' }, 409);
+    const { fetchMock, user } = await openBoard({
+      'GET /api/v1/sales-orders/11': () => json(OPENED),
+      'PATCH /api/v1/sales-orders/11/priority': () => answer(),
+    });
+    const { priority } = mn.sales;
+    await user.click(screen.getByRole('button', { name: numberOf(11) }));
+    const panel = await screen.findByRole('dialog', { name: numberOf(11) });
+    const button = await within(panel).findByRole('button', { name: priority.makeUrgent });
+    await user.click(button);
+    expect(await within(panel).findByRole('alert')).toBeVisible();
+    answer = () => json({ ...OPENED, urgent: true });
+    await user.click(button);
+    expect(await screen.findByText(priority.madeUrgent)).toBeVisible();
+    const sent = calls(fetchMock, 'PATCH', '/api/v1/sales-orders/11/priority');
+    expect(await bodyOf(sent.at(-1))).toEqual({ urgent: true, promisedAt: null });
+  });
+
+  it('offers no such press for a batch’s order', async () => {
+    const { user } = await openBoard({
+      'GET /api/v1/sales-orders/11': () => json({ ...OPENED, batchId: 77 }),
+    });
+    await user.click(screen.getByRole('button', { name: numberOf(11) }));
+    const panel = await screen.findByRole('dialog', { name: numberOf(11) });
+    await within(panel).findByRole('region', { name: mn.sales.panel.stageSteps });
+    expect(within(panel).queryByRole('button', { name: mn.sales.priority.makeUrgent })).toBeNull();
+  });
+
+  it('marks an order whose sender’s app did not ask how it goes', async () => {
+    await openBoard({
+      'GET /api/v1/sales-boards/transfers': () =>
+        json({
+          ...TABLE,
+          waiting: [
+            { ...waitingOf(12, 7, 'Болормаа'), unchosen: true },
+            waitingOf(11, 8, 'Отгонбаяр'),
+          ],
+        }),
+    });
+    expect(screen.getAllByText(T.waiting.unchosen)).toHaveLength(1);
   });
 
   it('says and asks nothing of a payment in the open order, and saves it as it was', async () => {

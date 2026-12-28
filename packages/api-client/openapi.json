@@ -109485,6 +109485,10 @@
             "type": "string",
             "nullable": true
           },
+          "unchosen": {
+            "type": "boolean",
+            "description": "Sent by an app too old to ask whether it is the main load or urgent (ADR-0418)"
+          },
           "products": {
             "type": "number",
             "description": "How many different products"
@@ -109507,6 +109511,7 @@
           "createdByName",
           "createdAt",
           "note",
+          "unchosen",
           "products",
           "warehouseIds"
         ]
@@ -111723,7 +111728,7 @@
           },
           "urgent": {
             "type": "boolean",
-            "description": "Prepared before the others (ADR-0409)"
+            "description": "Prepared before the others (ADR-0409). Of a hall movement true is urgent, false the main load; left out, nobody chose (ADR-0418)"
           },
           "promisedAt": {
             "type": "string",

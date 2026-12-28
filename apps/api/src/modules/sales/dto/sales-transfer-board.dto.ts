@@ -42,6 +42,10 @@ export class TransferWaitingDto {
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt: Date;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty({
+    description: 'Sent by an app too old to ask whether it is the main load or urgent (ADR-0418)',
+  })
+  unchosen: boolean;
   @ApiProperty({ description: 'How many different products' }) products: number;
   @ApiProperty({ type: [Number] }) warehouseIds: number[];
 }

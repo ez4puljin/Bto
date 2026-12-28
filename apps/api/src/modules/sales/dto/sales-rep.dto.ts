@@ -160,7 +160,11 @@ export class SalesRepOrderRequestDto extends OmitType(SalesOrderRequestDto, [
   @IsInt()
   @Min(1)
   stageId: number;
-  @ApiPropertyOptional({ description: 'Prepared before the others (ADR-0409)' })
+  @ApiPropertyOptional({
+    description:
+      'Prepared before the others (ADR-0409). Of a hall movement true is urgent, false the main ' +
+      'load; left out, nobody chose (ADR-0418)',
+  })
   @IsOptional()
   @IsBoolean()
   urgent?: boolean;

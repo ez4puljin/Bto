@@ -313,11 +313,13 @@ export class SalesRepOrdersService {
       // each warehouse's printer gets its pick list; the main load waits on the stage chosen.
       const atOnce = found.pipeline.kind === 'TRANSFER' && (input.urgent ?? false);
       const confirm = atOnce || found.stage.action === 'CONFIRM';
+      // An app from before ADR-0418 may not have asked how the movement goes: the lead sees it.
+      const loadUnchosen = found.pipeline.kind === 'TRANSFER' && input.urgent === undefined;
       const placement = { pipelineId, stageId: input.stageId };
       const orderId = await this.orders.createInTx(
         tx,
         ctx,
-        { ...input, ...placement },
+        { ...input, ...placement, loadUnchosen },
         { channel: 'SALES_REP', placement: () => Promise.resolve(placement), numberLater: confirm },
       );
       if (confirm) await this.orders.submitDraftInTx(tx, ctx, orderId);
