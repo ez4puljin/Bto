@@ -466,12 +466,16 @@ export class SalesOrderQueryService {
     );
   }
 
-  /** One order the caller sees; 404 otherwise. */
-  async get(ctx: Actor | AuthContext, id: number): Promise<OrderDetail> {
+  /** One order the caller sees; 404 otherwise. `whole` as in `batch`. */
+  async get(
+    ctx: Actor | AuthContext,
+    id: number,
+    options: { whole?: boolean } = {},
+  ): Promise<OrderDetail> {
     const access = await this.access.load(ctx);
     const [order] = await this.db.select().from(salesOrders).where(eq(salesOrders.id, id));
     if (!order || !access.canSee(order)) throw notFound('sales order', id);
-    const [detail] = await this.details([order], access);
+    const [detail] = await this.details([order], options.whole ? access.whole() : access);
     if (!detail) throw notFound('sales order', id);
     return detail;
   }
@@ -490,8 +494,15 @@ export class SalesOrderQueryService {
     return detail;
   }
 
-  /** Up to `BOARD_LIMITS.maxPrint` orders for printing, in the order asked; unseen ones left out. */
-  async batch(ctx: Actor | AuthContext, ids: readonly number[]): Promise<OrderDetail[]> {
+  /**
+   * Up to `BOARD_LIMITS.maxPrint` orders for printing, in the order asked; unseen ones left out.
+   * `whole`: with every warehouse's goods, for the customer's sales document (ADR-0415 #4).
+   */
+  async batch(
+    ctx: Actor | AuthContext,
+    ids: readonly number[],
+    options: { whole?: boolean } = {},
+  ): Promise<OrderDetail[]> {
     const wanted = [...new Set(ids)].slice(0, BOARD_LIMITS.maxPrint);
     if (wanted.length === 0) return [];
     const access = await this.access.load(ctx);
@@ -505,7 +516,7 @@ export class SalesOrderQueryService {
         const row = byId.get(id);
         return row ? [row] : [];
       }),
-      access,
+      options.whole ? access.whole() : access,
     );
   }
 
@@ -673,7 +684,8 @@ export class SalesOrderQueryService {
                  ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
                  ${salesOrders.createdAt} AS created_at, ${salesOrders.autoReason} AS auto_reason,
                  ${salesOrders.note} AS note,
-                 (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count,
+                 (SELECT count(*) FROM ${salesOrderLines} l
+                   WHERE l.order_id = ${salesOrders.id} AND ${access.goodsSql(sql`l.warehouse_id`)}) AS line_count,
                  EXISTS (SELECT 1 FROM ${salesOrderLines} l
                           WHERE l.order_id = ${salesOrders.id} AND l.qty_picked > 0) AS picked
             FROM ${salesOrders}
@@ -710,10 +722,19 @@ export class SalesOrderQueryService {
       ...rows.map((row) => int(row.id)),
       ...rest.map((order) => order.id),
     ]);
-    const visible = access.lineWarehouses;
+    const places = new Map(
+      [
+        ...rows.map((row) => ({
+          id: int(row.id),
+          createdBy: row.created_by === null ? null : int(row.created_by),
+        })),
+        ...rest,
+      ].map((order) => [order.id, access.warehousesOn({ ...order, pipelineId })]),
+    );
+    const visibleOn = (orderId: number) => places.get(orderId) ?? null;
     const picksOf = (orderId: number): CardPick[] =>
       (parts.get(orderId) ?? [])
-        .filter((part) => visible === null || visible.has(part.warehouseId))
+        .filter((part) => visibleOn(orderId)?.has(part.warehouseId) ?? true)
         .map(({ warehouseId, warehouseName, status, pickerName }) => ({
           warehouseId,
           warehouseName,
@@ -722,7 +743,7 @@ export class SalesOrderQueryService {
         }));
     const excluded = await this.excludedOf(
       rows.map((row) => int(row.id)),
-      visible,
+      visibleOn,
     );
     const loadings = await this.loadings.loadingsOf(rows.map((row) => int(row.id)));
     const preparedChange = await this.preparedChangeOf(rows.map((row) => int(row.id)));
@@ -806,7 +827,12 @@ export class SalesOrderQueryService {
   private async restOfBatches(batchIds: readonly number[], shown: readonly number[]) {
     if (batchIds.length === 0) return [];
     const orders = await this.db
-      .select({ id: salesOrders.id, batchId: salesOrders.batchId, status: salesOrders.status })
+      .select({
+        id: salesOrders.id,
+        batchId: salesOrders.batchId,
+        status: salesOrders.status,
+        createdBy: salesOrders.createdBy,
+      })
       .from(salesOrders)
       .where(and(idIn(salesOrders.batchId, [...new Set(batchIds)]), isNull(salesOrders.archivedAt)))
       .orderBy(salesOrders.id);
@@ -848,7 +874,8 @@ export class SalesOrderQueryService {
         createdBy: salesOrders.createdBy,
         createdAt: salesOrders.createdAt,
         // Spelled out: a single-table select leaves columns unqualified.
-        lineCount: sql<string>`(SELECT count(*) FROM sales_order_lines l WHERE l.order_id = sales_orders.id)`,
+        lineCount: sql<string>`(SELECT count(*) FROM sales_order_lines l
+          WHERE l.order_id = sales_orders.id AND ${access.goodsSql(sql`l.warehouse_id`)})`,
       })
       .from(salesOrders)
       .where(and(...filters, ...paged))
@@ -982,7 +1009,8 @@ export class SalesOrderQueryService {
 
   async excludedOf(
     orderIds: readonly number[],
-    visible: ReadonlySet<number> | null,
+    /** The warehouses the caller sees on an order; null: all of them. */
+    visibleOn: (orderId: number) => ReadonlySet<number> | null,
     executor: Db | Tx = this.db,
   ): Promise<Map<number, ExcludedLine[]>> {
     const result = new Map<number, ExcludedLine[]>();
@@ -998,7 +1026,7 @@ export class SalesOrderQueryService {
           ),
         )
         .orderBy(asc(salesOrderExcludedLines.id))
-    ).filter((row) => visible === null || visible.has(row.warehouseId));
+    ).filter((row) => visibleOn(row.orderId)?.has(row.warehouseId) ?? true);
     if (rows.length === 0) return result;
     const products = new Map(
       (await this.catalog.getMany([...new Set(rows.map((row) => row.productId))], executor)).map(
@@ -1167,9 +1195,8 @@ export class SalesOrderQueryService {
     const nameOf = (id: number | null) => (id === null ? null : (names.get(id) ?? null));
     const overdue = await this.customers.overdueOf(orders.map((order) => order.customerId));
     const picks = await this.picks.partsOfOrders(ids, executor);
-    const visible = access.lineWarehouses;
-    const seesWarehouse = (warehouseId: number) => visible === null || visible.has(warehouseId);
-    const excluded = await this.excludedOf(ids, visible, executor);
+    const visibleOn = new Map(orders.map((order) => [order.id, access.warehousesOn(order)]));
+    const excluded = await this.excludedOf(ids, (id) => visibleOn.get(id) ?? null, executor);
     const loadings = await this.loadings.loadingsOf(ids, executor);
     return orders.map((order) => {
       const {
@@ -1183,6 +1210,8 @@ export class SalesOrderQueryService {
       } = order;
       const pipeline = order.pipelineId === null ? undefined : access.pipeline(order.pipelineId);
       const customer = customers.get(order.customerId);
+      const visible = visibleOn.get(order.id) ?? null;
+      const seesWarehouse = (warehouseId: number) => visible === null || visible.has(warehouseId);
       return {
         ...rest,
         customerCode: customer?.code ?? '',

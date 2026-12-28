@@ -41,7 +41,6 @@ import {
   AuditService,
   type AuthContext,
   OrgService,
-  ScopeService,
   systemActor,
 } from '../../identity';
 import {
@@ -83,7 +82,13 @@ import {
   salesStageMoves,
   salesStages,
 } from '../schema';
-import { type Access, isContext, SalesAccessService, type StageView } from './sales-access.service';
+import {
+  type Access,
+  assertMayPickIn,
+  isContext,
+  SalesAccessService,
+  type StageView,
+} from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
 import { SalesCardAdvanceService } from './sales-card-advance.service';
 import { SalesPicksService } from './sales-picks.service';
@@ -98,6 +103,9 @@ const PRIORITY_RIGHTS = [
   'sales.orders.manage',
   'sales.orders.moveAny',
 ] as const;
+
+/** The caller without their warehouses' bounds: the order's history is written of every line. */
+const everyLine = (ctx: AuthContext): Actor => ({ kind: 'STAFF', userId: ctx.userId });
 
 function assertPromise(at: Date): void {
   if (at.getTime() > Date.now() + PROMISE_MAX_DAYS * 24 * 3_600_000) {
@@ -282,7 +290,6 @@ export class SalesOrdersService implements OnModuleInit {
     private readonly posting: StockPostingService,
     private readonly bins: BinsService,
     private readonly stock: StockQueryService,
-    private readonly scope: ScopeService,
     private readonly org: OrgService,
     private readonly transfers: TransfersService,
     private readonly picks: SalesPicksService,
@@ -733,13 +740,26 @@ export class SalesOrdersService implements OnModuleInit {
       // An admin changes an order in any stage (ADR-0126 #4); others need the stage's EDIT right.
       if (!ctx.permissions.has('sales.boards.manage')) assertCanEdit(access, order);
       const header = await this.checkedHeader(tx, input);
-      const previous = await this.queries.detail(ctx, id, tx);
+      const previous = await this.queries.detail(everyLine(ctx), id, tx);
+      // A keeper saves the lines they see; the other warehouses' stay as they were (ADR-0415).
+      const seen = access.warehousesOn(order);
+      const given =
+        seen === null
+          ? input.lines
+          : [
+              ...input.lines,
+              ...(await this.linesOf(tx, id))
+                .filter((line) => !seen.has(line.warehouseId))
+                .map((line) => ({
+                  expiryBarcode: line.expiryBarcode,
+                  productUnitId: line.productUnitId,
+                  qty: line.qty,
+                })),
+            ];
       // A picking or packed order: the warehouses whose lines change are opened again (their goods
       // back on the shelves); the other warehouses keep their picked counts (ADR-0126 #4).
       const lines =
-        order.channel === 'ADMIN'
-          ? await this.saleLines(tx, order.pipelineId, input.lines)
-          : input.lines;
+        order.channel === 'ADMIN' ? await this.saleLines(tx, order.pipelineId, given) : given;
       const picking = order.status === 'PICKING' || order.status === 'PACKED';
       const kept: LineRow[] = [];
       if (picking) {
@@ -792,7 +812,7 @@ export class SalesOrdersService implements OnModuleInit {
         entityId: id,
         after: { ...header, lines: lines.length, ...(repriced ?? {}) },
       });
-      await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
+      await this.recordChange(tx, ctx, previous, await this.queries.detail(everyLine(ctx), id, tx));
     });
     return this.queries.detail(ctx, id);
   }
@@ -824,7 +844,7 @@ export class SalesOrdersService implements OnModuleInit {
       ) {
         throw invalid('customerId', 'unchanged', 'nothing to change');
       }
-      const previous = await this.queries.detail(ctx, id, tx);
+      const previous = await this.queries.detail(everyLine(ctx), id, tx);
       // Owner 2026-12-08: the same right changes how the goods are taken and the day, a past day
       // too (a reminder on the board, never a refusal).
       const set: Partial<typeof salesOrders.$inferInsert> = {
@@ -885,7 +905,7 @@ export class SalesOrdersService implements OnModuleInit {
           deliveryDate,
         },
       });
-      await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
+      await this.recordChange(tx, ctx, previous, await this.queries.detail(everyLine(ctx), id, tx));
     });
     return this.queries.detail(ctx, id);
   }
@@ -916,7 +936,7 @@ export class SalesOrdersService implements OnModuleInit {
         if (input.promisedAt <= new Date())
           throw invalid('promisedAt', 'notPast', 'a time to come');
       }
-      const previous = await this.queries.detail(ctx, id, tx);
+      const previous = await this.queries.detail(everyLine(ctx), id, tx);
       await tx
         .update(salesOrders)
         .set({ urgent: input.urgent, promisedAt: input.promisedAt })
@@ -928,7 +948,7 @@ export class SalesOrdersService implements OnModuleInit {
         before: { urgent: order.urgent, promisedAt: order.promisedAt?.toISOString() ?? null },
         after: { urgent: input.urgent, promisedAt: input.promisedAt?.toISOString() ?? null },
       });
-      await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
+      await this.recordChange(tx, ctx, previous, await this.queries.detail(everyLine(ctx), id, tx));
     });
     return this.queries.detail(ctx, id);
   }
@@ -944,15 +964,17 @@ export class SalesOrdersService implements OnModuleInit {
    */
   async editLines(ctx: AuthContext, id: number, input: LineEditInput): Promise<OrderDetail> {
     await inTransaction(this.db, async (tx) => {
-      const { order } = await this.lockSeen(ctx, tx, id);
+      const { order, access } = await this.lockSeen(ctx, tx, id);
       if (order.updatedAt.toISOString() !== new Date(input.expectedUpdatedAt).toISOString()) {
         throw new AppError('ORDER_CHANGED', 'the order changed since it was read', {
           updatedAt: order.updatedAt.toISOString(),
         });
       }
       if (!LINE_EDIT_STATUSES.includes(order.status)) throw stateError(order, 'LINE_EDIT');
+      // A keeper changes the lines they see, whatever else their position may do (ADR-0415).
       const office =
-        ctx.permissions.has('sales.orders.manage') || ctx.permissions.has('sales.boards.manage');
+        access.warehousesOn(order) === null &&
+        (ctx.permissions.has('sales.orders.manage') || ctx.permissions.has('sales.boards.manage'));
       const lead = office || ctx.permissions.has('sales.orders.pickLead');
       if (!office && !ctx.permissions.has('sales.orders.pick')) {
         throw new AppError('FORBIDDEN', 'editing lines needs the right to pick', {
@@ -1060,7 +1082,7 @@ export class SalesOrdersService implements OnModuleInit {
         ...added.map((line) => homes.get(line.productId) ?? 0),
       ]);
       if (!office) {
-        for (const warehouseId of warehouses) this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+        for (const warehouseId of warehouses) assertMayPickIn(ctx, warehouseId);
       }
       const parts = (await this.picks.partsOfOrders([id], tx)).get(id) ?? [];
       const done = parts.filter(
@@ -1075,7 +1097,7 @@ export class SalesOrdersService implements OnModuleInit {
         );
       }
 
-      const previous = await this.queries.detail(ctx, id, tx);
+      const previous = await this.queries.detail(everyLine(ctx), id, tx);
       await this.picks.unpickInTx(
         tx,
         ctx,
@@ -1259,7 +1281,7 @@ export class SalesOrdersService implements OnModuleInit {
           backordered: reserved.filter((entry) => entry.backordered.gt(0)).length,
         },
       });
-      await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
+      await this.recordChange(tx, ctx, previous, await this.queries.detail(everyLine(ctx), id, tx));
     });
     return this.queries.detail(ctx, id);
   }
@@ -1274,7 +1296,7 @@ export class SalesOrdersService implements OnModuleInit {
    */
   async rehome(ctx: AuthContext, id: number, input: RehomeInput): Promise<OrderDetail> {
     await inTransaction(this.db, async (tx) => {
-      const { order } = await this.lockSeen(ctx, tx, id);
+      const { order, access } = await this.lockSeen(ctx, tx, id);
       if (order.updatedAt.toISOString() !== new Date(input.expectedUpdatedAt).toISOString()) {
         throw new AppError('ORDER_CHANGED', 'the order changed since it was read', {
           updatedAt: order.updatedAt.toISOString(),
@@ -1294,7 +1316,9 @@ export class SalesOrdersService implements OnModuleInit {
         tx,
       );
       const wanted = new Set(input.lineIds);
+      const seen = access.warehousesOn(order);
       const moving = before.flatMap((line) => {
+        if (seen !== null && !seen.has(line.warehouseId)) return [];
         const home = homes.get(line.productId);
         if (home === undefined || home === line.warehouseId) return [];
         if (wanted.size > 0 && !wanted.has(line.id)) return [];
@@ -1308,7 +1332,7 @@ export class SalesOrdersService implements OnModuleInit {
       const reopened = parts
         .filter((part) => part.status === 'DONE' && touched.has(part.warehouseId))
         .map((part) => part.warehouseId);
-      const previous = await this.queries.detail(ctx, id, tx);
+      const previous = await this.queries.detail(everyLine(ctx), id, tx);
       await this.picks.unpickInTx(tx, ctx, order, reopened);
       for (const { line, home } of moving) {
         await tx
@@ -1760,7 +1784,11 @@ export class SalesOrdersService implements OnModuleInit {
         before: { pipelineId: order.pipelineId, stageId: order.stageId },
         after: { pipelineId: pipeline.id, stageId: stage.id, action: stage.action },
       });
-      return this.pipelines.printsOf(stage);
+      const prints = this.pipelines.printsOf(stage);
+      if (prints.includes('PICK_LIST') && !options.inBatch) {
+        await this.advance.askOtherListsInTx(tx, ctx, [id], null);
+      }
+      return prints;
     }
   }
 
@@ -1875,7 +1903,7 @@ export class SalesOrdersService implements OnModuleInit {
         throw invalid('lines', 'complete', 'every line of the warehouses not picked yet');
       }
       const warehouses = [...new Set(open.map((line) => line.warehouseId))].sort((a, b) => a - b);
-      for (const warehouseId of warehouses) this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+      for (const warehouseId of warehouses) assertMayPickIn(ctx, warehouseId);
       for (const warehouseId of warehouses) {
         await this.picks.pickInTx(
           tx,

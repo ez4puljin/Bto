@@ -118,6 +118,9 @@ export const PERMISSIONS = [
   // The warehouse lead (ADR-0126 #2): sees every warehouse's part of the orders with its picker,
   // hands a part to another picker and opens a picked part again.
   'sales.orders.pickLead',
+  // ADR-0415: every warehouse's goods on the orders, prepared and confirmed whatever the holder's
+  // write scope (the warehouse lead). A picker without it sees and picks only their own warehouses'.
+  'sales.orders.pickAll',
   // «Хөдөлгөөний засвар» (ADR-0314): correcting the moved quantities of a transfer order after its
   // goods reached the store; the difference moves as a transfer of its own.
   'sales.transfers.correct',

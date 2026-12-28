@@ -144,7 +144,8 @@ function Editor({
   const self = usePickerSelf();
   const manage = useHasPermission('sales.orders.manage');
   const boards = useHasPermission('sales.boards.manage');
-  const office = manage || boards;
+  // A keeper changes their own warehouse's goods, whatever else their position may do (ADR-0415).
+  const office = (manage || boards) && !self.bound;
   const lead = office || self.lead;
   const { editLines } = useSalesOrderMutations();
   const api = useApiClient();

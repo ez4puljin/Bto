@@ -168,6 +168,8 @@ export class UserNamesService {
   async holdersInWarehouse(
     permission: Permission,
     warehouseId: number,
+    /** Its holders count in every warehouse, whatever their scope. */
+    everywhere?: Permission,
   ): Promise<{ id: number; fullName: string }[]> {
     const { rows } = await this.db.execute<{ id: string; full_name: string }>(sql`
       SELECT u.id::text, u.full_name FROM users u
@@ -178,6 +180,11 @@ export class UserNamesService {
               OR EXISTS (SELECT 1 FROM user_extra_permissions uep
                           WHERE uep.user_id = u.id AND uep.permission_code = ${permission}))
          AND (NOT EXISTS (SELECT 1 FROM user_scopes us WHERE us.user_id = u.id)
+              OR EXISTS (SELECT 1 FROM user_roles ur
+                           JOIN role_permissions rp ON rp.role_id = ur.role_id
+                          WHERE ur.user_id = u.id AND rp.permission_code = ${everywhere ?? null})
+              OR EXISTS (SELECT 1 FROM user_extra_permissions uep
+                          WHERE uep.user_id = u.id AND uep.permission_code = ${everywhere ?? null})
               OR EXISTS (SELECT 1 FROM user_scopes us
                           WHERE us.user_id = u.id
                             AND (us.warehouse_id = ${warehouseId}

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OrderStatus, StageAction } from '@tugeel/shared/sales';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -17,7 +17,8 @@ import {
   salesStageMoves,
   salesStages,
 } from '../schema';
-import { SalesAccessService } from './sales-access.service';
+import { isBoundKeeper, SalesAccessService } from './sales-access.service';
+import { TransferPapersService } from './transfer-papers.service';
 
 type OrderRow = typeof salesOrders.$inferSelect;
 
@@ -49,7 +50,61 @@ export class SalesCardAdvanceService {
     private readonly audit: AuditService,
     private readonly access: SalesAccessService,
     private readonly transfers: TransfersService,
+    private readonly papers: TransferPapersService,
   ) {}
+
+  /**
+   * A keeper's pick lists hold their own warehouse's goods alone (ADR-0415): when their press sends
+   * orders to be prepared, the lists of the other warehouses' open parts are asked for here, on those
+   * warehouses' printers or, without one, on the lead's PC (ADR-0411). Nothing for anyone who prints
+   * every part themselves.
+   */
+  async askOtherListsInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    orderIds: readonly number[],
+    batchId: number | null,
+  ): Promise<void> {
+    if (!isBoundKeeper(ctx)) return;
+    const access = await this.access.load(ctx, tx);
+    const parts = await tx
+      .select({
+        orderId: salesOrderPicks.orderId,
+        warehouseId: salesOrderPicks.warehouseId,
+        pipelineId: salesOrders.pipelineId,
+        createdBy: salesOrders.createdBy,
+      })
+      .from(salesOrderPicks)
+      .innerJoin(salesOrders, eq(salesOrders.id, salesOrderPicks.orderId))
+      .where(
+        and(
+          idIn(salesOrderPicks.orderId, orderIds),
+          sql`${salesOrderPicks.status} <> 'DONE'`,
+          inArray(salesOrders.status, [...OPEN_ORDERS]),
+        ),
+      )
+      .orderBy(asc(salesOrderPicks.orderId), asc(salesOrderPicks.warehouseId));
+    const others = parts.filter((part) => {
+      const seen = access.warehousesOn(part);
+      return seen !== null && !seen.has(part.warehouseId);
+    });
+    // A batch has one list a warehouse, whichever of its orders has goods there.
+    const papers =
+      batchId === null
+        ? others
+        : [...new Map([...others].reverse().map((part) => [part.warehouseId, part])).values()];
+    await this.papers.requestInTx(
+      tx,
+      ctx.userId,
+      papers.map((part) => ({
+        orderId: part.orderId,
+        batchId,
+        warehouseId: part.warehouseId,
+        kind: 'PICK_LIST' as const,
+        target: 'WAREHOUSE' as const,
+      })),
+    );
+  }
 
   /** One order's card. A batch's order moves with its batch (`batchInTx`), never alone. */
   async advanceInTx(tx: Tx, ctx: AuthContext, order: OrderRow, step: AdvanceStep): Promise<void> {
@@ -161,7 +216,13 @@ export class SalesCardAdvanceService {
             .from(salesOrders)
             .where(eq(salesOrders.batchId, batchId));
           if (!members.every((member) => ids.includes(member.id))) return [];
-          return this.batchInTx(tx, ctx, batchId, true);
+          const asked = await this.listsAsked(
+            tx,
+            members.map((member) => member.id),
+          );
+          const advanced = await this.batchInTx(tx, ctx, batchId, true);
+          if (!asked) await this.askOtherListsInTx(tx, ctx, advanced, batchId);
+          return advanced;
         })),
       );
     }
@@ -173,7 +234,10 @@ export class SalesCardAdvanceService {
           .where(eq(salesOrders.id, row.id))
           .for('update');
         if (!order || order.batchId !== null || !access.canSee(order)) return false;
-        return this.move(tx, ctx, order, 'PRINTED');
+        const asked = await this.listsAsked(tx, [row.id]);
+        const advanced = await this.move(tx, ctx, order, 'PRINTED');
+        if (advanced && !asked) await this.askOtherListsInTx(tx, ctx, [row.id], null);
+        return advanced;
       });
       if (done) moved.push(row.id);
     }
@@ -277,6 +341,17 @@ export class SalesCardAdvanceService {
       order.stageId = stageId;
     }
     return true;
+  }
+
+  /** They stand on a stage that prints pick lists: the move into it asked for every warehouse's. */
+  private async listsAsked(tx: Tx, orderIds: readonly number[]): Promise<boolean> {
+    const [found] = await tx
+      .select({ id: salesStages.id })
+      .from(salesOrders)
+      .innerJoin(salesStages, eq(salesStages.id, salesOrders.stageId))
+      .where(and(idIn(salesOrders.id, orderIds), eq(salesStages.printPickList, true)))
+      .limit(1);
+    return found !== undefined;
   }
 
   private stagesOf(tx: Tx, pipelineId: number): Promise<StageRow[]> {

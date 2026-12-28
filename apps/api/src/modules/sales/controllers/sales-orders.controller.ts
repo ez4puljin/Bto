@@ -37,6 +37,7 @@ import {
   SalesOrderPageDto,
   SalesOrderPickLineInfoDto,
   SalesOrderPickRequestDto,
+  SalesOrderPaperQueryDto,
   SalesOrderProductInfoDto,
   SalesOrderProductInfoQueryDto,
   SalesOrderRequestDto,
@@ -322,7 +323,8 @@ export class SalesOrdersController {
     @Query() query: SalesOrderBatchQueryDto,
   ): Promise<SalesOrderDetailDto[]> {
     const ids = query.ids.split(',').map((id) => Number.parseInt(id, 10));
-    return (await this.queries.batch(ctx, ids)).map(toDetail);
+    const orders = await this.queries.batch(ctx, ids, { whole: query.kind === 'DELIVERY_NOTE' });
+    return orders.map(toDetail);
   }
 
   /** What the order screen shows for products it adds: home warehouse, sellable, available. */
@@ -345,8 +347,10 @@ export class SalesOrdersController {
   async get(
     @CurrentUser() ctx: AuthContext,
     @Param('id', ParseIntPipe) id: number,
+    @Query() query: SalesOrderPaperQueryDto,
   ): Promise<SalesOrderDetailDto> {
-    return toDetail(await this.orders.get(ctx, id));
+    const whole = query.kind === 'DELIVERY_NOTE';
+    return toDetail(await this.queries.get(ctx, id, { whole }));
   }
 
   @Post()

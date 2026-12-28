@@ -33114,6 +33114,19 @@
         "operationId": "SalesOrders_batch",
         "parameters": [
           {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "The document it is for: a sales document (DELIVERY_NOTE) has every warehouse's goods, anything else those the caller sees (ADR-0415)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PICK_LIST",
+                "DELIVERY_NOTE"
+              ]
+            }
+          },
+          {
             "name": "ids",
             "required": true,
             "in": "query",
@@ -33223,6 +33236,19 @@
             "in": "path",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "The document it is for: a sales document (DELIVERY_NOTE) has every warehouse's goods, anything else those the caller sees (ADR-0415)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PICK_LIST",
+                "DELIVERY_NOTE"
+              ]
             }
           }
         ],
@@ -76124,6 +76150,7 @@
           "sales.boards.overview",
           "sales.orders.pick",
           "sales.orders.pickLead",
+          "sales.orders.pickAll",
           "sales.transfers.correct",
           "sales.transfers.check",
           "sales.orders.moveAny",

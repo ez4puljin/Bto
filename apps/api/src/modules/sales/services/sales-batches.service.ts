@@ -22,7 +22,7 @@ import {
   UserNamesService,
 } from '../../identity';
 import { salesOrderLines, salesOrderPicks, salesOrders, salesPickBatches } from '../schema';
-import { SalesAccessService } from './sales-access.service';
+import { pickWarehousesSql, SalesAccessService } from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
 import { SalesCardAdvanceService } from './sales-card-advance.service';
 import { type PartPickInput, SalesPicksService } from './sales-picks.service';
@@ -32,8 +32,6 @@ import { TransferPapersService } from './transfer-papers.service';
 
 type BatchRow = typeof salesPickBatches.$inferSelect;
 type OrderRow = typeof salesOrders.$inferSelect;
-
-const LEAD = 'sales.orders.pickLead';
 
 /** An order of a batch, as the board, the print and the staff app name it. */
 export interface BatchOrder {
@@ -295,6 +293,14 @@ export class SalesBatchesService {
       }
       const left = await this.membersOf(tx, id);
       if (left.length === 0) await this.markDissolved(tx, ctx, id);
+      else if (print.has('PICK_LIST')) {
+        await this.advance.askOtherListsInTx(
+          tx,
+          ctx,
+          left.map((order) => order.id),
+          id,
+        );
+      }
       await this.audit.record(tx, ctx, {
         action: 'MOVE',
         entity: 'sales_pick_batches',
@@ -434,8 +440,6 @@ export class SalesBatchesService {
   /** The keeper's batches: their warehouses' parts of live batches, not done or done today. */
   async work(ctx: AuthContext): Promise<BatchWork[]> {
     const access = await this.access.load(ctx);
-    const lead = ctx.permissions.has(LEAD);
-    const writable = ctx.writableWarehouseIds;
     const today = businessDate();
     const rows = await this.db
       .select({
@@ -456,9 +460,7 @@ export class SalesBatchesService {
           inArray(salesOrders.status, [...OPEN_ORDERS]),
           isNull(salesOrders.archivedAt),
           access.visibleSql(),
-          !lead && writable !== null
-            ? inArray(salesOrderPicks.warehouseId, writable.size === 0 ? [0] : [...writable])
-            : undefined,
+          pickWarehousesSql(ctx),
         ),
       )
       .orderBy(desc(salesOrders.batchId), asc(salesOrderPicks.warehouseId))

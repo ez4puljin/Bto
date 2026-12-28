@@ -2,7 +2,7 @@ import { PRINT_KINDS, type PrintKind } from '@tugeel/shared/sales';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
 import { PrintFrame as SharedPrintFrame } from '@/components/print-frame';
-import { type SalesOrder, useSalesOrder, useSalesOrderReprint } from './api';
+import { type SalesOrder, useSalesOrderPaper, useSalesOrderReprint } from './api';
 import { useOrderSheetData } from './order-sheet-data';
 import { OrderSheets } from './order-sheets';
 import { useOrderBatch, useReportPickListsPrinted } from './pipelines-api';
@@ -25,7 +25,7 @@ export function SalesOrderPrintPage() {
   const id = Number.parseInt(params.id ?? '', 10);
   const kind = isKind(params.kind) ? params.kind : 'PICK_LIST';
   const reprint = kind === 'DELIVERY_NOTE' && search.get('reprint') === '1';
-  const plain = useSalesOrder(id, { enabled: !reprint });
+  const plain = useSalesOrderPaper(id, kind, { enabled: !reprint });
   const again = useSalesOrderReprint(id, { enabled: reprint });
   const order = reprint ? again : plain;
   return (
@@ -52,7 +52,7 @@ export function SalesBatchPrintPage() {
     .split(',')
     .map((id) => Number.parseInt(id, 10))
     .filter((id) => id > 0);
-  const batch = useOrderBatch(ids);
+  const batch = useOrderBatch(ids, kind);
   const orders = batch.data?.filter((order) => kind === 'PICK_LIST' || order.total !== null);
   return (
     <PrintFrame
