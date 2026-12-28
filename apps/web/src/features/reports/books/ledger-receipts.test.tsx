@@ -13,7 +13,7 @@ const party = {
   code: 'SUP-7',
   name: 'Supplier',
 };
-const gross: LedgerLine = {
+const plain: LedgerLine = {
   lineId: 20,
   entryId: 10,
   entryNumber: 'J-10',
@@ -32,25 +32,31 @@ const gross: LedgerLine = {
   credit: '3826800.00',
   balanceAfter: '-125058070.00',
   counters: ['D:150101'],
+  discount: null,
   party,
   creator: null,
 };
-const discount: LedgerLine = {
-  ...gross,
+/** A receipt with a discount and corrections: the api gives one line at what it came to. */
+const discounted: LedgerLine = {
+  ...plain,
   lineId: 21,
-  debit: '991320.00',
-  credit: '0.00',
-  balanceAfter: '-124066750.00',
-  lineDescription: mn.finance.stockBooks.purchaseDiscount,
-  counters: ['C:520202'],
+  entryId: 11,
+  entryDate: '2026-12-24',
+  sourceDocId: '11',
+  sourceDocNo: 'GR-11',
+  documentNumber: 'GR-11',
+  memo: 'Second',
+  credit: '2835480.00',
+  balanceAfter: '-127893550.00',
+  discount: '991320.00',
 };
 
 async function report(lines: LedgerLine[]) {
   const totals = {
     opening: '-121231270.00',
-    debit: '991320.00',
-    credit: '3826800.00',
-    closing: '-124066750.00',
+    debit: '0.00',
+    credit: '6662280.00',
+    closing: '-127893550.00',
   };
   const row = { ...totals, accountId: 3, code: '310101', control: 'PAYABLE', name: 'AP', party };
   renderApp(
@@ -64,59 +70,44 @@ async function report(lines: LedgerLine[]) {
         json({ data: lines, truncated: false, opening: totals.opening }),
     }),
   );
-  return screen.findByText(/GR-10/, {}, { timeout: 10000 });
+  await screen.findAllByText(/^GR-/, {}, { timeout: 10_000 });
 }
 
-it('shows the payable after discount once, expands the original postings and keeps the closing balance', async () => {
-  const user = userEvent.setup();
-  const title = await report([gross, discount]);
-  const parent = within(title.closest('tr')!);
-  expect(title).toHaveTextContent('Delivery');
-  expect(parent.getByText('2,835,480.00 ₮')).toBeInTheDocument();
-  expect(parent.getByText('124,066,750.00')).toBeInTheDocument();
-  const toggle = parent.getByRole('button');
-  expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByText(labels.receiptGross)).toBeNull();
-  const total = screen.getByRole('table').querySelector('tbody tr:last-child')!;
-  const original = total.textContent;
-  await user.click(toggle);
-  expect(
-    within(screen.getByText(labels.receiptGross).closest('tr')!).getByText('3,826,800.00'),
-  ).toBeInTheDocument();
-  const child = within(screen.getByText(mn.finance.stockBooks.purchaseDiscount).closest('tr')!);
-  expect(child.getByText('991,320.00')).toBeInTheDocument();
-  expect(child.getByText('124,066,750.00')).toBeInTheDocument();
-  expect(total.textContent).toBe(original);
-  await user.click(toggle);
-  expect(screen.queryByText(labels.receiptGross)).toBeNull();
-  expect(total.textContent).toBe(original);
-});
-
-it('keeps the number beside the memo and never pairs a different receipt with the same memo', async () => {
-  await report([gross, { ...discount, sourceDocId: '11', sourceDocNo: 'GR-11' }]);
-  expect(screen.getByText(/GR-10/)).toHaveTextContent('Delivery');
-  expect(screen.getByText(/GR-11/)).toBeInTheDocument();
-  expect(screen.queryByText(labels.receiptNet)).toBeNull();
-});
-
-it('links a later discount revision to its receipt and keeps the revision number in the breakdown', async () => {
-  const user = userEvent.setup();
-  const label = await report([
-    gross,
-    {
-      ...discount,
-      entryId: 15,
-      sourceDocType: 'RECEIPT_RECOST',
-      sourceDocId: '10:2',
-      sourceDocNo: 'GR-10/2',
-    },
+it('shows a receipt with and without a discount as the same one row, at its final amount', async () => {
+  await report([plain, discounted]);
+  const rowOf = (text: string) => screen.getByText(text).closest('tr')!;
+  const cells = (row: HTMLTableRowElement) => [...row.cells].map((cell) => cell.textContent);
+  expect(cells(rowOf('GR-10'))).toEqual([
+    '2026-12-10',
+    'GR-10 · Delivery',
+    'дт:150101',
+    '',
+    '3,826,800.00',
+    '',
+    '125,058,070.00',
   ]);
-  expect(screen.getByText('2,835,480.00 ₮')).toBeInTheDocument();
-  await user.click(label);
-  expect(screen.getByText(/GR-10\/2/)).toHaveTextContent(mn.finance.stockBooks.purchaseDiscount);
+  const discount = labels.discountTaken.replace('{{amount}}', '991,320.00');
+  expect(cells(rowOf('GR-11'))).toEqual([
+    '2026-12-24',
+    `GR-11 · Second · ${discount}`,
+    'дт:150101',
+    '',
+    '2,835,480.00',
+    '',
+    '127,893,550.00',
+  ]);
+  // Neither opens to more rows: the discounts and the corrections are on the receipt's page.
+  for (const number of ['GR-10', 'GR-11']) {
+    expect(within(rowOf(number)).queryByRole('button')).toBeNull();
+    expect(rowOf(number)).toHaveAttribute('role', 'button');
+    expect(rowOf(number)).toHaveAttribute('data-row', 'detail');
+  }
 });
 
-it('retains a fully discounted receipt with a zero net amount', async () => {
-  await report([gross, { ...discount, debit: gross.credit, balanceAfter: '-121231270.00' }]);
-  expect(screen.getByText('0 ₮')).toBeInTheDocument();
+it('opens the receipt itself from its row', async () => {
+  const user = userEvent.setup();
+  await report([discounted]);
+  await user.click(screen.getByText('GR-11'));
+  const page = await screen.findByRole('link', { name: mn.reports.prompt.peekOpenPage });
+  expect(page).toHaveAttribute('href', '/inventory/receipts/11');
 });

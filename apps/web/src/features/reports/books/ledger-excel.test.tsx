@@ -32,10 +32,11 @@ const plain: LedgerLine = {
   credit: '6159200.00',
   balanceAfter: '-8994680.00',
   counters: ['D:150101', 'D:610101'],
+  discount: null,
   party,
   creator: null,
 };
-const gross: LedgerLine = {
+const discounted: LedgerLine = {
   ...plain,
   lineId: 20,
   entryId: 10,
@@ -43,22 +44,15 @@ const gross: LedgerLine = {
   sourceDocId: '10',
   sourceDocNo: 'GR-10',
   memo: 'Delivery',
-  credit: '3826800.00',
-  balanceAfter: '-3826800.00',
-};
-const discount: LedgerLine = {
-  ...gross,
-  lineId: 21,
-  debit: '991320.00',
-  credit: '0.00',
+  credit: '2835480.00',
   balanceAfter: '-2835480.00',
-  lineDescription: mn.finance.stockBooks.purchaseDiscount,
-  counters: ['C:520202'],
+  counters: ['D:150101'],
+  discount: '991320.00',
 };
 const totals = {
   opening: '0.00',
-  debit: '991320.00',
-  credit: '9986000.00',
+  debit: '0.00',
+  credit: '8994680.00',
   closing: '-8994680.00',
 };
 
@@ -87,7 +81,7 @@ async function openReport(lines: () => Response | Promise<Response>) {
   return screen.getByRole('button', { name: mn.reports.common.excel });
 }
 
-const answer = () => json({ data: [gross, discount, plain], truncated: false, opening: '0.00' });
+const answer = () => json({ data: [discounted, plain], truncated: false, opening: '0.00' });
 
 /** The sheet's cells by their address: an amount as its number, a text as it reads. */
 async function sheetOf(blob: Blob) {
@@ -102,10 +96,10 @@ async function sheetOf(blob: Blob) {
   return { cells, merges };
 }
 
-it('writes the paper as it stands on screen, a closed receipt closed and an open one open', async () => {
+it('writes the paper as it stands on screen, a receipt in one row and a closed party closed', async () => {
   const user = userEvent.setup();
   const button = await openReport(answer);
-  const receipt = await screen.findByText(/GR-10/);
+  await screen.findByText('GR-10');
   await user.click(button);
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0]?.name).toBe('avlaga-oglog-2026-12-01-2026-12-28.xlsx');
@@ -129,27 +123,29 @@ it('writes the paper as it stands on screen, a closed receipt closed and an open
     '310101',
     'AP',
     '0',
-    '991320.00',
-    '9986000.00',
+    '0',
+    '8994680.00',
     '8994680.00',
   ]);
   expect([at('A9'), at('B9')]).toEqual(['10607', 'Supplier & Co']);
-  expect(at('A10')).toBe('2026-12-10 · GR-10 · Delivery');
-  expect(at('C10')).toBe(`${labels.receiptNet} 2,835,480.00 ₮`);
-  expect([at('E10'), at('F10'), at('H10')]).toEqual(['991320.00', '3826800.00', '2835480.00']);
-  expect(at('A11')).toBe('2026-12-11 · GR-12 · Second');
+  // The date under the code, what it says under the name, a discount last.
+  expect([at('A10'), at('B10')]).toEqual([
+    '2026-12-10',
+    `GR-10 · Delivery · ${labels.discountTaken.replace('{{amount}}', '991,320.00')}`,
+  ]);
+  expect(at('C10')).toBe(labels.counterDebit.replace('{{code}}', '150101'));
+  expect([at('E10'), at('F10'), at('H10')]).toEqual([undefined, '2835480.00', '2835480.00']);
+  expect([at('A11'), at('B11')]).toEqual(['2026-12-11', 'GR-12 · Second']);
   expect(at('C11')).toContain('150101');
-  expect(closed.merges).toEqual(expect.arrayContaining(['A10:B10', 'C10:D10', 'A11:B11']));
+  expect(closed.merges).toEqual(expect.arrayContaining(['C10:D10', 'C11:D11']));
   expect(at('A12')).toBe(mn.reports.prompt.total);
-  expect(at('F12')).toBe('9986000.00');
+  expect(at('F12')).toBe('8994680.00');
 
-  await user.click(receipt);
+  await user.click(screen.getByText('Supplier & Co'));
   await user.click(button);
   await waitFor(() => expect(saved).toHaveLength(2));
-  const opened = await sheetOf(saved[1]!.blob);
-  expect(opened.cells.get('A11')).toBe(labels.receiptGross);
-  expect(opened.cells.get('A12')).toBe(mn.finance.stockBooks.purchaseDiscount);
-  expect(opened.cells.get('A13')).toBe('2026-12-11 · GR-12 · Second');
+  const folded = await sheetOf(saved[1]!.blob);
+  expect(folded.cells.get('A10')).toBe(mn.reports.prompt.total);
 });
 
 it('waits for the open rows to be read before it writes the file', async () => {
@@ -163,7 +159,7 @@ it('waits for the open rows to be read before it writes the file', async () => {
   release(answer());
   await waitFor(() => expect(saved).toHaveLength(1));
   const sheet = await sheetOf(saved[0]!.blob);
-  expect(sheet.cells.get('A11')).toBe('2026-12-11 · GR-12 · Second');
+  expect(sheet.cells.get('B11')).toBe('GR-12 · Second');
   expect(button).toBeEnabled();
 });
 

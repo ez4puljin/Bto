@@ -10870,23 +10870,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/finance/reports/ledger/receipt-discounts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A receipt's padaan discount by kind, for its «Падааны хөнгөлөлт» row (owner 2026-12-17). */
-        get: operations["LedgerReports_receiptDiscounts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/finance/reports/ledger/xlsx": {
         parameters: {
             query?: never;
@@ -22437,6 +22420,14 @@ export interface components {
             /** @description Base units represented by the preserved printed reference amount */
             printedPriceFactor?: string | null;
         };
+        ReceiptPayableStep: {
+            version: number;
+            /** Format: date-time */
+            at: string;
+            byName: string | null;
+            /** @example 3298040.00 */
+            payable: string;
+        };
         ReceiptCosting: {
             receiptId: number;
             number: string | null;
@@ -22461,6 +22452,8 @@ export interface components {
             hasNotePhoto: boolean;
             /** @description The arrived lines */
             lines: components["schemas"]["ReceiptCostingLine"][];
+            /** @description What it came to at first and after each correction that changed it */
+            payableHistory: components["schemas"]["ReceiptPayableStep"][];
         };
         ReceiptCostLineRequest: {
             lineId: number;
@@ -32517,6 +32510,8 @@ export interface components {
              */
             counters: string[];
             balanceAfter: string;
+            /** @description On a receipt's line: what its discounts took off, already out of the amount */
+            discount: string | null;
             /** @description Who made the line, when asked (`withCreators`) */
             creator: components["schemas"]["LedgerCreator"] | null;
         };
@@ -32568,6 +32563,8 @@ export interface components {
              */
             counters: string[];
             balanceAfter: string;
+            /** @description On a receipt's line: what its discounts took off, already out of the amount */
+            discount: string | null;
             /** @description Who made the line, when asked (`withCreators`) */
             creator: components["schemas"]["LedgerCreator"] | null;
             accountId: number;
@@ -32581,19 +32578,6 @@ export interface components {
             credit: string;
             /** @description An account had more lines than read */
             truncated: boolean;
-        };
-        LedgerReceiptDiscount: {
-            /** @enum {string} */
-            kind: "NOTE" | "LINES";
-            /** @example 10 */
-            pct: string | null;
-            /** @description NOTE: before the chosen products’ discounts (ADR-0374) */
-            onGross: boolean;
-            /** @example 497640.00 */
-            amount: string;
-        };
-        LedgerReceiptDiscounts: {
-            data: components["schemas"]["LedgerReceiptDiscount"][];
         };
         Aging: {
             /** @example 150000.00 */
@@ -69697,37 +69681,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerCreatorLines"];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    LedgerReports_receiptDiscounts: {
-        parameters: {
-            query: {
-                /** @description The goods receipt whose padaan discount is broken down */
-                receiptId: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LedgerReceiptDiscounts"];
                 };
             };
             /** @description RFC 9457 problem details */

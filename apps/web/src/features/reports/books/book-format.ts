@@ -166,6 +166,8 @@ function fixed(rem: number, compact = rem): FixedColumn {
 /** The fixed columns of the papers in rem (ADR-0119's idea); text columns take the rest. */
 export const COL = {
   code: fixed(6, 5.75),
+  // The ledgers' codes with their lines' dates under them, whole at every size.
+  codeOrDate: fixed(6.5, 6.5),
   // «ADJ-2026-000001» whole after its ▸: the small text below 1600px runs wider for its size.
   docNumber: fixed(10.5, 10.75),
   date: fixed(6.5, 5.5),

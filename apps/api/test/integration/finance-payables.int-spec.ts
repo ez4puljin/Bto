@@ -144,6 +144,39 @@ describe('finance payables', () => {
           .expect(200)
       ).body as { data: EntryJson[]; opening: string }
     ).data;
+  /** «Авлага өглөгийн тайлан» of one supplier: its payable row and the lines behind it. */
+  const partyReport = async (supplierId: number) => {
+    const query = `kind=PARTY&from=${today}&to=${today}&supplierIds=${supplierId}`;
+    const read = async (path: string) =>
+      (
+        await http()
+          .get(`/api/v1/finance/reports/ledger${path}`)
+          .set(bearer(accountant))
+          .expect(200)
+      ).body as Record<string, unknown>;
+    const { data } = (await read(`?${query}`)) as {
+      data: ({ accountId: number; party: { partyId: string } } & Record<string, unknown>)[];
+    };
+    const [row] = data;
+    if (!row) return { rows: 0, lines: [] };
+    const { debit, credit, closing } = row;
+    const lines = (await read(
+      `/lines?${query}&accountId=${row.accountId}&partyId=${row.party.partyId}`,
+    )) as { data: Record<string, unknown>[] };
+    return {
+      rows: data.length,
+      row: { debit, credit, closing },
+      lines: lines.data.map((line) => ({
+        docNo: line.sourceDocNo,
+        docId: line.sourceDocId,
+        debit: line.debit,
+        credit: line.credit,
+        discount: line.discount,
+        counters: line.counters,
+        balanceAfter: line.balanceAfter,
+      })),
+    };
+  };
   const items = async (supplierId: number) =>
     (
       (
@@ -461,6 +494,33 @@ describe('finance payables', () => {
     expect(open.every((item) => item.side === 'CREDIT')).toBe(true);
     expect(open.reduce((sum, item) => sum + Number.parseFloat(item.openAmount), 0)).toBe(9900);
     expect((await ledger(shop)).map((entry) => entry.kind)).toEqual(['RECOST', 'RECOST', 'BILL']);
+    // «Авлага өглөгийн тайлан» shows the receipt once, at what it came to (ADR-0424); the balance
+    // is the ledger's.
+    expect(await partyReport(shop)).toEqual({
+      rows: 1,
+      row: { debit: '0.00', credit: '9900.00', closing: '-9900.00' },
+      lines: [
+        {
+          docNo: posted.number,
+          docId: String(posted.id),
+          debit: '0.00',
+          credit: '9900.00',
+          discount: null,
+          counters: ['D:130301', 'D:140101'],
+          balanceAfter: '-9900.00',
+        },
+      ],
+    });
+    // What each correction changed is read on the receipt itself.
+    const costing = (
+      await http().get(`/api/v1/receipts/${posted.id}/costing`).set(bearer(admin)).expect(200)
+    ).body as { payableHistory: { version: number; payable: string; byName: string | null }[] };
+    expect(costing.payableHistory.map((step) => [step.version, step.payable])).toEqual([
+      [1, '11000.00'],
+      [2, '12100.00'],
+      [3, '9900.00'],
+    ]);
+    expect(costing.payableHistory.every((step) => step.byName !== null)).toBe(true);
   });
 
   it('books a receipt’s discount as income against the payable, and a re-costing’s change of it (ADR-0236)', async () => {
@@ -495,6 +555,22 @@ describe('finance payables', () => {
         openAmount: '23760.00',
       }),
     ]);
+    // «Авлага өглөгийн тайлан»: one line at the amount owed, the discount said beside it (ADR-0424).
+    expect(await partyReport(shop)).toEqual({
+      rows: 1,
+      row: { debit: '0.00', credit: '23760.00', closing: '-23760.00' },
+      lines: [
+        {
+          docNo: posted.number,
+          docId: String(posted.id),
+          debit: '0.00',
+          credit: '23760.00',
+          discount: '2640.00',
+          counters: ['D:130301', 'D:140101'],
+          balanceAfter: '-23760.00',
+        },
+      ],
+    });
     // «Нийлүүлэгчийн тооцоо» lists both lines under the receipt, newest first.
     expect((await ledger(shop)).slice(0, 2)).toEqual([
       expect.objectContaining({

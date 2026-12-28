@@ -9,7 +9,7 @@ import { MINUS } from './book-format';
  * closed in the file; what only works the screen (the ▸ buttons) stays out, as it does in print.
  * Amounts are numbers, so Excel sums them; a cut text is written whole.
  *
- * The paper is marked for it: `data-paper`, `data-row`, `data-indent`, `data-excel-end`
+ * The paper is marked for it: `data-paper`, `data-row`, `data-indent`
  * (`book-kit.tsx`).
  */
 
@@ -124,7 +124,7 @@ function runsOf(element: Element): Run[] {
       return;
     }
     if (!(node instanceof Element)) return;
-    if (node !== element && node.matches('button, svg, .sr-only, [data-excel-end]')) return;
+    if (node !== element && node.matches('button, svg, .sr-only')) return;
     for (const child of node.childNodes) walk(child, bold || node.tagName === 'STRONG');
   };
   walk(element, false);
@@ -201,26 +201,14 @@ function rowCells(row: HTMLTableRowElement, taken: Map<number, number>): Cell[] 
     const runs = runsOf(cell);
     const number = head || style.align !== 'right' ? null : amountOf(textOf(runs));
     if (number !== null) style.decimals = number.split('.')[1]?.length ?? 0;
-    const end = cell.querySelector<HTMLElement>('[data-excel-end]');
-    const endSpan = end ? Number.parseInt(end.dataset.excelEnd ?? '', 10) : 0;
     cells.push({
       column,
-      span: span - endSpan,
+      span,
       rows: cell.rowSpan,
       runs,
       ...(number === null ? {} : { number }),
-      style: end ? { ...style, right: 'hair' } : style,
+      style,
     });
-    if (end) {
-      const { indent: _indent, left: _left, ...rest } = style;
-      cells.push({
-        column: column + span - endSpan,
-        span: endSpan,
-        rows: 1,
-        runs: runsOf(end),
-        style: { ...rest, align: 'right', muted: true },
-      });
-    }
     if (cell.rowSpan > 1) {
       for (let at = column; at < column + span; at += 1) taken.set(at, cell.rowSpan);
     }

@@ -718,6 +718,14 @@ export class CostedReceiptLineDto {
   printedPriceFactor?: string | null;
 }
 
+@ApiSchema({ name: 'ReceiptPayableStep' })
+export class ReceiptPayableStepDto {
+  @ApiProperty() version: number;
+  @ApiProperty({ type: String, format: 'date-time' }) at: string;
+  @ApiProperty({ type: String, nullable: true }) byName: string | null;
+  @ApiProperty({ example: '3298040.00' }) payable: string;
+}
+
 /** Costs of a receipt: only for holders of inventory.costs.manage. */
 @ApiSchema({ name: 'ReceiptCosting' })
 export class ReceiptCostingDto {
@@ -737,6 +745,11 @@ export class ReceiptCostingDto {
   @ApiProperty() hasNotePhoto: boolean;
   @ApiProperty({ type: [CostedReceiptLineDto], description: 'The arrived lines' })
   lines: CostedReceiptLineDto[];
+  @ApiProperty({
+    type: [ReceiptPayableStepDto],
+    description: 'What it came to at first and after each correction that changed it',
+  })
+  payableHistory: ReceiptPayableStepDto[];
 }
 
 export class LastReceiptPricesQueryDto {
