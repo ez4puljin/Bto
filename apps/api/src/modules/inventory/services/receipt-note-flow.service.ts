@@ -44,6 +44,9 @@ import {
 } from '../schema';
 import { scannerUrlOf } from './note-scanner';
 import {
+  draftDiscounts,
+  instructionsOf,
+  joinedInstructions,
   MAX_NOTE_PAGES,
   MAX_OFFERED_UNITS,
   NOTE_IDENTIFY_INSTRUCTIONS,
@@ -51,6 +54,7 @@ import {
   NOTE_READ_INSTRUCTIONS,
   NOTE_READ_SCHEMA,
   noteBarcodes,
+  type NoteDiscount,
   NoteIdentifyAnswer,
   type NoteLine,
   noteLineKey,
@@ -100,8 +104,9 @@ export interface NoteUnitOption {
 }
 
 /** A read line as the screen shows it: prices only for cost holders. */
-export interface NoteLineView extends Omit<NoteLine, 'match'> {
+export interface NoteLineView extends Omit<NoteLine, 'match' | 'discount'> {
   index: number;
+  discount: NoteDiscount | null;
   match: {
     how: NoteMatchKind;
     productUnitId: number;
@@ -125,6 +130,8 @@ export interface NoteReadingView {
   receiptNumber: string | null;
   createdByName: string | null;
   createdAt: Date;
+  /** What the model was told about this note. */
+  instructions: string | null;
   proposal: {
     supplierRead: NoteProposal['supplierRead'];
     docNo: string | null;
@@ -132,6 +139,8 @@ export interface NoteReadingView {
     totalQty: string | null;
     totalAmount: string | null;
     vat: NoteVatState;
+    /** The discount on the whole note; cost holders only. */
+    discount: NonNullable<NoteProposal['discount']> | null;
     cut: number;
     remark: string;
     lines: NoteLineView[];
@@ -159,6 +168,16 @@ export interface NoteMemory {
   lines: number;
   /** Whether the model's notes on the layout are kept. */
   layout: boolean;
+  /** What people tell the model to do with every note of this supplier (ADR-0420). */
+  instructions: string | null;
+}
+
+/** What a person tells the model about a note (ADR-0420). */
+export interface NoteInstructions {
+  /** Absent: the named supplier's kept instructions; null: none. */
+  instructions?: string | null;
+  /** Keep them with the supplier, for its next notes. */
+  keepInstructions?: boolean;
 }
 
 export interface NoteDraftInput {
@@ -235,7 +254,7 @@ export class ReceiptNoteFlowService {
    */
   async start(
     ctx: AuthContext,
-    input: { fileIds: readonly number[]; supplierId?: number | null },
+    input: NoteInstructions & { fileIds: readonly number[]; supplierId?: number | null },
   ): Promise<NoteReadingView> {
     const fileIds = [...new Set(input.fileIds)];
     if (fileIds.length === 0 || fileIds.length > MAX_NOTE_PAGES) {
@@ -256,7 +275,11 @@ export class ReceiptNoteFlowService {
       for (const fileId of fileIds) await this.storage.confirm(tx, fileId, NOTE_PAGE);
       const [row] = await tx
         .insert(receiptNoteReadings)
-        .values({ supplierId, createdBy: actorUserId(ctx) })
+        .values({
+          supplierId,
+          ...(await this.takeInstructions(tx, ctx, supplierId, input)),
+          createdBy: actorUserId(ctx),
+        })
         .returning();
       if (!row) throw new Error('reading insert returned no row');
       await tx
@@ -268,20 +291,89 @@ export class ReceiptNoteFlowService {
     return this.get(ctx, reading.id);
   }
 
-  /** Reads a FAILED reading, or one whose process was lost, once more. */
-  async retry(ctx: AuthContext, id: number): Promise<NoteReadingView> {
+  /**
+   * The instructions a reading starts with. Those to be kept go to the named supplier at once, so
+   * that its next note already has them; with no supplier named they wait for the saved draft.
+   */
+  private async takeInstructions(
+    tx: Tx,
+    ctx: AuthContext,
+    supplierId: number | null,
+    input: NoteInstructions,
+  ): Promise<{ instructions: string | null; keepInstructions: boolean }> {
+    if (input.instructions === undefined) {
+      const kept = supplierId === null ? null : await this.templateOf(supplierId, tx);
+      return { instructions: kept?.instructions ?? null, keepInstructions: false };
+    }
+    const instructions = instructionsOf(input.instructions);
+    const keep = input.keepInstructions === true;
+    if (keep && supplierId !== null) {
+      await this.keepInstructions(tx, ctx, supplierId, instructions);
+      return { instructions, keepInstructions: false };
+    }
+    return { instructions, keepInstructions: keep && instructions !== null };
+  }
+
+  /** Keeps what people tell the model about a supplier's notes; null clears it. Audited. */
+  private async keepInstructions(
+    tx: Tx,
+    ctx: AuthContext,
+    supplierId: number,
+    instructions: string | null,
+  ): Promise<void> {
+    const before = (await this.templateOf(supplierId, tx))?.instructions ?? null;
+    if (before === instructions) return;
+    const updatedBy = actorUserId(ctx);
+    await tx
+      .insert(receiptNoteTemplates)
+      .values({ supplierId, instructions, updatedBy })
+      .onConflictDoUpdate({
+        target: receiptNoteTemplates.supplierId,
+        set: { instructions, updatedBy, updatedAt: sql`now()` },
+      });
+    await this.audit.record(tx, ctx, {
+      action: 'UPDATE',
+      entity: 'receipt_note_templates',
+      entityId: supplierId,
+      before: { instructions: before },
+      after: { instructions },
+    });
+  }
+
+  /**
+   * Reads a FAILED reading, or one whose process was lost, once more; or a READY one again, with
+   * other instructions or the supplier the person chose (ADR-0420): its proposal is replaced.
+   */
+  async retry(
+    ctx: AuthContext,
+    id: number,
+    input: NoteInstructions & { supplierId?: number | null } = {},
+  ): Promise<NoteReadingView> {
     const llm = await this.llm.forWork({ purpose: 'RECEIPT_READ', userId: actorUserId(ctx) });
     if (llm === null) {
       throw new AppError('AI_NOT_CONFIGURED', 'no model is configured to read delivery notes');
     }
     const reading = await inTransaction(this.db, async (tx) => {
       const row = await this.lock(tx, id);
-      if (row.status !== 'FAILED' && !(row.status === 'READING' && isStale(row))) {
-        throw wrongState(row, 'FAILED');
+      const readable = row.status === 'FAILED' || row.status === 'READY' || isStale(row);
+      if (!readable) throw wrongState(row, 'FAILED');
+      const supplierId = input.supplierId ?? row.supplierId;
+      if (supplierId !== null && supplierId !== row.supplierId) {
+        await this.suppliers.assertActive(tx, supplierId);
       }
       const [again] = await tx
         .update(receiptNoteReadings)
-        .set({ status: 'READING', failure: null, finishedAt: null, updatedAt: sql`now()` })
+        .set({
+          status: 'READING',
+          supplierId,
+          ...(input.instructions === undefined
+            ? {}
+            : await this.takeInstructions(tx, ctx, supplierId, input)),
+          result: null,
+          failure: null,
+          finishedAt: null,
+          updatedAt: sql`now()`,
+        })
         .where(eq(receiptNoteReadings.id, id))
         .returning();
       if (!again) throw new Error('reading update returned no row');
@@ -314,6 +406,11 @@ export class ReceiptNoteFlowService {
       const supplier = supplierId === null ? null : await this.suppliers.get(supplierId);
       const offered = supplierId === null ? [] : await this.offeredUnits(supplierId);
       const memory = supplierId === null ? null : await this.templateOf(supplierId);
+      // A supplier only recognised now brings its own kept instructions to those typed.
+      const instructions =
+        reading.supplierId === null
+          ? joinedInstructions(memory?.instructions ?? null, reading.instructions)
+          : reading.instructions;
       const answer = await llm.complete({
         instructions: NOTE_READ_INSTRUCTIONS,
         messages: [
@@ -324,6 +421,7 @@ export class ReceiptNoteFlowService {
                 type: 'text',
                 text: noteReadData({
                   supplier: supplier ? { name: supplier.name, regNo: supplier.regNo } : null,
+                  instructions,
                   layoutNotes: memory?.notes ?? null,
                   units: offered,
                 }),
@@ -345,7 +443,13 @@ export class ReceiptNoteFlowService {
         remembered: supplierId === null ? new Map() : await this.rememberedOf(supplierId),
         barcodes: await this.unitsOfBarcodes(noteBarcodes(parsed.data)),
       });
-      outcome = { status: 'READY', supplierId, result: proposal, model: answer.model };
+      outcome = {
+        status: 'READY',
+        supplierId,
+        instructions,
+        result: proposal,
+        model: answer.model,
+      };
     } catch (error: unknown) {
       const failure = failureOf(error);
       this.logger.warn({ readingId: reading.id, ...failure }, 'a note reading failed');
@@ -442,8 +546,9 @@ export class ReceiptNoteFlowService {
 
   private async templateOf(
     supplierId: number,
+    executor: Db | Tx = this.db,
   ): Promise<typeof receiptNoteTemplates.$inferSelect | null> {
-    const [row] = await this.db
+    const [row] = await executor
       .select()
       .from(receiptNoteTemplates)
       .where(eq(receiptNoteTemplates.supplierId, supplierId));
@@ -505,6 +610,7 @@ export class ReceiptNoteFlowService {
       receiptNumber: receipt?.number ?? null,
       createdByName: row.createdBy === null ? null : (names.get(row.createdBy) ?? null),
       createdAt: row.createdAt,
+      instructions: row.instructions,
       proposal: proposal ? await this.proposalView(proposal, ctx.permissions.has(COSTS)) : null,
       memory: row.supplierId === null ? null : await this.memory(row.supplierId),
     };
@@ -571,7 +677,8 @@ export class ReceiptNoteFlowService {
 
   /**
    * Saves a checked reading as a draft receipt, in one transaction: the receipt with its lines
-   * (each in the unit and quantity the person confirmed, priced as the note prints it), what the
+   * (each in the unit and quantity the person confirmed, priced as the note prints it) and the
+   * discounts the person asked the model to enter (ADR-0420), what the
    * supplier's memory learns from it, and the reading's link to the receipt. The prices come from
    * the reading, never from the caller: a keeper who may not see costs saves them unseen, as the
    * note in their hand carries them, and the accountant checks them on the receipt as always.
@@ -588,6 +695,7 @@ export class ReceiptNoteFlowService {
       if (reading.status !== 'READY') throw wrongState(reading, 'READY');
       const proposal = reading.result as NoteProposal;
       const lines: ReceiptLineInput[] = [];
+      const discounted: { read: NoteLine; priced: boolean }[] = [];
       const learnt = new Map<string, { label: string; productUnitId: number }>();
       for (const chosen of input.lines) {
         const read = proposal.lines[chosen.index];
@@ -595,11 +703,13 @@ export class ReceiptNoteFlowService {
         if (!chosen.enteredQty.greaterThan(0)) {
           throw invalid('lines', 'positive', 'a quantity must be more than zero');
         }
+        const price = notePriceOf(read, chosen.enteredQty);
         lines.push({
           productUnitId: chosen.productUnitId,
           enteredQty: chosen.enteredQty,
-          ...notePriceOf(read, chosen.enteredQty),
+          ...price,
         });
+        discounted.push({ read, priced: Boolean(price.docUnitPrice ?? price.docAmount) });
         const key = noteLineKey(read);
         if (key !== null) {
           learnt.set(key, { label: noteLineLabel(read), productUnitId: chosen.productUnitId });
@@ -612,12 +722,20 @@ export class ReceiptNoteFlowService {
         noteTotalAmount: proposal.totalAmount === null ? null : new Decimal(proposal.totalAmount),
         lines,
       });
+      const discounts = draftDiscounts(discounted, proposal.discount);
+      if (discounts.length > 0) {
+        await this.receipts.discountNewDraftInTx(tx, receiptId, discounts);
+      }
       await this.learn(tx, ctx, input.supplierId, learnt, proposal.layoutNotes);
+      if (reading.keepInstructions) {
+        await this.keepInstructions(tx, ctx, input.supplierId, reading.instructions);
+      }
       await tx
         .update(receiptNoteReadings)
         .set({
           status: 'SAVED',
           supplierId: input.supplierId,
+          keepInstructions: false,
           receiptId,
           updatedAt: sql`now()`,
         })
@@ -713,10 +831,14 @@ export class ReceiptNoteFlowService {
       readings: template?.readings ?? 0,
       lines: aliases?.lines ?? 0,
       layout: Boolean(template?.notes),
+      instructions: template?.instructions ?? null,
     };
   }
 
-  /** Forgets what was learnt of a supplier's notes: its next note is read as a first one. */
+  /**
+   * Forgets what was learnt of a supplier's notes: its next note is read as a first one. What people
+   * tell the model themselves (`instructions`) stays: they change it where they type it.
+   */
   async forget(ctx: AuthContext, supplierId: number): Promise<NoteMemory> {
     await inTransaction(this.db, async (tx) => {
       const [removed] = await tx
@@ -884,6 +1006,7 @@ export class ReceiptNoteFlowService {
         index,
         unitPrice: withCosts ? line.unitPrice : null,
         amount: withCosts ? line.amount : null,
+        discount: withCosts ? (line.discount ?? null) : null,
         match,
       };
     });
@@ -894,6 +1017,7 @@ export class ReceiptNoteFlowService {
       totalQty: proposal.totalQty,
       totalAmount: withCosts ? proposal.totalAmount : null,
       vat: proposal.vat,
+      discount: withCosts ? (proposal.discount ?? null) : null,
       cut: proposal.cut,
       remark: proposal.remark,
       lines,

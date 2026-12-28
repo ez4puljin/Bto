@@ -10,6 +10,8 @@ export type NoteReadingSummary = Schemas['NoteReadingSummary'];
 export type NoteLine = Schemas['NoteLine'];
 export type NoteLineMatch = Schemas['NoteLineMatch'];
 export type NoteMemory = Schemas['NoteMemory'];
+export type NoteDiscount = Schemas['NoteDiscount'];
+export type NoteReadingRetry = Schemas['NoteReadingRetryRequest'];
 export type NoteDraftRequest = Schemas['NoteDraftRequest'];
 export type NoteScanner = Schemas['NoteScanner'];
 export type NoteScannerRequest = Schemas['NoteScannerRequest'];
@@ -22,6 +24,7 @@ const KEYS = {
   open: ['receipt-notes', 'open'] as const,
   reading: (id: number) => ['receipt-notes', 'reading', id] as const,
   ofReceipt: (receiptId: number) => ['receipt-notes', 'of-receipt', receiptId] as const,
+  memory: (supplierId: number) => ['receipt-notes', 'memory', supplierId] as const,
   scanners: ['receipt-notes', 'scanners'] as const,
 };
 
@@ -82,6 +85,22 @@ export function useReceiptNoteReading(receiptId: number, enabled = true) {
   });
 }
 
+/** What is kept of a supplier's notes, its instructions among it (ADR-0420). */
+export function useNoteMemory(supplierId: number | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.memory(supplierId ?? 0),
+    enabled: supplierId !== null,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/receipt-notes/memory/{supplierId}', {
+          params: { path: { supplierId: supplierId ?? 0 } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function useNoteScanners(enabled = true) {
   const api = useApiClient();
   return useQuery({
@@ -99,7 +118,10 @@ export function useNoteMutations() {
   const queryClient = useQueryClient();
   const changed = (reading?: NoteReading) => {
     if (reading) queryClient.setQueryData(KEYS.reading(reading.id), reading);
-    return queryClient.invalidateQueries({ queryKey: KEYS.open });
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: KEYS.open }),
+      queryClient.invalidateQueries({ queryKey: ['receipt-notes', 'memory'] }),
+    ]);
   };
   const scannersChanged = () =>
     Promise.all([
@@ -108,10 +130,7 @@ export function useNoteMutations() {
     ]);
   return {
     start: useMutation({
-      mutationFn: async ({
-        key,
-        ...body
-      }: Keyed<{ fileIds: number[]; supplierId: number | null }>) =>
+      mutationFn: async ({ key, ...body }: Keyed<Schemas['NoteReadingRequest']>) =>
         unwrap(
           await api.POST('/api/v1/receipt-notes', {
             params: { header: idempotencyKey(key) },
@@ -121,8 +140,10 @@ export function useNoteMutations() {
       onSuccess: changed,
     }),
     retry: useMutation({
-      mutationFn: async (id: number) =>
-        unwrap(await api.POST('/api/v1/receipt-notes/{id}/retry', { params: { path: { id } } })),
+      mutationFn: async ({ id, ...body }: NoteReadingRetry & { id: number }) =>
+        unwrap(
+          await api.POST('/api/v1/receipt-notes/{id}/retry', { params: { path: { id } }, body }),
+        ),
       onSuccess: changed,
     }),
     discard: useMutation({
@@ -142,6 +163,7 @@ export function useNoteMutations() {
         Promise.all([
           queryClient.invalidateQueries({ queryKey: KEYS.reading(id) }),
           queryClient.invalidateQueries({ queryKey: KEYS.open }),
+          queryClient.invalidateQueries({ queryKey: ['receipt-notes', 'memory'] }),
           queryClient.invalidateQueries({ queryKey: ['inventory'] }),
         ]),
     }),

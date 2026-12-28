@@ -838,6 +838,10 @@ export const receiptNoteReadings = pgTable(
     status: text('status', { enum: NOTE_READING_STATUSES }).notNull().default('READING'),
     /** The supplier the person named, else the one recognised on the note; null: not known yet. */
     supplierId: ref('supplier_id').references(() => suppliers.id),
+    /** What the person told the model about reading it (ADR-0420); null: nothing. */
+    instructions: text('instructions'),
+    /** The instructions are to be kept with the supplier once the reading is saved. */
+    keepInstructions: boolean('keep_instructions').notNull().default(false),
     /** The proposal (services/receipt-note-ai.ts `NoteProposal`); null until READY. */
     result: jsonValue('result'),
     /** Why a reading FAILED: the provider's reason, status and code, never its words. */
@@ -859,6 +863,10 @@ export const receiptNoteReadings = pgTable(
       .on(t.receiptId)
       .where(sql`${t.receiptId} IS NOT NULL`),
     check('receipt_note_readings_status', inList(t.status, NOTE_READING_STATUSES)),
+    check(
+      'receipt_note_readings_instructions',
+      sql`${t.instructions} IS NULL OR length(${t.instructions}) BETWEEN 1 AND 2000`,
+    ),
     check(
       'receipt_note_readings_state',
       sql`(${t.status} = 'SAVED') = (${t.receiptId} IS NOT NULL)
@@ -900,6 +908,8 @@ export const receiptNoteTemplates = pgTable(
       .references(() => suppliers.id),
     /** The model's notes on the layout; null once a person had them forgotten. */
     notes: text('notes'),
+    /** What people tell the model to do with every note of this supplier (ADR-0420), as typed. */
+    instructions: text('instructions'),
     /** How many readings of this supplier were saved as receipts. */
     readings: integer('readings').notNull().default(0),
     updatedBy: userRef('updated_by'),
@@ -909,6 +919,10 @@ export const receiptNoteTemplates = pgTable(
     check(
       'receipt_note_templates_values',
       sql`${t.readings} >= 0 AND (${t.notes} IS NULL OR length(${t.notes}) BETWEEN 1 AND 2000)`,
+    ),
+    check(
+      'receipt_note_templates_instructions',
+      sql`${t.instructions} IS NULL OR length(${t.instructions}) BETWEEN 1 AND 2000`,
     ),
   ],
 );
