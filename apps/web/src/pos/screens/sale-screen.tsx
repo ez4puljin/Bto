@@ -34,7 +34,6 @@ import {
   ShieldCheck,
   Tag,
   Ticket,
-  Undo2,
   X,
 } from 'lucide-react';
 import {
@@ -93,7 +92,6 @@ import { PriceCheckDialog } from '../components/price-check-dialog';
 import { QuickDialog } from '../components/quick-dialog';
 import { ReceiptDialog } from '../components/receipt';
 import { usePrint } from '../components/print-context';
-import { ReturnsDialog } from '../components/returns-dialog';
 import { ProductFinder } from '../components/product-finder';
 import { MemberDialog } from '../components/member-dialog';
 import { VoucherDialog } from '../components/voucher-dialog';
@@ -124,7 +122,6 @@ type Dialogs =
   | 'quick'
   | 'price'
   | 'parked'
-  | 'returns'
   | 'ebarimt'
   | 'approval'
   | 'vouchers'
@@ -135,13 +132,13 @@ type Dialogs =
  * The keys of the till's tools (ADR-0104); F12 would open the browser's tools, F6 its bar. F2: the
  * coupons and partner vouchers (ADR-0110). F3: the bonus card (ADR-0112).
  */
-const TOOL_KEYS = new Set(['F2', 'F3', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10', 'F12']);
+const TOOL_KEYS = new Set(['F2', 'F3', 'F6', 'F7', 'F8', 'F9', 'F10', 'F12']);
 
 /**
  * The till's main screen (Erxes-like): the scanner always adds to the cart, «Бараа хайх (F6)»
  * finds a product by name, the cart in the middle with the edge's prices, the totals and
  * «Төлбөр (F12)» on the right. ↑/↓ select a line, + / − change it, Delete removes it. ADR-0104:
- * F7 quick buttons, F8 price check, F9 park the cart, F10 the parked baskets, F4 a return; taking
+ * F7 quick buttons, F8 price check, F9 park the cart, F10 the parked baskets; taking
  * anything off the cart asks for a supervisor's PIN and is logged as a void.
  */
 export function SaleScreen(props: {
@@ -161,8 +158,6 @@ export function SaleScreen(props: {
   const receiptContent = useRef<HTMLDivElement>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialogs>(null);
-  /** ADR-0142: the scanned receipt the returns dialog opens with. */
-  const [returnNumber, setReturnNumber] = useState<string | null>(null);
   const [attempt, setAttempt] = useState<PaymentAttempt | null>(null);
   const [receipt, setReceipt] = useState<EdgePrintableReceipt | null>(null);
   const { print } = usePrint();
@@ -349,11 +344,9 @@ export function SaleScreen(props: {
         } else setScanError(result.error);
         return;
       }
-      // A receipt's barcode opens its return (ADR-0142).
+      // A receipt's barcode is no product: returns are the office's alone (ADR-0416).
       if (parsePosReceiptBarcode(text)) {
-        setScanError(null);
-        setReturnNumber(text.replace(/[\s-]/g, ''));
-        setDialog('returns');
+        setScanError(t('posKiosk.sale.returnsAtOffice'));
         return;
       }
       const code = cleanBarcode(text);
@@ -639,15 +632,6 @@ export function SaleScreen(props: {
     setDialog('approval');
   };
 
-  const returned = (done: EdgePrintableReceipt) => {
-    setReturnNumber(null);
-    setReceipt(done);
-    setDialog('receipt');
-    print(done);
-    void queryClient.invalidateQueries({ queryKey: kioskKeys.session(epoch) });
-    void queryClient.invalidateQueries({ queryKey: kioskKeys.recent(epoch) });
-  };
-
   /** ↑/↓, + / − and Delete on the selected line; true when the key was the cart's. */
   const cartKey = useCallback(
     (event: KeyboardEvent | ReactKeyboardEvent, editable: boolean) => {
@@ -701,7 +685,6 @@ export function SaleScreen(props: {
         else if (event.key === 'F8') setDialog('price');
         else if (event.key === 'F9') void current.park();
         else if (event.key === 'F10') setDialog('parked');
-        else if (event.key === 'F4') setDialog('returns');
         else current.openPayment();
         return;
       }
@@ -774,13 +757,6 @@ export function SaleScreen(props: {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onCloseAutoFocus={refocus}>
-              <DropdownMenuItem
-                className="h-11 text-[0.9375rem]"
-                onSelect={() => setDialog('returns')}
-              >
-                <Undo2 />
-                {t('posKiosk.menu.returns')}
-              </DropdownMenuItem>
               <DropdownMenuItem
                 className="h-11 text-[0.9375rem]"
                 onSelect={() => setDialog('parked')}
@@ -1171,17 +1147,6 @@ export function SaleScreen(props: {
         onCloseAutoFocus={refocus}
         onResume={(basket) => void resume(basket)}
         onDiscard={discard}
-      />
-      <ReturnsDialog
-        open={dialog === 'returns'}
-        approvalRequired={approvalRequired}
-        initialNumber={returnNumber}
-        onClose={() => {
-          setReturnNumber(null);
-          closeDialog();
-        }}
-        onCloseAutoFocus={refocus}
-        onDone={returned}
       />
       <ApprovalDialog
         request={dialog === 'approval' ? approval : null}

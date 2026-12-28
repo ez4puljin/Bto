@@ -67,6 +67,11 @@ export const EdgeEnvSchema = z.object({
    * A receipt it issues is a real tax receipt.
    */
   EBARIMT_WHOLESALE_RELAY: z.stringbool().default(false),
+  /**
+   * ADR-0416: no till takes a return since 2026-12-28; the floor organiser does it in Bto. The code
+   * stays for the returns already sold here and for the tests, which alone turn this on.
+   */
+  EDGE_TILL_RETURNS: z.stringbool().default(false),
   /** How long the till waits for PosAPI's answer before the receipt is left to be checked. */
   POSAPI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(20_000),
   /** The public taxpayer lookup (Mongolian addresses only) for a company's name at the till. */

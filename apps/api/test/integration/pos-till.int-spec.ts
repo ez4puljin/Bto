@@ -29,7 +29,8 @@ import request from 'supertest';
  * The till's tools against a real centre (ADR-0104): the admin's quick buttons in the snapshot,
  * voids approved by a supervisor's PIN and replayed to the centre's log, parked baskets kept per
  * till, a return found by its receipt number and refunded in cash, its stock posted back and the
- * shift's figures with the refund. The centre listens on a real port; the edge's timers are off.
+ * shift's figures with the refund, and an edge as the store runs it refusing every return
+ * (ADR-0416). The centre listens on a real port; the edge's timers are off.
  * Synthetic data only.
  */
 describe('pos till tools', () => {
@@ -41,6 +42,8 @@ describe('pos till tools', () => {
   let kiosk: ReturnType<typeof kioskApi>;
   let sync: SyncRunner;
   let sold: EdgeReceipt;
+  let refunded: EdgeReceipt;
+  let edgeOptions: Parameters<typeof createEdgeApp>[0];
 
   const colaUnit = () => unitOf(cola, 'PCS').id;
   const waterUnit = () => unitOf(water, 'PCS').id;
@@ -56,11 +59,12 @@ describe('pos till tools', () => {
     store = await posStore(central, actors.admin, 'PT');
     cola = await store.product('9311', 'Кола товч', '1000', '10');
     water = await store.product('9312', 'Ус товч', '500', '10');
-    edge = await createEdgeApp({
+    edgeOptions = {
       databaseUrl: await edgeDatabase(),
       centralUrl: `http://127.0.0.1:${port}`,
       nodeToken: store.edgeToken,
-    });
+    };
+    edge = await createEdgeApp(edgeOptions);
     kiosk = kioskApi(edge);
     sync = edge.get(SyncRunner);
   });
@@ -402,6 +406,7 @@ describe('pos till tools', () => {
     await kiosk.post('/returns', body('1', null)).expect(403);
     const refund = (await kiosk.post('/returns', body('2', supervisor())).expect(200)).body
       .receipt as EdgeReceipt;
+    refunded = refund;
     expect(refund).toMatchObject({
       kind: 'RETURN',
       refundsNumber: sold.number,
@@ -585,5 +590,43 @@ describe('pos till tools', () => {
       expectedCash: '0.00',
       variance: '0.00',
     });
+  });
+
+  it('refuses every return on the edge the store runs (ADR-0416)', async () => {
+    await edge.close();
+    edge = await createEdgeApp({ ...edgeOptions, tillReturns: false });
+    const till = kioskApi(edge);
+    const code = (await store.pos.pairingCode(store.till.id).expect(200)).body as { code: string };
+    const paired = (
+      await till.post('/pair', { tillCode: 'К1', pairingCode: code.code }).expect(200)
+    ).body as EdgePairResponse;
+    till.setDevice(paired.deviceToken);
+    const login = (
+      await till.post('/auth/pin', { userId: store.cashierId, pin: '123456' }).expect(200)
+    ).body as EdgeLoginResponse;
+    till.setSession(login.token);
+    await till.post('/shifts/open', { openingFloat: '0' }).expect(200);
+
+    const found = await till.get(`/returns/sale?number=${encodeURIComponent(sold.number)}`);
+    expect(found.status).toBe(403);
+    expect(found.body).toMatchObject({ code: 'POS_TILL_RETURNS_OFF' });
+    const body = {
+      clientId: randomUUID(),
+      refundsSaleClientId: sold.clientId,
+      lines: [{ refundsLineNo: 1, qty: '1', damaged: false }],
+      approval: supervisor(),
+    };
+    const refused = await till.post('/returns', body).expect(403);
+    expect(refused.body).toMatchObject({ code: 'POS_TILL_RETURNS_OFF' });
+    const session = (await till.get('/session').expect(200)).body as EdgeSession;
+    expect(session.shift).toMatchObject({ returnsCount: 0, cashRefunds: '0.00' });
+
+    // A return done before the change still answers its own receipt when the kiosk asks again.
+    const replay = await till.post('/returns', { ...body, clientId: refunded.clientId });
+    expect(replay.status).toBe(200);
+    expect((replay.body as { receipt: EdgeReceipt }).receipt.number).toBe(refunded.number);
+    // The sale itself is as it was, for the office to return.
+    const left = await store.pos.sales({ tillId: store.till.id, kind: 'RETURN' });
+    expect(left.data).toHaveLength(1);
   });
 });

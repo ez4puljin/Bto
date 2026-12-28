@@ -160259,6 +160259,7 @@
           "POS_RETURN_EXCEEDS",
           "POS_RETURN_WINDOW",
           "POS_OFFICE_RETURN_BLOCKED",
+          "POS_TILL_RETURNS_OFF",
           "POS_OFFICE_RETURN_NOT_SET",
           "POS_NUMBER_TAKEN",
           "POS_DEV_ONLY",

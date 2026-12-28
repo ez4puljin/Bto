@@ -25,6 +25,7 @@ import {
 import { businessDate } from '@tugeel/shared/time';
 import { and, eq, or } from 'drizzle-orm';
 import { AppError, invalid } from '../../common/errors/app-error';
+import { EdgeConfig } from '../config/edge-env';
 import { EDGE_DB, type EdgeDb, type EdgeTx, inEdgeTransaction } from '../db/edge-db';
 import { edgeSales } from '../db/schema';
 import { KioskAuthService } from './kiosk-auth.service';
@@ -60,7 +61,14 @@ export class EdgeReturnsService {
     private readonly outbox: OutboxService,
     private readonly ebarimt: EbarimtService,
     private readonly loyalty: LoyaltyStore,
+    private readonly config: EdgeConfig,
   ) {}
+
+  /** ADR-0416: refused on every till, a kiosk page still open from before the change included. */
+  private assertAllowed(): void {
+    if (this.config.get('EDGE_TILL_RETURNS')) return;
+    throw new AppError('POS_TILL_RETURNS_OFF', 'returns are done in the office only');
+  }
 
   /**
    * A sale by its receipt number, «K1-…» typed on a Latin keyboard included, or by the receipt's
@@ -68,6 +76,7 @@ export class EdgeReturnsService {
    * that of the till taking the return (`tillCode`, ADR-0289), as at the refund and the centre.
    */
   async findSale(number: string, tillCode?: string): Promise<EdgeReturnSale> {
+    this.assertAllowed();
     const typed = this.fromBarcode(number) ?? number.trim().toUpperCase();
     const [sale] = await this.db
       .select()
@@ -140,6 +149,7 @@ export class EdgeReturnsService {
       .from(edgeSales)
       .where(eq(edgeSales.clientId, request.clientId));
     if (existing) return existing.receipt;
+    this.assertAllowed();
     if (request.lines.length === 0) throw invalid('lines', 'required', 'at least one line');
     const approver = await this.auth.approve(request.approval, tillCode);
     const loaded = this.store.get();
