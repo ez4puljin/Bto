@@ -338,11 +338,14 @@ export class PriceQuoteService implements OnModuleInit {
     if (request.lines.length === 0 || request.lines.length > MAX_QUOTE_LINES) {
       throw invalid('lines', 'count', `1 to ${MAX_QUOTE_LINES} lines`);
     }
-    const converted: (ConvertedQty & { qty: Decimal })[] = [];
-    for (const line of request.lines) {
-      const base = await this.units.toBase(line.productUnitId, line.qty, executor);
-      converted.push({ ...base, qty: line.qty });
-    }
+    const bases = await this.units.toBaseMany(
+      request.lines.map((line) => ({ unitId: line.productUnitId, qty: line.qty })),
+      executor,
+    );
+    const converted = bases.map((base, index): ConvertedQty & { qty: Decimal } => ({
+      ...base,
+      qty: request.lines[index]?.qty ?? base.qtyBase,
+    }));
     const productIds = [...new Set(converted.map((line) => line.productId))];
     const { products, unitsByProduct } = await this.quoteProducts(
       productIds,

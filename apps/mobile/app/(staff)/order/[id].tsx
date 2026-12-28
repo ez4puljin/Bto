@@ -12,7 +12,7 @@ import {
 } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../../../src/ui/text';
 import { problemFrom } from '../../../src/api/problem';
@@ -22,7 +22,7 @@ import { ubDate, ubTime } from '../../../src/dates/dates';
 import { formatMnt, formatQty } from '../../../src/format/format';
 import { useSignedIn } from '../../../src/state/session';
 import { colors, fonts, radii, spacing, storeType, tabular, type } from '../../../src/theme/tokens';
-import { Group, ICON_INSET, ICON_TILE, IconTile, Row } from '../../../src/ui/grouped';
+import { Group, ICON_INSET, ICON_TILE, IconTile, Row, Separator } from '../../../src/ui/grouped';
 import { ProblemText } from '../../../src/ui/kit';
 import { Page, SectionHeader } from '../../../src/ui/layout';
 import { Notice, PAGE, Pill } from '../../../src/ui/staff-kit';
@@ -107,101 +107,118 @@ export default function OrderScreen() {
         </View>
       ) : null}
       {data ? (
-        <ScrollView
+        <FlatList
           contentContainerStyle={[styles.body, { paddingBottom: spacing.xxl + insets.bottom }]}
-        >
-          <SectionHeader style={styles.section}>{t('mobile.order.customerDelivery')}</SectionHeader>
-          <Group inset={ICON_INSET}>
-            <Row
-              icon={
-                <IconTile color={colors.primary}>
-                  <Store size={18} strokeWidth={2} color={colors.primaryForeground} />
-                </IconTile>
-              }
-              title={data.customerName}
-              titleStyle={styles.strong}
-              subtitle={t('mobile.checkout.code', { code: data.customerCode })}
-            />
-            {data.contactName || data.contactPhone ? (
-              <Row
-                title={t('mobile.checkout.contact')}
-                value={[data.contactName, data.contactPhone].filter(Boolean).join(' · ')}
-              />
-            ) : null}
-            <Row
-              icon={
-                <View style={styles.greyTile}>
-                  {data.fulfilment === 'DELIVERY' ? (
-                    <Truck size={18} strokeWidth={2} color={colors.label2} />
-                  ) : (
-                    <Warehouse size={18} strokeWidth={2} color={colors.label2} />
-                  )}
-                </View>
-              }
-              title={t(`sales.fulfilments.${data.fulfilment}`)}
-              subtitle={
-                data.fulfilment === 'DELIVERY' ? (data.addressText ?? t('common.none')) : null
-              }
-            />
-            <Row
-              title={
-                data.fulfilment === 'PICKUP'
-                  ? t('mobile.checkout.pickupDay')
-                  : t('mobile.checkout.deliveryDay')
-              }
-              titleStyle={styles.muted}
-              right={<Text style={[type.row, tabular]}>{day(data.deliveryDate)}</Text>}
-            />
-            <Row
-              title={t('mobile.checkout.payment')}
-              titleStyle={styles.muted}
-              right={
-                <View style={styles.payment}>
-                  <PaymentDot method={data.paymentMethod} size={8} />
-                  <Text style={type.row}>{t(`sales.paymentMethods.${data.paymentMethod}`)}</Text>
-                </View>
-              }
-            />
-            <Row
-              title={t('mobile.order.place')}
-              titleStyle={styles.muted}
-              right={
-                <Text style={[type.row, styles.place]} numberOfLines={2}>
-                  {[data.pipelineName, data.stageName].filter(Boolean).join(' › ') ||
-                    t('common.none')}
-                </Text>
-              }
-            />
-          </Group>
-          {data.note ? <Notice icon={StickyNote}>{data.note}</Notice> : null}
-          {data.status === 'DRAFT' ? (
-            <Notice icon={Info}>{t('mobile.order.draftHint')}</Notice>
-          ) : null}
-          {data.cancelReason ? (
-            <Notice tone="bad" icon={CircleAlert}>
-              {data.cancelReason}
-            </Notice>
-          ) : null}
+          data={data.lines}
+          keyExtractor={(line) => String(line.lineNo)}
+          ListHeaderComponentStyle={styles.listHeader}
+          ListHeaderComponent={
+            <>
+              <SectionHeader style={styles.section}>
+                {t('mobile.order.customerDelivery')}
+              </SectionHeader>
+              <Group inset={ICON_INSET}>
+                <Row
+                  icon={
+                    <IconTile color={colors.primary}>
+                      <Store size={18} strokeWidth={2} color={colors.primaryForeground} />
+                    </IconTile>
+                  }
+                  title={data.customerName}
+                  titleStyle={styles.strong}
+                  subtitle={t('mobile.checkout.code', { code: data.customerCode })}
+                />
+                {data.contactName || data.contactPhone ? (
+                  <Row
+                    title={t('mobile.checkout.contact')}
+                    value={[data.contactName, data.contactPhone].filter(Boolean).join(' · ')}
+                  />
+                ) : null}
+                <Row
+                  icon={
+                    <View style={styles.greyTile}>
+                      {data.fulfilment === 'DELIVERY' ? (
+                        <Truck size={18} strokeWidth={2} color={colors.label2} />
+                      ) : (
+                        <Warehouse size={18} strokeWidth={2} color={colors.label2} />
+                      )}
+                    </View>
+                  }
+                  title={t(`sales.fulfilments.${data.fulfilment}`)}
+                  subtitle={
+                    data.fulfilment === 'DELIVERY' ? (data.addressText ?? t('common.none')) : null
+                  }
+                />
+                <Row
+                  title={
+                    data.fulfilment === 'PICKUP'
+                      ? t('mobile.checkout.pickupDay')
+                      : t('mobile.checkout.deliveryDay')
+                  }
+                  titleStyle={styles.muted}
+                  right={<Text style={[type.row, tabular]}>{day(data.deliveryDate)}</Text>}
+                />
+                <Row
+                  title={t('mobile.checkout.payment')}
+                  titleStyle={styles.muted}
+                  right={
+                    <View style={styles.payment}>
+                      <PaymentDot method={data.paymentMethod} size={8} />
+                      <Text style={type.row}>
+                        {t(`sales.paymentMethods.${data.paymentMethod}`)}
+                      </Text>
+                    </View>
+                  }
+                />
+                <Row
+                  title={t('mobile.order.place')}
+                  titleStyle={styles.muted}
+                  right={
+                    <Text style={[type.row, styles.place]} numberOfLines={2}>
+                      {[data.pipelineName, data.stageName].filter(Boolean).join(' › ') ||
+                        t('common.none')}
+                    </Text>
+                  }
+                />
+              </Group>
+              {data.note ? <Notice icon={StickyNote}>{data.note}</Notice> : null}
+              {data.status === 'DRAFT' ? (
+                <Notice icon={Info}>{t('mobile.order.draftHint')}</Notice>
+              ) : null}
+              {data.cancelReason ? (
+                <Notice tone="bad" icon={CircleAlert}>
+                  {data.cancelReason}
+                </Notice>
+              ) : null}
 
-          <SectionHeader style={styles.section}>
-            {t('mobile.order.lines', { n: data.lines.length })}
-          </SectionHeader>
-          <Group inset={LINE_INSET}>
-            {data.lines.map((line) => {
-              const thumb = thumbs.get(line.productId) ?? null;
-              const parts =
-                line.parts.length > 0
-                  ? line.parts.map((part) =>
-                      t('mobile.product.part', {
-                        qty: formatQty(part.qty),
-                        unit: part.uomName,
-                        price: formatMnt(part.unitPrice),
-                      }),
-                    )
-                  : [`${formatQty(line.qty)} ${line.unitName}`];
-              const short = reserving && new Decimal(line.qtyBackordered).gt(0);
-              return (
-                <View key={line.lineNo} style={styles.line}>
+              <SectionHeader style={styles.section}>
+                {t('mobile.order.lines', { n: data.lines.length })}
+              </SectionHeader>
+            </>
+          }
+          renderItem={({ item: line, index: at }) => {
+            const thumb = thumbs.get(line.productId) ?? null;
+            const parts =
+              line.parts.length > 0
+                ? line.parts.map((part) =>
+                    t('mobile.product.part', {
+                      qty: formatQty(part.qty),
+                      unit: part.uomName,
+                      price: formatMnt(part.unitPrice),
+                    }),
+                  )
+                : [`${formatQty(line.qty)} ${line.unitName}`];
+            const short = reserving && new Decimal(line.qtyBackordered).gt(0);
+            return (
+              <View
+                style={[
+                  styles.cell,
+                  at === 0 && styles.firstCell,
+                  at === data.lines.length - 1 && styles.lastCell,
+                ]}
+              >
+                {at > 0 ? <Separator inset={LINE_INSET} /> : null}
+                <View style={styles.line}>
                   <View style={styles.thumb}>
                     {thumb ? (
                       <Image
@@ -249,40 +266,49 @@ export default function OrderScreen() {
                     </Text>
                   ) : null}
                 </View>
-              );
-            })}
-          </Group>
-
-          <Group>
-            <Row
-              title={t('mobile.order.items')}
-              right={
-                <Text style={[type.row, tabular]}>
-                  {t('mobile.order.kinds', { n: data.lines.length })}
+              </View>
+            );
+          }}
+          ListFooterComponentStyle={styles.listFooter}
+          ListFooterComponent={
+            <>
+              <Group>
+                <Row
+                  title={t('mobile.order.items')}
+                  right={
+                    <Text style={[type.row, tabular]}>
+                      {t('mobile.order.kinds', { n: data.lines.length })}
+                    </Text>
+                  }
+                />
+                {data.discountTotal && new Decimal(data.discountTotal).gt(0) ? (
+                  <Row
+                    title={t('mobile.cart.discount')}
+                    right={
+                      <Text style={[type.row, tabular, styles.green]}>
+                        {money(data.discountTotal)}
+                      </Text>
+                    }
+                  />
+                ) : null}
+                <View style={styles.totalRow}>
+                  <Text style={type.rowStrong}>{t('mobile.cart.total')}</Text>
+                  <Text
+                    style={[styles.total, estimate !== null && styles.estimate]}
+                    numberOfLines={1}
+                  >
+                    {estimate !== null ? approx(estimate) : money(data.total)}
+                  </Text>
+                </View>
+              </Group>
+              {data.total === null ? (
+                <Text style={[type.secondary, styles.foot]}>
+                  {t(estimate !== null ? 'mobile.order.estimateNote' : 'mobile.order.priceLater')}
                 </Text>
-              }
-            />
-            {data.discountTotal && new Decimal(data.discountTotal).gt(0) ? (
-              <Row
-                title={t('mobile.cart.discount')}
-                right={
-                  <Text style={[type.row, tabular, styles.green]}>{money(data.discountTotal)}</Text>
-                }
-              />
-            ) : null}
-            <View style={styles.totalRow}>
-              <Text style={type.rowStrong}>{t('mobile.cart.total')}</Text>
-              <Text style={[styles.total, estimate !== null && styles.estimate]} numberOfLines={1}>
-                {estimate !== null ? approx(estimate) : money(data.total)}
-              </Text>
-            </View>
-          </Group>
-          {data.total === null ? (
-            <Text style={[type.secondary, styles.foot]}>
-              {t(estimate !== null ? 'mobile.order.estimateNote' : 'mobile.order.priceLater')}
-            </Text>
-          ) : null}
-        </ScrollView>
+              ) : null}
+            </>
+          }
+        />
       ) : null}
     </Page>
   );
@@ -299,7 +325,13 @@ const styles = StyleSheet.create({
   bandAmount: { ...type.largeTitle, ...tabular, color: colors.primaryForeground },
   loading: { marginTop: spacing.xl },
   pad: { paddingHorizontal: spacing.lg },
-  body: { ...PAGE },
+  body: { padding: spacing.lg },
+  // The page's rhythm around the lines, which touch each other as one card.
+  listHeader: { gap: PAGE.gap, marginBottom: PAGE.gap },
+  listFooter: { gap: PAGE.gap, marginTop: PAGE.gap },
+  cell: { backgroundColor: colors.card, overflow: 'hidden' },
+  firstCell: { borderTopLeftRadius: radii.card, borderTopRightRadius: radii.card },
+  lastCell: { borderBottomLeftRadius: radii.card, borderBottomRightRadius: radii.card },
   // A label sits 8 px over its card inside the page's 16 px rhythm.
   section: { marginTop: 0, marginBottom: -spacing.sm },
   strong: { fontFamily: fonts.semibold },

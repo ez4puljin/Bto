@@ -245,6 +245,8 @@ const HALL_OPEN_STATUSES: readonly OrderStatus[] = [
 ];
 /** Products looked up at once (bound parameters). */
 const HALL_SLICE = 5_000;
+/** Price parts written by one statement. */
+const PARTS_PER_INSERT = 1_000;
 
 /** The events of an order the store sent itself (ADR-0079 #5) are labelled with the app. */
 export const CUSTOMER_APP_LABEL = 'customer-app';
@@ -2067,21 +2069,28 @@ export class SalesOrdersService implements OnModuleInit {
       await this.assertCredit(tx, customer, id, quote.total);
 
       const parts: (typeof salesOrderLineParts.$inferInsert)[] = [];
+      const priced: {
+        id: number;
+        warehouseId: number;
+        subtotal: unknown;
+        discountAmount: unknown;
+        total: unknown;
+        freeQtyBase: unknown;
+      }[] = [];
       for (const [index, line] of lines.entries()) {
         const quoted = quote.lines[index];
         if (!quoted?.result.priced) continue;
         const result = quoted.result;
         const warehouseId = homes.get(line.productId) ?? line.warehouseId;
-        await tx
-          .update(salesOrderLines)
-          .set({
-            warehouseId,
-            subtotal: result.subtotal,
-            discountAmount: result.discountAmount,
-            total: result.total,
-            freeQtyBase: freeQtyBaseOf(quoted),
-          })
-          .where(eq(salesOrderLines.id, line.id));
+        const free = freeQtyBaseOf(quoted);
+        priced.push({
+          id: line.id,
+          warehouseId,
+          subtotal: salesOrderLines.subtotal.mapToDriverValue(result.subtotal),
+          discountAmount: salesOrderLines.discountAmount.mapToDriverValue(result.discountAmount),
+          total: salesOrderLines.total.mapToDriverValue(result.total),
+          freeQtyBase: free === null ? null : salesOrderLines.freeQtyBase.mapToDriverValue(free),
+        });
         line.warehouseId = warehouseId;
         result.parts.forEach((part, partIndex) => {
           parts.push({
@@ -2110,7 +2119,22 @@ export class SalesOrdersService implements OnModuleInit {
           });
         });
       }
-      if (parts.length > 0) await tx.insert(salesOrderLineParts).values(parts);
+      await tx.execute(sql`
+        UPDATE sales_order_lines l
+           SET warehouse_id = v.warehouse_id, subtotal = v.subtotal,
+               discount_amount = v.discount_amount, total = v.total, free_qty_base = v.free_qty_base
+          FROM unnest(${sql.param(priced.map((row) => row.id))}::bigint[],
+                      ${sql.param(priced.map((row) => row.warehouseId))}::bigint[],
+                      ${sql.param(priced.map((row) => row.subtotal))}::numeric[],
+                      ${sql.param(priced.map((row) => row.discountAmount))}::numeric[],
+                      ${sql.param(priced.map((row) => row.total))}::numeric[],
+                      ${sql.param(priced.map((row) => row.freeQtyBase))}::numeric[])
+               AS v (id, warehouse_id, subtotal, discount_amount, total, free_qty_base)
+         WHERE l.id = v.id`);
+      // One statement binds at most 65,535 values: the parts of a large order go in pieces.
+      for (let at = 0; at < parts.length; at += PARTS_PER_INSERT) {
+        await tx.insert(salesOrderLineParts).values(parts.slice(at, at + PARTS_PER_INSERT));
+      }
 
       const request = {
         docType: 'SO' as const,
@@ -2128,12 +2152,13 @@ export class SalesOrdersService implements OnModuleInit {
       const reserved = replace
         ? await this.reservations.replaceInTx(tx, request)
         : await this.reservations.reserveInTx(tx, request);
-      for (const entry of reserved) {
-        await tx
-          .update(salesOrderLines)
-          .set({ qtyApproved: entry.reserved, qtyBackordered: entry.backordered })
-          .where(eq(salesOrderLines.id, entry.lineId));
-      }
+      await tx.execute(sql`
+        UPDATE sales_order_lines l SET qty_approved = v.approved, qty_backordered = v.backordered
+          FROM unnest(${sql.param(reserved.map((entry) => entry.lineId))}::bigint[],
+                      ${sql.param(reserved.map((entry) => salesOrderLines.qtyApproved.mapToDriverValue(entry.reserved)))}::numeric[],
+                      ${sql.param(reserved.map((entry) => salesOrderLines.qtyBackordered.mapToDriverValue(entry.backordered)))}::numeric[])
+               AS v (id, approved, backordered)
+         WHERE l.id = v.id`);
       return { quote, reserved };
     }
   }
@@ -3037,11 +3062,7 @@ export class SalesOrdersService implements OnModuleInit {
   ): Promise<
     { warehouseId: number; productUnitId: number; qty: Decimal; expiryBarcode: string | null }[]
   > {
-    const converted = [];
-    for (const [index, line] of lines.entries()) {
-      if (!line.qty.gt(0)) throw invalid(`lines.${index}.qty`, 'min', 'a positive quantity');
-      converted.push(await this.units.toBase(line.productUnitId, line.qty, tx));
-    }
+    const converted = await this.convertedLines(tx, lines);
     const homes = await this.assertOrderable(
       tx,
       converted.map((line) => line.productId),
@@ -3052,6 +3073,17 @@ export class SalesOrdersService implements OnModuleInit {
       qty: lines[index]?.qty ?? line.qtyBase,
       expiryBarcode: lines[index]?.expiryBarcode ?? null,
     }));
+  }
+
+  /** Positive quantities in base units, in the lines' order. */
+  private async convertedLines(tx: Tx, lines: readonly OrderLineInput[]) {
+    for (const [index, line] of lines.entries()) {
+      if (!line.qty.gt(0)) throw invalid(`lines.${index}.qty`, 'min', 'a positive quantity');
+    }
+    return this.units.toBaseMany(
+      lines.map((line) => ({ unitId: line.productUnitId, qty: line.qty })),
+      tx,
+    );
   }
 
   /** The picked counts of unchanged warehouses carried onto the rewritten lines, line by line. */
@@ -3094,11 +3126,7 @@ export class SalesOrdersService implements OnModuleInit {
     replaced: readonly LineRow[] | null = null,
   ): Promise<void> {
     if (lines.length === 0) return;
-    const converted = [];
-    for (const [index, line] of lines.entries()) {
-      if (!line.qty.gt(0)) throw invalid(`lines.${index}.qty`, 'min', 'a positive quantity');
-      converted.push(await this.units.toBase(line.productUnitId, line.qty, tx));
-    }
+    const converted = await this.convertedLines(tx, lines);
     const homes = await this.assertOrderable(
       tx,
       converted.map((line) => line.productId),
