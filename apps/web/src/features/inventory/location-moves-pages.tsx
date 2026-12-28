@@ -206,6 +206,11 @@ export function LocationMovesPage() {
                       <Badge variant="destructive">{t('inventory.locationMoves.yourTurn')}</Badge>
                     ) : null}
                   </div>
+                  {row.cancelReason ? (
+                    <div className="mt-1 text-xs whitespace-normal text-muted-foreground">
+                      {row.cancelReason}
+                    </div>
+                  ) : null}
                 </TableCell>
               </LinkRow>
             ))}
@@ -256,11 +261,11 @@ function LocationMoveView({ detail }: { detail: LocationMoveDetail }) {
                 at: formatUbDateTime(Date.parse(detail.createdAt)),
               })}
             </span>
-            {detail.cancelReason ? <span>{detail.cancelReason}</span> : null}
           </div>
         }
       />
       <div className="flex flex-col gap-4">
+        {detail.status === 'CANCELLED' ? <CancelledCard detail={detail} /> : null}
         {detail.status !== 'DRAFT' && detail.signoffs.length > 0 ? (
           <SignoffsCard detail={detail} />
         ) : null}
@@ -273,9 +278,42 @@ function LocationMoveView({ detail }: { detail: LocationMoveDetail }) {
         ))}
         {draft && canManage ? <AddLineCard detail={detail} /> : null}
         <LinesCard detail={detail} editable={draft && canManage} />
-        {canManage && (draft || sent) ? <MoveActions detail={detail} /> : null}
+        {(canManage && (draft || sent)) || detail.canCancel ? (
+          <MoveActions detail={detail} />
+        ) : null}
       </div>
     </div>
+  );
+}
+
+/** Why the move was cancelled, who did it and when, and whether its goods went back (ADR-0425). */
+function CancelledCard({ detail }: { detail: LocationMoveDetail }) {
+  const { t } = useTranslation();
+  return (
+    <Card className="ring-2 ring-destructive/40">
+      <CardHeader>
+        <CardTitle>{t('inventory.locationMoves.cancelledTitle')}</CardTitle>
+        <CardDescription>
+          {t('inventory.locationMoves.cancelledBy', {
+            name: detail.cancelledByName ?? t('common.none'),
+            at: detail.cancelledAt
+              ? formatUbDateTime(Date.parse(detail.cancelledAt))
+              : t('common.none'),
+          })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-1 text-sm">
+        <p className="whitespace-pre-wrap">
+          <span className="text-muted-foreground">
+            {t('inventory.locationMoves.cancelReasonLabel')}
+          </span>{' '}
+          {detail.cancelReason ?? t('common.none')}
+        </p>
+        {detail.lines.some((line) => line.transferId !== null) ? (
+          <p>{t('inventory.locationMoves.cancelledReturned')}</p>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -763,6 +801,7 @@ function MoveActions({ detail }: { detail: LocationMoveDetail }) {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const draft = detail.status === 'DRAFT';
+  const posted = detail.status === 'POSTED';
   const mismatches = detail.lines.filter((line) => line.mismatch).length;
   const send = () =>
     void action.run(async () => {
@@ -772,8 +811,15 @@ function MoveActions({ detail }: { detail: LocationMoveDetail }) {
   const reopen = () => void action.run(() => mutations.reopen.mutateAsync({ id: detail.id }));
   const cancel = () =>
     void action.run(async () => {
-      await mutations.cancel.mutateAsync({ id: detail.id, reason: reason.trim() || null });
+      await mutations.cancel.mutateAsync({ id: detail.id, reason: reason.trim() });
       setCancelling(false);
+      toast.success(
+        t(
+          posted
+            ? 'inventory.locationMoves.cancelledPostedToast'
+            : 'inventory.locationMoves.cancelledToast',
+        ),
+      );
     });
   return (
     <>
@@ -789,14 +835,20 @@ function MoveActions({ detail }: { detail: LocationMoveDetail }) {
           )
         }
       >
-        <Button variant="ghost" onClick={() => setCancelling(true)}>
+        <Button
+          variant={posted ? 'destructive' : 'ghost'}
+          onClick={() => {
+            action.clear();
+            setCancelling(true);
+          }}
+        >
           {t('inventory.locationMoves.cancel')}
         </Button>
         {draft ? (
           <Button onClick={send} disabled={detail.lines.length === 0 || mutations.send.isPending}>
             {t('inventory.locationMoves.send')}
           </Button>
-        ) : (
+        ) : posted ? null : (
           <Button variant="outline" onClick={reopen} disabled={mutations.reopen.isPending}>
             {t('inventory.locationMoves.reopen')}
           </Button>
@@ -805,6 +857,8 @@ function MoveActions({ detail }: { detail: LocationMoveDetail }) {
       <ConfirmDialog
         open={cancelling}
         title={t('inventory.locationMoves.cancelTitle')}
+        {...(posted ? { description: t('inventory.locationMoves.cancelPostedHint') } : {})}
+        disabled={reason.trim() === ''}
         confirmLabel={t('inventory.locationMoves.cancel')}
         pending={mutations.cancel.isPending}
         problem={action.problem}

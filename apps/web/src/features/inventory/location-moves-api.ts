@@ -140,7 +140,7 @@ export function useLocationMoveMutations() {
         }),
       ),
     ),
-    cancel: useWrite(async (input: { id: number; reason: string | null }) =>
+    cancel: useWrite(async (input: { id: number; reason: string }) =>
       unwrap(
         await api.POST('/api/v1/location-moves/{id}/cancel', {
           params: { path: { id: input.id } },

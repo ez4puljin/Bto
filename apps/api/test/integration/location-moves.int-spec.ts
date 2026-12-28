@@ -30,6 +30,10 @@ interface MoveJson {
   stage: string;
   sources: { confirmed: number; total: number };
   dests: { confirmed: number; total: number };
+  postedAt: string | null;
+  cancelledByName: string | null;
+  cancelReason: string | null;
+  canCancel: boolean;
   lines: MoveLineJson[];
   signoffs: SignoffJson[];
 }
@@ -251,11 +255,110 @@ describe('location moves', () => {
 
     // A posted move is closed.
     await confirm(clerk1, move, store1.id, 'DEST', (line) => line.qty).expect(409);
-    await http()
-      .post(`/api/v1/location-moves/${move.id}/cancel`)
-      .set(bearer(admin))
-      .send({})
-      .expect(409);
+  });
+
+  /** A move of one line, sent and confirmed by the admin for both sides. */
+  const posted = async (line: {
+    productId: number;
+    sourceWarehouseId: number;
+    destWarehouseId: number;
+    qty: string;
+  }) => {
+    const draft = (
+      await http()
+        .post('/api/v1/location-moves')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({ lines: [line] })
+        .expect(201)
+    ).body as MoveJson;
+    const sent = (
+      await http().post(`/api/v1/location-moves/${draft.id}/send`).set(bearer(admin)).expect(200)
+    ).body as MoveJson;
+    await confirm(admin, sent, line.sourceWarehouseId, 'SOURCE', (row) => row.qty).expect(200);
+    const done = (
+      await confirm(admin, sent, line.destWarehouseId, 'DEST', (row) => row.qty).expect(200)
+    ).body as MoveJson;
+    expect(done.status).toBe('POSTED');
+    return done;
+  };
+  const cancel = (token: string, id: number, body: { reason?: string }) =>
+    http().post(`/api/v1/location-moves/${id}/cancel`).set(bearer(token)).send(body);
+
+  it('sends the goods of a cancelled posted move back, once, with the reason kept', async () => {
+    const before = [await stockOf(wh1.id, cola.id), await stockOf(store1.id, cola.id)];
+    const shelf = await binQty(colaBin, cola.id);
+    const move = await posted({
+      productId: cola.id,
+      sourceWarehouseId: wh1.id,
+      destWarehouseId: store1.id,
+      qty: '60',
+    });
+    expect(await stockOf(store1.id, cola.id)).not.toBe(before[1]);
+
+    // No reason, no cancelling; and one side alone never undoes what both confirmed.
+    await cancel(admin, move.id, {}).expect(422);
+    await cancel(admin, move.id, { reason: '   ' }).expect(422);
+    await cancel(clerk1, move.id, { reason: 'буруу' }).expect(403);
+    const seen = (await http().get(`/api/v1/location-moves/${move.id}`).set(bearer(clerk1)))
+      .body as MoveJson;
+    expect(seen.canCancel).toBe(false);
+    expect(move.canCancel).toBe(true);
+
+    // Two presses at once send the goods back one time.
+    const answers = await Promise.all([
+      cancel(admin, move.id, { reason: 'Буруу бараа бичсэн' }),
+      cancel(admin, move.id, { reason: 'Буруу бараа бичсэн' }),
+    ]);
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200]);
+    const cancelled = answers[0].body as MoveJson;
+    expect(cancelled).toMatchObject({
+      status: 'CANCELLED',
+      stage: 'CANCELLED',
+      postedAt: null,
+      cancelReason: 'Буруу бараа бичсэн',
+      canCancel: false,
+    });
+    expect(cancelled.cancelledByName).not.toBeNull();
+    expect(cancelled.signoffs.every((row) => row.confirmedAt !== null)).toBe(true);
+    expect([await stockOf(wh1.id, cola.id), await stockOf(store1.id, cola.id)]).toEqual(before);
+    expect(await binQty(colaBin, cola.id)).toBe(shelf);
+
+    const { rows } = await sql.query<{ source: string; dest: string; note: string }>(
+      `SELECT source_warehouse_id::text AS source, dest_warehouse_id::text AS dest, note
+         FROM transfers WHERE note LIKE $1 ORDER BY id`,
+      [`${cancelled.number}%`],
+    );
+    expect(rows).toEqual([
+      { source: String(wh1.id), dest: String(store1.id), note: cancelled.number },
+      {
+        source: String(store1.id),
+        dest: String(wh1.id),
+        note: `${cancelled.number} · Буруу бараа бичсэн`,
+      },
+    ]);
+    await confirm(clerk1, cancelled, store1.id, 'DEST', (line) => line.qty).expect(409);
+    await http().post(`/api/v1/location-moves/${move.id}/reopen`).set(bearer(admin)).expect(409);
+  });
+
+  it('takes goods back into a warehouse that is not their home, and below zero', async () => {
+    // Water lives in WH1; WH2 sends some it never had to the hall, which sells it on.
+    const move = await posted({
+      productId: water.id,
+      sourceWarehouseId: wh2.id,
+      destWarehouseId: store2.id,
+      qty: '7',
+    });
+    expect(await stockOf(wh2.id, water.id)).toBe('-7.000');
+    await posted({
+      productId: water.id,
+      sourceWarehouseId: store2.id,
+      destWarehouseId: store1.id,
+      qty: '3',
+    });
+    await cancel(admin, move.id, { reason: 'Хөдөлгөөн болоогүй' }).expect(200);
+    expect(await stockOf(wh2.id, water.id)).toBe('0.000');
+    expect(await stockOf(store2.id, water.id)).toBe('-3.000');
   });
 
   it('keeps the home rule, one line per route and the draft to edit', async () => {

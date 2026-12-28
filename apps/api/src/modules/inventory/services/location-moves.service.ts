@@ -101,7 +101,10 @@ export interface LocationMoveDetail {
   sentByName: string | null;
   postedAt: Date | null;
   cancelledAt: Date | null;
+  cancelledByName: string | null;
   cancelReason: string | null;
+  /** The caller may cancel it now; a posted one needs every location of the move (ADR-0425). */
+  canCancel: boolean;
   lines: LocationMoveLine[];
   signoffs: LocationMoveSignoff[];
 }
@@ -112,6 +115,7 @@ export interface LocationMoveSummary {
   status: LocationMoveStatus;
   stage: LocationMoveStage;
   note: string | null;
+  cancelReason: string | null;
   sources: { confirmed: number; total: number };
   dests: { confirmed: number; total: number };
   lineCount: number;
@@ -350,17 +354,36 @@ export class LocationMovesService {
     });
   }
 
-  cancel(ctx: AuthContext, id: number, reason?: string | null): Promise<LocationMoveDetail> {
+  /**
+   * Cancels a move, always with a reason (ADR-0425). One already posted sends its goods back, one
+   * push per push it made, to the location and shelf they left; as it undoes what both sides
+   * confirmed, it takes somebody who may write every location of the move. `posted_at` is emptied
+   * (the table's check: only a POSTED move has one); the audit row keeps it.
+   */
+  cancel(ctx: AuthContext, id: number, reason: string): Promise<LocationMoveDetail> {
     return inTransaction(this.db, async (tx) => {
       const header = await this.lock(tx, id);
       if (header.status === 'CANCELLED') return this.get(ctx, id, tx);
-      if (header.status === 'POSTED') throw stateError(header);
       const why = optionalText(reason) ?? null;
-      if (why !== null && why.length > 300) throw invalid('reason', 'max', 'at most 300 letters');
+      if (why === null) throw invalid('reason', 'required', 'why the move is cancelled');
+      if (why.length > 300) throw invalid('reason', 'max', 'at most 300 letters');
+      const returned: { transferId: number; returnTransferId: number }[] = [];
+      if (header.status === 'POSTED') {
+        const lines = await this.linesOf(tx, id);
+        for (const warehouseId of warehousesOf(lines)) {
+          this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+        }
+        const note = [header.number, why].filter(Boolean).join(' · ');
+        for (const transferId of new Set(lines.flatMap((line) => line.transferId ?? []))) {
+          const back = await this.transfers.reversePushInTx(tx, ctx, transferId, note);
+          returned.push({ transferId, returnTransferId: back.id });
+        }
+      }
       await tx
         .update(locationMoves)
         .set({
           status: 'CANCELLED',
+          postedAt: null,
           cancelledAt: sql`now()`,
           cancelledBy: actorUserId(ctx),
           cancelReason: why,
@@ -371,8 +394,8 @@ export class LocationMovesService {
         action: 'CANCEL',
         entity: 'location_moves',
         entityId: id,
-        before: { status: header.status },
-        after: { status: 'CANCELLED', reason: why },
+        before: { status: header.status, postedAt: header.postedAt },
+        after: { status: 'CANCELLED', reason: why, returned },
       });
       return this.get(ctx, id, tx);
     });
@@ -508,7 +531,11 @@ export class LocationMovesService {
   ): Promise<LocationMoveDetail> {
     const [header] = await executor.select().from(locationMoves).where(eq(locationMoves.id, id));
     if (!header) throw notFound('location move', id);
-    const names = await this.userNames(executor, [header.createdBy, header.sentBy]);
+    const names = await this.userNames(executor, [
+      header.createdBy,
+      header.sentBy,
+      header.cancelledBy,
+    ]);
     const lineRows = await executor.execute<{
       id: string;
       product_id: string;
@@ -583,7 +610,13 @@ export class LocationMovesService {
       sentByName: header.sentBy === null ? null : (names.get(header.sentBy) ?? null),
       postedAt: header.postedAt,
       cancelledAt: header.cancelledAt,
+      cancelledByName: header.cancelledBy === null ? null : (names.get(header.cancelledBy) ?? null),
       cancelReason: header.cancelReason,
+      canCancel: this.mayCancel(
+        ctx,
+        header.status,
+        signoffs.map((row) => row.warehouseId),
+      ),
       lines: lineRows.rows.map((row) => {
         const sent = row.sent_qty_base === null ? null : new Decimal(row.sent_qty_base);
         const received = row.received_qty_base === null ? null : new Decimal(row.received_qty_base);
@@ -625,13 +658,14 @@ export class LocationMovesService {
       number: string | null;
       status: LocationMoveStatus;
       note: string | null;
+      cancel_reason: string | null;
       created_at: Date | string;
       created_by_name: string | null;
       line_count: string;
       warehouse_names: string[] | null;
       signoffs: { warehouseId: number; side: LocationMoveSide; confirmed: boolean }[] | null;
     }>(sql`
-      SELECT m.id, m.number, m.status, m.note, m.created_at, u.full_name AS created_by_name,
+      SELECT m.id, m.number, m.status, m.note, m.cancel_reason, m.created_at, u.full_name AS created_by_name,
              (SELECT count(*) FROM location_move_lines l WHERE l.move_id = m.id) AS line_count,
              (SELECT array_agg(DISTINCT w.name ORDER BY w.name) FROM location_move_lines l
                 JOIN warehouses w ON w.id IN (l.source_warehouse_id, l.dest_warehouse_id)
@@ -665,6 +699,7 @@ export class LocationMovesService {
         status: row.status,
         stage: stageOf(row.status, progress),
         note: row.note,
+        cancelReason: row.cancel_reason,
         ...progress,
         lineCount: Number.parseInt(row.line_count, 10),
         warehouseNames: row.warehouse_names ?? [],
@@ -770,6 +805,16 @@ export class LocationMovesService {
     return ctx.permissions.has(TRANSFERS) && this.scope.canWriteWarehouse(ctx, warehouseId);
   }
 
+  /** A move not posted by any holder of the right, a posted one by who may write all of it. */
+  private mayCancel(
+    ctx: AuthContext,
+    status: LocationMoveStatus,
+    warehouseIds: readonly number[],
+  ): boolean {
+    if (status === 'CANCELLED' || !ctx.permissions.has(TRANSFERS)) return false;
+    return status !== 'POSTED' || warehouseIds.every((id) => this.scope.canWriteWarehouse(ctx, id));
+  }
+
   private assertMayConfirm(ctx: AuthContext, warehouseId: number): void {
     this.scope.assertCanWriteWarehouse(ctx, warehouseId);
   }
@@ -862,6 +907,11 @@ export class LocationMovesService {
       SELECT id, full_name FROM users WHERE id = ANY(${`{${wanted.join(',')}}`}::bigint[])`);
     return new Map(result.rows.map((row) => [Number.parseInt(row.id, 10), row.full_name]));
   }
+}
+
+/** Every location the lines touch, once. */
+function warehousesOf(lines: readonly LineRow[]): number[] {
+  return [...new Set(lines.flatMap((line) => [line.sourceWarehouseId, line.destWarehouseId]))];
 }
 
 /** The locations that must confirm a move's lines, sources first. */

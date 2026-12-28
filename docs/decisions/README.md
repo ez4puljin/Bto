@@ -398,6 +398,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0418](ADR-0418-movement-made-urgent-by-hand.md) | «Яаралтай болгох» in a waiting hall movement confirms it and asks each warehouse's pick list; a batch's order takes the mark alone; the staff app sends no hall movement without a choice, an older app's order is marked «Хуучин апп» | Accepted (amends ADR-0409, ADR-0411) | 2026-12-28 |
 | [ADR-0419](ADR-0419-posted-receipt-unit-amount-date.md) | A posted receipt's line is written in another unit (same goods: nothing moves), takes its whole amount, and its date changes after the prices too, the bill moving with it; every edit needs its reason | Accepted (amends ADR-0336, ADR-0326) | 2026-12-28 |
 | [ADR-0420](ADR-0420-note-reading-instructions.md) | «Падаан унших» takes the person's instructions for the model, kept per supplier; a checked note can be read again with others; the note's discounts become the draft's own | Accepted (amends ADR-0210) | 2026-12-28 |
+| [ADR-0425](ADR-0425-posted-move-cancelled.md) | A posted «Хөдөлгөөн» is cancelled, always with a reason, by who may write every location of it; its goods go back to the shelf they left in the same transaction | Accepted (amends ADR-0371) | 2026-12-28 |
 
 ## Template
 

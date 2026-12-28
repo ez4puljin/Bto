@@ -10,6 +10,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
@@ -68,12 +69,12 @@ export class UpdateLocationMoveLineDto {
 }
 
 export class CancelLocationMoveDto {
-  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 300 })
-  @IsOptional()
+  @ApiProperty({ minLength: 1, maxLength: 300, description: 'Why, always written (ADR-0425)' })
   @Transform(trimmed)
   @IsString()
+  @MinLength(1)
   @MaxLength(300)
-  reason?: string | null;
+  reason: string;
 }
 
 export class LocationMoveConfirmLineDto {
@@ -162,7 +163,10 @@ export class LocationMoveDetailDto {
   @ApiProperty({ type: String, nullable: true }) sentByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) postedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) cancelledAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) cancelledByName: string | null;
   @ApiProperty({ type: String, nullable: true }) cancelReason: string | null;
+  @ApiProperty({ description: 'The caller may cancel it now; a posted one sends the goods back' })
+  canCancel: boolean;
   @ApiProperty({ type: [LocationMoveLineDto] }) lines: LocationMoveLineDto[];
   @ApiProperty({ type: [LocationMoveSignoffDto] }) signoffs: LocationMoveSignoffDto[];
 }
@@ -176,6 +180,7 @@ export class LocationMoveSummaryDto {
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ type: LocationMoveProgressDto }) sources: LocationMoveProgressDto;
   @ApiProperty({ type: LocationMoveProgressDto }) dests: LocationMoveProgressDto;
+  @ApiProperty({ type: String, nullable: true }) cancelReason: string | null;
   @ApiProperty() lineCount: number;
   @ApiProperty({ type: [String] }) warehouseNames: string[];
   @ApiProperty() waitingForMe: boolean;

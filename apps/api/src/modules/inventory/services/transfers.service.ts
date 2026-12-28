@@ -69,8 +69,16 @@ export interface PushInput {
   destWarehouseId: number;
   /** The sending document's number, kept on the transfer. */
   note: string | null;
-  /** One line per product, in base units, with the shelf the goods leave. */
-  lines: readonly { productUnitId: number; qty: Decimal; binId: number }[];
+  /**
+   * One line per product, in base units, with the shelf the goods leave, and the one they arrive on
+   * when it is not the destination's own (`destinationBins`).
+   */
+  lines: readonly { productUnitId: number; qty: Decimal; binId: number; toBinId?: number }[];
+  /**
+   * Goods going back where they came from (ADR-0425): a wholesale warehouse takes back what it
+   * sent although the product lives elsewhere.
+   */
+  returning?: boolean;
 }
 
 /** A product the destination found that was not asked for (ADR-0116 #5). */
@@ -231,24 +239,86 @@ export class TransfersService {
    * authorisation, as for a SALE stage.
    */
   async pushInTx(tx: Tx, ctx: AuthContext, input: PushInput): Promise<TransferDetail> {
-    const created = await this.insertTransfer(tx, ctx, {
-      origin: 'PUSH',
-      sourceWarehouseId: input.sourceWarehouseId,
-      destWarehouseId: input.destWarehouseId,
-      note: input.note,
-      lines: input.lines.map((line) => ({ productUnitId: line.productUnitId, qty: line.qty })),
-    });
+    const homeRule = input.returning !== true;
+    const created = await this.insertTransfer(
+      tx,
+      ctx,
+      {
+        origin: 'PUSH',
+        sourceWarehouseId: input.sourceWarehouseId,
+        destWarehouseId: input.destWarehouseId,
+        note: input.note,
+        lines: input.lines.map((line) => ({ productUnitId: line.productUnitId, qty: line.qty })),
+      },
+      homeRule,
+    );
     const lines = await this.linesOf(tx, created.id);
     const counts: TransferCount[] = [];
+    const arrivals: TransferCount[] = [];
     for (const line of input.lines) {
       const converted = await this.units.toBase(line.productUnitId, line.qty, tx);
       const found = lines.find((row) => row.productId === converted.productId);
       if (!found) throw new Error(`push line of unit ${line.productUnitId} was not inserted`);
       counts.push({ lineId: found.id, binId: line.binId });
+      if (line.toBinId !== undefined) arrivals.push({ lineId: found.id, binId: line.toBinId });
     }
-    await this.shipInTx(tx, ctx, await this.lockHeader(tx, created.id), counts);
-    await this.receiveInTx(tx, ctx, await this.lockHeader(tx, created.id), []);
+    await this.shipInTx(tx, ctx, await this.lockHeader(tx, created.id), counts, homeRule);
+    await this.receiveInTx(tx, ctx, await this.lockHeader(tx, created.id), arrivals);
     return this.get(created.id, tx);
+  }
+
+  /**
+   * A received push taken back (ADR-0425): what arrived goes back to the warehouse and the shelf it
+   * left, as a push of its own in the other direction; the ledger keeps both. The goods leave the
+   * shelf they arrived on, else the one holding the most of them (negative stock is allowed,
+   * ADR-0341). No scope check here: the caller's document is the authorisation. The caller holds
+   * the lock that keeps it from being taken back twice.
+   */
+  async reversePushInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    note: string,
+  ): Promise<TransferDetail> {
+    const original = await this.lockHeader(tx, id);
+    if (original.origin !== 'PUSH' || original.status !== 'RECEIVED') {
+      throw new AppError('DOC_STATE_INVALID', `transfer ${id} is not a received push`, {
+        status: original.status,
+      });
+    }
+    const lines = (await this.linesOf(tx, id)).filter((line) => line.receivedQtyBase?.gt(0));
+    const leave = await this.surplusBins(
+      tx,
+      original.destWarehouseId,
+      lines.map((line) => ({
+        line: { ...line, fromBinId: line.toBinId },
+        extra: line.receivedQtyBase ?? ZERO,
+      })),
+    );
+    const arrive = await this.returnBins(tx, original.sourceWarehouseId, lines);
+    const baseUnits = await this.baseUnitsOf(
+      tx,
+      lines.map((line) => line.productId),
+    );
+    return this.pushInTx(tx, ctx, {
+      sourceWarehouseId: original.destWarehouseId,
+      destWarehouseId: original.sourceWarehouseId,
+      note,
+      returning: true,
+      lines: lines.map((line) => {
+        const binId = leave.get(line.id);
+        const toBinId = arrive.get(line.id);
+        if (binId === undefined || toBinId === undefined) {
+          throw new Error(`transfer line ${line.id} has no shelf to go back to`);
+        }
+        return {
+          productUnitId: baseUnitOf(baseUnits, line.productId).unitId,
+          qty: line.receivedQtyBase ?? ZERO,
+          binId,
+          toBinId,
+        };
+      }),
+    });
   }
 
   /** The header and lines of a new transfer, checked (every origin); the caller checked the scope. */
@@ -256,6 +326,7 @@ export class TransfersService {
     tx: Tx,
     ctx: AuthContext,
     input: TransferInput,
+    homeRule = true,
   ): Promise<TransferRow> {
     if (input.sourceWarehouseId === input.destWarehouseId) {
       throw invalid('destWarehouseId', 'different', 'the destination differs from the source');
@@ -322,7 +393,7 @@ export class TransfersService {
       })
       .returning();
     if (!header) throw new Error('transfer insert returned no row');
-    for (const line of input.lines ?? []) await this.insertLine(tx, header, line);
+    for (const line of input.lines ?? []) await this.insertLine(tx, header, line, homeRule);
     await this.audit.record(tx, ctx, {
       action: 'CREATE',
       entity: 'transfers',
@@ -519,6 +590,7 @@ export class TransfersService {
     ctx: AuthContext,
     header: TransferRow,
     counts: readonly TransferCount[],
+    homeRule = true,
   ): Promise<void> {
     {
       const id = header.id;
@@ -554,7 +626,9 @@ export class TransfersService {
       );
       const lineById = new Map(lines.map((line) => [line.id, line]));
       const productIds = shipped.map((entry) => lineOf(lineById, entry.id).productId);
-      await this.locations.assertMayReceive(tx, header.destWarehouseId, productIds);
+      if (homeRule) {
+        await this.locations.assertMayReceive(tx, header.destWarehouseId, productIds);
+      }
 
       const transit = await this.org.getTransitWarehouse(tx);
       const transitBin = await this.bins.systemBin(transit.id, 'TRANSIT', tx);
@@ -1098,10 +1172,13 @@ export class TransfersService {
     tx: Tx,
     header: { id: number; destWarehouseId: number },
     input: TransferLineInput,
+    homeRule = true,
   ): Promise<void> {
     if (!input.qty.gt(0)) throw invalid('qty', 'min', 'a positive quantity');
     const converted = await this.units.toBase(input.productUnitId, input.qty, tx);
-    await this.locations.assertMayReceive(tx, header.destWarehouseId, [converted.productId]);
+    if (homeRule) {
+      await this.locations.assertMayReceive(tx, header.destWarehouseId, [converted.productId]);
+    }
     const [existing] = await tx
       .select({ id: transferLines.id })
       .from(transferLines)
