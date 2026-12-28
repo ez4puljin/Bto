@@ -87,6 +87,12 @@ export interface PosCreditReturn {
   }[];
   credit: Decimal;
   cash: Decimal;
+  /**
+   * ADR-0417: where the money part goes. POS_CASH (the default): the till's drawer pays it, as its
+   * shift's close expects. SALES_RETURN: the office pays it with a cash voucher against that
+   * account, which this line meets.
+   */
+  cashRole?: 'POS_CASH' | 'SALES_RETURN';
   /** ADR-0300: as on the sale. */
   tillPartyCustomerId?: number | null;
 }
@@ -123,6 +129,18 @@ export class PosCreditService {
       system: BTO_SOURCE,
       docType: 'POS_SALE',
       docId: String(saleId),
+    };
+  }
+
+  /** The key of an office return's own receipt, which corrects its sale's (ADR-0417). */
+  async officeReturnReceiptSource(
+    returnId: number,
+  ): Promise<{ companyCode: string; system: string; docType: string; docId: string }> {
+    return {
+      companyCode: await this.contexts.companyCode(),
+      system: BTO_SOURCE,
+      docType: 'POS_OFFICE_RETURN',
+      docId: String(returnId),
     };
   }
 
@@ -532,6 +550,7 @@ export class PosCreditService {
         cityTaxTotal,
         credit: input.credit,
         cash: input.cash,
+        cashRole: input.cashRole,
         settles,
       }),
       input.tillPartyCustomerId ?? null,
@@ -632,6 +651,7 @@ export function posReturnEntryLines(note: {
   cityTaxTotal?: Decimal;
   credit: Decimal;
   cash: Decimal;
+  cashRole?: 'POS_CASH' | 'SALES_RETURN';
   settles: Decimal;
 }): RoleLine[] {
   const zero = new Decimal(0);
@@ -664,6 +684,8 @@ export function posReturnEntryLines(note: {
         }
       : {}),
   });
-  if (note.cash.gt(0)) lines.push({ role: 'POS_CASH', debit: zero, credit: note.cash });
+  if (note.cash.gt(0)) {
+    lines.push({ role: note.cashRole ?? 'POS_CASH', debit: zero, credit: note.cash });
+  }
   return lines;
 }

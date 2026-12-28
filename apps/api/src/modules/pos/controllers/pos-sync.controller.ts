@@ -29,6 +29,7 @@ import {
   EbarimtRelayResultDto,
   EbarimtRelayResultResponseDto,
   EbarimtRelayService,
+  EbarimtRelayClaimDto,
 } from '../../ebarimt';
 import { CurrentEdge, EdgeTokenGuard } from '../guards/edge-token.guard';
 import { PosAcceptService } from '../services/pos-accept.service';
@@ -38,6 +39,7 @@ import { PosCustomersService } from '../services/pos-customers.service';
 import { PosLoyaltyService } from '../services/pos-loyalty.service';
 import { PosVouchersService } from '../services/pos-vouchers.service';
 import { type EdgeNode, PosEdgeNodesService } from '../services/pos-edge-nodes.service';
+import { PosReturnReceiptsService } from '../services/pos-return-receipts.service';
 import { PosSettingsService } from '../services/pos-settings.service';
 import { PosSnapshotService } from '../services/pos-snapshot.service';
 import { outcomeDto, settingsDto } from './mappers';
@@ -64,6 +66,7 @@ export class PosSyncController {
     private readonly vouchers: PosVouchersService,
     private readonly loyalty: PosLoyaltyService,
     private readonly relay: EbarimtRelayService,
+    private readonly returnReceipts: PosReturnReceiptsService,
     private readonly approvalCodes: PosApprovalCodesService,
     private readonly cashiers: PosCashiersService,
   ) {}
@@ -211,11 +214,16 @@ export class PosSyncController {
   @Post('ebarimt/claim')
   @HttpCode(200)
   @ApiOkResponse({ schema: { type: 'object', additionalProperties: true } })
-  async ebarimtClaim(@CurrentEdge() node: EdgeNode): Promise<RelayClaimResponse> {
-    const operation = await this.relay.claim(
-      { id: node.id, code: node.code },
-      systemActor(`edge:${node.code}`),
-    );
+  async ebarimtClaim(
+    @CurrentEdge() node: EdgeNode,
+    @Body() body: EbarimtRelayClaimDto,
+  ): Promise<RelayClaimResponse> {
+    const actor = systemActor(`edge:${node.code}`);
+    // ADR-0417: the office returns' corrections join the list as soon as they can.
+    await this.returnReceipts.sweep(actor);
+    const operation = await this.relay.claim({ id: node.id, code: node.code }, actor, {
+      replaces: body?.replaces === true,
+    });
     return { operation };
   }
 

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { classifyBarcode, cleanBarcode } from '@tugeel/shared/gtin';
+import { offReceipt } from '@tugeel/shared/mn';
 import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import {
   type EdgeBarcodeHit,
@@ -55,7 +56,7 @@ import { and, desc, eq, gte, ne, or, sql } from 'drizzle-orm';
 import { AppError, invalid, notFound } from '../../common/errors/app-error';
 import { EDGE_DB, type EdgeDb, type EdgeTx, inEdgeTransaction } from '../db/edge-db';
 import { edgeOutbox, edgeSales, edgeVoucherUses } from '../db/schema';
-import { EbarimtService, offReceipt } from '../ebarimt/ebarimt.service';
+import { EbarimtService } from '../ebarimt/ebarimt.service';
 import { TaxpayerClient } from '../ebarimt/taxpayer.client';
 import { approvedCardData, taxSplit, type PosapiCardData } from '@tugeel/shared/mn';
 import { CardAttemptsService } from './card-attempts.service';

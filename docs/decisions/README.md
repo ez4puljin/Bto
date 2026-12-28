@@ -394,6 +394,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0414](ADR-0414-match-confirms-the-purchase-price.md) | «Тулгасан» on a supermarket receiving is the price check too: the receipt is costed in the matcher’s name and the supplier’s payable exists at once | Accepted (amends ADR-0384 #1, ADR-0307 #6, ADR-0272, ADR-0115) | 2026-12-28 |
 | [ADR-0415](ADR-0415-keepers-see-their-own-goods.md) | The warehouse lead (`sales.orders.pickAll`) sees, prepares and confirms every warehouse's goods whatever their write scope; a keeper of some warehouses sees and changes those goods alone, on every board, list, order, batch and pick list, whatever else their position holds; the customer's document stays whole | Accepted (amends ADR-0126 #3, ADR-0175, ADR-0027 #7) | 2026-12-28 |
 | [ADR-0416](ADR-0416-no-returns-at-the-till.md) | No till takes a return: the kiosk has no «Буцаалт», the edge refuses it, the floor organiser returns goods in «Супермаркетын буцаалт»; the centre still accepts returns already made | Accepted (amends ADR-0104, ADR-0142, ADR-0350) | 2026-12-28 |
+| [ADR-0417](ADR-0417-office-returns-correct-the-vat-receipt.md) | The office takes back sales partly on credit, with a voucher, a bonus card or an expiry offer, and corrects the VAT receipt by itself through the relay (`inactiveId`, or a cancellation) | Accepted (amends ADR-0350, ADR-0185) | 2026-12-28 |
 
 ## Template
 

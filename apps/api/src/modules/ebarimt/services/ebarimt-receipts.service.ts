@@ -62,6 +62,8 @@ export interface PrepareRequest {
   total: Decimal;
   vatTotal: Decimal;
   cityTaxTotal: Decimal;
+  /** The ДДТД this receipt replaces at the tax office (ADR-0417); none for a first receipt. */
+  inactiveId?: string | null;
 }
 
 export interface ReceiptView {
@@ -88,6 +90,8 @@ export interface ReceiptView {
   ddtd: string | null;
   posapiDate: string | null;
   issuedAt: Date | null;
+  /** The ДДТД it replaces (ADR-0417). */
+  inactiveId: string | null;
   cancelStatus: WholesaleCancelStatus | null;
   cancelReason: string | null;
   cancelMessage: string | null;
@@ -180,6 +184,7 @@ export class EbarimtReceiptsService {
           consumerNo: plan.consumerNo,
           lines: request.lines,
           payments: request.payments,
+          inactiveId: request.inactiveId,
         });
         if (!total.eq(request.total)) {
           throw new EbarimtBuildError('PAYMENTS_MISMATCH', 'the lines do not make the total');
@@ -211,6 +216,7 @@ export class EbarimtReceiptsService {
       total: request.total,
       vatTotal: request.vatTotal,
       cityTaxTotal: request.cityTaxTotal,
+      inactiveId: request.inactiveId ?? null,
     };
     const existing = await this.bySourceInTx(tx, request.source, true);
     if (existing) {
@@ -382,6 +388,54 @@ export class EbarimtReceiptsService {
       },
     });
     return row.id;
+  }
+
+  /**
+   * ADR-0417: a receipt that names the one it replaces was issued, so the tax office no longer
+   * holds the replaced one. When that one is on this list it is closed here, its lottery with it.
+   */
+  async replacedInTx(
+    tx: Tx,
+    actor: Actor,
+    by: Pick<ReceiptRow, 'id' | 'docNumber' | 'inactiveId'>,
+  ): Promise<void> {
+    if (!by.inactiveId) return;
+    const closed = await tx
+      .update(t)
+      .set({
+        status: 'CANCELLED',
+        cancelStatus: 'DONE',
+        cancelRequestedAt: sql`coalesce(${t.cancelRequestedAt}, now())`,
+        cancelledAt: sql`now()`,
+        cancelMessage: `replaced by ${by.docNumber}`,
+        printSecretsSealed: null,
+        updatedAt: sql`now()`,
+      })
+      .where(and(eq(t.ddtd, by.inactiveId), eq(t.status, 'CONFIRMED')))
+      .returning({ id: t.id });
+    for (const row of closed) {
+      this.secrets.forget(row.id);
+      await this.audit.record(tx, actor, {
+        action: 'REPLACED',
+        entity: 'ebarimt_receipts',
+        entityId: row.id,
+        before: { status: 'CONFIRMED', ddtd: by.inactiveId },
+        after: { status: 'CANCELLED', by: by.id },
+      });
+    }
+  }
+
+  /** Receipts by id, as a person sees them, for the documents that point at them. */
+  async viewsOf(
+    ids: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, ReceiptView>> {
+    if (ids.length === 0) return new Map();
+    const rows = await executor
+      .select()
+      .from(t)
+      .where(inArray(t.id, [...new Set(ids)]));
+    return new Map(rows.map((row) => [row.id, this.view(row)]));
   }
 
   /** The latest receipt of a source document; locked when the caller will change it. */
@@ -602,6 +656,7 @@ export class EbarimtReceiptsService {
             message: null,
           })
           .where(eq(t.id, id));
+        await this.replacedInTx(tx, ctx, row);
       } else if (row.cancelStatus !== null) {
         after = 'CANCELLED';
         await tx
@@ -765,6 +820,7 @@ export class EbarimtReceiptsService {
       ddtd: row.ddtd,
       posapiDate: row.posapiDate,
       issuedAt: row.issuedAt,
+      inactiveId: row.inactiveId,
       cancelStatus,
       cancelReason: row.cancelReason,
       cancelMessage: row.cancelMessage,
