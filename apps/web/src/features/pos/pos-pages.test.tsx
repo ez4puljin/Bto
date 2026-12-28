@@ -420,6 +420,25 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     );
   });
 
+  it('shows the change given and a line’s discount, and no column of zeros', async () => {
+    const sale = {
+      ...SALE,
+      ddtd: '000000000000000000000000000000001',
+      lines: SALE.lines.map((line) => ({ ...line, discountAmount: '700.00' })),
+    };
+    renderApp(
+      '/pos/sales?sale=51',
+      signedIn(undefined, { ...routes(), 'GET /api/v1/pos/sales/51': () => json(sale) }),
+    );
+    const panel = within(await screen.findByRole('dialog', { name: /К1-261016-0045/ }));
+    const money = within(panel.getByRole('region', { name: mn.pos.sales.sections.tenders }));
+    expect(money.getByText(`${mn.pos.fields.tendered} 5,000₮`)).toBeInTheDocument();
+    expect(money.getByText(`${mn.pos.fields.change} 2,400₮`)).toBeInTheDocument();
+    expect(panel.getByText('−700₮')).toBeInTheDocument();
+    expect(panel.queryByRole('columnheader', { name: mn.pos.fields.returned })).toBeNull();
+    expect(panel.getByRole('button', { name: mn.pos.sales.copyDdtd })).toBeInTheDocument();
+  });
+
   it('says whose debt falls by how much before a credit sale is deleted (ADR-0382)', async () => {
     const user = userEvent.setup();
     const credit = {

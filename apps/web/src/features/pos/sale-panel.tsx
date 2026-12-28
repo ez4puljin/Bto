@@ -1,12 +1,13 @@
-import { CircleCheck, Printer, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Decimal } from '@tugeel/shared/money';
+import { CircleCheck, Copy, Printer, Trash2 } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ListTable } from '@/components/list';
 import { ProblemAlert } from '@/components/problem-alert';
-import { FactChips, PanelSection, RecordSheet, TotalsGrid } from '@/components/record-sheet';
+import { PanelSection, RecordSheet } from '@/components/record-sheet';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -22,20 +23,24 @@ import { type SaleDetail, usePosMutations, useSale } from './api';
 import { EbarimtBadge, SaleKindBadge } from './badges';
 
 /**
- * A sale's lines (ADR-0119): 49.75rem in all, so the sheet shows every column from a till PC's
- * width (54rem inside it). An upright tablet's sheet (40rem) lets the line's VAT and then its
- * discount go (36.75), which the tiles above total, instead of scrolling past the line's amount
- * (ADR-0201). The unit stands after its quantity.
+ * A sale's lines (ADR-0119), 41rem beside the side cards. The returned count stands only when a line
+ * has one (a column of zeros says nothing); with it the line's VAT goes first where there is no
+ * room, and the card totals it. A line's discount stands under its amount.
  */
-const LINE_COLUMNS: readonly ColumnSpec[] = [
-  { key: 'product', kind: 'text', min: 10 },
-  { key: 'qty', kind: 'qty', width: 6.75 },
-  { key: 'unitPrice', kind: 'money', width: 6.75 },
-  { key: 'discount', kind: 'money', width: 6, drop: 2 },
-  { key: 'vat', kind: 'money', width: 7, drop: 1 },
-  { key: 'lineTotal', kind: 'money', width: 7.25 },
-  { key: 'returned', kind: 'qty', width: 6 },
-];
+function lineColumns(sale: SaleDetail): ColumnSpec[] {
+  return [
+    { key: 'product', kind: 'text', min: 10 },
+    { key: 'qty', kind: 'qty', width: 6.75 },
+    { key: 'unitPrice', kind: 'money', width: 6.75 },
+    { key: 'vat', kind: 'money', width: 6.5, drop: 1 },
+    { key: 'lineTotal', kind: 'money', width: 7.25 },
+    ...(hasReturned(sale) ? [{ key: 'returned', kind: 'qty', width: 6 } satisfies ColumnSpec] : []),
+  ];
+}
+
+/** A return's lines say whether the goods came back damaged in the same column. */
+const hasReturned = (sale: SaleDetail) =>
+  sale.kind === 'RETURN' || sale.lines.some((line) => !new Decimal(line.returnedBase).isZero());
 
 /** One sale or return in the panel (`?sale=`): facts, totals, lines, tenders, shortfalls, returns. */
 export function SalePanel({ saleId, onClose }: { saleId: number | null; onClose: () => void }) {
@@ -64,7 +69,8 @@ export function SalePanel({ saleId, onClose }: { saleId: number | null; onClose:
       badges={
         detail ? (
           <>
-            <SaleKindBadge kind={detail.kind} />
+            {/* The title names the kind; only a return is worth a second look. */}
+            {detail.kind === 'RETURN' ? <SaleKindBadge kind={detail.kind} /> : null}
             <EbarimtBadge status={detail.ebarimtStatus} />
           </>
         ) : null
@@ -119,7 +125,7 @@ function DeleteSale({ sale, onDeleted }: { sale: SaleDetail; onDeleted: () => vo
   };
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="destructive" size="sm" onClick={() => setOpen(true)}>
         <Trash2 />
         {t('pos.saleDelete.action')}
       </Button>
@@ -224,14 +230,15 @@ function CreditExcess({ sale }: { sale: SaleDetail }) {
   );
 }
 
-function SaleBody({ sale }: { sale: SaleDetail }) {
+/** The receipt's own facts: its shift, whom it was written to, its number at the tax office. */
+function ReceiptCard({ sale }: { sale: SaleDetail }) {
   const { t } = useTranslation();
-  const facts = [
+  const facts: { label: string; value: ReactNode }[] = [
     {
       label: t('pos.fields.shift'),
       value: (
         <Link
-          className="font-mono text-link underline-offset-2 hover:underline"
+          className="font-mono whitespace-nowrap text-link underline-offset-2 hover:underline"
           to={`/pos/shifts?shift=${sale.shiftId}`}
         >
           {sale.shiftNumber}
@@ -256,7 +263,7 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
             label: t('pos.fields.refunds'),
             value: (
               <Link
-                className="font-mono text-link underline-offset-2 hover:underline"
+                className="font-mono whitespace-nowrap text-link underline-offset-2 hover:underline"
                 to={`/pos/sales?sale=${sale.refundsSaleId}`}
               >
                 {sale.refundsSaleNumber ?? String(sale.refundsSaleId)}
@@ -278,7 +285,7 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
                   value:
                     sale.invoiceId !== null ? (
                       <Link
-                        className="font-mono text-link underline-offset-2 hover:underline"
+                        className="font-mono whitespace-nowrap text-link underline-offset-2 hover:underline"
                         to={`/finance/invoices?invoice=${sale.invoiceId}`}
                       >
                         {sale.creditDocNumber}
@@ -291,35 +298,173 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
             : []),
         ]
       : []),
-    { label: t('pos.fields.ddtd'), value: sale.ddtd ?? t('pos.sales.noReceipt') },
+  ];
+  const { ddtd } = sale;
+  const copyDdtd = () => {
+    if (!ddtd) return;
+    void navigator.clipboard?.writeText(ddtd).then(
+      () => toast.success(t('pos.sales.ddtdCopied')),
+      () => undefined,
+    );
+  };
+  return (
+    <section
+      aria-label={t('pos.sales.sections.receiptFacts')}
+      className="rounded-lg border border-border px-4 py-3 text-[0.8125rem]"
+    >
+      <dl className="flex flex-col gap-2">
+        {facts.map((fact) => (
+          <SideRow key={fact.label} label={fact.label}>
+            {fact.value}
+          </SideRow>
+        ))}
+        <div className="border-t border-border pt-2">
+          <dt className="flex min-h-7 items-center justify-between text-muted-foreground">
+            {t('pos.fields.ddtd')}
+            {ddtd ? (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('pos.sales.copyDdtd')}
+                onClick={copyDdtd}
+              >
+                <Copy />
+              </Button>
+            ) : null}
+          </dt>
+          <dd className={ddtd ? 'font-mono text-xs tracking-tight break-all' : undefined}>
+            {ddtd ?? t('pos.sales.noReceipt')}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** One line of a side card: what it is on the left, its value on the right. */
+function SideRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right">{children}</dd>
+    </div>
+  );
+}
+
+/** What was paid, how the amount is made up and with what it was paid, as on the receipt's foot. */
+function MoneyCard({ sale }: { sale: SaleDetail }) {
+  const { t } = useTranslation();
+  const amounts: [string, string][] = [
+    [t('pos.fields.subtotal'), sale.subtotal],
+    [t('pos.fields.discount'), sale.discountTotal],
+    [t('pos.fields.vat'), sale.vatTotal],
+    // The credit tender below says the same.
+    ...(sale.creditAmount !== '0.00' && !sale.tenders.some((tender) => tender.kind === 'CREDIT')
+      ? [[t('pos.fields.creditAmount'), sale.creditAmount] as [string, string]]
+      : []),
   ];
   return (
-    <div className="flex flex-col gap-5">
-      <FactChips facts={facts} />
-      <TotalsGrid
-        items={[
-          [t('pos.fields.subtotal'), formatTugrik(sale.subtotal)],
-          [t('pos.fields.discount'), formatTugrik(sale.discountTotal)],
-          [t('pos.fields.total'), formatTugrik(sale.total)],
-          [t('pos.fields.vat'), formatTugrik(sale.vatTotal)],
-          ...(sale.creditAmount !== '0.00'
-            ? [[t('pos.fields.creditAmount'), formatTugrik(sale.creditAmount)] as [string, string]]
-            : []),
-        ]}
-      />
+    <section
+      aria-label={t('pos.sales.sections.tenders')}
+      className="overflow-hidden rounded-lg border border-border text-[0.8125rem]"
+    >
+      <div className="border-b border-border bg-canvas px-4 py-3">
+        <div className="text-muted-foreground">{t('pos.fields.total')}</div>
+        <div className="font-mono text-2xl font-semibold tracking-tight">
+          {formatTugrik(sale.total)}
+        </div>
+      </div>
+      <dl className="flex flex-col gap-2 px-4 py-3">
+        {amounts.map(([label, amount]) => (
+          <SideRow key={label} label={label}>
+            <span className="font-mono">{formatTugrik(amount)}</span>
+          </SideRow>
+        ))}
+      </dl>
+      {sale.tenders.length > 0 ? (
+        <ul className="flex flex-col gap-2.5 border-t border-border px-4 py-3">
+          {sale.tenders.map((tender) => (
+            <TenderRow key={tender.id} tender={tender} />
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function TenderRow({ tender }: { tender: SaleDetail['tenders'][number] }) {
+  const { t } = useTranslation();
+  const change = tender.tendered ? new Decimal(tender.tendered).minus(tender.amount) : null;
+  const notes = [
+    tender.tendered && change && !change.isZero()
+      ? `${t('pos.fields.tendered')} ${formatTugrik(tender.tendered)}`
+      : null,
+    change && !change.isZero()
+      ? `${t('pos.fields.change')} ${formatTugrik(change.toFixed(2))}`
+      : null,
+    tender.terminalId,
+    tender.rrn ? `RRN ${tender.rrn}` : null,
+    tender.maskedPan,
+  ].filter(Boolean);
+  return (
+    <li>
+      <div className="flex items-baseline justify-between gap-3 text-sm font-medium">
+        <span>{t(`pos.tenderKinds.${tender.kind}`)}</span>
+        <span className="font-mono">{formatTugrik(tender.amount)}</span>
+      </div>
+      {notes.length > 0 ? (
+        <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
+          {notes.map((note) => (
+            <span key={note} className="whitespace-nowrap">
+              {note}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * The goods on the left, the money and the receipt's facts beside them where the sheet is wide
+ * enough; on an upright tablet or a till PC the two cards stand side by side above the goods, so
+ * the total is always the first thing read. The cards stay in view while a long receipt scrolls.
+ */
+function SaleBody({ sale }: { sale: SaleDetail }) {
+  return (
+    <div className="@container">
+      <div className="grid gap-5 @4xl:grid-cols-[minmax(0,1fr)_19rem] @4xl:items-start">
+        <div className="grid items-start gap-3 @xl:grid-cols-2 @4xl:sticky @4xl:top-0 @4xl:order-last @4xl:grid-cols-1">
+          <MoneyCard sale={sale} />
+          <ReceiptCard sale={sale} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5">
+          <SaleSections sale={sale} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** What the receipt sold, and what followed: goods short on the shelf, returns, a note. */
+function SaleSections({ sale }: { sale: SaleDetail }) {
+  const { t } = useTranslation();
+  const columns = useMemo(() => lineColumns(sale), [sale]);
+  const returned = hasReturned(sale);
+  return (
+    <>
       {sale.creditExcess !== null ? <CreditExcess sale={sale} /> : null}
-      <PanelSection title={t('pos.sales.sections.lines')}>
+      <PanelSection title={`${t('pos.sales.sections.lines')} · ${sale.lines.length}`}>
         <div className="overflow-x-auto rounded-lg border border-border">
-          <ListTable columns={LINE_COLUMNS}>
+          <ListTable columns={columns}>
             <TableHeader>
               <TableRow>
                 <TableHead>{t('pos.fields.product')}</TableHead>
                 <TableHead className="text-right">{t('pos.fields.qty')}</TableHead>
                 <TableHead className="text-right">{t('pos.fields.unitPrice')}</TableHead>
-                <TableHead className="text-right">{t('pos.fields.discount')}</TableHead>
                 <TableHead className="text-right">{t('pos.fields.vat')}</TableHead>
                 <TableHead className="text-right">{t('pos.fields.lineTotal')}</TableHead>
-                {sale.kind === 'SALE' ? (
+                {!returned ? null : sale.kind === 'SALE' ? (
                   <TableHead className="text-right">{t('pos.fields.returned')}</TableHead>
                 ) : (
                   <TableHead>{t('pos.fields.damaged')}</TableHead>
@@ -330,8 +475,8 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
               {sale.lines.map((line) => (
                 <TableRow key={line.id}>
                   <TableCell className="whitespace-normal">
-                    <span className="font-mono text-muted-foreground">{line.productSku}</span>{' '}
-                    {line.productName}
+                    <div className="font-medium">{line.productName}</div>
+                    <div className="font-mono text-xs text-muted-foreground">{line.productSku}</div>
                   </TableCell>
                   <TableCell className="text-right">
                     <span className="font-mono">{formatQty(line.qty)}</span> {line.uomName}
@@ -340,13 +485,20 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
                     {formatTugrik(line.unitPrice)}
                   </TableCell>
                   <TableCell className="text-right font-mono">
-                    {formatTugrik(line.discountAmount)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
                     {formatTugrik(line.vatAmount)}
                   </TableCell>
-                  <TableCell className="text-right font-mono">{formatTugrik(line.total)}</TableCell>
-                  {sale.kind === 'SALE' ? (
+                  <TableCell className="text-right font-mono">
+                    <div className="font-semibold">{formatTugrik(line.total)}</div>
+                    {new Decimal(line.discountAmount).isZero() ? null : (
+                      <div
+                        className="text-xs text-muted-foreground"
+                        title={t('pos.fields.discount')}
+                      >
+                        {`−${formatTugrik(line.discountAmount)}`}
+                      </div>
+                    )}
+                  </TableCell>
+                  {!returned ? null : sale.kind === 'SALE' ? (
                     <TableCell className="text-right font-mono">
                       {formatQty(line.returnedBase)}
                     </TableCell>
@@ -360,28 +512,6 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
         </div>
       </PanelSection>
       {/* Sections with nothing to show are left out rather than saying so (ADR-0066). */}
-      {sale.tenders.length > 0 ? (
-        <PanelSection title={t('pos.sales.sections.tenders')}>
-          <ul className="flex max-w-2xl flex-col divide-y divide-border/80 rounded-lg border border-border text-sm">
-            {sale.tenders.map((tender) => (
-              <li key={tender.id} className="flex flex-wrap justify-between gap-3 px-3 py-2">
-                <span>
-                  {t(`pos.tenderKinds.${tender.kind}`)}
-                  {tender.terminalId ? ` · ${tender.terminalId}` : ''}
-                  {tender.rrn ? ` · RRN ${tender.rrn}` : ''}
-                  {tender.maskedPan ? ` · ${tender.maskedPan}` : ''}
-                </span>
-                <span className="font-mono">
-                  {formatTugrik(tender.amount)}
-                  {tender.tendered
-                    ? ` (${t('pos.fields.tendered')} ${formatTugrik(tender.tendered)})`
-                    : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </PanelSection>
-      ) : null}
       {sale.shortfalls.length > 0 ? (
         <PanelSection title={t('pos.sales.sections.shortfalls')}>
           <ul className="flex flex-col divide-y divide-border/80 rounded-lg border border-border text-sm">
@@ -408,7 +538,7 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
             {sale.returns.map((entry) => (
               <li key={entry.id} className="flex justify-between gap-3 px-3 py-2">
                 <Link
-                  className="font-mono text-link underline-offset-2 hover:underline"
+                  className="font-mono whitespace-nowrap text-link underline-offset-2 hover:underline"
                   to={`/pos/sales?sale=${entry.id}`}
                 >
                   {entry.number}
@@ -424,6 +554,6 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
           <p className="text-sm whitespace-pre-wrap">{sale.note}</p>
         </PanelSection>
       ) : null}
-    </div>
+    </>
   );
 }
