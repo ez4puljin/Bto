@@ -34,6 +34,7 @@ import {
   LINES_SCROLLER,
   WINDOW_FOOT,
 } from '@/components/document-layout';
+import { Fact, FoldCard } from '@/components/fold-card';
 import { FormField } from '@/components/form';
 import { LeaveGuard } from '@/components/leave-guard';
 import { EmptyState, ListTable, RowAction, RowActions } from '@/components/list';
@@ -42,7 +43,7 @@ import { SearchSelect } from '@/components/search-select';
 import { StickyActions } from '@/components/sticky-actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,7 +58,7 @@ import { SupplierSelect } from '@/features/partners/party-select';
 import type { PickedSupplier } from '@/features/partners/supplier-picker';
 import type { ColumnSpec } from '@/lib/column-layout';
 import type { ValidationMessage } from '@/lib/forms';
-import { formatMnt, formatQty } from '@/lib/money';
+import { formatMnt, formatQty, formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
@@ -79,7 +80,14 @@ import {
 import { RevisionHistory } from './issue-revision';
 import { BoxCount } from './receipt-boxes';
 import { ReceiptRevisionButton, ReceiptRevisionEditor } from './receipt-revision';
-import { BELOW_LAPTOP, BELOW_TILL_PC, type CostEntry, modalOpen, parseMoney } from './helpers';
+import {
+  BELOW_LAPTOP,
+  BELOW_TILL_PC,
+  type CostEntry,
+  entryAmount,
+  modalOpen,
+  parseMoney,
+} from './helpers';
 import { ReceiptDateHint } from './receipt-date-hint';
 import { PriceCells, ReceiptTotals } from './receipt-costing';
 import { ReceiptDiscountsCard } from './receipt-discounts';
@@ -145,22 +153,6 @@ export function ReceiptForm(props: {
   ) : null;
 }
 
-/** The header card's frame: «Падааны мэдээлэл», a named region. */
-function HeaderCard(props: { children: ReactNode; note?: ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <Card size="sm" role="region" aria-labelledby="receipt-header-title">
-      <CardHeader>
-        <CardTitle id="receipt-header-title">{t('inventory.receipt.form.header')}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        {props.children}
-        {props.note}
-      </CardContent>
-    </Card>
-  );
-}
-
 const HEADER_GRID = 'grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4';
 /**
  * The document's fields in one strip over the lines (ADR-0156): the supplier first, where the cursor
@@ -183,6 +175,7 @@ function VatNote({ detail }: { detail: ReceiptDetail | null }) {
   );
 }
 
+/** «Падааны мэдээлэл»: folded, whose goods they are, which paper and day; unfolded, every fact. */
 function ReadOnlyHeader({
   detail,
   reviews,
@@ -192,16 +185,13 @@ function ReadOnlyHeader({
 }) {
   const { t } = useTranslation();
   const none = t('common.none');
+  const reviewed = reviews ? (
+    <span className={reviews.reviewed < reviews.total ? 'text-warning' : 'text-success'}>
+      {t('inventory.receipt.priceReview.progressOf', reviews)}
+    </span>
+  ) : null;
   const items: [string, ReactNode][] = [
-    [
-      t('inventory.receipt.form.date'),
-      <span key="date" className="flex flex-col gap-0.5">
-        {detail.supplierDocDate ?? none}
-        {detail.costingStatus === 'PENDING' ? (
-          <ReceiptDateHint date={detail.supplierDocDate} receivedOn={detail.effectiveDate} />
-        ) : null}
-      </span>,
-    ],
+    [t('inventory.receipt.form.date'), detail.supplierDocDate ?? none],
     [t('inventory.receipts.supplier'), `${detail.supplierName} · ${detail.supplierCode}`],
     [t('inventory.receipt.supplierDocNo'), detail.number ?? none],
     // A number from a sheet or from before ADR-0153.
@@ -233,22 +223,29 @@ function ReadOnlyHeader({
           ] as [string, ReactNode],
         ]
       : []),
-    ...(reviews
-      ? [
-          [
-            t('inventory.receipt.priceReview.progress'),
-            <span
-              key="reviews"
-              className={reviews.reviewed < reviews.total ? 'text-warning' : 'text-success'}
-            >
-              {t('inventory.receipt.priceReview.progressOf', reviews)}
-            </span>,
-          ] as [string, ReactNode],
-        ]
+    ...(reviewed
+      ? [[t('inventory.receipt.priceReview.progress'), reviewed] as [string, ReactNode]]
       : []),
   ];
   return (
-    <HeaderCard note={<VatNote detail={detail} />}>
+    <FoldCard
+      title={t('inventory.receipt.form.header')}
+      summary={
+        <>
+          <Fact label={t('inventory.receipts.supplier')}>{detail.supplierName}</Fact>
+          <Fact label={t('inventory.receipt.form.date')}>{detail.supplierDocDate ?? none}</Fact>
+          <Fact label={t('inventory.receipt.supplierDocNo')}>{detail.number ?? none}</Fact>
+          {reviewed ? (
+            <Fact label={t('inventory.receipt.priceReview.progress')}>{reviewed}</Fact>
+          ) : null}
+        </>
+      }
+      notice={
+        detail.costingStatus === 'PENDING' ? (
+          <ReceiptDateHint date={detail.supplierDocDate} receivedOn={detail.effectiveDate} />
+        ) : null
+      }
+    >
       <dl className={HEADER_GRID}>
         {items.map(([label, value]) => (
           <div key={label} className="flex min-w-0 flex-col gap-0.5">
@@ -257,7 +254,8 @@ function ReadOnlyHeader({
           </div>
         ))}
       </dl>
-    </HeaderCard>
+      <VatNote detail={detail} />
+    </FoldCard>
   );
 }
 
@@ -844,77 +842,93 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
     const now = unitPriceOf(line);
     return was != null && now !== null && !now.toDecimalPlaces(2).equals(was);
   }).length;
+  const missingPrices = changeable
+    ? arrived.filter((line) => {
+        const entry = costs.entry(line.id);
+        return !entry.free && entryAmount(entry, line.enteredQty) === null;
+      }).length
+    : 0;
 
   return (
     <div className="space-y-3">
       {head()}
       <ReadOnlyHeader detail={detail} reviews={reviewProgress(reviews.data)} />
       {editing ? <ReceiptRevisionEditor detail={detail} onClose={() => setEditing(false)} /> : null}
-      <Card role="region" aria-labelledby="receipt-lines-title" hidden={editing}>
-        <CardHeader>
-          <CardTitle id="receipt-lines-title">{t('inventory.receipt.form.linesTitle')}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {checking ? (
-            <p className="text-[0.8125rem] text-muted-foreground">
-              {t('inventory.receipt.check.hint')}
-            </p>
-          ) : changeable ? (
-            <p className="text-[0.8125rem] text-muted-foreground">
-              {t('inventory.receipt.form.costHint')}
-              {detail.costingStatus === 'COSTED' && detail.recostUntil
-                ? ` ${t('inventory.costing.recostUntil', { date: detail.recostUntil })}`
-                : null}
-            </p>
-          ) : null}
-          <ProblemAlert problem={costs.problem} />
-          {canCost && differing > 0 ? (
-            <p className="text-[0.8125rem] text-warning">
-              {t('inventory.receipt.check.differing', { count: differing })}
-            </p>
-          ) : null}
-          <LinesTable
-            lines={arrived.filter((line) => !line.freeGoods)}
-            table={table}
-            prices={canCost}
-            actions={false}
-            previous={{ of: (line) => previousOf.get(line.id), unitPrice: unitPriceOf }}
-            priceReview={(line) => (
-              <PriceReviewLine
-                review={reviewOf.get(line.productId)}
-                receiptNumber={detail.number ?? null}
+      <FoldCard
+        title={t('inventory.receipt.form.linesTitle')}
+        hidden={editing}
+        summary={
+          <LinesFacts detail={detail} costs={costs} editable={changeable} prices={canCost} />
+        }
+        notice={
+          <>
+            <ProblemAlert problem={costs.problem} />
+            {missingPrices > 0 ? (
+              <p className="text-[0.8125rem] text-warning">
+                {t('inventory.receipt.form.missingPrices', { count: missingPrices })}
+              </p>
+            ) : null}
+            {canCost && differing > 0 ? (
+              <p className="text-[0.8125rem] text-warning">
+                {t('inventory.receipt.check.differing', { count: differing })}
+              </p>
+            ) : null}
+          </>
+        }
+      >
+        {checking ? (
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {t('inventory.receipt.check.hint')}
+          </p>
+        ) : changeable ? (
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {t('inventory.receipt.form.costHint')}
+            {detail.costingStatus === 'COSTED' && detail.recostUntil
+              ? ` ${t('inventory.costing.recostUntil', { date: detail.recostUntil })}`
+              : null}
+          </p>
+        ) : null}
+        <LinesTable
+          lines={arrived.filter((line) => !line.freeGoods)}
+          table={table}
+          prices={canCost}
+          actions={false}
+          previous={{ of: (line) => previousOf.get(line.id), unitPrice: unitPriceOf }}
+          priceReview={(line) => (
+            <PriceReviewLine
+              review={reviewOf.get(line.productId)}
+              receiptNumber={detail.number ?? null}
+            />
+          )}
+          cells={(line, name) => ({
+            prices: (
+              <PriceCells
+                referenceEditable={
+                  detail.costingStatus === 'PENDING' && line.printedUnitPrice == null
+                }
+                name={name}
+                enteredQty={line.enteredQty}
+                entry={
+                  changeable
+                    ? costs.entry(line.id)
+                    : entryOfLine(line, detail.costingStatus === 'COSTED')
+                }
+                editable={changeable}
+                onChange={(patch) => costs.change(line.id, patch)}
+                onEnter={(column, field) => focusNextPrice(table, column, field)}
+                onFree={(free) => costs.change(line.id, { free })}
               />
-            )}
-            cells={(line, name) => ({
-              prices: (
-                <PriceCells
-                  referenceEditable={
-                    detail.costingStatus === 'PENDING' && line.printedUnitPrice == null
-                  }
-                  name={name}
-                  enteredQty={line.enteredQty}
-                  entry={
-                    changeable
-                      ? costs.entry(line.id)
-                      : entryOfLine(line, detail.costingStatus === 'COSTED')
-                  }
-                  editable={changeable}
-                  onChange={(patch) => costs.change(line.id, patch)}
-                  onEnter={(column, field) => focusNextPrice(table, column, field)}
-                  onFree={(free) => costs.change(line.id, { free })}
-                />
-              ),
-            })}
-          />
-          {notArrived > 0 ? (
-            <p className="text-[0.8125rem] text-muted-foreground">
-              {t('inventory.receipt.check.notArrived', { count: notArrived })}
-            </p>
-          ) : null}
-          {canCost ? <ReceiptTotals detail={detail} /> : null}
-          {canCost ? <PayableLine detail={detail} costs={costs} editable={changeable} /> : null}
-        </CardContent>
-      </Card>
+            ),
+          })}
+        />
+        {notArrived > 0 ? (
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {t('inventory.receipt.check.notArrived', { count: notArrived })}
+          </p>
+        ) : null}
+        {canCost ? <ReceiptTotals detail={detail} /> : null}
+        {canCost ? <PayableLine detail={detail} costs={costs} editable={changeable} /> : null}
+      </FoldCard>
       {canCost && !editing ? (
         <ReceiptDiscountsCard
           lines={arrived}
@@ -968,6 +982,49 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
         leaveLabel={t('inventory.costing.leave')}
       />
     </div>
+  );
+}
+
+/** «Бараа материал» folded: how many lines, their weight and, for cost holders, the money. */
+function LinesFacts(props: {
+  detail: ReceiptDetail;
+  costs: PostedCosts;
+  editable: boolean;
+  prices: boolean;
+}) {
+  const { t } = useTranslation();
+  const { detail, costs } = props;
+  const totals = props.editable
+    ? { gross: costs.total, payable: costs.payable }
+    : {
+        gross: new Decimal(detail.totals?.docTotal ?? 0),
+        payable: new Decimal(detail.totals?.netTotal ?? 0),
+      };
+  return (
+    <>
+      <Fact label={t('inventory.receipt.form.summaryLines')}>
+        {detail.lines.filter((line) => !line.freeGoods).length}
+      </Fact>
+      {new Decimal(detail.weightKg).gt(0) ? (
+        <Fact label={t('inventory.receipt.form.summaryWeight')}>
+          {t('inventory.receipt.form.weight', {
+            kg: formatQty(new Decimal(detail.weightKg).toDecimalPlaces(2).toString()),
+          })}
+        </Fact>
+      ) : null}
+      {props.prices ? (
+        <>
+          <Fact label={t('inventory.receipt.form.amount')} className="font-mono">
+            {formatTugrik(totals.gross.toString())}
+          </Fact>
+          {totals.payable.equals(totals.gross) ? null : (
+            <Fact label={t('inventory.receipt.form.netTotal')} className="font-mono">
+              {formatTugrik(totals.payable.toString())}
+            </Fact>
+          )}
+        </>
+      ) : null}
+    </>
   );
 }
 
