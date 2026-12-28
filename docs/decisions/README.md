@@ -396,6 +396,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0416](ADR-0416-no-returns-at-the-till.md) | No till takes a return: the kiosk has no «Буцаалт», the edge refuses it, the floor organiser returns goods in «Супермаркетын буцаалт»; the centre still accepts returns already made | Accepted (amends ADR-0104, ADR-0142, ADR-0350) | 2026-12-28 |
 | [ADR-0417](ADR-0417-office-returns-correct-the-vat-receipt.md) | The office takes back sales partly on credit, with a voucher, a bonus card or an expiry offer, and corrects the VAT receipt by itself through the relay (`inactiveId`, or a cancellation) | Accepted (amends ADR-0350, ADR-0185) | 2026-12-28 |
 | [ADR-0418](ADR-0418-movement-made-urgent-by-hand.md) | «Яаралтай болгох» in a waiting hall movement confirms it and asks each warehouse's pick list; a batch's order takes the mark alone; the staff app sends no hall movement without a choice, an older app's order is marked «Хуучин апп» | Accepted (amends ADR-0409, ADR-0411) | 2026-12-28 |
+| [ADR-0419](ADR-0419-note-reading-instructions.md) | «Падаан унших» takes the person's instructions for the model, kept per supplier; a checked note can be read again with others; the note's discounts become the draft's own | Accepted (amends ADR-0210) | 2026-12-28 |
 
 ## Template
 

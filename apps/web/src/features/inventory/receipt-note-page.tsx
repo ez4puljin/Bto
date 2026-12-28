@@ -1,5 +1,13 @@
 import { Decimal } from '@tugeel/shared/money';
-import { FileText, LoaderCircle, RotateCw, Save, Trash2, TriangleAlert } from 'lucide-react';
+import {
+  FileText,
+  LoaderCircle,
+  RotateCw,
+  Save,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
 import { useDeferredValue, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -36,8 +44,10 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
+import { NoteInstructionsField } from './receipt-note-instructions';
 import {
   amountOf,
+  discountTotalOf,
   draftOf,
   failureKeyOf,
   problemOf,
@@ -49,6 +59,7 @@ import {
 import { NoteStatusBadge } from './receipt-note-start-page';
 import {
   isReading,
+  type NoteDiscount,
   type NoteLine,
   type NoteReading,
   openNotePage,
@@ -105,7 +116,7 @@ function ReadingBody({ reading }: { reading: NoteReading }) {
       await mutations.discard.mutateAsync(reading.id);
       await navigate(NOTES);
     });
-  const retry = () => void action.run(() => mutations.retry.mutateAsync(reading.id));
+  const retry = () => void action.run(() => mutations.retry.mutateAsync({ id: reading.id }));
   const discardButton = canManage ? (
     <Button variant="outline" disabled={mutations.discard.isPending} onClick={discard}>
       <Trash2 />
@@ -247,6 +258,7 @@ function ReadLines({ reading }: { reading: NoteReading }) {
               {withPrices ? (
                 <TableCell className="text-right font-mono">
                   {line.amount !== null ? formatMnt(line.amount) : t('common.none')}
+                  <LineDiscount discount={line.discount} />
                 </TableCell>
               ) : null}
               <TableCell>
@@ -264,6 +276,18 @@ function ReadLines({ reading }: { reading: NoteReading }) {
         </TableBody>
       </Table>
     </ListCard>
+  );
+}
+
+/** A line's own discount under its amount, which is then before it (ADR-0419). */
+function LineDiscount({ discount }: { discount: NoteDiscount | null }) {
+  if (!discount) return null;
+  return (
+    <span className="block text-xs text-success">
+      {discount.pct !== null
+        ? `-${new Decimal(discount.pct).toString()}%`
+        : `-${formatMnt(discount.amount ?? '0')}`}
+    </span>
   );
 }
 
@@ -303,6 +327,7 @@ function Review(props: { reading: NoteReading; onDiscard: () => void; discarding
   const [docDate, setDocDate] = useState(proposal?.docDate ?? '');
   const [lines, setLines] = useState<ReviewLine[]>(() => reviewLinesOf(reading));
   const [forgetting, setForgetting] = useState(false);
+  const [telling, setTelling] = useState(false);
   const saveKey = useRef(randomUuid());
 
   const read = proposal?.lines ?? [];
@@ -311,7 +336,10 @@ function Review(props: { reading: NoteReading; onDiscard: () => void; discarding
   const included = lines.filter((line) => line.include);
   const waiting = included.filter((line) => problemOf(line) !== null).length;
   const sum = amountOf(reading, lines);
-  const agrees = totalAgrees(sum, proposal?.totalAmount ?? null);
+  const discount = discountTotalOf(reading, lines);
+  const payable =
+    sum === null || discount === null ? sum : new Decimal(sum).minus(discount).toFixed(2);
+  const agrees = totalAgrees(payable, proposal?.totalAmount ?? null);
 
   const change = (index: number, patch: Partial<ReviewLine>) =>
     setLines((before) =>
@@ -393,14 +421,22 @@ function Review(props: { reading: NoteReading; onDiscard: () => void; discarding
                 {t('inventory.noteReading.summary.totalQty', { qty: formatQty(proposal.totalQty) })}
               </span>
             ) : null}
-            {sum !== null ? (
+            {sum !== null && discount !== null ? (
+              <span>
+                {t('inventory.noteReading.summary.discount', {
+                  sum: formatMnt(sum),
+                  discount: formatMnt(discount),
+                })}
+              </span>
+            ) : null}
+            {payable !== null ? (
               <span className={cn(agrees === false && 'font-medium text-destructive')}>
                 {proposal?.totalAmount
                   ? t('inventory.noteReading.summary.amountOf', {
-                      sum: formatMnt(sum),
+                      sum: formatMnt(payable),
                       total: formatMnt(proposal.totalAmount),
                     })
-                  : t('inventory.noteReading.summary.amount', { sum: formatMnt(sum) })}
+                  : t('inventory.noteReading.summary.amount', { sum: formatMnt(payable) })}
               </span>
             ) : null}
             {proposal?.vat === 'ADDED' ? (
@@ -420,6 +456,25 @@ function Review(props: { reading: NoteReading; onDiscard: () => void; discarding
               <span>{t('inventory.noteReading.memory.first')}</span>
             ) : null}
           </div>
+          {telling ? (
+            <ReadAgain
+              reading={reading}
+              supplierId={supplier?.id ?? null}
+              onClose={() => setTelling(false)}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button variant="outline" size="sm" onClick={() => setTelling(true)}>
+                <Sparkles />
+                {t('inventory.noteReading.instructions.open')}
+              </Button>
+              {reading.instructions ? (
+                <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                  {t('inventory.noteReading.instructions.told', { text: reading.instructions })}
+                </p>
+              ) : null}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -490,6 +545,7 @@ function Review(props: { reading: NoteReading; onDiscard: () => void; discarding
                       ) : (
                         <span className="text-muted-foreground">{t('common.none')}</span>
                       )}
+                      <LineDiscount discount={printed.discount} />
                     </TableCell>
                   ) : null}
                   <TableCell className="whitespace-normal">
@@ -543,6 +599,57 @@ function Review(props: { reading: NoteReading; onDiscard: () => void; discarding
         }}
       />
     </>
+  );
+}
+
+/**
+ * The note read once more with other instructions (ADR-0419), for the supplier chosen on the check:
+ * the new reading takes the place of this one, so what was corrected below is lost and says so.
+ */
+function ReadAgain(props: {
+  reading: NoteReading;
+  supplierId: number | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { reading } = props;
+  const mutations = useNoteMutations();
+  const action = useAction();
+  const [text, setText] = useState(reading.instructions ?? '');
+  const [keep, setKeep] = useState(true);
+  const pending = mutations.retry.isPending;
+  const readAgain = () =>
+    void action.run(() =>
+      mutations.retry.mutateAsync({
+        id: reading.id,
+        supplierId: props.supplierId,
+        instructions: text,
+        keepInstructions: keep,
+      }),
+    );
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+      <NoteInstructionsField
+        value={text}
+        onChange={setText}
+        keep={keep}
+        onKeep={setKeep}
+        disabled={pending}
+      />
+      <ProblemAlert problem={action.problem} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={pending} onClick={readAgain}>
+          {pending ? <LoaderCircle className="animate-spin" /> : <RotateCw />}
+          {t('inventory.noteReading.instructions.again')}
+        </Button>
+        <Button variant="outline" disabled={pending} onClick={props.onClose}>
+          {t('common.cancel')}
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          {t('inventory.noteReading.instructions.againHint')}
+        </p>
+      </div>
+    </div>
   );
 }
 

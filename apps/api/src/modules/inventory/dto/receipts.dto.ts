@@ -224,7 +224,7 @@ export class ReceiptDiscountRequestDto {
 export class ReceiptDiscountsDto {
   @ApiProperty({ type: [ReceiptDiscountRequestDto], description: 'Replaces the receipt’s list' })
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => ReceiptDiscountRequestDto)
   discounts: ReceiptDiscountRequestDto[];
@@ -634,7 +634,7 @@ export class CostReceiptDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => ReceiptDiscountRequestDto)
   discounts?: ReceiptDiscountRequestDto[];

@@ -11667,6 +11667,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteReadingRetryRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -11694,6 +11704,7 @@
             "bearer": []
           }
         ],
+        "summary": "Reads it again: a failed one as it was, a read one with other instructions (ADR-0419).",
         "tags": [
           "inventory"
         ]
@@ -85257,7 +85268,7 @@
         "type": "object",
         "properties": {
           "discounts": {
-            "maxItems": 50,
+            "maxItems": 500,
             "description": "Replaces the receipt’s list",
             "type": "array",
             "items": {
@@ -85607,7 +85618,7 @@
         "type": "object",
         "properties": {
           "discounts": {
-            "maxItems": 50,
+            "maxItems": 500,
             "description": "Given, replaces the receipt’s discounts (ADR-0103)",
             "type": "array",
             "items": {
@@ -85872,12 +85883,18 @@
           "layout": {
             "type": "boolean",
             "description": "The model's notes on the layout are kept"
+          },
+          "instructions": {
+            "type": "string",
+            "nullable": true,
+            "description": "What people tell the model to do with every note of the supplier"
           }
         },
         "required": [
           "readings",
           "lines",
-          "layout"
+          "layout",
+          "instructions"
         ]
       },
       "ReceiptNoteReadingRef": {
@@ -85946,6 +85963,16 @@
       "NoteReadingRequest": {
         "type": "object",
         "properties": {
+          "instructions": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "How to read the note, in the person's words; null: nothing; absent: what is kept with the supplier"
+          },
+          "keepInstructions": {
+            "type": "boolean",
+            "description": "Keep the instructions for the supplier's next notes"
+          },
           "fileIds": {
             "minItems": 1,
             "description": "Uploaded files of kind inventory.note_page, in page order: one delivery note",
@@ -86038,6 +86065,49 @@
         "required": [
           "name",
           "regNo"
+        ]
+      },
+      "NoteWholeDiscount": {
+        "type": "object",
+        "properties": {
+          "pct": {
+            "type": "string",
+            "nullable": true,
+            "example": "5"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "description": "In tugriks; pct is then null"
+          },
+          "onGross": {
+            "type": "boolean",
+            "description": "A percentage of the lines before their own discounts (ADR-0374)"
+          }
+        },
+        "required": [
+          "pct",
+          "amount",
+          "onGross"
+        ]
+      },
+      "NoteDiscount": {
+        "type": "object",
+        "properties": {
+          "pct": {
+            "type": "string",
+            "nullable": true,
+            "example": "5"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "description": "In tugriks; pct is then null"
+          }
+        },
+        "required": [
+          "pct",
+          "amount"
         ]
       },
       "NoteUnitOption": {
@@ -86137,6 +86207,16 @@
             "nullable": true,
             "description": "Cost holders only"
           },
+          "discount": {
+            "nullable": true,
+            "description": "The line's own discount, its price and amount being before it; cost holders only",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteDiscount"
+              }
+            ]
+          },
           "free": {
             "type": "boolean"
           },
@@ -86163,6 +86243,7 @@
           "qty",
           "unitPrice",
           "amount",
+          "discount",
           "free",
           "unsure",
           "match"
@@ -86199,6 +86280,16 @@
             ],
             "type": "string"
           },
+          "discount": {
+            "nullable": true,
+            "description": "The discount on the whole note; cost holders only",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteWholeDiscount"
+              }
+            ]
+          },
           "cut": {
             "type": "number",
             "description": "Lines left out beyond the limit"
@@ -86220,6 +86311,7 @@
           "totalQty",
           "totalAmount",
           "vat",
+          "discount",
           "cut",
           "remark",
           "lines"
@@ -86285,6 +86377,11 @@
             "format": "date-time",
             "type": "string"
           },
+          "instructions": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the model was told about this note"
+          },
           "proposal": {
             "nullable": true,
             "type": "object",
@@ -86315,9 +86412,31 @@
           "receiptNumber",
           "createdByName",
           "createdAt",
+          "instructions",
           "proposal",
           "memory"
         ]
+      },
+      "NoteReadingRetryRequest": {
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "How to read the note, in the person's words; null: nothing; absent: what is kept with the supplier"
+          },
+          "keepInstructions": {
+            "type": "boolean",
+            "description": "Keep the instructions for the supplier's next notes"
+          },
+          "supplierId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The supplier the person chose; absent or null: as it was"
+          }
+        }
       },
       "NoteDraftLine": {
         "type": "object",

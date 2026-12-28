@@ -38,12 +38,14 @@ import { problemFromError } from '@/lib/problem';
 import { uploadFile } from '@/lib/upload';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
+import { NoteInstructionsField } from './receipt-note-instructions';
 import { scanFailureKeyOf } from './receipt-note-review';
 import { NoteScannersDialog } from './receipt-note-scanners';
 import {
   isReading,
   type NoteReadingSummary,
   type ScanSource,
+  useNoteMemory,
   useNoteMutations,
   useNoteStatus,
   useOpenNoteReadings,
@@ -80,6 +82,11 @@ export function ReceiptNoteStartPage() {
   const action = useAction();
   const input = useRef<HTMLInputElement>(null);
   const [supplier, setSupplier] = useState<PickedSupplier | null>(null);
+  /** The instructions as typed; null while nobody touched them: the supplier's kept ones hold. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const [keep, setKeep] = useState(true);
+  const memory = useNoteMemory(supplier?.id ?? null);
+  const kept = supplier === null ? null : (memory.data?.instructions ?? null);
   const [pages, setPages] = useState<PendingPage[]>([]);
   const [busy, setBusy] = useState<'upload' | 'scan' | 'start' | null>(null);
   const [scannerId, setScannerId] = useState<number | null>(null);
@@ -159,11 +166,14 @@ export function ReceiptNoteStartPage() {
           key: startKey.current,
           fileIds: pages.map((page) => page.fileId),
           supplierId: supplier?.id ?? null,
+          ...(typed === null ? {} : { instructions: typed, keepInstructions: keep }),
         });
         // The next note is a new intent; this one reads on in the list below.
         startKey.current = randomUuid();
         setPages([]);
         setSupplier(null);
+        setTyped(null);
+        setKeep(true);
       })
       .finally(() => setBusy(null));
   };
@@ -286,6 +296,14 @@ export function ReceiptNoteStartPage() {
             <p className="text-xs text-muted-foreground">
               {t('inventory.noteReading.supplierHint')}
             </p>
+            <NoteInstructionsField
+              value={typed ?? kept ?? ''}
+              onChange={setTyped}
+              keep={keep}
+              onKeep={setKeep}
+              kept={kept}
+              disabled={busy === 'start'}
+            />
             {status.data && scanners.length === 0 ? (
               <p className="text-xs text-muted-foreground">
                 {t(

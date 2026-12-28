@@ -12,12 +12,14 @@ import {
   IsString,
   Length,
   Matches,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { NOTE_READING_STATUSES } from '../schema';
 import { NOTE_SCAN_SOURCES } from '../services/note-scanner';
 import {
+  INSTRUCTIONS_MAX,
   MAX_NOTE_LINES,
   MAX_NOTE_PAGES,
   NOTE_MATCH_KINDS,
@@ -25,8 +27,41 @@ import {
 } from '../services/receipt-note-ai';
 import { QTY } from './bins.dto';
 
+/** What a person tells the model about a note (ADR-0419). */
+export class NoteInstructionsDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: INSTRUCTIONS_MAX,
+    description:
+      "How to read the note, in the person's words; null: nothing; absent: what is kept with the supplier",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(INSTRUCTIONS_MAX)
+  instructions?: string | null;
+
+  @ApiPropertyOptional({ description: "Keep the instructions for the supplier's next notes" })
+  @IsOptional()
+  @IsBoolean()
+  keepInstructions?: boolean;
+}
+
+@ApiSchema({ name: 'NoteReadingRetryRequest' })
+export class RetryNoteReadingDto extends NoteInstructionsDto {
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'The supplier the person chose; absent or null: as it was',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  supplierId?: number | null;
+}
+
 @ApiSchema({ name: 'NoteReadingRequest' })
-export class StartNoteReadingDto {
+export class StartNoteReadingDto extends NoteInstructionsDto {
   @ApiProperty({
     type: [Number],
     description: 'Uploaded files of kind inventory.note_page, in page order: one delivery note',
@@ -136,6 +171,19 @@ export class NoteLineMatchDto {
   @ApiProperty({ type: [NoteUnitOptionDto] }) units: NoteUnitOptionDto[];
 }
 
+@ApiSchema({ name: 'NoteDiscount' })
+export class NoteDiscountDto {
+  @ApiProperty({ type: String, nullable: true, example: '5' }) pct: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'In tugriks; pct is then null' })
+  amount: string | null;
+}
+
+@ApiSchema({ name: 'NoteWholeDiscount' })
+export class NoteWholeDiscountDto extends NoteDiscountDto {
+  @ApiProperty({ description: 'A percentage of the lines before their own discounts (ADR-0374)' })
+  onGross: boolean;
+}
+
 @ApiSchema({ name: 'NoteLine' })
 export class NoteLineDto {
   @ApiProperty() index: number;
@@ -149,6 +197,12 @@ export class NoteLineDto {
   unitPrice: string | null;
   @ApiProperty({ type: String, nullable: true, description: 'Cost holders only' })
   amount: string | null;
+  @ApiProperty({
+    type: NoteDiscountDto,
+    nullable: true,
+    description: "The line's own discount, its price and amount being before it; cost holders only",
+  })
+  discount: NoteDiscountDto | null;
   @ApiProperty() free: boolean;
   @ApiProperty() unsure: boolean;
   @ApiProperty({ type: NoteLineMatchDto, nullable: true }) match: NoteLineMatchDto | null;
@@ -169,6 +223,12 @@ export class NoteProposalDto {
   @ApiProperty({ type: String, nullable: true, description: 'Cost holders only' })
   totalAmount: string | null;
   @ApiProperty({ enum: NOTE_VAT_STATES }) vat: (typeof NOTE_VAT_STATES)[number];
+  @ApiProperty({
+    type: NoteWholeDiscountDto,
+    nullable: true,
+    description: 'The discount on the whole note; cost holders only',
+  })
+  discount: NoteWholeDiscountDto | null;
   @ApiProperty({ description: 'Lines left out beyond the limit' }) cut: number;
   @ApiProperty() remark: string;
   @ApiProperty({ type: [NoteLineDto] }) lines: NoteLineDto[];
@@ -179,6 +239,12 @@ export class NoteMemoryDto {
   @ApiProperty({ description: 'Notes of the supplier saved as receipts' }) readings: number;
   @ApiProperty({ description: 'Lines remembered with their product' }) lines: number;
   @ApiProperty({ description: "The model's notes on the layout are kept" }) layout: boolean;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What people tell the model to do with every note of the supplier',
+  })
+  instructions: string | null;
 }
 
 @ApiSchema({ name: 'NoteReadingSupplier' })
@@ -209,6 +275,12 @@ export class NoteReadingDto {
   @ApiProperty({ type: String, nullable: true }) receiptNumber: string | null;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
   @ApiProperty() createdAt: Date;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What the model was told about this note',
+  })
+  instructions: string | null;
   @ApiProperty({ type: NoteProposalDto, nullable: true }) proposal: NoteProposalDto | null;
   @ApiProperty({ type: NoteMemoryDto, nullable: true }) memory: NoteMemoryDto | null;
 }

@@ -30,17 +30,25 @@ interface ReadingJson {
     docDate: string | null;
     totalAmount: string | null;
     vat: string;
+    discount: { pct: string | null; amount: string | null; onGross: boolean } | null;
     lines: {
       index: number;
       name: string;
       qty: string | null;
       unitPrice: string | null;
       amount: string | null;
+      discount: { pct: string | null; amount: string | null } | null;
       unsure: boolean;
       match: { how: string; productUnitId: number; sku: string; units: unknown[] } | null;
     }[];
   } | null;
-  memory: { readings: number; lines: number; layout: boolean } | null;
+  instructions: string | null;
+  memory: {
+    readings: number;
+    lines: number;
+    layout: boolean;
+    instructions: string | null;
+  } | null;
 }
 
 /**
@@ -115,6 +123,8 @@ describe('delivery notes read by the model', () => {
     qty: '10',
     unitPrice: '1500',
     amount: '15000',
+    discountPct: '',
+    discountAmount: '',
     free: false,
     productUnitId: null,
     unsure: false,
@@ -128,6 +138,9 @@ describe('delivery notes read by the model', () => {
     totalQty: '18',
     totalAmount: '199500',
     pricesIncludeVat: true,
+    noteDiscountPct: '',
+    noteDiscountAmount: '',
+    noteDiscountOnGross: false,
     lines: [
       line({
         name: 'Кола хайрцаг',
@@ -479,7 +492,7 @@ describe('delivery notes read by the model', () => {
       .get(`/api/v1/receipt-notes/memory/${supplier.id}`)
       .set(bearer(keeper))
       .expect(200);
-    expect(memory.body).toEqual({ readings: 2, lines: 3, layout: true });
+    expect(memory.body).toEqual({ readings: 2, lines: 3, layout: true, instructions: null });
     const uses = await sql.query<{ uses: number }>(
       `SELECT uses FROM receipt_note_aliases WHERE key = 'c:cc 1|ш'`,
     );
@@ -554,11 +567,11 @@ describe('delivery notes read by the model', () => {
     llm.enqueue(answer({ lines: [line()] }));
     await http().post(`/api/v1/receipt-notes/${started.id}/retry`).set(bearer(keeper)).expect(200);
     expect(await finished(started.id)).toMatchObject({ status: 'READY', failure: null });
-    await http().post(`/api/v1/receipt-notes/${started.id}/retry`).set(bearer(keeper)).expect(409);
     await http()
       .post(`/api/v1/receipt-notes/${started.id}/discard`)
       .set(bearer(keeper))
       .expect(200);
+    await http().post(`/api/v1/receipt-notes/${started.id}/retry`).set(bearer(keeper)).expect(409);
   });
 
   it('fails a reading whose answer is not the asked shape, and one whose page is no picture', async () => {
@@ -589,12 +602,226 @@ describe('delivery notes read by the model', () => {
     }
   });
 
+  describe('the instructions of the person (ADR-0419)', () => {
+    const GROSS = 'Нэгж үнийг хөнгөлөлтгүй ав.';
+    const toldAt = (index: number) => {
+      const first = partsOf(index)[0];
+      return (
+        JSON.parse(first?.type === 'text' ? first.text : '{}') as { instructions: string | null }
+      ).instructions;
+    };
+    const again = (id: number, body: Record<string, unknown>) =>
+      http().post(`/api/v1/receipt-notes/${id}/retry`).set(bearer(keeper)).send(body);
+    const discard = (id: number) =>
+      http().post(`/api/v1/receipt-notes/${id}/discard`).set(bearer(keeper)).expect(200);
+
+    it('reach the model, and the discounts it enters go onto the draft’s chosen goods', async () => {
+      llm.enqueue(
+        answer({
+          totalAmount: '176130',
+          noteDiscountPct: '5',
+          lines: [
+            // Copied after its discount: the quantity and the unit price say what it was before.
+            line({
+              name: 'Кола хайрцаг',
+              barcode: boxCode,
+              unit: 'хайрцаг',
+              qty: '5',
+              unitPrice: '36000',
+              amount: '171000',
+              discountPct: '5',
+              discountAmount: '9000',
+            }),
+            line({
+              name: 'Цэвэр ус 0.5л',
+              productUnitId: unitOf(water, 'PCS').id,
+              discountPct: '4',
+            }),
+          ],
+        }),
+      );
+      const started = (
+        await start({
+          fileIds: [await upload(keeper, page, 'image/jpeg')],
+          supplierId: supplier.id,
+          instructions: ` ${GROSS} `,
+        }).expect(201)
+      ).body as ReadingJson;
+      expect(started.instructions).toBe(GROSS);
+      const done = await finished(started.id, accountant);
+      expect(toldAt(0)).toBe(GROSS);
+      expect(done.proposal?.discount).toEqual({ pct: '5', amount: null, onGross: false });
+      expect(done.proposal?.lines.map((row) => [row.amount, row.discount, row.unsure])).toEqual([
+        ['180000', { pct: '5', amount: null }, false],
+        ['15000', { pct: '4', amount: null }, false],
+      ]);
+      // Told for this note alone: nothing is kept with the supplier.
+      expect(done.memory?.instructions).toBeNull();
+      const seen = await reading(started.id, keeper);
+      expect(seen.proposal?.discount).toBeNull();
+      expect(seen.proposal?.lines.map((row) => row.discount)).toEqual([null, null]);
+
+      const saved = await save(started.id, {
+        supplierId: supplier.id,
+        lines: [
+          { index: 0, productUnitId: unitOf(cola, 'BOX').id, enteredQty: '5' },
+          { index: 1, productUnitId: unitOf(water, 'PCS').id, enteredQty: '10' },
+        ],
+      }).expect(201);
+      const receipt = (
+        await http()
+          .get(`/api/v1/receipts/${(saved.body as { receiptId: number }).receiptId}`)
+          .set(bearer(accountant))
+          .expect(200)
+      ).body as {
+        lines: { id: number; docUnitPrice: string; docAmount: string }[];
+        discounts: {
+          kind: string;
+          pct: string | null;
+          amount: string | null;
+          lineIds: number[];
+          total: string;
+        }[];
+        totals: { docTotal: string; discountTotal: string };
+      };
+      expect(receipt.lines.map((row) => [row.docUnitPrice, row.docAmount])).toEqual([
+        ['36000.00', '180000.00'],
+        ['1500.00', '15000.00'],
+      ]);
+      expect(receipt.discounts).toEqual([
+        expect.objectContaining({
+          kind: 'LINES',
+          pct: '5',
+          lineIds: [receipt.lines[0]?.id],
+          total: '9000.00',
+        }),
+        expect.objectContaining({
+          kind: 'LINES',
+          pct: '4',
+          lineIds: [receipt.lines[1]?.id],
+          total: '600.00',
+        }),
+        // 5% of the 185,400 the lines keep.
+        expect.objectContaining({ kind: 'NOTE', pct: '5', lineIds: [], total: '9270.00' }),
+      ]);
+      expect(receipt.totals).toMatchObject({
+        docTotal: '195000.00',
+        discountTotal: '18870.00',
+      });
+    });
+
+    it('are kept with the supplier and used for its next note, until changed there', async () => {
+      llm.enqueue(answer({ lines: [line()] }), answer({ lines: [line()] }), answer());
+      const first = (
+        await start({
+          fileIds: [await upload(keeper, page, 'image/jpeg')],
+          supplierId: supplier.id,
+          instructions: GROSS,
+          keepInstructions: true,
+        }).expect(201)
+      ).body as ReadingJson;
+      // Kept at once: the next note need not wait for this one to be saved.
+      expect(first.memory?.instructions).toBe(GROSS);
+      await finished(first.id);
+      const next = (
+        await start({
+          fileIds: [await upload(keeper, page, 'image/jpeg')],
+          supplierId: supplier.id,
+        }).expect(201)
+      ).body as ReadingJson;
+      expect(next.instructions).toBe(GROSS);
+      await finished(next.id);
+      expect(toldAt(1)).toBe(GROSS);
+      // An emptied field tells the model nothing, for this note alone.
+      const bare = (
+        await start({
+          fileIds: [await upload(keeper, page, 'image/jpeg')],
+          supplierId: supplier.id,
+          instructions: '',
+        }).expect(201)
+      ).body as ReadingJson;
+      await finished(bare.id);
+      expect(toldAt(2)).toBeNull();
+      expect((await reading(bare.id)).memory?.instructions).toBe(GROSS);
+      for (const { id } of [first, next, bare]) await discard(id);
+    });
+
+    it('typed for a note without a supplier join the recognised one’s, kept once it is saved', async () => {
+      llm.enqueue(
+        { supplierName: 'МСМ ХХК', supplierRegNo: REG_NO },
+        answer({ lines: [line()] }),
+        answer({ lines: [line({ qty: '4', amount: '6000' })] }),
+      );
+      const started = (
+        await start({
+          fileIds: [await upload(keeper, page, 'image/jpeg')],
+          instructions: 'Тоог ширхгээр ав.',
+          keepInstructions: true,
+        }).expect(201)
+      ).body as ReadingJson;
+      const done = await finished(started.id);
+      expect(toldAt(1)).toBe(`${GROSS}\nТоог ширхгээр ав.`);
+      expect(done.instructions).toBe(`${GROSS}\nТоог ширхгээр ав.`);
+      expect(done.memory?.instructions).toBe(GROSS);
+
+      // Read again with other words: the old proposal is gone, the new one stands.
+      const restarted = (await again(started.id, { instructions: 'Зөвхөн эхний мөр.' }).expect(200))
+        .body as ReadingJson;
+      expect(restarted).toMatchObject({ status: 'READING', proposal: null });
+      const second = await finished(started.id);
+      expect(toldAt(2)).toBe('Зөвхөн эхний мөр.');
+      expect(second.proposal?.lines[0]?.qty).toBe('4');
+      expect(second.memory?.instructions).toBe(GROSS);
+      await discard(started.id);
+      await again(started.id, {}).expect(409);
+    });
+
+    it('waiting for the supplier are kept with the one the draft is saved for', async () => {
+      llm.enqueue(
+        { supplierName: 'Танихгүй ХХК', supplierRegNo: null },
+        answer({ lines: [line({ barcode: boxCode })] }),
+      );
+      const other = await partnersApi(app, admin).supplier({ name: 'Шинэ нийлүүлэгч ХХК' });
+      const started = (
+        await start({
+          fileIds: [await upload(keeper, page, 'image/jpeg')],
+          instructions: 'Тоог ширхгээр ав.',
+          keepInstructions: true,
+        }).expect(201)
+      ).body as ReadingJson;
+      await finished(started.id);
+      await save(started.id, {
+        supplierId: other.id,
+        lines: [{ index: 0, productUnitId: unitOf(cola, 'PCS').id, enteredQty: '10' }],
+      }).expect(201);
+      const memory = await http()
+        .get(`/api/v1/receipt-notes/memory/${other.id}`)
+        .set(bearer(keeper))
+        .expect(200);
+      expect(memory.body).toMatchObject({ readings: 1, instructions: 'Тоог ширхгээр ав.' });
+      await sql.query(`DELETE FROM receipt_note_aliases WHERE supplier_id = $1`, [other.id]);
+    });
+
+    it('longer than the field are refused', async () => {
+      await start({
+        fileIds: [await upload(keeper, page, 'image/jpeg')],
+        instructions: 'а'.repeat(2001),
+      }).expect(422);
+    });
+  });
+
   it('forgets a supplier’s notes on request', async () => {
     const forgotten = await http()
       .delete(`/api/v1/receipt-notes/memory/${supplier.id}`)
       .set(bearer(keeper))
       .expect(200);
-    expect(forgotten.body).toEqual({ readings: 2, lines: 0, layout: false });
+    // What people told the model themselves stays (ADR-0419).
+    expect(forgotten.body).toEqual({
+      readings: 3,
+      lines: 0,
+      layout: false,
+      instructions: 'Нэгж үнийг хөнгөлөлтгүй ав.',
+    });
     expect(await count('receipt_note_aliases')).toBe('0');
   });
 
