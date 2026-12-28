@@ -17,7 +17,8 @@ interface ReturnableJson {
   warehouseId: number;
   windowDays: number;
   withinWindow: boolean;
-  block: string | null;
+  kinds: string[];
+  moneyOnly: boolean;
   creditOnly: boolean;
   creditCustomerName: string | null;
   lines: { saleLineId: number; lineNo: number; returnableQty: string; returnableAmount: string }[];
@@ -160,7 +161,7 @@ describe('pos office returns (ADR-0350)', () => {
   it('refuses money while no cash box is named, then takes the setting', async () => {
     const number = await sell([{ product: cola, qty: '1' }]);
     const sale = await find(number);
-    expect(sale).toMatchObject({ windowDays: 7, withinWindow: true, block: null });
+    expect(sale).toMatchObject({ windowDays: 7, withinWindow: true, kinds: [] });
     // A part of the number finds it too (owner 2026-12-13): the day and the counter without the till.
     const part = number.slice(number.indexOf('-') + 1);
     expect(part.length).toBeGreaterThan(4);
@@ -400,7 +401,7 @@ describe('pos office returns (ADR-0350)', () => {
     expect((await finance.balance(customer.id)).balance).toBe('6500.00');
     const sale = await find(number);
     expect(sale).toMatchObject({
-      block: null,
+      kinds: ['CREDIT'],
       creditOnly: true,
       creditCustomerName: 'Зээлийн дэлгүүр OR',
     });
@@ -525,7 +526,8 @@ describe('pos office returns (ADR-0350)', () => {
     expect((tooMany.body as { code: string }).code).toBe('POS_RETURN_EXCEEDS');
     expect((await finance.balance(customer.id)).balance).toBe('3900.00');
 
-    // A cash sale has no debt to take it off; a sale partly on credit stays the till's.
+    // A cash sale has no debt to take it off; a sale partly on credit is
+    // returned for money (ADR-0417).
     const cashSale = await find(await sell([{ product: gum, qty: '1' }]));
     expect(cashSale.creditOnly).toBe(false);
     await post({
@@ -534,13 +536,12 @@ describe('pos office returns (ADR-0350)', () => {
       lines: [{ saleLineId: cashSale.lines[0]?.saleLineId, qty: '1' }],
     }).expect(422);
     const partly = await find(await sellOnCredit(customer, [{ product: cola, qty: '2' }], '1000'));
-    expect(partly).toMatchObject({ block: 'CREDIT', creditOnly: false });
-    const blocked = await post({
+    expect(partly).toMatchObject({ kinds: ['CREDIT'], moneyOnly: true, creditOnly: false });
+    await post({
       saleId: partly.saleId,
       mode: 'CREDIT',
       lines: [{ saleLineId: partly.lines[0]?.saleLineId, qty: '1' }],
-    });
-    expect((blocked.body as { code: string }).code).toBe('POS_OFFICE_RETURN_BLOCKED');
+    }).expect(422);
     const run = await app.get(ArLedgerService).reconcile('MANUAL');
     expect(run.status).toBe('OK');
   });

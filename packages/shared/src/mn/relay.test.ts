@@ -5,6 +5,7 @@ import {
   checkRelayReceipt,
   type RelayReceiptLine,
   type RelayReceiptRequest,
+  replacementPayments,
   wholesalePaymentCode,
   wholesaleReceiptType,
 } from './relay';
@@ -131,5 +132,19 @@ describe('the wholesale e-Barimt relay rules (ADR-0185)', () => {
         defaultClassificationCode: null,
       }),
     ).toThrow(EbarimtBuildError);
+  });
+});
+
+describe('replacementPayments (ADR-0417)', () => {
+  it('keeps the card and the transfer up to what is left, and calls the rest cash', () => {
+    expect(replacementPayments({ card: 1000, transfer: 500 }, 2000)).toEqual([
+      { code: 'CASH', amount: '500.00' },
+      { code: 'PAYMENT_CARD', amount: '1000.00' },
+      { code: 'BANK_TRANSFER', amount: '500.00' },
+    ]);
+    // Money went back in cash of a sale paid by card: the receipt never says more than its total.
+    expect(replacementPayments({ card: 3000, transfer: 0 }, 1200)).toEqual([
+      { code: 'PAYMENT_CARD', amount: '1200.00' },
+    ]);
   });
 });

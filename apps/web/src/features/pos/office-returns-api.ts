@@ -20,6 +20,7 @@ export type OfficeReturnSettings = components['schemas']['PosOfficeReturnSetting
 export type OfficeReturnableSale = components['schemas']['PosOfficeReturnableSale'];
 export type OfficeReturnableLine = components['schemas']['PosOfficeReturnableLine'];
 export type OfficeReturnMode = OfficeReturn['mode'];
+export type OfficeReturnReceipt = NonNullable<OfficeReturn['receipt']>;
 
 const KEY = ['pos-office-returns'] as const;
 
@@ -79,6 +80,13 @@ export function useOfficeReturns() {
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
+    // The tax office answers within seconds: the row changes by itself while one is on its way.
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) =>
+        page.data.some((row) => row.receipt?.view === 'WAITING'),
+      )
+        ? 10_000
+        : false,
   });
 }
 
@@ -115,6 +123,16 @@ export function useOfficeReturnMutations() {
           queryClient.invalidateQueries({ queryKey: KEY }),
           queryClient.invalidateQueries({ queryKey: ['pos'] }),
         ]),
+    }),
+    /** «Дахин илгээх»: the receipt the tax office refused (ADR-0417). */
+    retryReceipt: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(
+          await api.POST('/api/v1/pos/office-returns/{id}/receipt/retry', {
+            params: { path: { id } },
+          }),
+        ),
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] }),
     }),
     saveSettings: useMutation({
       mutationFn: async (body: components['schemas']['PosOfficeReturnSettingsRequest']) =>

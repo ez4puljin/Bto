@@ -1,6 +1,7 @@
 import { cityRatesForSale } from './pos-city-tax';
 import { taxSplit, refundTaxSplit } from '@tugeel/shared/mn';
 import { Inject, Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import type { GlRole } from '@tugeel/shared/finance';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { formatDocNumber } from '@tugeel/shared/inventory';
@@ -8,12 +9,16 @@ import { Decimal } from '@tugeel/shared/money';
 import {
   OFFICE_RETURN_DOC_TYPE,
   OFFICE_RETURN_LIMITS,
-  type OfficeReturnBlock,
   type OfficeReturnMode,
   type OfficeReturnReceiptState,
+  type OfficeReturnReceiptView,
+  type OfficeReturnSaleKind,
+  type OfficeReturnSettlement,
   type OfficeReturnSide,
   officeReturnAmount,
   officeReturnDifference,
+  officeReturnMoneyOnly,
+  officeReturnSettlement,
   withinReturnWindow,
 } from '@tugeel/shared/pos';
 import { businessDate, businessYear } from '@tugeel/shared/time';
@@ -42,15 +47,16 @@ import {
 import { BinsService, type Movement, StockPostingService } from '../../inventory';
 import { CustomersService } from '../../partners';
 import { PriceQuoteService } from '../../pricing';
+import { EXPIRY_SALE_POSTING, type ExpirySalePosting } from '../../sales';
 import {
   posOfficeReturnLines,
   posOfficeReturnSettings,
   posOfficeReturns,
   posSaleLines,
-  posSaleLoyalty,
   posSales,
-  posTenders,
 } from '../schema';
+import { PosLoyaltyService } from './pos-loyalty.service';
+import { PosReturnReceiptsService, receiptViewOf } from './pos-return-receipts.service';
 import { PosSettingsService } from './pos-settings.service';
 import { PosTillsService } from './pos-tills.service';
 
@@ -98,13 +104,16 @@ export interface ReturnableSale {
   ebarimtStatus: string;
   windowDays: number;
   withinWindow: boolean;
-  /** Why the office cannot take it back (it goes to its till); null when it can. */
-  block: OfficeReturnBlock | null;
+  /** What its return settles beside money (ADR-0417); empty for a plain sale. */
+  kinds: OfficeReturnSaleKind[];
+  /** Its goods are not exchanged for others. */
+  moneyOnly: boolean;
   /**
    * Sold wholly on credit (ADR-0364): it is returned in mode CREDIT and in no other, off the debt
    * of `creditCustomerName`.
    */
   creditOnly: boolean;
+  /** The customer of a sale with credit, whole or partly. */
   creditCustomerName: string | null;
   lines: ReturnableLine[];
 }
@@ -124,8 +133,12 @@ export interface OfficeReturnQuote {
   given: TaxedLine[];
   returnedTotal: Decimal;
   givenTotal: Decimal;
-  /** Positive: paid to the customer; negative: taken from the customer. */
+  /** The money: positive, paid to the customer; negative, taken from the customer. */
   difference: Decimal;
+  /** Off the debt of a sale partly on credit, and back onto the bonus card (ADR-0417). */
+  creditTotal: Decimal;
+  pointsTotal: Decimal;
+  settlement: OfficeReturnSettlement;
 }
 
 type TaxedLine = PricedLine & { cityTaxAmount: Decimal; cityTaxRatePct: Decimal };
@@ -148,6 +161,15 @@ export interface PricedLine {
   damaged: boolean;
 }
 
+/** The receipt that corrects a sale's, as the return's row shows it. */
+export interface OfficeReturnReceipt {
+  view: OfficeReturnReceiptView;
+  ddtd: string | null;
+  total: Decimal | null;
+  message: string | null;
+  printable: boolean;
+}
+
 export interface OfficeReturnRow {
   id: number;
   number: string;
@@ -167,7 +189,11 @@ export interface OfficeReturnRow {
   /** The credit note of a CREDIT return (ADR-0364); null in the other modes. */
   creditNoteId: number | null;
   creditNoteNumber: string | null;
+  creditTotal: Decimal;
+  pointsTotal: Decimal;
   receiptState: OfficeReturnReceiptState;
+  /** The sale's receipt after this return (ADR-0417); null when the return changes none. */
+  receipt: OfficeReturnReceipt | null;
   note: string | null;
   createdByName: string | null;
   createdAt: Date;
@@ -185,6 +211,20 @@ function soldOnCredit(sale: {
   return sale.total.gt(0) && sale.creditTotal.eq(sale.total) && sale.invoiceId !== null;
 }
 
+/** What of a sale its return settles beside money (ADR-0417). */
+function saleKinds(
+  sale: { creditTotal: Decimal; voucherTotal: Decimal },
+  lines: readonly { expiryBarcode: string | null }[],
+  card: boolean,
+): OfficeReturnSaleKind[] {
+  return [
+    ...(sale.creditTotal.gt(0) ? (['CREDIT'] as const) : []),
+    ...(sale.voucherTotal.gt(0) ? (['VOUCHER'] as const) : []),
+    ...(card ? (['LOYALTY'] as const) : []),
+    ...(lines.some((line) => line.expiryBarcode !== null) ? (['EXPIRY'] as const) : []),
+  ];
+}
+
 export interface OfficeReturnDetail extends OfficeReturnRow {
   returnedVat: Decimal;
   givenVat: Decimal;
@@ -196,7 +236,10 @@ export interface OfficeReturnDetail extends OfficeReturnRow {
  * (positive: out of the cash box, negative: into it) against the SALES_RETURN account; this entry
  * moves the VAT off it, and for an exchange books the goods given as a sale: signed (debit
  * positive) SALES_RETURN = returned net − paid, VAT_PAYABLE = returned VAT − given VAT,
- * POS_SALES = −(given net). Zero lines are left out; none at all when nothing is left to book.
+ * POS_SALES = −(given net). ADR-0417: the points given back to a bonus card are owed to it again
+ * (Cr LOYALTY_LIABILITY), the earned ones taken back are not (Dr LOYALTY_LIABILITY, Cr
+ * LOYALTY_EXPENSE): no shift close books an office return. Zero lines are left out; none at all when
+ * nothing is left to book.
  */
 export function officeReturnJournalLines(input: {
   returnedTotal: Decimal;
@@ -207,7 +250,11 @@ export function officeReturnJournalLines(input: {
   givenCity?: Decimal;
   cityBase?: Decimal;
   paid: Decimal;
+  pointsBack?: Decimal;
+  pointsClawback?: Decimal;
 }): JournalLineInput[] {
+  const pointsBack = input.pointsBack ?? ZERO;
+  const clawback = input.pointsClawback ?? ZERO;
   const returnedNet = input.returnedTotal.minus(input.returnedVat).minus(input.returnedCity ?? 0);
   const givenNet = input.givenTotal.minus(input.givenVat).minus(input.givenCity ?? 0);
   const signed: { role: GlRole; amount: Decimal }[] = [
@@ -215,6 +262,8 @@ export function officeReturnJournalLines(input: {
     { role: 'VAT_PAYABLE', amount: input.returnedVat.minus(input.givenVat) },
     { role: 'POS_SALES', amount: givenNet.negated() },
     { role: 'CITY_TAX_PAYABLE', amount: (input.returnedCity ?? ZERO).minus(input.givenCity ?? 0) },
+    { role: 'LOYALTY_LIABILITY', amount: clawback.minus(pointsBack) },
+    { role: 'LOYALTY_EXPENSE', amount: clawback.negated() },
   ];
   return signed
     .filter((entry) => !entry.amount.isZero())
@@ -233,9 +282,12 @@ export function officeReturnJournalLines(input: {
  * a cash return pays their money from the store's cash box at once (a voucher); an exchange hands
  * other goods over from the same hall at today's retail price and moves only the difference. A sale
  * sold wholly on credit (ADR-0364) has one way, CREDIT: the goods come back and a credit note takes
- * their money off the customer's debt; no money moves and nothing is given. One transaction: the
- * stock document PR, the entry and the voucher (or the credit note) stand or fall together. The
- * till's shift and its drawer are not touched.
+ * their money off the customer's debt; no money moves and nothing is given. ADR-0417: since no till
+ * returns any more, a sale partly on credit, paid by a partner voucher, with a bonus card or from an
+ * expiry offer is taken back here too, by the rules the tills had, and the sale's VAT receipt is
+ * corrected by itself (`PosReturnReceiptsService`). One transaction: the stock document PR, the
+ * entry and the voucher (or the credit note) stand or fall together. The till's shift and its drawer
+ * are not touched.
  */
 @Injectable()
 export class PosOfficeReturnsService {
@@ -258,7 +310,14 @@ export class PosOfficeReturnsService {
     private readonly credit: PosCreditService,
     private readonly posSettings: PosSettingsService,
     private readonly customers: CustomersService,
+    private readonly loyalty: PosLoyaltyService,
+    private readonly saleReceipts: PosReturnReceiptsService,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  private expiry(): ExpirySalePosting {
+    return this.moduleRef.get<ExpirySalePosting>(EXPIRY_SALE_POSTING, { strict: false });
+  }
 
   // ------------------------------------------------------------------------------ settings
 
@@ -383,9 +442,10 @@ export class PosOfficeReturnsService {
     const warehouses = new Map((await this.org.listWarehouses()).map((w) => [w.id, w.name]));
     const creditOnly = soldOnCredit(sale);
     const [charged] =
-      creditOnly && sale.customerId !== null
+      sale.creditTotal.gt(0) && sale.customerId !== null
         ? await this.customers.getMany([sale.customerId], executor)
         : [];
+    const kinds = saleKinds(sale, lines, (await this.loyalty.soldWith(executor, saleId)) !== null);
     return {
       saleId: sale.id,
       number: sale.number,
@@ -398,7 +458,8 @@ export class PosOfficeReturnsService {
       ebarimtStatus: sale.ebarimtStatus,
       windowDays: settings.windowDays,
       withinWindow: withinReturnWindow(sale.soldDay, businessDate(), settings.windowDays),
-      block: await this.blockOf(executor, sale, lines),
+      kinds,
+      moneyOnly: officeReturnMoneyOnly(kinds),
       creditOnly,
       creditCustomerName: charged?.name ?? null,
       lines: lines.map((line) => {
@@ -499,7 +560,8 @@ export class PosOfficeReturnsService {
    */
   async create(ctx: AuthContext, input: OfficeReturnInput): Promise<number> {
     return inTransaction(this.db, async (tx) => {
-      const { sale, priced } = await this.price(tx, input, true);
+      const { sale, soldLines, member, priced } = await this.price(tx, input, true);
+      const { settlement } = priced;
       const settings = await this.settings(tx);
       const till = await this.tills.get(sale.tillId, tx);
       const today = businessDate();
@@ -513,17 +575,25 @@ export class PosOfficeReturnsService {
         );
       const returnedVat = priced.returned.reduce((sum, line) => sum.plus(line.vatAmount), ZERO);
       const givenVat = priced.given.reduce((sum, line) => sum.plus(line.vatAmount), ZERO);
-      // CASH pays everything returned; an exchange only the difference, either way; a return of a
-      // credit sale moves no money (ADR-0364).
-      const paid =
-        input.mode === 'CASH'
-          ? priced.returnedTotal
-          : input.mode === 'CREDIT'
-            ? ZERO
-            : priced.difference;
+      // CASH pays what the debt and the points do not take (ADR-0417); an exchange only the
+      // difference, either way; a return of a sale wholly on credit moves no money (ADR-0364).
+      const paid = input.mode === 'CREDIT' ? ZERO : priced.difference;
       if (!paid.isZero() && settings.moneyAccountId === null) {
         throw new AppError('POS_OFFICE_RETURN_NOT_SET', 'the returns name no cash box', {});
       }
+      // The customer and the card before the stock, in the order a till's sale is accepted in.
+      if (sale.customerId !== null && (input.mode === 'CREDIT' || priced.creditTotal.gt(0))) {
+        await this.customers.lockForUpdate(tx, sale.customerId);
+      }
+      const card =
+        input.mode === 'CASH' && member && settlement.loyalty
+          ? await this.loyalty.officeReturnInTx(tx, {
+              saleId: sale.id,
+              memberId: member.memberId,
+              split: settlement.loyalty,
+            })
+          : null;
+      const clawback = card ? (settlement.loyalty?.clawback ?? ZERO) : ZERO;
       const year = businessYear(new Date());
       const number = formatDocNumber(
         OFFICE_RETURN_DOC_TYPE,
@@ -543,10 +613,13 @@ export class PosOfficeReturnsService {
           givenTotal: priced.givenTotal,
           givenVat,
           moneyAccountId: paid.isZero() ? null : settings.moneyAccountId,
-          // ADR-0350 #6: a cash return of a sale with a receipt in force cancels it and issues one
-          // for the goods kept; an exchange leaves the receipt as it is (owner 2026-12-12).
-          receiptState:
-            input.mode === 'CASH' && sale.ebarimtStatus === 'CONFIRMED' ? 'PENDING' : 'NONE',
+          creditTotal: priced.creditTotal,
+          pointsTotal: priced.pointsTotal,
+          pointsClawback: clawback,
+          spendBack: card ? (settlement.loyalty?.spendDelta.negated() ?? ZERO) : ZERO,
+          // A money return changes the sale's receipt (ADR-0417); an exchange leaves it as it is
+          // (owner 2026-12-12). `saleReceipts` settles which, below.
+          receiptState: input.mode === 'CASH' ? 'QUEUED' : 'NONE',
           note: input.note,
           createdBy: ctx.userId,
         })
@@ -591,6 +664,8 @@ export class PosOfficeReturnsService {
           .where(eq(posSaleLines.id, saleLineId));
       }
 
+      await this.expiryBack(tx, ctx, sale, soldLines, priced.returned, header.id, till.warehouseId);
+
       // The hall the sale sold from: the goods come back onto it, the goods given leave it.
       const salesfloor = await this.bins.systemBin(till.warehouseId, 'SALESFLOOR', tx);
       const damaged = lines.some((line) => line.damaged)
@@ -629,11 +704,23 @@ export class PosOfficeReturnsService {
       }`.slice(0, 300);
       // ADR-0364: the return of a credit sale is booked by its credit note alone (Dr sales returns
       // and VAT, Cr the customer's receivable), as the till's return of such a sale is.
-      const creditNote =
-        input.mode === 'CREDIT' ? await this.creditNoteOf(tx, ctx, sale, number, priced) : null;
+      // A sale partly on credit books the whole return the same way: what is paid in money meets
+      // the voucher on SALES_RETURN (ADR-0417).
+      const credited = input.mode === 'CREDIT' ? priced.returnedTotal : priced.creditTotal;
+      const creditNote = credited.gt(0)
+        ? await this.creditNoteOf(tx, ctx, sale, number, priced, credited)
+        : null;
       const journalLines =
-        input.mode === 'CREDIT'
-          ? []
+        creditNote !== null
+          ? officeReturnJournalLines({
+              returnedTotal: priced.pointsTotal,
+              returnedVat: ZERO,
+              givenTotal: ZERO,
+              givenVat: ZERO,
+              paid: ZERO,
+              pointsBack: priced.pointsTotal,
+              pointsClawback: clawback,
+            })
           : officeReturnJournalLines({
               returnedTotal: priced.returnedTotal,
               returnedVat,
@@ -646,6 +733,8 @@ export class PosOfficeReturnsService {
               givenCity: priced.given.reduce((sum, line) => sum.plus(line.cityTaxAmount), ZERO),
               cityBase: cityBase(priced.returned).minus(cityBase(priced.given)).abs(),
               paid,
+              pointsBack: priced.pointsTotal,
+              pointsClawback: clawback,
             });
       const entry =
         journalLines.length === 0
@@ -706,20 +795,64 @@ export class PosOfficeReturnsService {
           voucher: voucher?.number ?? null,
           entry: entry?.number ?? null,
           creditNote: creditNote?.number ?? null,
+          credit: priced.creditTotal.toFixed(MONEY_SCALE),
+          points: priced.pointsTotal.toFixed(0),
+          clawback: clawback.toFixed(0),
+          cardBalance: card?.balance.toFixed(0) ?? null,
           lines: lines.length,
         },
       });
+      if (input.mode === 'CASH') await this.saleReceipts.settleInTx(tx, ctx, sale.id);
       return header.id;
     });
   }
 
   // ------------------------------------------------------------------------------ helpers
 
+  /** ADR-0417: the goods of an expiry offer go back to its budget and its loss is taken back. */
+  private async expiryBack(
+    tx: Tx,
+    ctx: AuthContext,
+    sale: typeof posSales.$inferSelect,
+    soldLines: readonly (typeof posSaleLines.$inferSelect)[],
+    returned: readonly TaxedLine[],
+    returnId: number,
+    warehouseId: number,
+  ): Promise<void> {
+    const sold = new Map(soldLines.map((line) => [line.id, line]));
+    const offered = returned
+      .flatMap((line) => {
+        const from = line.saleLineId === null ? undefined : sold.get(line.saleLineId);
+        return from?.expiryBarcode ? [{ line, from, barcode: from.expiryBarcode }] : [];
+      })
+      .sort((a, b) => a.barcode.localeCompare(b.barcode) || a.from.lineNo - b.from.lineNo);
+    for (const { line, from, barcode } of offered) {
+      await this.expiry().recordReturnInTx(tx, ctx, {
+        sourceKind: 'POS',
+        saleId: String(sale.id),
+        lineId: String(from.lineNo),
+        // The tills' returns are named by their sale's id: an office return never meets one.
+        returnId: `${OFFICE_RETURN_DOC_TYPE}:${returnId}`,
+        returnLineId: String(from.lineNo),
+        expiryContext: {
+          barcode,
+          productId: from.productId,
+          productUnitId: from.productUnitId,
+          warehouseId,
+          contextId: sale.tillId,
+        },
+        qtyBase: line.qtyBase,
+        returnedAt: new Date(),
+      });
+    }
+  }
+
   /**
    * ADR-0364: the credit note of a returned credit sale, on the invoice the sale became. The whole
    * returned money is credited to the customer's receivable; it settles the invoice up to what is
    * still open of it, and what is over (the debt was paid meanwhile) stays an open credit of the
-   * customer, as with the till's return (ADR-0109). No money is paid back here.
+   * customer, as with the till's return (ADR-0109). ADR-0417: of a sale partly on credit only
+   * `credited` comes off the debt; the rest is what the cash voucher pays.
    */
   private async creditNoteOf(
     tx: Tx,
@@ -727,6 +860,7 @@ export class PosOfficeReturnsService {
     sale: typeof posSales.$inferSelect,
     number: string,
     priced: OfficeReturnQuote,
+    credited: Decimal,
   ): Promise<{ creditNoteId: number; number: string }> {
     if (sale.invoiceId === null) throw new Error(`credit sale ${sale.number} has no invoice`);
     const sold = new Map(
@@ -751,8 +885,9 @@ export class PosOfficeReturnsService {
           cityTaxAmount: line.cityTaxAmount,
         };
       }),
-      credit: priced.returnedTotal,
-      cash: ZERO,
+      credit: credited,
+      cash: priced.returnedTotal.minus(credited),
+      cashRole: 'SALES_RETURN',
       // ADR-0300: as the till's return passes it (no cash line here, so it names no party).
       tillPartyCustomerId: (await this.posSettings.get(tx)).tillPartyCustomerId,
     });
@@ -766,7 +901,12 @@ export class PosOfficeReturnsService {
     tx: Tx,
     input: OfficeReturnInput,
     lock: boolean,
-  ): Promise<{ sale: typeof posSales.$inferSelect; priced: OfficeReturnQuote }> {
+  ): Promise<{
+    sale: typeof posSales.$inferSelect;
+    soldLines: (typeof posSaleLines.$inferSelect)[];
+    member: Awaited<ReturnType<PosLoyaltyService['soldWith']>>;
+    priced: OfficeReturnQuote;
+  }> {
     const saleQuery = tx.select().from(posSales).where(eq(posSales.id, input.saleId));
     const [sale] = lock ? await saleQuery.for('update') : await saleQuery;
     if (!sale || sale.kind !== 'SALE') throw notFound('pos_sale', input.saleId);
@@ -785,13 +925,7 @@ export class PosOfficeReturnsService {
       .where(eq(posSaleLines.saleId, sale.id))
       .orderBy(asc(posSaleLines.id));
     const soldLines = lock ? await lineQuery.for('update') : await lineQuery;
-    const block = await this.blockOf(tx, sale, soldLines);
-    if (block) {
-      throw new AppError('POS_OFFICE_RETURN_BLOCKED', `sale ${sale.number}: ${block}`, {
-        number: sale.number,
-        reason: block,
-      });
-    }
+    const member = await this.loyalty.soldWith(tx, sale.id);
     if (input.lines.length === 0) throw invalid('lines', 'min', 'choose what comes back');
     if (input.lines.length + input.given.length > OFFICE_RETURN_LIMITS.maxLines) {
       throw invalid('lines', 'max', `at most ${OFFICE_RETURN_LIMITS.maxLines} lines`);
@@ -808,6 +942,12 @@ export class PosOfficeReturnsService {
     }
     if (input.mode !== 'EXCHANGE' && input.given.length > 0) {
       throw invalid('given', 'mode', 'only an exchange gives goods');
+    }
+    if (
+      input.mode === 'EXCHANGE' &&
+      officeReturnMoneyOnly(saleKinds(sale, soldLines, member !== null))
+    ) {
+      throw invalid('mode', 'moneyOnly', 'a debt, a voucher or a bonus card is not exchanged');
     }
     if (input.mode === 'EXCHANGE' && input.given.length === 0) {
       throw invalid('given', 'min', 'choose the goods given instead');
@@ -870,15 +1010,67 @@ export class PosOfficeReturnsService {
     const given =
       input.given.length === 0 ? [] : await this.priceGiven(tx, input.given, today, sale.tillId);
     const givenTotal = given.reduce((sum, line) => sum.plus(line.total), ZERO);
+    const settlement = officeReturnSettlement({
+      returned: returnedTotal,
+      sale: {
+        total: sale.total,
+        // A sale wholly on credit is mode CREDIT's: nothing of it is split.
+        credit: input.mode === 'CASH' ? sale.creditTotal : ZERO,
+        voucher: sale.voucherTotal,
+        loyalty: input.mode === 'CASH' ? member : null,
+      },
+      earlier: await this.earlierOf(tx, sale.id),
+    });
+    if (settlement.refundable !== null && returnedTotal.gt(settlement.refundable)) {
+      throw new AppError(
+        'POS_RETURN_VOUCHER_PART',
+        `sale ${sale.number}: its voucher part is not refunded`,
+        { number: sale.number, refundable: settlement.refundable.toFixed(MONEY_SCALE) },
+      );
+    }
     return {
       sale,
+      soldLines,
+      member,
       priced: {
         returned,
         given,
         returnedTotal,
         givenTotal,
-        difference: officeReturnDifference(returnedTotal, givenTotal),
+        difference: officeReturnDifference(settlement.money, givenTotal),
+        creditTotal: settlement.credit,
+        pointsTotal: settlement.points,
+        settlement,
       },
+    };
+  }
+
+  /** What the sale's earlier returns settled, the tills' and the office's together (ADR-0417). */
+  private async earlierOf(tx: Tx, saleId: number) {
+    const [till] = await tx
+      .select({
+        total: sql<string>`coalesce(sum(${posSales.total}), 0)`,
+        credit: sql<string>`coalesce(sum(${posSales.creditTotal}), 0)`,
+      })
+      .from(posSales)
+      .where(and(eq(posSales.refundsSaleId, saleId), eq(posSales.kind, 'RETURN')));
+    const [office] = await tx
+      .select({
+        total: sql<string>`coalesce(sum(${posOfficeReturns.returnedTotal}), 0)`,
+        credit: sql<string>`coalesce(sum(${posOfficeReturns.creditTotal}), 0)`,
+        points: sql<string>`coalesce(sum(${posOfficeReturns.pointsTotal}), 0)`,
+        clawback: sql<string>`coalesce(sum(${posOfficeReturns.pointsClawback}), 0)`,
+        spend: sql<string>`coalesce(sum(${posOfficeReturns.spendBack}), 0)`,
+      })
+      .from(posOfficeReturns)
+      .where(eq(posOfficeReturns.saleId, saleId));
+    const card = await this.loyalty.tillReturnsOf(tx, saleId);
+    return {
+      total: new Decimal(till?.total ?? 0).plus(office?.total ?? 0),
+      credit: new Decimal(till?.credit ?? 0).plus(office?.credit ?? 0),
+      givenBack: card.givenBack.plus(office?.points ?? 0),
+      clawedBack: card.clawedBack.plus(office?.clawback ?? 0),
+      spendBack: card.spendBack.plus(office?.spend ?? 0),
     };
   }
 
@@ -978,35 +1170,6 @@ export class PosOfficeReturnsService {
     return result;
   }
 
-  /**
-   * What the office does not take back (ADR-0350 #8): a sale partly on credit, a partner voucher,
-   * bonus points earned or spent, or goods sold from an expiry offer. Their rules (the debt first,
-   * the voucher's part kept, the points taken back, the offer's budget) live at the till. A sale
-   * wholly on credit is taken back here, off the debt (ADR-0364).
-   */
-  private async blockOf(
-    executor: Db | Tx,
-    sale: typeof posSales.$inferSelect,
-    lines: readonly (typeof posSaleLines.$inferSelect)[],
-  ): Promise<OfficeReturnBlock | null> {
-    if (sale.creditTotal.gt(0) && !soldOnCredit(sale)) return 'CREDIT';
-    if (sale.voucherTotal.gt(0)) return 'VOUCHER';
-    const [member] = await executor
-      .select({ saleId: posSaleLoyalty.saleId })
-      .from(posSaleLoyalty)
-      .where(eq(posSaleLoyalty.saleId, sale.id))
-      .limit(1);
-    if (member) return 'LOYALTY';
-    const [points] = await executor
-      .select({ saleId: posTenders.saleId })
-      .from(posTenders)
-      .where(and(eq(posTenders.saleId, sale.id), eq(posTenders.kind, 'POINTS')))
-      .limit(1);
-    if (points) return 'LOYALTY';
-    if (lines.some((line) => line.expiryBarcode !== null)) return 'EXPIRY';
-    return null;
-  }
-
   private async rowsOf(
     rows: readonly (typeof posOfficeReturns.$inferSelect)[],
     executor: Db | Tx,
@@ -1021,6 +1184,10 @@ export class PosOfficeReturnsService {
       ).map((sale) => [sale.id, sale.number]),
     );
     const warehouses = new Map((await this.org.listWarehouses()).map((w) => [w.id, w.name]));
+    const receipts = await this.saleReceipts.viewsOf(
+      rows.flatMap((row) => row.receiptId ?? []),
+      executor,
+    );
     const users = await this.names.namesOf(rows.map((row) => row.createdBy));
     const boxes = new Map<number, string>();
     for (const id of new Set(rows.flatMap((row) => row.moneyAccountId ?? []))) {
@@ -1039,7 +1206,7 @@ export class PosOfficeReturnsService {
       givenTotal: row.givenTotal,
       difference:
         row.mode === 'CASH'
-          ? row.returnedTotal
+          ? row.returnedTotal.minus(row.creditTotal).minus(row.pointsTotal)
           : row.mode === 'CREDIT'
             ? ZERO
             : officeReturnDifference(row.returnedTotal, row.givenTotal),
@@ -1050,7 +1217,13 @@ export class PosOfficeReturnsService {
       journalNumber: row.journalNumber,
       creditNoteId: row.creditNoteId,
       creditNoteNumber: row.creditNoteNumber,
+      creditTotal: row.creditTotal,
+      pointsTotal: row.pointsTotal,
       receiptState: row.receiptState,
+      receipt: receiptViewOf(
+        row.receiptState,
+        row.receiptId === null ? null : (receipts.get(row.receiptId) ?? null),
+      ),
       note: row.note,
       createdByName: users.get(row.createdBy) ?? null,
       createdAt: row.createdAt,

@@ -35,6 +35,15 @@ const trimmed = ({ value }: { value: unknown }): unknown =>
 const flag = ({ value }: { value: unknown }): unknown =>
   value === 'true' || value === true ? true : value === 'false' || value === false ? false : value;
 
+/** What an edge says of itself when it claims (`RelayClaimRequest`); an older one sends nothing. */
+@ApiSchema({ name: 'EbarimtRelayClaimRequest' })
+export class EbarimtRelayClaimDto {
+  @ApiPropertyOptional({ description: 'It issues a receipt that replaces another (ADR-0417)' })
+  @IsOptional()
+  @IsBoolean()
+  replaces?: boolean;
+}
+
 @ApiSchema({ name: 'EbarimtReceiptLine' })
 export class EbarimtReceiptLineDto {
   @ApiProperty() name: string;
@@ -82,6 +91,12 @@ export class EbarimtReceiptDto {
   @ApiProperty({ type: String, nullable: true, example: '2026-11-11 10:00:00' })
   posapiDate: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) issuedAt: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The ДДТД it replaces: a till sale partly returned at the office (ADR-0417)',
+  })
+  inactiveId: string | null;
   @ApiProperty({ enum: WHOLESALE_CANCEL_STATUSES, nullable: true })
   cancelStatus: WholesaleCancelStatus | null;
   @ApiProperty({ type: String, nullable: true }) cancelReason: string | null;

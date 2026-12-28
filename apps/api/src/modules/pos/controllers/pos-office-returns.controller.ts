@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   ParseIntPipe,
@@ -12,6 +13,7 @@ import {
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Decimal } from '@tugeel/shared/money';
 import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
+import { EbarimtPrintableReceiptDto, toReceiptDetailDto } from '../../ebarimt';
 import {
   OfficeReturnDetailDto,
   type OfficeReturnDto,
@@ -33,6 +35,7 @@ import {
   type PricedLine,
   type ReturnableSale,
 } from '../services/pos-office-returns.service';
+import { PosReturnReceiptsService } from '../services/pos-return-receipts.service';
 
 const WORK = 'pos.returns.manage';
 const SETTINGS = 'pos.manage';
@@ -74,7 +77,13 @@ function rowDto(row: OfficeReturnRow): OfficeReturnDto {
     journalNumber: row.journalNumber,
     creditNoteId: row.creditNoteId,
     creditNoteNumber: row.creditNoteNumber,
+    creditTotal: row.creditTotal.toFixed(MONEY),
+    pointsTotal: row.pointsTotal.toFixed(MONEY),
     receiptState: row.receiptState,
+    receipt: row.receipt && {
+      ...row.receipt,
+      total: row.receipt.total?.toFixed(MONEY) ?? null,
+    },
     note: row.note,
     createdByName: row.createdByName,
     createdAt: row.createdAt.toISOString(),
@@ -103,7 +112,8 @@ function saleDto(sale: ReturnableSale & { others: string[] }): OfficeReturnableS
     ebarimtStatus: sale.ebarimtStatus,
     windowDays: sale.windowDays,
     withinWindow: sale.withinWindow,
-    block: sale.block,
+    kinds: sale.kinds,
+    moneyOnly: sale.moneyOnly,
     creditOnly: sale.creditOnly,
     creditCustomerName: sale.creditCustomerName,
     others: sale.others,
@@ -145,7 +155,10 @@ function inputOf(body: OfficeReturnRequestDto): OfficeReturnInput {
 @ApiTags('pos')
 @Controller('pos/office-returns')
 export class PosOfficeReturnsController {
-  constructor(private readonly returns: PosOfficeReturnsService) {}
+  constructor(
+    private readonly returns: PosOfficeReturnsService,
+    private readonly receipts: PosReturnReceiptsService,
+  ) {}
 
   @Get('settings')
   @RequirePermission(WORK)
@@ -188,6 +201,8 @@ export class PosOfficeReturnsController {
       returnedTotal: quote.returnedTotal.toFixed(MONEY),
       givenTotal: quote.givenTotal.toFixed(MONEY),
       difference: quote.difference.toFixed(MONEY),
+      creditTotal: quote.creditTotal.toFixed(MONEY),
+      pointsTotal: quote.pointsTotal.toFixed(MONEY),
     };
   }
 
@@ -217,5 +232,33 @@ export class PosOfficeReturnsController {
   @ApiOkResponse({ type: OfficeReturnDetailDto })
   async get(@Param('id', ParseIntPipe) id: number): Promise<OfficeReturnDetailDto> {
     return detailDto(await this.returns.get(id));
+  }
+
+  /** «Дахин илгээх»: a correction, or a taking back, the tax office refused (ADR-0417). */
+  @Post(':id/receipt/retry')
+  @HttpCode(200)
+  @RequirePermission(WORK)
+  @ApiOkResponse({ type: OfficeReturnDetailDto })
+  async retryReceipt(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<OfficeReturnDetailDto> {
+    await this.receipts.retry(ctx, id);
+    return detailDto(await this.returns.get(id));
+  }
+
+  /** The new VAT receipt for the customer, with its lottery and QR. A POST, never cached. */
+  @Post(':id/receipt/print')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RequirePermission(WORK)
+  @ApiOkResponse({ type: EbarimtPrintableReceiptDto })
+  async printReceipt(@Param('id', ParseIntPipe) id: number): Promise<EbarimtPrintableReceiptDto> {
+    const printable = await this.receipts.printable(id);
+    return {
+      receipt: toReceiptDetailDto(printable.receipt),
+      secrets: printable.secrets,
+      copy: printable.copy,
+    };
   }
 }

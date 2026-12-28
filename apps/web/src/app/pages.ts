@@ -821,6 +821,10 @@ export const PosConversionsPage = lazyPage(
   () => import('@/features/pos/conversions-page'),
   'PosConversionsPage',
 );
+export const OfficeReturnReceiptPrintPage = lazyPage(
+  () => import('@/features/pos/office-return-receipt-print-page'),
+  'OfficeReturnReceiptPrintPage',
+);
 export const PosOfficeReturnsPage = lazyPage(
   () => import('@/features/pos/office-returns-page'),
   'PosOfficeReturnsPage',
