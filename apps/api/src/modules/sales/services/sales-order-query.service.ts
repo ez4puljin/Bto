@@ -1261,7 +1261,11 @@ export class SalesOrderQueryService {
             actorId: change.actorId,
             actorName: nameOf(change.actorId),
             createdAt: change.createdAt,
-          })),
+          }))
+          // Another warehouse's work alone says nothing to this keeper (ADR-0415).
+          .filter(
+            (change) => visible === null || change.lines.length > 0 || change.fields.length > 0,
+          ),
         events: events
           .filter((event) => event.orderId === order.id)
           .map((event) => ({

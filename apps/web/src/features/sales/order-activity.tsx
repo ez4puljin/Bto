@@ -57,6 +57,8 @@ export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: num
       });
     });
     order.changes.forEach((change) => {
+      const only = (kind: string) =>
+        change.lines.length > 0 && change.lines.every((line) => line.kind === kind);
       const none = t('common.none');
       const value = (field: string, raw: string | null) => {
         if (raw === null) return none;
@@ -72,9 +74,9 @@ export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: num
         at: Date.parse(change.createdAt),
         actor: change.actorName,
         // Owner 2026-12-08: the picked counts confirmed and taken back are in the history too.
-        text: change.lines.every((line) => line.kind === 'PICKED')
+        text: only('PICKED')
           ? t('sales.panel.activity.picked')
-          : change.lines.every((line) => line.kind === 'UNPICKED')
+          : only('UNPICKED')
             ? t('sales.panel.activity.unpicked')
             : t('sales.panel.activity.edited', { version: change.version }),
         rows: [

@@ -287,6 +287,20 @@ describe('whose goods a keeper and the warehouse lead see', () => {
     expect(order.changes.at(-1)?.lines.map((line) => line.warehouseId)).toEqual([whA.id]);
   });
 
+  it('leaves another warehouse’s work out of the history a keeper reads', async () => {
+    const id = await ordered([cola, beer]);
+    await post(lead, `sales-orders/${id}/picks/${whB.id}/take`).expect(200);
+    await post(
+      lead,
+      `sales-orders/${id}/picks/${whB.id}/pick`,
+      countsOf(await detail(lead, id), whB, '2'),
+    ).expect(200);
+    const told = (order: DetailJson) =>
+      order.changes.flatMap((change) => change.lines.map((line) => line.warehouseId));
+    expect(told(await detail(lead, id))).toEqual([whB.id]);
+    expect((await detail(keeper, id)).changes).toEqual([]);
+  });
+
   it('shows whoever entered an order all of it', async () => {
     const draft = await salesApi(app, keeper).draft(
       orderBody(
