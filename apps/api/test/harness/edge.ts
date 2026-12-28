@@ -41,6 +41,8 @@ export async function createEdgeApp(options: {
   ebarimt?: { posapiUrl: string; lookupUrl: string; timeoutMs?: number };
   /** ADR-0185: the wholesale e-Barimt relay (needs `ebarimt`); off unless asked. */
   wholesaleRelay?: boolean;
+  /** ADR-0416: the till's own returns, off on every real edge; on here unless a test asks. */
+  tillReturns?: boolean;
 }): Promise<NestExpressApplication> {
   process.env.EBARIMT_PROVIDER = options.ebarimt ? 'posapi' : 'fake';
   if (options.ebarimt) {
@@ -55,6 +57,7 @@ export async function createEdgeApp(options: {
     delete process.env.POSAPI_TIMEOUT_MS;
   }
   process.env.EBARIMT_WHOLESALE_RELAY = options.wholesaleRelay ? 'true' : 'false';
+  process.env.EDGE_TILL_RETURNS = options.tillReturns === false ? 'false' : 'true';
   process.env.EDGE_DATABASE_URL = options.databaseUrl;
   if (options.nodeToken) {
     process.env.CENTRAL_API_URL = options.centralUrl;

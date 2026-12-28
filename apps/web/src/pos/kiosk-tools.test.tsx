@@ -4,9 +4,6 @@ import mn from '@tugeel/shared/i18n/mn.json';
 import type {
   EdgeParkedBasket,
   EdgeQuickGroup,
-  EdgeReceipt,
-  EdgeReturnRequest,
-  EdgeReturnSale,
 } from '@tugeel/shared/pos';
 import { posReceiptBarcode } from '@tugeel/shared/pos';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,13 +11,11 @@ import { wedgeScan } from '@/test/scan';
 import {
   APPROVAL_CODE,
   CASHIER,
-  COMPANY,
   type EdgeHandler,
   fakeEdge,
   json,
   MILK,
   MILK_BARCODE,
-  printable,
   storeRoutes,
   SESSION,
   SUPERVISOR,
@@ -40,53 +35,6 @@ async function openSale(routes: Record<string, EdgeHandler> = {}) {
 }
 
 const PARKED_ID = '0d6c2f4a-8b1e-4c3d-9f2a-7e5b1c0a9d11';
-const SALE_ID = '7a1f3c2e-5d4b-4a6c-8e9f-0b1c2d3e4f50';
-
-const RETURN_SALE: EdgeReturnSale = {
-  clientId: SALE_ID,
-  number: 'К1-261017-0002',
-  soldAt: '2026-10-17T02:00:00.000Z',
-  soldDay: '2026-10-17',
-  tillCode: TILL.code,
-  total: '7000.00',
-  windowDays: 14,
-  withinWindow: true,
-  lines: [
-    {
-      lineNo: 1,
-      productId: MILK.productId,
-      productUnitId: 11,
-      name: MILK.name,
-      uomName: 'ш',
-      qty: '2',
-      unitPrice: '3500.00',
-      total: '7000.00',
-      returnable: '2',
-    },
-  ],
-};
-
-function refundOf(request: EdgeReturnRequest): EdgeReceipt {
-  return {
-    clientId: request.clientId,
-    kind: 'RETURN',
-    refundsNumber: RETURN_SALE.number,
-    number: 'К1-261017-0005',
-    soldAt: '2026-10-17T04:00:00.000Z',
-    tillCode: TILL.code,
-    cashierName: CASHIER.fullName,
-    companyName: COMPANY,
-    lines: [{ name: MILK.name, uomName: 'ш', qty: '1', unitPrice: '3500.00', total: '3500.00' }],
-    subtotal: '3500.00',
-    discountTotal: '0.00',
-    total: '3500.00',
-    vatTotal: '318.18',
-    tenders: [{ kind: 'CASH', amount: '3500.00', tendered: null }],
-    change: '0.00',
-    ebarimt: { mode: 'TEST', ddtd: null },
-  };
-}
-
 /** The supervisor's name is the only one, so only the PIN is typed. */
 async function approve(user: ReturnType<typeof userEvent.setup>, pin = '654321') {
   const dialog = await screen.findByRole('dialog', { name: /./ });
@@ -154,6 +102,35 @@ describe('kiosk: the till tools (ADR-0104)', () => {
     );
   });
 
+  it('puts the signed-in senior cashier first and chosen for the PIN (owner 2026-12-14)', async () => {
+    const senior = { ...CASHIER, approvalCodes: true };
+    const edge = await openSale({
+      'GET /session': () => json({ ...SESSION, cashier: senior }),
+      'GET /supervisors': () =>
+        json([SUPERVISOR, { userId: CASHIER.userId, fullName: CASHIER.fullName }]),
+    });
+    const user = userEvent.setup();
+    await wedgeScan(MILK_BARCODE);
+    await waitFor(() => qtyField('Сүү 1л (ш)'));
+    await user.keyboard('{Delete}');
+    // The centre does not answer, so the PIN form takes the approval (ADR-0270).
+    await approveByCode(user, '000000');
+
+    const field = await screen.findByLabelText(k.approval.pin);
+    const approval = field.closest('[role="dialog"]') as HTMLElement;
+    const choices = within(approval)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-pressed'));
+    expect(choices[0]).toHaveTextContent(CASHIER.fullName);
+    expect(within(approval).getAllByRole('button', { pressed: true })).toEqual([choices[0]]);
+    await user.type(field, '123456');
+    await user.click(within(approval).getByRole('button', { name: k.approval.approve }));
+    await waitFor(() =>
+      expect(edge.callsTo('POST /voids').at(-1)?.body).toMatchObject({
+        approval: { supervisorUserId: CASHIER.userId, pin: '123456' },
+      }),
+    );
+  });
   it('keeps the void code off the menu of a cashier who is not senior (ADR-0294)', async () => {
     const user = userEvent.setup();
     await openSale();
@@ -365,103 +342,24 @@ describe('kiosk: the till tools (ADR-0104)', () => {
     expect(await screen.findByText(k.sale.resumedToast)).toBeInTheDocument();
   });
 
-  it('returns a sold item by its receipt number, paid back in cash', async () => {
-    const edge = await openSale({
-      'GET /returns/sale': () => json(RETURN_SALE),
-      'POST /returns': (call) => json(printable(refundOf(call.body as EdgeReturnRequest))),
-    });
+  it('has no return: neither on the menu nor on F4 (ADR-0416)', async () => {
+    const edge = await openSale();
     const user = userEvent.setup();
     await user.keyboard('{F4}');
-    const dialog = await screen.findByRole('dialog', { name: k.returns.title });
-    await user.type(within(dialog).getByLabelText(k.returns.number), 'K1-261017-0002{Enter}');
-    const qty = await within(dialog).findByLabelText(k.returns.qty.replace('{{name}}', MILK.name));
-    await user.type(qty, '1');
-    expect(within(dialog).getByTestId('return-total')).toHaveTextContent('3,500₮');
-    await user.click(within(dialog).getByRole('button', { name: k.returns.submit }));
-    await approve(user);
-
-    const receipt = await screen.findByRole('dialog', { name: k.receipt.returnTitle });
-    expect(within(receipt).getByText(k.receipt.returnBanner)).toBeInTheDocument();
-    expect(edge.callsTo('GET /returns/sale')[0]?.url.searchParams.get('number')).toBe(
-      'K1-261017-0002',
-    );
-    expect(edge.callsTo('POST /returns')[0]?.body).toEqual({
-      clientId: expect.any(String),
-      refundsSaleClientId: SALE_ID,
-      lines: [{ refundsLineNo: 1, qty: '1', damaged: false }],
-      approval: { supervisorUserId: SUPERVISOR.userId, pin: '654321' },
-    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: k.menu.label }));
+    expect(await screen.findByRole('menuitem', { name: k.menu.parked })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Буцаалт/ })).not.toBeInTheDocument();
+    expect(edge.callsTo('GET /returns/sale')).toHaveLength(0);
   });
 
-  it('puts the signed-in senior cashier first and chosen on a return (owner 2026-12-14)', async () => {
-    const senior = { ...CASHIER, approvalCodes: true };
-    const edge = await openSale({
-      'GET /session': () => json({ ...SESSION, cashier: senior }),
-      'GET /supervisors': () =>
-        json([SUPERVISOR, { userId: CASHIER.userId, fullName: CASHIER.fullName }]),
-      'GET /returns/sale': () => json(RETURN_SALE),
-      'POST /returns': (call) => json(printable(refundOf(call.body as EdgeReturnRequest))),
-    });
-    const user = userEvent.setup();
-    await user.keyboard('{F4}');
-    const dialog = await screen.findByRole('dialog', { name: k.returns.title });
-    await user.type(within(dialog).getByLabelText(k.returns.number), 'K1-261017-0002{Enter}');
-    const qty = await within(dialog).findByLabelText(k.returns.qty.replace('{{name}}', MILK.name));
-    await user.type(qty, '1');
-    await user.click(within(dialog).getByRole('button', { name: k.returns.submit }));
-
-    const field = await screen.findByLabelText(k.approval.pin);
-    const approval = field.closest('[role="dialog"]') as HTMLElement;
-    const names = within(approval).getAllByRole('button', { pressed: true });
-    expect(names.map((button) => button.textContent)).toEqual([CASHIER.fullName]);
-    const choices = within(approval)
-      .getAllByRole('button')
-      .filter((button) => button.hasAttribute('aria-pressed'));
-    expect(choices[0]).toHaveTextContent(CASHIER.fullName);
-    await user.type(field, '123456');
-    await user.click(within(approval).getByRole('button', { name: k.approval.approve }));
-    await waitFor(() => expect(edge.callsTo('POST /returns')).toHaveLength(1));
-    expect(edge.callsTo('POST /returns')[0]?.body).toMatchObject({
-      approval: { supervisorUserId: CASHIER.userId, pin: '123456' },
-    });
-  });
-
-  it('opens the return of a scanned receipt barcode (ADR-0142)', async () => {
-    const edge = await openSale({ 'GET /returns/sale': () => json(RETURN_SALE) });
+  it('says where returns are done when a receipt is scanned (ADR-0416)', async () => {
+    const edge = await openSale();
     const code = posReceiptBarcode(3, 'К1-261017-0002') ?? '';
     await wedgeScan(code);
-    const dialog = await screen.findByRole('dialog', { name: k.returns.title });
-    expect(
-      await within(dialog).findByLabelText(k.returns.qty.replace('{{name}}', MILK.name)),
-    ).toBeInTheDocument();
-    expect(edge.callsTo('GET /returns/sale')[0]?.url.searchParams.get('number')).toBe(code);
+    expect(await screen.findByText(k.sale.returnsAtOffice)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(edge.callsTo('GET /returns/sale')).toHaveLength(0);
     expect(edge.callsTo('GET /products/barcode/' + code)).toHaveLength(0);
   });
-});
-
-it('selects the original expiry sale line when fresh and expiry goods share a product name', async () => {
-  const expiry = { ...RETURN_SALE.lines[0]!, lineNo: 2, expiryBarcode: 'BTOEXP-7' };
-  const edge = await openSale({
-    'GET /returns/sale': () => json({ ...RETURN_SALE, lines: [RETURN_SALE.lines[0], expiry] }),
-    'POST /returns': (call) => json(printable(refundOf(call.body as EdgeReturnRequest))),
-  });
-  const user = userEvent.setup();
-  await user.keyboard('{F4}');
-  const dialog = await screen.findByRole('dialog', { name: k.returns.title });
-  await user.type(within(dialog).getByLabelText(k.returns.number), 'K1-261017-0002{Enter}');
-  const variant = mn.expiry.commerce.returnLine.replace('{{lineNo}}', '2');
-  const qty = await within(dialog).findByLabelText(
-    k.returns.qty.replace('{{name}}', `${MILK.name} · ${variant}`),
-  );
-  expect(within(dialog).getByText(variant)).toBeInTheDocument();
-  expect(within(dialog).queryByText(/BTOEXP-/)).not.toBeInTheDocument();
-  expect(within(dialog).getByLabelText(k.returns.qty.replace('{{name}}', MILK.name))).toHaveValue(
-    '',
-  );
-  await user.type(qty, '1');
-  await user.click(within(dialog).getByRole('button', { name: k.returns.submit }));
-  await approve(user);
-  await waitFor(() => expect(edge.callsTo('POST /returns')).toHaveLength(1));
-  const request = edge.callsTo('POST /returns')[0]?.body as EdgeReturnRequest;
-  expect(request.lines).toEqual([{ refundsLineNo: 2, qty: '1', damaged: false }]);
 });

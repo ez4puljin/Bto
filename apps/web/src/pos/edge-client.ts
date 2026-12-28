@@ -39,8 +39,6 @@ import {
   type EdgeQuoteRequest,
   type EdgeQuoteResponse,
   type EdgeReceipt,
-  type EdgeReturnRequest,
-  type EdgeReturnSale,
   type EdgeSaleListItem,
   type EdgeSaleRequest,
   type EdgeSession,
@@ -516,15 +514,6 @@ export class EdgeClient {
 
   discardParked(clientId: string, body: EdgeDiscardParkedRequest) {
     return this.request<undefined>('POST', `/parked/${clientId}/discard`, { body });
-  }
-
-  returnSale(number: string) {
-    const query = new URLSearchParams({ number }).toString();
-    return this.request<EdgeReturnSale>('GET', `/returns/sale?${query}`);
-  }
-
-  refund(body: EdgeReturnRequest) {
-    return this.request<EdgePrintableReceipt>('POST', '/returns', { body });
   }
 
   // ADR-0065: printing, the company lookup, the store PosAPI's list.
