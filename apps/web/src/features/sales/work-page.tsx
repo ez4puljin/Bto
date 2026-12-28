@@ -63,7 +63,15 @@ import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
 import { TransferBoard } from './transfer-board';
 import { useTransferBoard } from './transfer-board-api';
-import { authorsOf, narrowBoard, type TransferFilters } from './transfer-rows';
+import {
+  authorsOf,
+  inWindow,
+  narrowBoard,
+  ordersOn,
+  type TransferFilters,
+  windowOf,
+} from './transfer-rows';
+import { TransferWindows } from './transfer-windows';
 import { WaitingPapersStrip } from './transfer-papers';
 import { useMover } from './use-mover';
 import { orderTabOf, WORK_VIEWS, type WorkView, useWorkPrefs } from './work-prefs';
@@ -91,7 +99,8 @@ const withoutAuthor = (params: URLSearchParams) =>
  * татах» downloads the lines of the orders the board or the list shows. Whoever holds
  * `sales.boards.overview` lands on «Бэлтгэлийн хяналт» (ADR-0388) when the address names nothing
  * to show; `?view=overview` opens it from a board. A transfer pipeline has no stages to move cards
- * over: its board is the table of the hall movements (ADR-0413), of one hall or of all of them.
+ * over: its board is the table of the hall movements (ADR-0413), of one hall or of all of them, in
+ * two windows (`?window=load|urgent`): the main load and the urgent orders.
  */
 export function SalesWorkPage() {
   const { t } = useTranslation();
@@ -138,6 +147,11 @@ export function SalesWorkPage() {
     query,
   );
   const table = useTransferBoard(tabled);
+  const transferWindow = windowOf(params.get('window')) ?? prefs.transferWindow;
+  const windowed = useMemo(
+    () => table.data && inWindow(table.data, transferWindow),
+    [table.data, transferWindow],
+  );
   const tableFilters: TransferFilters = {
     hall: prefs.allHalls ? null : (current?.id ?? null),
     author: filters.author,
@@ -305,10 +319,10 @@ export function SalesWorkPage() {
       saveBlob(blob, `${current?.name ?? t('sales.export.title')} ${businessDate()}.xlsx`);
       toast.success(t('sales.work.exportDone'));
     });
-  const onTable = table.data ? narrowBoard(table.data, tableFilters) : null;
   const count = tabled
-    ? onTable &&
-      onTable.waiting.length + onTable.open.reduce((sum, row) => sum + row.orders.length, 0)
+    ? windowed
+      ? ordersOn(narrowBoard(windowed, tableFilters))
+      : null
     : view === 'BOARD'
       ? (cards.data ?? []).reduce((sum, stage) => sum + stage.count, 0)
       : listCount;
@@ -495,7 +509,16 @@ export function SalesWorkPage() {
           ) : (
             <div className="min-w-0 flex-1">
               {/* The table has them in its cells and heads. */}
-              {tabled ? null : <WaitingPapersStrip />}
+              {tabled ? (
+                <TransferWindows
+                  board={table.data}
+                  filters={tableFilters}
+                  current={transferWindow}
+                  onChoose={(next) => update({ transferWindow: next })}
+                />
+              ) : (
+                <WaitingPapersStrip />
+              )}
               <FilterBar
                 end={
                   <>
@@ -594,7 +617,7 @@ export function SalesWorkPage() {
                 <OrderFinder onOpen={(id) => openAlone(id)} />
                 {tabled ? (
                   <AuthorSelect
-                    authors={table.data ? authorsOf(table.data, tableFilters.hall) : []}
+                    authors={windowed ? authorsOf(windowed, tableFilters.hall) : []}
                     value={filters.author}
                     onChange={(next) => setFilters({ ...asked, author: next })}
                   />
@@ -624,9 +647,10 @@ export function SalesWorkPage() {
                 </div>
               ) : null}
               {tabled ? (
-                table.data ? (
+                windowed ? (
                   <TransferBoard
-                    board={table.data}
+                    window={transferWindow}
+                    board={windowed}
                     filters={tableFilters}
                     onOpenOrder={(id, orders, section) => {
                       setAround(orders);

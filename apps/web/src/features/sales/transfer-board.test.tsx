@@ -239,7 +239,9 @@ async function openBoard(
   );
   const { router } = renderApp(`/sales/boards?pipeline=11${search}`, fetchMock);
   await (kind === 'TRANSFER'
-    ? screen.findByRole('region', { name: T.waiting.title })
+    ? search.includes('window=urgent')
+      ? screen.findByRole('table', { name: T.windows.URGENT })
+      : screen.findByRole('region', { name: T.waiting.title })
     : screen.findAllByRole('article'));
   const asked = (pipelineId: number) =>
     Object.fromEntries(
@@ -256,6 +258,11 @@ const offered = (select: HTMLElement) =>
     .getAllByRole('option')
     .map((option) => option.textContent);
 
+/** A window's tab of the transfer board. */
+const windowTab = (window: 'LOAD' | 'URGENT') =>
+  within(screen.getByRole('navigation', { name: T.windows.label })).getByRole('link', {
+    name: new RegExp(`^${T.windows[window]}`),
+  });
 const rowName = (name: string) => T.openRow.replace('{{name}}', name);
 const send = (count: number) => T.waiting.send.replace('{{count}}', String(count));
 const cell = (name: string, warehouse: string, state: keyof typeof T.states) =>
@@ -282,12 +289,11 @@ describe('a transfer board (owner 2026-12-26)', () => {
     expect(offered(select)).toEqual([
       work.allAuthors,
       'Болормаа (2)',
-      'Отгонбаяр (3)',
+      'Отгонбаяр (2)',
       'Сарангэрэл (1)',
     ]);
     await user.selectOptions(select, 'Болормаа (2)');
     expect(router.state.location.search).toBe('?pipeline=11&a=7');
-    expect(screen.queryByRole('button', { name: rowName(numberOf(21)) })).toBeNull();
     expect(screen.getByRole('button', { name: rowName(BATCH_NAME) })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: send(1) })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: work.display }));
@@ -310,25 +316,18 @@ describe('a transfer board (owner 2026-12-26)', () => {
       true,
     );
     await user.click(screen.getByRole('button', { name: mn.common.clearFilters }));
-    expect(await screen.findByRole('table', { name: T.title })).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: T.windows.LOAD })).toBeInTheDocument();
   });
 
   it('is a table of the movements by warehouse, and nothing on it is dragged', async () => {
     const { fetchMock, user } = await openBoard();
-    const table = screen.getByRole('table', { name: T.title });
+    const table = screen.getByRole('table', { name: T.windows.LOAD });
     // A warehouse nobody takes goods from has no column.
     expect(
       within(table)
         .getAllByRole('columnheader')
         .map((head) => head.textContent),
-    ).toEqual([T.column, 'Төв агуулах', 'Архины агуулах']);
-    const urgent = within(table).getByRole('row', { name: new RegExp(numberOf(21)) });
-    expect(urgent).toHaveTextContent(mn.sales.priority.urgent);
-    expect(urgent).toHaveTextContent('Отгонбаяр');
-    expect(cell(numberOf(21), 'Төв агуулах', 'MOVED')).toHaveTextContent('10:30');
-    expect(cell(numberOf(21), 'Төв агуулах', 'MOVED')).toHaveTextContent(
-      T.short.replace('{{count}}', '1'),
-    );
+    ).toEqual([T.column.LOAD, 'Төв агуулах', 'Архины агуулах']);
     expect(cell(BATCH_NAME, 'Төв агуулах', 'PICKING')).toHaveTextContent('Нярав Бат');
     expect(document.querySelector('[draggable=true]')).toBeNull();
     expect(screen.queryByRole('article')).toBeNull();
@@ -342,6 +341,64 @@ describe('a transfer board (owner 2026-12-26)', () => {
     expect(screen.queryByRole('button', { name: ended })).toBeNull();
     await user.click(screen.getByRole('button', { name: T.doneToday.replace('{{count}}', '1') }));
     expect(screen.getByRole('button', { name: ended })).toBeInTheDocument();
+  });
+
+  it('runs the main load and the urgent orders in windows of their own', async () => {
+    window.localStorage.clear();
+    const { router, user } = await openBoard();
+    // The load's window: no urgent order, and what waits in the other one on its tab.
+    expect(screen.queryByRole('button', { name: rowName(numberOf(21)) })).toBeNull();
+    expect(windowTab('LOAD')).toHaveTextContent('5');
+    expect(windowTab('LOAD')).toHaveAttribute('aria-current', 'page');
+    expect(windowTab('URGENT')).toHaveTextContent('1');
+    await user.click(
+      screen.getByRole('checkbox', { name: T.waiting.tick.replace('{{number}}', numberOf(12)) }),
+    );
+    await user.click(windowTab('URGENT'));
+    const table = await screen.findByRole('table', { name: T.windows.URGENT });
+    expect(router.state.location.search).toContain('window=urgent');
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    const urgent = within(table).getByRole('row', { name: new RegExp(numberOf(21)) });
+    expect(urgent).toHaveTextContent('Отгонбаяр');
+    const moved = cell(numberOf(21), 'Төв агуулах', 'MOVED');
+    expect(moved).toHaveTextContent('10:30');
+    expect(moved).toHaveTextContent(T.short.replace('{{count}}', '1'));
+    // Nothing is sent from here: an urgent order goes as it is ordered.
+    expect(screen.queryByRole('region', { name: T.waiting.title })).toBeNull();
+    // The other window opens beside this one.
+    const apart = screen.getByRole('link', {
+      name: T.windows.apart.replace('{{name}}', T.windows.LOAD),
+    });
+    expect(apart).toHaveAttribute('target', '_blank');
+    expect(apart.getAttribute('href')).toContain('window=load');
+    // What was left out of the load stays out.
+    await user.click(windowTab('LOAD'));
+    expect(await screen.findByRole('button', { name: send(1) })).toBeInTheDocument();
+    window.localStorage.clear();
+  });
+
+  it('sends an urgent order left waiting from its own window, always to the warehouses', async () => {
+    const { fetchMock, user } = await openBoard(
+      {
+        'GET /api/v1/sales-boards/transfers': () =>
+          json({
+            ...TABLE,
+            waiting: [...TABLE.waiting, { ...waitingOf(13, 9, 'Сарангэрэл'), urgent: true }],
+          }),
+        'POST /api/v1/sales-boards/transfers/dispatch': () =>
+          json({ batchIds: [], orderIds: [13] }),
+      },
+      '&window=urgent',
+      LEAD,
+    );
+    expect(screen.getByRole('region', { name: T.waiting.urgentTitle })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: T.waiting.targets.LEAD })).toBeNull();
+    await user.click(
+      screen.getByRole('button', { name: T.waiting.sendUrgent.replace('{{count}}', '1') }),
+    );
+    const sent = () => calls(fetchMock, 'POST', '/api/v1/sales-boards/transfers/dispatch');
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(await bodyOf(sent()[0])).toEqual({ orderIds: [13], target: 'WAREHOUSE' });
   });
 
   it('shows every hall or one of them', async () => {
@@ -445,7 +502,11 @@ describe('a transfer board (owner 2026-12-26)', () => {
     expect(cell(BATCH_NAME, 'Архины агуулах', 'NOT_PRINTED')).toHaveTextContent(
       mn.sales.papers.states.no_printer,
     );
+    // Seen from the urgent window too, by its count of papers.
+    expect(windowTab('LOAD')).toHaveTextContent(T.windows.unprinted.replace('{{count}}', '1'));
+    await user.click(windowTab('URGENT'));
     expect(cell(numberOf(21), 'Архины агуулах', 'PRINTED')).toBeInTheDocument();
+    await user.click(windowTab('LOAD'));
     await user.click(
       screen.getByRole('button', {
         name: T.printHereLabel

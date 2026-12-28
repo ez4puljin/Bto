@@ -13,6 +13,29 @@ export interface TransferFilters {
   q: string;
 }
 
+/** The table's two windows (owner 2026-12-28): the main load, and the urgent orders. */
+export const TRANSFER_WINDOWS = ['LOAD', 'URGENT'] as const;
+export type TransferWindow = (typeof TRANSFER_WINDOWS)[number];
+export const windowParam = (window: TransferWindow) => window.toLowerCase();
+export const windowOf = (value: unknown): TransferWindow | undefined =>
+  TRANSFER_WINDOWS.find((window) => window === value || windowParam(window) === value);
+
+/** What a window holds. A batch is the load, also when an urgent order was put into it by hand. */
+export function inWindow(board: TransferBoardData, window: TransferWindow): TransferBoardData {
+  const urgent = window === 'URGENT';
+  const here = (row: TransferRow) => (row.batchId === null && row.urgent) === urgent;
+  return {
+    ...board,
+    waiting: board.waiting.filter((order) => order.urgent === urgent),
+    open: board.open.filter(here),
+    doneToday: board.doneToday.filter(here),
+  };
+}
+
+/** The orders not finished yet. */
+export const ordersOn = (shown: Pick<TransferBoardData, 'waiting' | 'open'>) =>
+  shown.waiting.length + shown.open.reduce((sum, row) => sum + row.orders.length, 0);
+
 /** A person who entered orders, with how many of theirs stand on the table. */
 export interface TransferAuthor {
   id: number;

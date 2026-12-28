@@ -20,6 +20,7 @@ import {
   useDispatchTransfers,
 } from './transfer-board-api';
 import { useAutoPapers, usePrintSentLists } from './transfer-papers-api';
+import type { TransferWindow } from './transfer-rows';
 
 const TARGETS: readonly TransferTarget[] = ['WAREHOUSE', 'LEAD'];
 /** Where the lead's pick lists come out belongs to the PC, so this browser keeps it. */
@@ -40,6 +41,9 @@ function readTarget(): TransferTarget {
  */
 export function TransferWaitingPanel({
   className,
+  window: transferWindow,
+  left,
+  onLeft,
   waiting,
   halls,
   hallOf,
@@ -48,6 +52,11 @@ export function TransferWaitingPanel({
   onOpen,
 }: {
   className?: string;
+  /** The main load, or urgent orders not sent yet: those go each alone, always to the warehouses. */
+  window: TransferWindow;
+  /** What was unticked: an order that comes in meanwhile goes with the load. */
+  left: ReadonlySet<number>;
+  onLeft: (left: ReadonlySet<number>) => void;
   waiting: readonly TransferWaiting[];
   halls: readonly TransferHall[];
   /** The hall's name when the table holds several. */
@@ -58,8 +67,6 @@ export function TransferWaitingPanel({
 }) {
   const { t } = useTranslation();
   const titleId = useId();
-  // What was unticked: an order that comes in meanwhile goes with the load.
-  const [left, setLeft] = useState<ReadonlySet<number>>(new Set());
   const [chosen, setChosen] = useState(readTarget);
   const [key, setKey] = useState(randomUuid);
   const [format] = usePrintFormat();
@@ -67,7 +74,8 @@ export function TransferWaitingPanel({
   const dispatch = useDispatchTransfers();
   const printSent = usePrintSentLists(format);
   const action = useAction();
-  const target = oversees ? chosen : 'WAREHOUSE';
+  const urgent = transferWindow === 'URGENT';
+  const target = oversees && !urgent ? chosen : 'WAREHOUSE';
   const sends = new Set(halls.filter((hall) => hall.canSend).map((hall) => hall.pipelineId));
   const mine = waiting.filter((order) => sends.has(order.pipelineId));
   const ticked = mine.filter((order) => !left.has(order.orderId));
@@ -81,7 +89,7 @@ export function TransferWaitingPanel({
       if (on) next.delete(id);
       else next.add(id);
     }
-    setLeft(next);
+    onLeft(next);
   };
   const choose = (next: TransferTarget) => {
     setChosen(next);
@@ -96,7 +104,7 @@ export function TransferWaitingPanel({
       const orderIds = ticked.map((order) => order.orderId);
       const sent = await dispatch.mutateAsync({ orderIds, target, key });
       setKey(randomUuid());
-      setLeft(new Set());
+      onLeft(new Set());
       toast.success(t('sales.transferBoard.waiting.sent', { count: orderIds.length }));
       // The PC that prints by itself takes them on its own.
       if (target === 'WAREHOUSE' || auto) return;
@@ -122,7 +130,11 @@ export function TransferWaitingPanel({
             />
           ) : null}
           <h2 id={titleId} className="text-sm font-semibold">
-            {t('sales.transferBoard.waiting.title')}
+            {t(
+              urgent
+                ? 'sales.transferBoard.waiting.urgentTitle'
+                : 'sales.transferBoard.waiting.title',
+            )}
           </h2>
           {waiting.length > 0 ? <Badge variant="secondary">{waiting.length}</Badge> : null}
         </header>
@@ -131,7 +143,7 @@ export function TransferWaitingPanel({
             {t('sales.transferBoard.waiting.empty')}
           </p>
         ) : (
-          <ul className="grid max-h-60 grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))] overflow-y-auto @5xl:max-h-[calc(100dvh-24rem)] @5xl:min-h-32">
+          <ul className="grid max-h-60 grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))] overflow-y-auto @5xl:max-h-[calc(100dvh-27rem)] @5xl:min-h-32">
             {waiting.map((order) => (
               <WaitingOrder
                 key={order.orderId}
@@ -151,7 +163,7 @@ export function TransferWaitingPanel({
           </p>
         ) : (
           <footer className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2.5">
-            {oversees ? (
+            {oversees && !urgent ? (
               <SegmentedControl
                 name={t('sales.transferBoard.waiting.where')}
                 options={TARGETS}
@@ -167,7 +179,12 @@ export function TransferWaitingPanel({
               onClick={send}
             >
               <Send />
-              {t('sales.transferBoard.waiting.send', { count: ticked.length })}
+              {t(
+                urgent
+                  ? 'sales.transferBoard.waiting.sendUrgent'
+                  : 'sales.transferBoard.waiting.send',
+                { count: ticked.length },
+              )}
             </Button>
             {target === 'WAREHOUSE' && notReady.length > 0 ? (
               <p className="w-full text-xs text-warning">

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useAuthState } from '@/app/auth-context';
 import type { PanelTab } from './order-panel-tabs';
+import { type TransferWindow, windowOf } from './transfer-rows';
 
 export const WORK_VIEWS = ['BOARD', 'LIST'] as const;
 export type WorkView = (typeof WORK_VIEWS)[number];
@@ -16,6 +17,8 @@ export interface WorkPrefs {
   panelOpen: boolean;
   /** The transfer table shows every hall (ADR-0413); false: the hall chosen last. */
   allHalls: boolean;
+  /** The transfer table's window looked at last: the main load, or the urgent orders. */
+  transferWindow: TransferWindow;
   /** The section an order opens on: the one of these the user looked at last (ADR-0404). */
   orderTab: OrderTab;
 }
@@ -31,6 +34,7 @@ const DEFAULTS: WorkPrefs = {
   view: 'BOARD',
   panelOpen: false,
   allHalls: true,
+  transferWindow: 'LOAD',
   orderTab: 'overview',
 };
 
@@ -44,6 +48,7 @@ function read(key: string): WorkPrefs {
       view: WORK_VIEWS.find((view) => view === value.view) ?? 'BOARD',
       panelOpen: value.panelOpen === true,
       allHalls: value.allHalls !== false,
+      transferWindow: windowOf(value.transferWindow) ?? 'LOAD',
       orderTab: orderTabOf(value.orderTab) ?? 'overview',
     };
   } catch {
