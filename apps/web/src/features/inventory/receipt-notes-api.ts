@@ -85,7 +85,7 @@ export function useReceiptNoteReading(receiptId: number, enabled = true) {
   });
 }
 
-/** What is kept of a supplier's notes, its instructions among it (ADR-0419). */
+/** What is kept of a supplier's notes, its instructions among it (ADR-0420). */
 export function useNoteMemory(supplierId: number | null) {
   const api = useApiClient();
   return useQuery({

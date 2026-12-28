@@ -11704,7 +11704,7 @@
             "bearer": []
           }
         ],
-        "summary": "Reads it again: a failed one as it was, a read one with other instructions (ADR-0419).",
+        "summary": "Reads it again: a failed one as it was, a read one with other instructions (ADR-0420).",
         "tags": [
           "inventory"
         ]

@@ -110,7 +110,7 @@ function discountOn(discount: NoteDiscount | null | undefined, base: Decimal): D
 }
 
 /**
- * The discounts on the lines going in, their own and the whole note's (ADR-0419), as the draft
+ * The discounts on the lines going in, their own and the whole note's (ADR-0420), as the draft
  * will reckon them; null when the reading carries none.
  */
 export function discountTotalOf(

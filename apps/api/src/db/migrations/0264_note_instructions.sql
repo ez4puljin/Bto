@@ -1,5 +1,5 @@
--- 0263_note_instructions: what a person tells the model about reading a supplier's delivery note
--- (ADR-0419), on the reading and kept with the supplier. Only adds (ADR-0298).
+-- 0264_note_instructions: what a person tells the model about reading a supplier's delivery note
+-- (ADR-0420), on the reading and kept with the supplier. Only adds (ADR-0298).
 ALTER TABLE "receipt_note_readings" ADD COLUMN "instructions" text;--> statement-breakpoint
 ALTER TABLE "receipt_note_readings" ADD COLUMN "keep_instructions" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "receipt_note_templates" ADD COLUMN "instructions" text;--> statement-breakpoint

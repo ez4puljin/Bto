@@ -3061,7 +3061,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reads it again: a failed one as it was, a read one with other instructions (ADR-0419). */
+        /** Reads it again: a failed one as it was, a read one with other instructions (ADR-0420). */
         post: operations["ReceiptNotes_retry"];
         delete?: never;
         options?: never;

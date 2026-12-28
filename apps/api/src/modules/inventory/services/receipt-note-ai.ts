@@ -17,7 +17,7 @@ export const MAX_NOTE_LINES = 400;
 export const MAX_OFFERED_UNITS = 2000;
 /** The model's notes on a supplier's layout, as kept. */
 export const LAYOUT_NOTES_MAX = 2000;
-/** What a person may tell the model about reading a note, or a supplier's notes (ADR-0419). */
+/** What a person may tell the model about reading a note, or a supplier's notes (ADR-0420). */
 export const INSTRUCTIONS_MAX = 2000;
 const TEXT_MAX = 300;
 const REMARK_MAX = 500;
@@ -62,7 +62,7 @@ export interface NoteLine {
   unitPrice: string | null;
   amount: string | null;
   /**
-   * The line's own discount, when the person asked for prices before it (ADR-0419): `unitPrice` and
+   * The line's own discount, when the person asked for prices before it (ADR-0420): `unitPrice` and
    * `amount` are then before it. Absent on readings made before it was asked for.
    */
   discount?: NoteDiscount | null;
@@ -517,7 +517,7 @@ export function discountTotal(discount: NoteDiscount | null | undefined, base: D
 }
 
 /**
- * A line's discount and its amount before it (ADR-0419). An amount the model copied after the
+ * A line's discount and its amount before it (ADR-0420). An amount the model copied after the
  * discount is put back before it when the quantity and the unit price say so; a discount above its
  * line is dropped and the line marked (`odd`).
  */
@@ -666,7 +666,7 @@ export interface DraftDiscount {
 }
 
 /**
- * The discounts of a draft (ADR-0419), as the receipt window writes them (ADR-0103): lines of one
+ * The discounts of a draft (ADR-0420), as the receipt window writes them (ADR-0103): lines of one
  * percentage share one discount on the chosen goods, a discount in tugriks stays on its own line,
  * and the note's own comes last. A line saved without a price carries none.
  */

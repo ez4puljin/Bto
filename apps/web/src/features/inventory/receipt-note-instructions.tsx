@@ -7,12 +7,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
-/** As the server takes them (ADR-0419). */
+/** As the server takes them (ADR-0420). */
 const MAX_LENGTH = 2000;
 const EXAMPLES = ['gross', 'lines', 'note'] as const;
 
 /**
- * What the person tells the model about a delivery note, in their own words (ADR-0419): the text,
+ * What the person tells the model about a delivery note, in their own words (ADR-0420): the text,
  * ready sentences that add themselves to it, and whether it is kept for the supplier's next notes.
  */
 export function NoteInstructionsField(props: {

@@ -27,7 +27,7 @@ import {
 } from '../services/receipt-note-ai';
 import { QTY } from './bins.dto';
 
-/** What a person tells the model about a note (ADR-0419). */
+/** What a person tells the model about a note (ADR-0420). */
 export class NoteInstructionsDto {
   @ApiPropertyOptional({
     type: String,

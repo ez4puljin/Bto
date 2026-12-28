@@ -747,7 +747,7 @@ export class ReceiptsService implements OnModuleInit {
   }
 
   /**
-   * The discounts of a draft made in this transaction from a read delivery note (ADR-0419), its
+   * The discounts of a draft made in this transaction from a read delivery note (ADR-0420), its
    * lines named by their place in the draft. They come from the stored reading like its prices, so
    * no cost right is asked.
    */

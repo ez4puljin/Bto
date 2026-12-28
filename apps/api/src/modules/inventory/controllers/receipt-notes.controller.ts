@@ -194,7 +194,7 @@ export class ReceiptNotesController {
     return this.notes.get(ctx, id);
   }
 
-  /** Reads it again: a failed one as it was, a read one with other instructions (ADR-0419). */
+  /** Reads it again: a failed one as it was, a read one with other instructions (ADR-0420). */
   @Post(':id/retry')
   @HttpCode(200)
   @RequirePermission(MANAGE)

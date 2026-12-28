@@ -1737,13 +1737,6 @@
       "when": 1798444258636,
       "tag": "0262_load_unchosen",
       "breakpoints": true
-    },
-    {
-      "idx": 258,
-      "version": "7",
-      "when": 1798449255996,
-      "tag": "0263_note_instructions",
-      "breakpoints": true
     }
   ]
 }

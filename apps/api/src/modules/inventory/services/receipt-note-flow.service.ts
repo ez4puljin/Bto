@@ -168,11 +168,11 @@ export interface NoteMemory {
   lines: number;
   /** Whether the model's notes on the layout are kept. */
   layout: boolean;
-  /** What people tell the model to do with every note of this supplier (ADR-0419). */
+  /** What people tell the model to do with every note of this supplier (ADR-0420). */
   instructions: string | null;
 }
 
-/** What a person tells the model about a note (ADR-0419). */
+/** What a person tells the model about a note (ADR-0420). */
 export interface NoteInstructions {
   /** Absent: the named supplier's kept instructions; null: none. */
   instructions?: string | null;
@@ -342,7 +342,7 @@ export class ReceiptNoteFlowService {
 
   /**
    * Reads a FAILED reading, or one whose process was lost, once more; or a READY one again, with
-   * other instructions or the supplier the person chose (ADR-0419): its proposal is replaced.
+   * other instructions or the supplier the person chose (ADR-0420): its proposal is replaced.
    */
   async retry(
     ctx: AuthContext,
@@ -678,7 +678,7 @@ export class ReceiptNoteFlowService {
   /**
    * Saves a checked reading as a draft receipt, in one transaction: the receipt with its lines
    * (each in the unit and quantity the person confirmed, priced as the note prints it) and the
-   * discounts the person asked the model to enter (ADR-0419), what the
+   * discounts the person asked the model to enter (ADR-0420), what the
    * supplier's memory learns from it, and the reading's link to the receipt. The prices come from
    * the reading, never from the caller: a keeper who may not see costs saves them unseen, as the
    * note in their hand carries them, and the accountant checks them on the receipt as always.

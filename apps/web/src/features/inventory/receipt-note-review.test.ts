@@ -162,7 +162,7 @@ describe('the amounts against the note’s total', () => {
   });
 });
 
-describe('the discounts of a reading (ADR-0419)', () => {
+describe('the discounts of a reading (ADR-0420)', () => {
   const discounted = (
     whole: { pct: string | null; amount: string | null; onGross: boolean } | null,
   ): Pick<NoteReading, 'proposal'> => {

@@ -279,7 +279,7 @@ function ReadLines({ reading }: { reading: NoteReading }) {
   );
 }
 
-/** A line's own discount under its amount, which is then before it (ADR-0419). */
+/** A line's own discount under its amount, which is then before it (ADR-0420). */
 function LineDiscount({ discount }: { discount: NoteDiscount | null }) {
   if (!discount) return null;
   return (
@@ -603,7 +603,7 @@ function Review(props: { reading: NoteReading; onDiscard: () => void; discarding
 }
 
 /**
- * The note read once more with other instructions (ADR-0419), for the supplier chosen on the check:
+ * The note read once more with other instructions (ADR-0420), for the supplier chosen on the check:
  * the new reading takes the place of this one, so what was corrected below is lost and says so.
  */
 function ReadAgain(props: {

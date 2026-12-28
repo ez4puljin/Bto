@@ -319,7 +319,7 @@ describe('a scanner’s address', () => {
   });
 });
 
-describe('discounts the person asked for (ADR-0419)', () => {
+describe('discounts the person asked for (ADR-0420)', () => {
   const read = (patch: Partial<AnswerLine>, header: Partial<NoteReadAnswer> = {}) =>
     noteProposalOf(answer({ lines: [line(patch)], ...header }), context());
 

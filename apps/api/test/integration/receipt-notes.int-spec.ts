@@ -602,7 +602,7 @@ describe('delivery notes read by the model', () => {
     }
   });
 
-  describe('the instructions of the person (ADR-0419)', () => {
+  describe('the instructions of the person (ADR-0420)', () => {
     const GROSS = 'Нэгж үнийг хөнгөлөлтгүй ав.';
     const toldAt = (index: number) => {
       const first = partsOf(index)[0];
@@ -815,7 +815,7 @@ describe('delivery notes read by the model', () => {
       .delete(`/api/v1/receipt-notes/memory/${supplier.id}`)
       .set(bearer(keeper))
       .expect(200);
-    // What people told the model themselves stays (ADR-0419).
+    // What people told the model themselves stays (ADR-0420).
     expect(forgotten.body).toEqual({
       readings: 3,
       lines: 0,

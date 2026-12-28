@@ -838,7 +838,7 @@ export const receiptNoteReadings = pgTable(
     status: text('status', { enum: NOTE_READING_STATUSES }).notNull().default('READING'),
     /** The supplier the person named, else the one recognised on the note; null: not known yet. */
     supplierId: ref('supplier_id').references(() => suppliers.id),
-    /** What the person told the model about reading it (ADR-0419); null: nothing. */
+    /** What the person told the model about reading it (ADR-0420); null: nothing. */
     instructions: text('instructions'),
     /** The instructions are to be kept with the supplier once the reading is saved. */
     keepInstructions: boolean('keep_instructions').notNull().default(false),
@@ -908,7 +908,7 @@ export const receiptNoteTemplates = pgTable(
       .references(() => suppliers.id),
     /** The model's notes on the layout; null once a person had them forgotten. */
     notes: text('notes'),
-    /** What people tell the model to do with every note of this supplier (ADR-0419), as typed. */
+    /** What people tell the model to do with every note of this supplier (ADR-0420), as typed. */
     instructions: text('instructions'),
     /** How many readings of this supplier were saved as receipts. */
     readings: integer('readings').notNull().default(0),

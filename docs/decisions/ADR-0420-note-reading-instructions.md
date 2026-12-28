@@ -1,11 +1,11 @@
-# ADR-0419: the person tells the model how to read a delivery note
+# ADR-0420: the person tells the model how to read a delivery note
 
 | | |
 |---|---|
 | Status | Accepted |
 | Date | 2026-12-28 |
 | Decider | Owner (2026-12-28 «орлого падаан scan хийхдээ ai promt бичдэг болгох. Жишээ нь нэгж үнэ нь хөнгөлөлтгүй үнээр бодох …, барааны хөнгөлөлтийг сонгосон бараагаар оруулах …»); #2 to #6 are Claude's defaults |
-| Migration | `0263_note_instructions` (only adds) |
+| Migration | `0264_note_instructions` (only adds) |
 | Amends | ADR-0210 (the model read a note with the supplier's memory alone, and read no discounts) |
 
 ## Context
