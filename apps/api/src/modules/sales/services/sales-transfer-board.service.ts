@@ -181,7 +181,11 @@ export class SalesTransferBoardService {
     const rows = [...open, ...done];
     const ids = rows.map((row) => row.id);
     const batchIds = [...new Set(rows.flatMap((row) => row.batchId ?? []))];
-    const [parts, lines, batches] =
+    // A keeper's own warehouses' goods and columns alone (ADR-0415).
+    const visibleOn = new Map(rows.map((row) => [row.id, access.warehousesOn(row)]));
+    const seen = (entry: { orderId: number; warehouseId: number }) =>
+      visibleOn.get(entry.orderId)?.has(entry.warehouseId) ?? true;
+    const [allParts, allLines, batches] =
       ids.length === 0
         ? [[], [], []]
         : await Promise.all([
@@ -201,6 +205,8 @@ export class SalesTransferBoardService {
               .from(salesPickBatches)
               .where(idIn(salesPickBatches.id, batchIds)),
           ]);
+    const parts = allParts.filter(seen);
+    const lines = allLines.filter(seen);
     const [people, warehouseNames] = await Promise.all([
       this.names.namesOf([
         ...new Set([

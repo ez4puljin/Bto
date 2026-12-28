@@ -16,7 +16,6 @@ import {
   AuditService,
   type AuthContext,
   OrgService,
-  ScopeService,
   UserNamesService,
 } from '../../identity';
 import {
@@ -40,7 +39,14 @@ import {
   salesPipelines,
 } from '../schema';
 import { byUrgency } from './board-overview';
-import { type Access, isContext, SalesAccessService } from './sales-access.service';
+import {
+  type Access,
+  assertMayPickIn,
+  isContext,
+  PICK_ALL,
+  pickWarehousesSql,
+  SalesAccessService,
+} from './sales-access.service';
 import { SalesCardAdvanceService } from './sales-card-advance.service';
 import { TransferPapersService } from './transfer-papers.service';
 
@@ -107,7 +113,6 @@ export class SalesPicksService {
     private readonly posting: StockPostingService,
     private readonly stock: StockQueryService,
     private readonly reservations: ReservationService,
-    private readonly scope: ScopeService,
     private readonly org: OrgService,
     private readonly names: UserNamesService,
     private readonly adjustments: AdjustmentsService,
@@ -220,13 +225,11 @@ export class SalesPicksService {
   /** Who may pick in a warehouse: active users with the pick right and it in their write scope. */
   /**
    * The keeper's work (the staff app, ADR-0132): the parts of the open orders in the caller's
-   * warehouses (a lead: every warehouse), not done or done today; in the order of the lead's list
+   * warehouses (the lead with `pickAll`: every warehouse), not done or done today; in the order of the lead's list
    * (`byUrgency`, ADR-0409), whatever version of the app asks.
    */
   async work(ctx: AuthContext, query: { warehouseId?: number | null }): Promise<PickWork[]> {
     const access = await this.access.load(ctx);
-    const lead = ctx.permissions.has(LEAD);
-    const writable = ctx.writableWarehouseIds;
     const today = businessDate();
     const rows = await this.db
       .select({ part: salesOrderPicks, order: salesOrders })
@@ -238,9 +241,7 @@ export class SalesPicksService {
           isNull(salesOrders.archivedAt),
           access.visibleSql(),
           query.warehouseId ? eq(salesOrderPicks.warehouseId, query.warehouseId) : undefined,
-          !lead && writable !== null
-            ? inArray(salesOrderPicks.warehouseId, writable.size === 0 ? [0] : [...writable])
-            : undefined,
+          pickWarehousesSql(ctx),
           sql`(${salesOrderPicks.status} <> 'DONE'
                OR (${salesOrderPicks.doneAt} AT TIME ZONE 'Asia/Ulaanbaatar')::date = ${today}::date)`,
         ),
@@ -308,7 +309,7 @@ export class SalesPicksService {
   ): Promise<boolean> {
     const order = await this.lockOrder(ctx, tx, orderId);
     this.assertPicking(order);
-    this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+    assertMayPickIn(ctx, warehouseId);
     const [part] = await tx
       .select()
       .from(salesOrderPicks)
@@ -336,7 +337,7 @@ export class SalesPicksService {
   ): Promise<boolean> {
     const order = await this.lockOrder(ctx, tx, orderId);
     this.assertPicking(order);
-    this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+    assertMayPickIn(ctx, warehouseId);
     const part = await this.lockPart(tx, orderId, warehouseId);
     if (part.status === 'OPEN') {
       await this.takeInTx(tx, ctx, order, part, ctx.userId);
@@ -380,7 +381,7 @@ export class SalesPicksService {
   }
 
   pickersOf(warehouseId: number): Promise<{ id: number; fullName: string }[]> {
-    return this.names.holdersInWarehouse(PICK, warehouseId);
+    return this.names.holdersInWarehouse(PICK, warehouseId, PICK_ALL);
   }
 
   /**
@@ -391,7 +392,7 @@ export class SalesPicksService {
     await inTransaction(this.db, async (tx) => {
       const order = await this.lockOrder(ctx, tx, orderId);
       this.assertPicking(order);
-      this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+      assertMayPickIn(ctx, warehouseId);
       const part = await this.lockPart(tx, orderId, warehouseId);
       if (part.status === 'PICKING' && part.pickerId === ctx.userId) return;
       if (part.status !== 'OPEN') throw takenOrState(part);
@@ -409,6 +410,7 @@ export class SalesPicksService {
     await inTransaction(this.db, async (tx) => {
       const order = await this.lockOrder(ctx, tx, orderId);
       this.assertPicking(order);
+      assertMayPickIn(ctx, warehouseId);
       const part = await this.lockPart(tx, orderId, warehouseId);
       if (part.status === 'DONE') {
         throw new AppError('PICK_STATE_INVALID', 'the part is picked; open it first', {
@@ -433,6 +435,7 @@ export class SalesPicksService {
     await inTransaction(this.db, async (tx) => {
       const order = await this.lockOrder(ctx, tx, orderId);
       this.assertPicking(order);
+      assertMayPickIn(ctx, warehouseId);
       const part = await this.lockPart(tx, orderId, warehouseId);
       if (part.status !== 'DONE') {
         throw new AppError('PICK_STATE_INVALID', 'only a picked part is opened again', {
@@ -494,7 +497,7 @@ export class SalesPicksService {
     options: { implicit?: boolean; inBatch?: boolean } = {},
   ): Promise<boolean> {
     this.assertPicking(order);
-    this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+    assertMayPickIn(ctx, warehouseId);
     const part = await this.lockPart(tx, order.id, warehouseId);
     if (part.status === 'DONE') {
       throw new AppError('PICK_STATE_INVALID', 'the part is picked already', {

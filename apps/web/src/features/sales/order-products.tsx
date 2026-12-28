@@ -161,8 +161,8 @@ export function OrderProducts({
   const canPick = useHasPermission('sales.orders.pick');
   // A keeper's own warehouse first, as «Засвар» shows it (ADR-0404).
   const parts = [
-    ...order.picks.filter((part) => self.keeps(part.warehouseId)),
-    ...order.picks.filter((part) => !self.keeps(part.warehouseId)),
+    ...order.picks.filter((part) => self.owns(part.warehouseId)),
+    ...order.picks.filter((part) => !self.owns(part.warehouseId)),
   ];
   const grouped = parts.length > 0 && (order.status === 'CONFIRMED' || picking);
   const confirming = new Set(

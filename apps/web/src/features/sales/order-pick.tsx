@@ -183,7 +183,7 @@ export function PartGroupHeader({
                 {t('sales.pick.take')}
               </Button>
             ) : null}
-            {self.lead && part.status !== 'DONE' ? (
+            {self.lead && self.writes(part.warehouseId) && part.status !== 'DONE' ? (
               <Button
                 type="button"
                 size="sm"
@@ -193,7 +193,7 @@ export function PartGroupHeader({
                 {t('sales.pick.assign')}
               </Button>
             ) : null}
-            {self.lead && part.status === 'DONE' ? (
+            {self.lead && self.writes(part.warehouseId) && part.status === 'DONE' ? (
               <Button
                 type="button"
                 size="sm"

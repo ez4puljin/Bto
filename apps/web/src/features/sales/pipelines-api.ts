@@ -248,17 +248,20 @@ export function useOrdersExport() {
   });
 }
 
-/** Up to 100 orders, whole, for one printout: read when it is asked for, never kept for the next. */
-export function useOrderBatch(ids: readonly number[]) {
+/**
+ * Up to 100 orders for one printout: read when it is asked for, never kept for the next. A sales
+ * document has every warehouse's goods, any other paper those the user sees (ADR-0415).
+ */
+export function useOrderBatch(ids: readonly number[], kind: PrintKind = 'PICK_LIST') {
   const api = useApiClient();
   return useQuery({
-    queryKey: [...SALES_KEYS.orders, 'batch', ids],
+    queryKey: [...SALES_KEYS.orders, 'batch', kind, ids],
     enabled: ids.length > 0,
     gcTime: 0,
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/sales-orders/batch', {
-          params: { query: { ids: ids.join(',') } },
+          params: { query: { ids: ids.join(','), kind } },
           signal,
         }),
       ),

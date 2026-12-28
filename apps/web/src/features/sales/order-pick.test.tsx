@@ -134,6 +134,25 @@ describe('a keeper confirms what they prepared (ADR-0404)', () => {
     });
   });
 
+  it('lets the lead confirm every warehouse, whatever they write (ADR-0415)', async () => {
+    const lead: Me = {
+      ...KEEPER,
+      permissions: [...KEEPER.permissions, 'sales.orders.pickAll'],
+    };
+    const { fetchMock, panel, user } = await openOrder(lead, {
+      'POST /api/v1/sales-orders/5/picks/1/take': () => problem('PICK_TAKEN', 409),
+    });
+    // The warehouse they write themselves still stands first.
+    expect(headings(panel)).toEqual([SPIRITS, HALL]);
+    await waitFor(async () => expect(await countOf(panel, 1)).toHaveValue('12'));
+    const confirms = await within(panel).findAllByRole('button', { name: pick.confirm });
+    expect(confirms).toHaveLength(2);
+    await user.click(confirms[1]!);
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/sales-orders/5/picks/1/take')).toHaveLength(1),
+    );
+  });
+
   it('confirms nothing when a colleague has taken it meanwhile', async () => {
     const { fetchMock, panel, user } = await openOrder(KEEPER, {
       'POST /api/v1/sales-orders/5/picks/2/take': () => problem('PICK_TAKEN', 409),

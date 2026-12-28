@@ -12,8 +12,10 @@ import { asc, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn } from '../../../common/db/days';
 import type { Db, Tx } from '../../../common/db/db.types';
+import { AppError } from '../../../common/errors/app-error';
 import type { Actor, AuthContext } from '../../identity';
 import {
+  salesOrderPicks,
   salesOrders,
   salesPipelineRoles,
   salesPipelines,
@@ -27,6 +29,45 @@ export const READ = 'sales.orders.read';
 export const WRITE = 'sales.orders.manage';
 /** Configures boards and pipelines and sees everything. */
 export const MANAGE = 'sales.boards.manage';
+/** Picks order goods in the warehouses of one's write scope. */
+const PICK = 'sales.orders.pick';
+/** Every warehouse's goods, whatever the write scope: the warehouse lead (ADR-0415). */
+export const PICK_ALL = 'sales.orders.pickAll';
+
+/**
+ * A keeper bound to their own warehouses (ADR-0415): they pick, their write scope names some
+ * warehouses and they are not the lead. Rights of the office on top (`sales.orders.manage`,
+ * `sales.boards.manage`) do not open the other warehouses' goods to them.
+ */
+export function isBoundKeeper(ctx: AuthContext): boolean {
+  return (
+    ctx.writableWarehouseIds !== null && ctx.permissions.has(PICK) && !ctx.permissions.has(PICK_ALL)
+  );
+}
+
+/** Whether the caller prepares and confirms this warehouse's goods: the lead every one's. */
+export function mayPickIn(ctx: AuthContext, warehouseId: number): boolean {
+  return (
+    ctx.permissions.has(PICK_ALL) ||
+    ctx.writableWarehouseIds === null ||
+    ctx.writableWarehouseIds.has(warehouseId)
+  );
+}
+
+/** `mayPickIn` as a condition on the parts, for a keeper's work lists. */
+export function pickWarehousesSql(ctx: AuthContext): SQL | undefined {
+  if (ctx.permissions.has(PICK_ALL) || ctx.writableWarehouseIds === null) return undefined;
+  return idIn(salesOrderPicks.warehouseId, [...ctx.writableWarehouseIds]);
+}
+
+export function assertMayPickIn(ctx: AuthContext, warehouseId: number): void {
+  if (mayPickIn(ctx, warehouseId)) return;
+  throw new AppError(
+    'FORBIDDEN',
+    `warehouse ${warehouseId} is outside the write scope of user ${ctx.userId}`,
+    { reason: 'WAREHOUSE_SCOPE', warehouseId },
+  );
+}
 
 export interface StageView {
   id: number;
@@ -140,14 +181,55 @@ export class Access {
   }
 
   /**
-   * The warehouses whose order lines the caller sees (ADR-0126 #3): every one (null), unless a
-   * keeper without `sales.orders.manage` writes only some warehouses — then only those.
+   * The warehouses whose goods the caller sees on orders in general (ADR-0126 #3, ADR-0415): every
+   * one (null), unless they write only some warehouses and are neither the lead nor the office. A
+   * keeper with the office's rights is still a keeper.
    */
-  get lineWarehouses(): ReadonlySet<number> | null {
+  private get boundTo(): ReadonlySet<number> | null {
     const ctx = this.ctx;
-    if (ctx === null || this.unrestricted || ctx.permissions.has('sales.orders.manage'))
-      return null;
+    if (ctx === null || ctx.permissions.has(PICK_ALL)) return null;
+    if (!isBoundKeeper(ctx) && (this.unrestricted || ctx.permissions.has(WRITE))) return null;
     return ctx.writableWarehouseIds;
+  }
+
+  /** Whether they stand on the receiving side of an order: its author, or a keeper of its hall. */
+  private receives(order: Pick<OrderPlace, 'pipelineId' | 'createdBy'>): boolean {
+    const ctx = this.ctx;
+    if (ctx === null) return true;
+    if (order.createdBy === ctx.userId) return true;
+    const hallId =
+      order.pipelineId === null
+        ? null
+        : (this.pipeline(order.pipelineId)?.transferWarehouseId ?? null);
+    return hallId !== null && (ctx.writableWarehouseIds?.has(hallId) ?? true);
+  }
+
+  /** The warehouses whose goods the caller sees on this order; null: all of them. */
+  warehousesOn(order: Pick<OrderPlace, 'pipelineId' | 'createdBy'>): ReadonlySet<number> | null {
+    const bound = this.boundTo;
+    return bound === null || this.receives(order) ? null : bound;
+  }
+
+  /** `warehousesOn` as a condition on a warehouse column beside a `sales_orders` row. */
+  goodsSql(warehouseId: SQL): SQL {
+    const bound = this.boundTo;
+    if (bound === null) return sql`true`;
+    return sql`(${idIn(warehouseId, [...bound])} OR ${this.receivesSql()})`;
+  }
+
+  private receivesSql(): SQL {
+    const halls = this.pipelines.flatMap((pipeline) =>
+      pipeline.transferWarehouseId !== null &&
+      (this.ctx?.writableWarehouseIds?.has(pipeline.transferWarehouseId) ?? true)
+        ? [pipeline.id]
+        : [],
+    );
+    return sql`(sales_orders.created_by = ${this.ctx?.userId ?? 0} OR ${idIn(sql`sales_orders.pipeline_id`, halls)})`;
+  }
+
+  /** The same rights for a paper that must be whole: a customer's sales document (ADR-0415 #4). */
+  whole(): Access {
+    return new Access(null, this.pipelines);
   }
 
   pipeline(id: number): PipelineView | undefined {
@@ -223,8 +305,23 @@ export class Access {
     return found ? this.stageRights(found.pipeline, found.stage).edit : false;
   }
 
-  /** The same rule as `canSee`, as a condition on `sales_orders`. */
+  /**
+   * The same rule as `canSee`, as a condition on `sales_orders`; of a bound keeper's lists the
+   * orders without any goods of their warehouses are left out too (ADR-0415).
+   */
   visibleSql(): SQL {
+    const place = this.placeSql();
+    if (this.ctx === null || !isBoundKeeper(this.ctx)) return place;
+    return sql`(${place} AND (${this.receivesSql()}
+      OR EXISTS (SELECT 1 FROM sales_order_lines l
+                  WHERE l.order_id = sales_orders.id
+                    AND ${idIn(sql`l.warehouse_id`, [...(this.boundTo ?? [])])})
+      OR EXISTS (SELECT 1 FROM sales_order_excluded_lines x
+                  WHERE x.order_id = sales_orders.id AND x.restored_at IS NULL
+                    AND ${idIn(sql`x.warehouse_id`, [...(this.boundTo ?? [])])})))`;
+  }
+
+  private placeSql(): SQL {
     if (this.unrestricted) {
       const hidden = this.pipelines.flatMap((pipeline) =>
         pipeline.stages.filter((stage) => this.hidden(pipeline, stage)).map((stage) => stage.id),

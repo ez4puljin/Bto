@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import type { PrintKind } from '@tugeel/shared/sales';
 import { type components, idempotencyKey } from '@tugeel/api-client';
 import { useCallback } from 'react';
 import { useApiClient } from '@/app/api-client-context';
@@ -64,6 +65,7 @@ const orderQuery = (api: ApiClient, id: number) => ({
     unwrap(await api.GET('/api/v1/sales-orders/{id}', { params: { path: { id } }, signal })),
 });
 
+/** One order as the user sees it. */
 export function useSalesOrder(id: number, options: { enabled?: boolean } = {}) {
   const api = useApiClient();
   return useQuery({
@@ -72,6 +74,22 @@ export function useSalesOrder(id: number, options: { enabled?: boolean } = {}) {
     // The open panel follows the other warehouses' picking and the office's edits.
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
+  });
+}
+
+/** One order for a paper: a sales document has every warehouse's goods (ADR-0415). */
+export function useSalesOrderPaper(id: number, kind: PrintKind, options: { enabled: boolean }) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.orders, id, 'paper', kind],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/sales-orders/{id}', {
+          params: { path: { id }, query: { kind } },
+          signal,
+        }),
+      ),
+    enabled: options.enabled,
   });
 }
 

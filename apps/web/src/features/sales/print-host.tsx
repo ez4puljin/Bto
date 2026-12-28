@@ -86,7 +86,7 @@ function OrdersJob({ job, parts }: { job: JobOf<'ORDERS'>; parts: Parts }) {
   const { t } = useTranslation();
   const [printedAt] = useState(() => Date.now());
   const [first] = job.orderIds;
-  const plain = useOrderBatch(job.reprint ? [] : job.orderIds);
+  const plain = useOrderBatch(job.reprint ? [] : job.orderIds, job.kind);
   const again = useSalesOrderReprint(first ?? 0, { enabled: job.reprint });
   const read = job.reprint ? again : plain;
   // A draft has no prices: it prints no sales document (ADR-0057 #7).

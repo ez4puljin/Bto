@@ -13,6 +13,8 @@ import {
   type OrderStatus,
   PAYMENT_METHODS,
   type PaymentMethod,
+  PRINT_KINDS,
+  type PrintKind,
 } from '@tugeel/shared/sales';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -302,8 +304,21 @@ export class SalesOrderListQueryDto extends IntersectionType(
   archived?: (typeof ARCHIVED_SCOPES)[number];
 }
 
+@ApiSchema({ name: 'SalesOrderPaperQuery' })
+export class SalesOrderPaperQueryDto {
+  @ApiPropertyOptional({
+    enum: PRINT_KINDS,
+    description:
+      "The document it is for: a sales document (DELIVERY_NOTE) has every warehouse's goods, " +
+      'anything else those the caller sees (ADR-0415)',
+  })
+  @IsOptional()
+  @IsIn(PRINT_KINDS)
+  kind?: PrintKind;
+}
+
 @ApiSchema({ name: 'SalesOrderBatchQuery' })
-export class SalesOrderBatchQueryDto {
+export class SalesOrderBatchQueryDto extends SalesOrderPaperQueryDto {
   @ApiProperty({ description: 'Order ids, comma separated (at most 100)', example: '12,15' })
   @IsString()
   @Matches(/^\d+(,\d+){0,99}$/)
