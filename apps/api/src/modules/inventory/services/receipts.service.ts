@@ -599,6 +599,15 @@ export interface ReceiptCosting {
   hasNotePhoto: boolean;
   /** The arrived lines (a line that did not arrive takes no price). */
   lines: CostedReceiptLine[];
+  /** What the receipt came to at first and after each correction that changed it (ADR-0424). */
+  payableHistory: ReceiptPayableStep[];
+}
+
+export interface ReceiptPayableStep {
+  version: number;
+  at: Date;
+  byName: string | null;
+  payable: Decimal;
 }
 
 /**
@@ -3568,7 +3577,25 @@ export class ReceiptsService implements OnModuleInit {
       noteTotalAmount: header.noteTotalAmount,
       hasNotePhoto: header.notePhotoFileId !== null,
       lines: costed,
+      payableHistory: await this.payableHistory(id, executor),
     };
+  }
+
+  /** The costings that changed what the receipt came to, the first one first, with who made them. */
+  private async payableHistory(id: number, executor: Db | Tx): Promise<ReceiptPayableStep[]> {
+    const versions = await this.posting.payableHistory(id, executor);
+    const steps = versions.filter(
+      (step, index) => index === 0 || !step.payable.eq(versions[index - 1]?.payable ?? 0),
+    );
+    const names = await this.userNames.namesOf([
+      ...new Set(steps.flatMap((step) => (step.userId === null ? [] : [step.userId]))),
+    ]);
+    return steps.map((step) => ({
+      version: step.version,
+      at: step.at,
+      byName: step.userId === null ? null : (names.get(step.userId) ?? null),
+      payable: step.payable,
+    }));
   }
 
   async get(id: number, executor: Db | Tx = this.db): Promise<ReceiptDetail> {
@@ -4036,6 +4063,16 @@ export class ReceiptsService implements OnModuleInit {
       if (note) result.set(row.id, note);
     }
     return result;
+  }
+
+  /** What each costed receipt's discounts take off now; receipts without a discount are absent. */
+  async discountTotalsOf(ids: readonly number[]): Promise<Map<number, Decimal>> {
+    const amounts = await this.posting.receiptAmounts([...new Set(ids)]);
+    return new Map(
+      [...amounts].flatMap(([id, amount]) =>
+        amount.discount.isZero() ? [] : [[id, amount.discount] as const],
+      ),
+    );
   }
 
   /** Who last confirmed each receipt's prices («Баталсан нягтлан»), by full name; absent when nobody. */

@@ -15,8 +15,6 @@ import {
   type LedgerLineDto,
   LedgerLinesDto,
   LedgerLinesQueryDto,
-  LedgerReceiptDiscountQueryDto,
-  LedgerReceiptDiscountsDto,
   LedgerReportDto,
   LedgerReportQueryDto,
 } from '../dto/ledger-reports.dto';
@@ -117,24 +115,6 @@ export class LedgerReportsController {
     };
   }
 
-  /** A receipt's padaan discount by kind, for its «Падааны хөнгөлөлт» row (owner 2026-12-17). */
-  @Get('receipt-discounts')
-  @RequirePermission('finance.read')
-  @ApiOkResponse({ type: LedgerReceiptDiscountsDto })
-  async receiptDiscounts(
-    @Query() query: LedgerReceiptDiscountQueryDto,
-  ): Promise<LedgerReceiptDiscountsDto> {
-    const found = await this.ledger.receiptDiscounts(query.receiptId);
-    return {
-      data: found.map((row) => ({
-        kind: row.kind,
-        pct: row.pct?.toFixed() ?? null,
-        onGross: row.onGross,
-        amount: money(row.amount),
-      })),
-    };
-  }
-
   @Get('xlsx')
   @RequirePermission('finance.read')
   @ApiProduces(XLSX_CONTENT_TYPE)
@@ -154,9 +134,10 @@ export class LedgerReportsController {
 /** A journal line as the report shows it. */
 function lineDto(
   row: LedgerLines['rows'][number],
-  found: Pick<LedgerLines, 'memoLabels' | 'orderNumbers' | 'parties'>,
+  found: Pick<LedgerLines, 'memoLabels' | 'orderNumbers' | 'parties' | 'discounts'>,
   creator: { key: string; label: string } | undefined,
 ): LedgerLineDto {
+  const discount = found.discounts.get(row.lineId);
   return {
     lineId: row.lineId,
     entryId: row.entryId,
@@ -177,6 +158,7 @@ function lineDto(
     credit: money(row.credit),
     counters: row.counters,
     balanceAfter: money(row.balanceAfter),
+    discount: discount === undefined ? null : money(discount),
     creator: creator ?? null,
   };
 }

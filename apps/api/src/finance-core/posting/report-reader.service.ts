@@ -158,6 +158,12 @@ export interface FinLedgerFilter {
    * the pair moves nothing and a corrected transaction (ADR-0323) then reads as one line.
    */
   withCancelled?: boolean;
+  /**
+   * The source documents whose turnover counts once, at what they come to (ADR-0424): a document
+   * and its later corrections, told by the leading part of the source id (`<id>`, `<id>:<part>`),
+   * are one movement per account and party. The balances stay as they are.
+   */
+  netted?: { system: string; docTypes: readonly string[] };
 }
 
 /** One account (× party) of a ledger report: the opening, the period's turnover, the closing. */
@@ -173,6 +179,7 @@ export interface FinLedgerReportRow {
   partyName: string | null;
   /** Debit − credit before `from`. */
   opening: Decimal;
+  /** The period's turnover, the filter's `netted` documents at what they come to. */
   debit: Decimal;
   credit: Decimal;
   /** Debit − credit at `to`. */
@@ -554,14 +561,21 @@ export class FinReports {
         FROM fin.accounts a
         LEFT JOIN fin.account_groups g ON g.company_id = a.company_id AND g.id = a.group_id
         ${joined} (
-          SELECT l.account_id, ${party} AS party_id,
-                 sum(l.debit - l.credit) FILTER (WHERE e.entry_date < ${query.from}::date) AS opening,
-                 sum(l.debit) FILTER (WHERE e.entry_date >= ${query.from}::date) AS debit,
-                 sum(l.credit) FILTER (WHERE e.entry_date >= ${query.from}::date) AS credit
-            FROM fin.journal_lines l
-            JOIN fin.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
-           WHERE l.company_id = ${scope.companyId} AND e.entry_date <= ${query.to}::date
-             AND ${lineConditions(query)}
+          SELECT m.account_id, m.party_id, sum(m.opening) AS opening,
+                 sum(CASE WHEN m.document IS NULL THEN m.debit
+                          ELSE greatest(m.debit - m.credit, 0) END) AS debit,
+                 sum(CASE WHEN m.document IS NULL THEN m.credit
+                          ELSE greatest(m.credit - m.debit, 0) END) AS credit
+            FROM (
+              SELECT l.account_id, ${party} AS party_id, ${nettedDocument(query)} AS document,
+                     sum(l.debit - l.credit) FILTER (WHERE e.entry_date < ${query.from}::date) AS opening,
+                     coalesce(sum(l.debit) FILTER (WHERE e.entry_date >= ${query.from}::date), 0) AS debit,
+                     coalesce(sum(l.credit) FILTER (WHERE e.entry_date >= ${query.from}::date), 0) AS credit
+                FROM fin.journal_lines l
+                JOIN fin.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
+               WHERE l.company_id = ${scope.companyId} AND e.entry_date <= ${query.to}::date
+                 AND ${lineConditions(query)}
+               GROUP BY 1, 2, 3) m
            GROUP BY 1, 2) x ON x.account_id = a.id
         LEFT JOIN fin.parties p ON p.id = x.party_id
        WHERE a.company_id = ${scope.companyId} AND ${accountConditions(query)}
@@ -739,6 +753,17 @@ function accountConditions(filter: FinLedgerFilter): SQL {
     );
   }
   return parts.length ? sql.join(parts, sql` AND `) : sql`TRUE`;
+}
+
+/** The document an entry (alias `e`) is netted under (`netted`), NULL for every other entry. */
+function nettedDocument(filter: FinLedgerFilter): SQL {
+  if (!filter.netted?.docTypes.length) return sql`NULL::text`;
+  return sql`CASE WHEN e.source_doc_type IN (${sql.join(
+    filter.netted.docTypes.map((docType) => sql`${docType}`),
+    sql`, `,
+  )}) AND e.source_system_id = (SELECT s.id FROM fin.source_systems s
+                                 WHERE s.code = ${filter.netted.system})
+    THEN split_part(e.source_doc_id, ':', 1) END`;
 }
 
 /** The ledger filter's conditions on the lines (alias `l`, the entry `e`). */

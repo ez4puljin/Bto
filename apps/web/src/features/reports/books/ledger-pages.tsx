@@ -1,6 +1,5 @@
-import { Decimal } from '@tugeel/shared/money';
 import { Landmark, Wallet } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -26,7 +25,6 @@ import {
   useLedgerAccounts,
   useLedgerCreators,
   useLedgerLines,
-  useLedgerReceiptDiscounts,
   useLedgerReport,
   usePrefetchLedgerLines,
 } from './book-api';
@@ -54,12 +52,10 @@ import {
   BookSheet,
   BookTable,
   CheckField,
-  DetailLabel,
   DetailRow,
   DetailCapRow,
   DetailSkeleton,
   DrillCell,
-  DrillMark,
   DrillRow,
   EmptyRow,
   GroupRow,
@@ -71,6 +67,7 @@ import {
   SelectField,
   SkeletonBody,
   TextCell,
+  TOUCH_WRAP,
   TotalRow,
 } from './book-kit';
 import { ledgerLineHref, ledgerLinePeek } from './book-links';
@@ -260,13 +257,13 @@ function LedgerPage({ kind }: { kind: LedgerKind }) {
 
 /**
  * Code, name, then opening, turnover and closing as debit / credit (portrait A4). The name gives
- * way down to 8.75rem, so a till PC shows the closing balance without scrolling sideways: 5.75 +
- * 8.75 + 6 × 6.5 = 53.5rem of the 54.2rem (922px) a 1024px window leaves the table, less a
+ * way down to 8rem, so a till PC shows the closing balance without scrolling sideways: 6.5 +
+ * 8 + 6 × 6.5 = 53.5rem of the 54.2rem (922px) a 1024px window leaves the table, less a
  * scrollbar (ADR-0201).
  */
 const PARTY_COLUMNS: readonly BookColumn[] = [
-  COL.code,
-  textColumn(16, 8.75),
+  COL.codeOrDate,
+  textColumn(16, 8),
   ...Array<BookColumn>(6).fill(COL.money),
 ];
 /** The same with «Үүсгэсэн» last (owner 2026-12-17). */
@@ -276,7 +273,7 @@ const PARTY_CREATOR_COLUMNS: readonly BookColumn[] = [...PARTY_COLUMNS, COL.pers
  * who made it; no opening and no closing, a creator has no balance of their own.
  */
 const CREATOR_COLUMNS: readonly BookColumn[] = [
-  COL.code,
+  COL.codeOrDate,
   textColumn(22, 10),
   textColumn(9, 6),
   COL.money,
@@ -284,14 +281,14 @@ const CREATOR_COLUMNS: readonly BookColumn[] = [
   COL.person,
 ];
 /**
- * Code, name, opening, in, out, closing (portrait A4). The name gives way down to 6.5rem, so a
- * tablet upright shows all four amounts: 5.75 + 6.5 + 4 × 6.5 = 38.25rem of the 39.2rem (666px) a
+ * Code, name, opening, in, out, closing (portrait A4). The name gives way down to 5.75rem, so a
+ * tablet upright shows all four amounts: 6.5 + 5.75 + 4 × 6.5 = 38.25rem of the 39.2rem (666px) a
  * 768px window leaves the table, less a scrollbar; a finger gets the name on as many lines as it
  * needs.
  */
 const MONEY_COLUMNS: readonly BookColumn[] = [
-  COL.code,
-  textColumn(19, 6.5),
+  COL.codeOrDate,
+  textColumn(19, 5.75),
   ...Array<BookColumn>(4).fill(COL.money),
 ];
 
@@ -913,77 +910,31 @@ function LedgerDetail(props: {
   if (lines.data.data.length === 0) {
     return <NoteRow colSpan={span}>{t('reports.prompt.noLines')}</NoteRow>;
   }
-  const counters = (line: LedgerLine) =>
-    line.counters
-      .map((counter) =>
-        counter.startsWith('D:')
-          ? t('reports.ledger.table.counterDebit', { code: counter.slice(2) })
-          : t('reports.ledger.table.counterCredit', { code: counter.slice(2) }),
-      )
-      .join(', ');
   const money = (value: string) => amount(value, props.precision);
-  const renderLine = (line: LedgerLine, itemLabel?: string) => {
-    const parts = itemLabel ? [itemLabel] : lineParts(line, props.kind, props.omit);
-    return (
-      <DetailRow
-        key={line.lineId}
-        href={ledgerLineHref(line)}
-        peek={ledgerLinePeek(line)}
-        label={detailText(null, parts)}
-      >
-        {itemLabel ? (
-          <TableCell colSpan={2} data-indent={4} className="pl-14!">
-            {itemLabel}
-          </TableCell>
-        ) : (
-          <DetailLabel number={null} parts={parts} colSpan={2} />
-        )}
-        <TextCell
-          text={counters(line)}
-          colSpan={props.kind === 'PARTY' ? 2 : 1}
-          className={cn('text-right', GROUP_END)}
-        />
-        <TableCell className={NUM}>{money(line.debit)}</TableCell>
-        <TableCell className={cn(NUM, GROUP_END)}>{money(line.credit)}</TableCell>
-        {props.kind === 'PARTY' ? (
-          <BalanceCells balance={line.balanceAfter} precision={props.precision} />
-        ) : (
-          <TableCell className={NUM}>{amount(line.balanceAfter, props.precision, '0')}</TableCell>
-        )}
-        {props.creators ? <TextCell text={line.creator?.label ?? ''} /> : null}
-      </DetailRow>
-    );
-  };
-  const rows = lines.data.data;
-  const discountLabel = t('finance.stockBooks.purchaseDiscount');
   return (
     <>
-      {rows.map((line, index) => {
-        if (props.kind !== 'PARTY') return renderLine(line);
-        if (isReceiptPair(rows[index - 1], line, discountLabel)) return null;
-        const discount = rows[index + 1];
-        if (!discount || !isReceiptPair(line, discount, discountLabel)) return renderLine(line);
+      {lines.data.data.map((line) => {
+        const text = lineText(line, props.kind, props.omit);
         return (
-          <ReceiptGroup
+          <DetailRow
             key={line.lineId}
-            receipt={line}
-            discount={discount}
-            precision={props.precision}
-            creator={props.creators ? (line.creator?.label ?? '') : null}
+            href={ledgerLineHref(line)}
+            peek={ledgerLinePeek(line)}
+            label={lineLabel(line, text)}
           >
-            {renderLine(line, t('reports.ledger.table.receiptGross'))}
-            <DiscountRow
-              line={discount}
-              label={
-                discount.sourceDocType === 'RECEIPT_RECOST' && discount.sourceDocNo
-                  ? detailText(null, [discountLabel, discount.sourceDocNo])
-                  : discountLabel
-              }
-              counters={counters(discount)}
-              precision={props.precision}
-              creator={props.creators ? (discount.creator?.label ?? '') : null}
-            />
-          </ReceiptGroup>
+            <LineCells line={line} text={text} precision={props.precision} />
+            <CountersCell line={line} colSpan={props.kind === 'PARTY' ? 2 : 1} />
+            <TableCell className={NUM}>{money(line.debit)}</TableCell>
+            <TableCell className={cn(NUM, GROUP_END)}>{money(line.credit)}</TableCell>
+            {props.kind === 'PARTY' ? (
+              <BalanceCells balance={line.balanceAfter} precision={props.precision} />
+            ) : (
+              <TableCell className={NUM}>
+                {amount(line.balanceAfter, props.precision, '0')}
+              </TableCell>
+            )}
+            {props.creators ? <TextCell text={line.creator?.label ?? ''} /> : null}
+          </DetailRow>
         );
       })}
       {lines.data.truncated ? (
@@ -993,12 +944,32 @@ function LedgerDetail(props: {
   );
 }
 
+/** What a detail line says after its date: the document's number, then its party and text. */
+interface LineText {
+  number: string | null;
+  parts: string[];
+}
+
 /**
- * What a detail line says (date · number · party · text): a voucher by its own text, a receipt by
- * its number and note, a sale by its board order and customer (owner 2026-12-12).
+ * What a detail line says beside its date: a voucher by its own text, a receipt by its number and
+ * note, a sale by its board order and customer (owner 2026-12-12).
  */
-function lineParts(line: LedgerLine, kind: LedgerKind, omit: readonly string[]): string[] {
+function lineText(line: LedgerLine, kind: LedgerKind, omit: readonly string[]): LineText {
   const party = line.party?.name ?? null;
+  // A sale names its board order and its customer by name and code, even when the row
+  // above already does (owner 2026-12-12).
+  if (line.orderNumber) {
+    return {
+      number: line.orderNumber,
+      parts: detailParts(line.orderNumber, [
+        line.party
+          ? line.party.code
+            ? `${line.party.name} (${line.party.code})`
+            : line.party.name
+          : null,
+      ]),
+    };
+  }
   // A voucher's own text (гүйлгээний утга) first: its entry is named only by the party.
   const description =
     line.memo ??
@@ -1009,28 +980,72 @@ function lineParts(line: LedgerLine, kind: LedgerKind, omit: readonly string[]):
     ]);
   // A supplier's receipt keeps its number even when the memo is shared by many receipts.
   const receipt = kind === 'PARTY' && isSupplierReceipt(line);
-  const docNo = receipt
+  const number = receipt
     ? (line.sourceDocNo ?? line.documentNumber)
     : line.system === 'FIN' || line.memo
       ? null
       : line.sourceDocNo;
-  // A sale names its board order and its customer by name and code, even when the row
-  // above already does (owner 2026-12-12).
-  return line.orderNumber
-    ? detailParts(null, [
-        line.entryDate,
-        line.orderNumber,
-        line.party
-          ? line.party.code
-            ? `${line.party.name} (${line.party.code})`
-            : line.party.name
-          : null,
-      ])
-    : detailParts(
-        null,
-        [line.entryDate, docNo, party, description === party ? null : description],
-        omit,
-      );
+  return {
+    number,
+    parts: detailParts(number, [party, description === party ? null : description], omit),
+  };
+}
+
+const lineLabel = (line: LedgerLine, text: LineText) =>
+  detailText(line.entryDate, [detailText(text.number, text.parts)].filter(Boolean));
+
+/**
+ * A line's date under the code and what it says under the name, so both read down a column. A
+ * receipt with discounts ends with what they took off: its amount is already without it (ADR-0424).
+ */
+function LineCells(props: { line: LedgerLine; text: LineText; precision: Precision }) {
+  const { t } = useTranslation();
+  const { number } = props.text;
+  const { discount } = props.line;
+  const parts = discount
+    ? [
+        ...props.text.parts,
+        t('reports.ledger.table.discountTaken', { amount: amount(discount, props.precision) }),
+      ]
+    : props.text.parts;
+  const text = detailText(number, parts);
+  return (
+    <>
+      <TableCell data-indent={2} className="pl-4! tabular-nums whitespace-nowrap">
+        {props.line.entryDate}
+      </TableCell>
+      <TableCell
+        title={text || undefined}
+        className={cn(
+          'truncate max-[1180px]:break-words max-[1180px]:whitespace-normal print:overflow-visible print:whitespace-normal',
+          TOUCH_WRAP,
+          GROUP_END,
+        )}
+      >
+        {number ? (
+          <span className="text-primary tabular-nums group-hover/detail:underline print:text-foreground">
+            {number}
+          </span>
+        ) : null}
+        {parts.length > 0 ? `${number ? ' · ' : ''}${parts.join(' · ')}` : null}
+      </TableCell>
+    </>
+  );
+}
+
+/** The other side's accounts of a line. */
+function CountersCell(props: { line: LedgerLine; colSpan?: number }) {
+  const { t } = useTranslation();
+  const accounts = props.line.counters
+    .map((counter) =>
+      counter.startsWith('D:')
+        ? t('reports.ledger.table.counterDebit', { code: counter.slice(2) })
+        : t('reports.ledger.table.counterCredit', { code: counter.slice(2) }),
+    )
+    .join(', ');
+  return (
+    <TextCell text={accounts} colSpan={props.colSpan} className={cn('text-right', GROUP_END)} />
+  );
 }
 
 function isSupplierReceipt(line: LedgerLine) {
@@ -1038,167 +1053,6 @@ function isSupplierReceipt(line: LedgerLine) {
     line.system === 'BTO' &&
     (line.sourceDocType === 'GOODS_RECEIPT' || line.sourceDocType === 'RECEIPT_RECOST') &&
     line.party?.kind === 'SUPPLIER'
-  );
-}
-
-/** Only collapse adjacent postings of the same receipt. Never move an intervening balance. */
-function isReceiptPair(gross: LedgerLine | undefined, discount: LedgerLine, label: string) {
-  if (!gross || gross.sourceDocType !== 'GOODS_RECEIPT' || !gross.sourceDocId) return false;
-  // A discount added at recosting is a separate posting keyed by <receiptId>:<version>.
-  const sameReceipt =
-    discount.sourceDocType === 'RECEIPT_RECOST'
-      ? /^(\d+):e?\d+$/.exec(discount.sourceDocId ?? '')?.[1] === gross.sourceDocId
-      : gross.entryId === discount.entryId && gross.sourceDocId === discount.sourceDocId;
-  return (
-    sameReceipt &&
-    isSupplierReceipt(gross) &&
-    isSupplierReceipt(discount) &&
-    gross.entryDate === discount.entryDate &&
-    gross.party?.partyId === discount.party?.partyId &&
-    gross.lineDescription !== label &&
-    discount.lineDescription === label &&
-    isZero(gross.debit) &&
-    isZero(discount.credit) &&
-    new Decimal(gross.credit).gt(0) &&
-    new Decimal(discount.debit).gt(0)
-  );
-}
-
-/**
- * A receipt's «Падааны хөнгөлөлт» row, which opens to its discounts by kind (owner 2026-12-17):
- * «Нийт дүнгийн хөнгөлөлт (10%)» and «Сонгосон барааны нийт хөнгөлөлт», each with its total.
- */
-function DiscountRow(props: {
-  line: LedgerLine;
-  label: string;
-  counters: string;
-  precision: Precision;
-  /** «Үүсгэсэн» when the report shows it, null otherwise. */
-  creator: string | null;
-}) {
-  const { t } = useTranslation();
-  const { line, precision } = props;
-  const [expanded, setExpanded] = useState(false);
-  const toggle = () => setExpanded((value) => !value);
-  const match = /^(\d+)/.exec(line.sourceDocId ?? '');
-  const receiptId = match?.[1] ? Number.parseInt(match[1], 10) : null;
-  const parts = useLedgerReceiptDiscounts(expanded ? receiptId : null);
-  const span = 8 + (props.creator === null ? 0 : 1);
-  const sum = (parts.data?.data ?? []).reduce(
-    (total, part) => total.plus(part.amount),
-    new Decimal(0),
-  );
-  return (
-    <>
-      <DrillRow
-        expanded={expanded}
-        onToggle={toggle}
-        drillable={receiptId !== null}
-        className="text-xs"
-      >
-        <TableCell colSpan={2} data-indent={3} className="pl-10! whitespace-normal">
-          <span className="flex min-w-0 items-center">
-            {receiptId === null ? null : (
-              <DrillMark expanded={expanded} onToggle={toggle} name={props.label} />
-            )}
-            <span className="wrap-anywhere">{props.label}</span>
-          </span>
-        </TableCell>
-        <TextCell text={props.counters} colSpan={2} className={cn('text-right', GROUP_END)} />
-        <TableCell className={NUM}>{amount(line.debit, precision)}</TableCell>
-        <TableCell className={cn(NUM, GROUP_END)}>{amount(line.credit, precision)}</TableCell>
-        <BalanceCells balance={line.balanceAfter} precision={precision} />
-        {props.creator === null ? null : <TextCell text={props.creator} />}
-      </DrillRow>
-      {!expanded ? null : parts.isPending ? (
-        <DetailSkeleton colSpan={span} />
-      ) : parts.error ? (
-        <NoteRow colSpan={span}>
-          <ProblemAlert problem={problemFromError(parts.error)} />
-        </NoteRow>
-      ) : parts.data.data.length === 0 ? (
-        <NoteRow colSpan={span}>{t('reports.ledger.table.discountNone')}</NoteRow>
-      ) : (
-        <>
-          {parts.data.data.map((part) => (
-            <TableRow key={part.kind} className="bg-card text-xs">
-              <TableCell
-                colSpan={4}
-                data-indent={5}
-                className={cn('pl-20! whitespace-normal', GROUP_END)}
-              >
-                {part.kind === 'NOTE'
-                  ? part.pct
-                    ? t(
-                        part.onGross
-                          ? 'reports.ledger.table.discountNoteGrossPct'
-                          : 'reports.ledger.table.discountNotePct',
-                        { pct: part.pct },
-                      )
-                    : t('reports.ledger.table.discountNote')
-                  : t('reports.ledger.table.discountLines')}
-              </TableCell>
-              <TableCell className={NUM}>{amount(part.amount, precision)}</TableCell>
-              <TableCell className={GROUP_END} />
-              <TableCell colSpan={2 + (props.creator === null ? 0 : 1)} />
-            </TableRow>
-          ))}
-          {sum.equals(new Decimal(line.debit)) ? null : (
-            <NoteRow colSpan={span}>{t('reports.ledger.table.discountChanged')}</NoteRow>
-          )}
-        </>
-      )}
-    </>
-  );
-}
-
-function ReceiptGroup(props: {
-  receipt: LedgerLine;
-  discount: LedgerLine;
-  precision: Precision;
-  /** «Үүсгэсэн» when the report shows it, null otherwise. */
-  creator: string | null;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const { receipt, discount, precision } = props;
-  const [expanded, setExpanded] = useState(false);
-  const toggle = () => setExpanded((value) => !value);
-  const number = receipt.sourceDocNo ?? receipt.documentNumber ?? receipt.entryNumber;
-  const name = detailText(null, detailParts(null, [receipt.entryDate, number, receipt.memo]));
-  const net = new Decimal(receipt.credit).minus(discount.debit).toFixed(2);
-  return (
-    <>
-      <DrillRow expanded={expanded} onToggle={toggle} className="text-xs">
-        <TableCell colSpan={4} data-indent={2} className={cn('pl-4! whitespace-normal', GROUP_END)}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="flex min-w-0 items-center">
-              <DrillMark expanded={expanded} onToggle={toggle} name={number} />
-              <span className="font-medium wrap-anywhere">{name}</span>
-            </span>
-            <span data-excel-end={2} className="ml-auto text-muted-foreground">
-              {t('reports.ledger.table.receiptNet')}{' '}
-              <strong className="text-foreground tabular-nums whitespace-nowrap">
-                {amount(net, precision, '0')} ₮
-              </strong>
-            </span>
-          </div>
-        </TableCell>
-        {expanded ? (
-          <TableCell colSpan={props.creator === null ? 4 : 5} />
-        ) : (
-          <>
-            <TableCell className={NUM}>{amount(discount.debit, precision)}</TableCell>
-            <TableCell className={cn(NUM, GROUP_END)}>
-              {amount(receipt.credit, precision)}
-            </TableCell>
-            <BalanceCells balance={discount.balanceAfter} precision={precision} />
-            {props.creator === null ? null : <TextCell text={props.creator} />}
-          </>
-        )}
-      </DrillRow>
-      {expanded ? props.children : null}
-    </>
   );
 }
 
@@ -1358,14 +1212,6 @@ function CreatorTable(props: {
       </BookTable>
     );
   }
-  const counters = (line: LedgerLine) =>
-    line.counters
-      .map((counter) =>
-        counter.startsWith('D:')
-          ? t('reports.ledger.table.counterDebit', { code: counter.slice(2) })
-          : t('reports.ledger.table.counterCredit', { code: counter.slice(2) }),
-      )
-      .join(', ');
   return (
     <BookTable columns={CREATOR_COLUMNS}>
       <CreatorHead />
@@ -1392,16 +1238,16 @@ function CreatorTable(props: {
                   <TableCell />
                 </tr>
                 {row.lines.map((line) => {
-                  const parts = lineParts(line, 'PARTY', [group.name, row.name]);
+                  const text = lineText(line, 'PARTY', [group.name, row.name]);
                   return (
                     <DetailRow
                       key={`${line.accountId}:${line.lineId}`}
                       href={ledgerLineHref(line)}
                       peek={ledgerLinePeek(line)}
-                      label={detailText(null, parts)}
+                      label={lineLabel(line, text)}
                     >
-                      <DetailLabel number={null} parts={parts} colSpan={2} />
-                      <TextCell text={counters(line)} className={cn('text-right', GROUP_END)} />
+                      <LineCells line={line} text={text} precision={props.precision} />
+                      <CountersCell line={line} />
                       <TableCell className={NUM}>{money(line.debit)}</TableCell>
                       <TableCell className={cn(NUM, GROUP_END)}>{money(line.credit)}</TableCell>
                       <TextCell text={line.creator?.label ?? ''} />

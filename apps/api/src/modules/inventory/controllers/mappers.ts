@@ -322,6 +322,12 @@ export function toReceiptCostingDto(costing: ReceiptCosting): ReceiptCostingDto 
       previousDate: line.previousDate,
       previousSupplierName: line.previousSupplierName,
     })),
+    payableHistory: costing.payableHistory.map((step) => ({
+      version: step.version,
+      at: step.at.toISOString(),
+      byName: step.byName,
+      payable: step.payable.toFixed(2),
+    })),
   };
 }
 
