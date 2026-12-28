@@ -24811,6 +24811,7 @@ export interface components {
             note: string | null;
             sources: components["schemas"]["LocationMoveProgress"];
             dests: components["schemas"]["LocationMoveProgress"];
+            cancelReason: string | null;
             lineCount: number;
             warehouseNames: string[];
             waitingForMe: boolean;
@@ -24873,7 +24874,10 @@ export interface components {
             postedAt: string | null;
             /** Format: date-time */
             cancelledAt: string | null;
+            cancelledByName: string | null;
             cancelReason: string | null;
+            /** @description The caller may cancel it now; a posted one sends the goods back */
+            canCancel: boolean;
             lines: components["schemas"]["LocationMoveLine"][];
             signoffs: components["schemas"]["LocationMoveSignoff"][];
         };
@@ -24901,7 +24905,8 @@ export interface components {
             qty?: string;
         };
         CancelLocationMoveDto: {
-            reason?: string | null;
+            /** @description Why, always written (ADR-0425) */
+            reason: string;
         };
         LocationMoveConfirmLineDto: {
             lineId: number;

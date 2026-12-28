@@ -401,6 +401,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0421](ADR-0421-receipts-whose-goods-come-later.md) | A receipt may be taken before its goods come: they wait in TRANSIT while the payable is made, arrive line by line (or in part) onto the chosen place, or are put off to another day | Accepted (amends ADR-0033, ADR-0384) | 2026-12-28 |
 | [ADR-0423](ADR-0423-another-companys-account.md) | 310104, Kharkhorin's payable, stays in the books but out of «Авлага өглөгийн тайлан» and the Erkhet opening tie-out | Accepted (amends ADR-0297, ADR-0133) | 2026-12-28 |
 | [ADR-0424](ADR-0424-receipt-one-line-in-the-party-ledger.md) | «Авлага өглөгийн тайлан» shows a goods receipt once, at the net of its bill, discounts and corrections; the turnover counts the same way, the balances stay the ledger's; the corrections are read on the receipt («Падааны дүнгийн өөрчлөлт») | Accepted (amends ADR-0133) | 2026-12-28 |
+| [ADR-0425](ADR-0425-posted-move-cancelled.md) | A posted «Хөдөлгөөн» is cancelled, always with a reason, by who may write every location of it; its goods go back to the shelf they left in the same transaction | Accepted (amends ADR-0371) | 2026-12-28 |
 
 ## Template
 

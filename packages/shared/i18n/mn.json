@@ -4187,7 +4187,14 @@
       "reopen": "Засахаар буцаах",
       "cancel": "Цуцлах",
       "cancelTitle": "Хөдөлгөөнийг цуцлах уу?",
-      "cancelReason": "Шалтгаан"
+      "cancelReason": "Шалтгаан",
+      "cancelPostedHint": "Хөдөлсөн тоо гарсан байршил руугаа буцаж зөөгдөнө. Хэн, хэзээ, яагаад цуцалсан нь энэ хөдөлгөөн дээр үлдэнэ.",
+      "cancelledTitle": "Цуцалсан",
+      "cancelledBy": "{{name}} · {{at}}",
+      "cancelReasonLabel": "Шалтгаан:",
+      "cancelledReturned": "Бараа гарсан байршил руугаа буцсан.",
+      "cancelledToast": "Хөдөлгөөн цуцлагдлаа",
+      "cancelledPostedToast": "Хөдөлгөөн цуцлагдаж, үлдэгдэл буцлаа"
     },
     "transfers": {
       "title": "Хөдөлгөөний захиалга",

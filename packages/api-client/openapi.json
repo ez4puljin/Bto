@@ -93342,6 +93342,10 @@
           "dests": {
             "$ref": "#/components/schemas/LocationMoveProgress"
           },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
           "lineCount": {
             "type": "number"
           },
@@ -93371,6 +93375,7 @@
           "note",
           "sources",
           "dests",
+          "cancelReason",
           "lineCount",
           "warehouseNames",
           "waitingForMe",
@@ -93584,9 +93589,17 @@
             "nullable": true,
             "format": "date-time"
           },
+          "cancelledByName": {
+            "type": "string",
+            "nullable": true
+          },
           "cancelReason": {
             "type": "string",
             "nullable": true
+          },
+          "canCancel": {
+            "type": "boolean",
+            "description": "The caller may cancel it now; a posted one sends the goods back"
           },
           "lines": {
             "type": "array",
@@ -93615,7 +93628,9 @@
           "sentByName",
           "postedAt",
           "cancelledAt",
+          "cancelledByName",
           "cancelReason",
+          "canCancel",
           "lines",
           "signoffs"
         ]
@@ -93696,10 +93711,14 @@
         "properties": {
           "reason": {
             "type": "string",
-            "nullable": true,
-            "maxLength": 300
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Why, always written (ADR-0425)"
           }
-        }
+        },
+        "required": [
+          "reason"
+        ]
       },
       "LocationMoveConfirmLineDto": {
         "type": "object",
