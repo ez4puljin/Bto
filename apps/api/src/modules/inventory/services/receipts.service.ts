@@ -3587,9 +3587,12 @@ export class ReceiptsService implements OnModuleInit {
     const steps = versions.filter(
       (step, index) => index === 0 || !step.payable.eq(versions[index - 1]?.payable ?? 0),
     );
-    const names = await this.userNames.namesOf([
-      ...new Set(steps.flatMap((step) => (step.userId === null ? [] : [step.userId]))),
-    ]);
+    // On the caller's connection: a costing reads this inside its transaction, and a second
+    // connection asked for there leaves costings made at once waiting for each other.
+    const names = await this.userNames.namesOf(
+      [...new Set(steps.flatMap((step) => (step.userId === null ? [] : [step.userId])))],
+      executor,
+    );
     return steps.map((step) => ({
       version: step.version,
       at: step.at,
