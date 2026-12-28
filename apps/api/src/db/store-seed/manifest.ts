@@ -53,7 +53,10 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   // --- identity and the organisation
   'public.users': copy('staff with their password hashes: everybody keeps the sign-in'),
   'public.roles': copy(),
-  'public.permissions': copy(),
+  'public.permissions': copy(
+    'every permission code; a migration writes the ones it hands out itself (0260, ADR-0415)',
+    { seeded: true },
+  ),
   'public.role_permissions': copy(),
   'public.role_permission_overrides': copy(),
   'public.user_roles': copy(),
