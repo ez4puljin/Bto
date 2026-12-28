@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
-import { type AutoOrderReason, ORDER_LIMITS } from '@tugeel/shared/sales';
+import type { AutoOrderReason } from '@tugeel/shared/sales';
 import { businessDate, businessDateTime } from '@tugeel/shared/time';
 import { asc, eq, or } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -21,6 +21,9 @@ import { posConversionLocations } from '../schema';
 /** ADR-0330: the hours (Ulaanbaatar) the hourly check orders in; outside them it does nothing. */
 export const HALL_MIN_FIRST_HOUR = 9;
 export const HALL_MIN_LAST_HOUR = 21;
+
+/** Lines of one order the system makes by itself: a size a picker finishes; more goes in the next. */
+const ORDER_LINES = 300;
 
 /** What one hall's check did. */
 export interface HallMinResult {
@@ -222,8 +225,8 @@ export class PosHallOrdersService {
       }
       lines.push({ productUnitId: product.baseUnit.id, qty: Decimal.min(line.qty, free) });
     }
-    for (let at = 0; at < lines.length; at += ORDER_LIMITS.maxLines) {
-      const made = await this.place(hall, lines.slice(at, at + ORDER_LIMITS.maxLines), actor);
+    for (let at = 0; at < lines.length; at += ORDER_LINES) {
+      const made = await this.place(hall, lines.slice(at, at + ORDER_LINES), actor);
       if (made) result.orders.push({ id: made.id, number: made.number, lines: made.lines });
     }
     return result;
@@ -351,15 +354,15 @@ export class PosHallOrdersService {
     await this.placeAll(hall, lines, 'HALL_STOCK_OUT', result);
   }
 
-  /** The hourly check's orders of one step, 200 lines each. */
+  /** The hourly check's orders of one step, `ORDER_LINES` each. */
   private async placeAll(
     hall: Hall,
     lines: readonly Line[],
     reason: AutoOrderReason,
     result: HallMinResult,
   ): Promise<void> {
-    for (let at = 0; at < lines.length; at += ORDER_LIMITS.maxLines) {
-      const made = await this.place(hall, lines.slice(at, at + ORDER_LIMITS.maxLines), reason);
+    for (let at = 0; at < lines.length; at += ORDER_LINES) {
+      const made = await this.place(hall, lines.slice(at, at + ORDER_LINES), reason);
       if (made) result.orders.push({ ...made, reason });
     }
   }

@@ -10,6 +10,7 @@ import {
 import { Decimal } from '@tugeel/shared/money';
 import { businessYear } from '@tugeel/shared/time';
 import { and, desc, eq, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -253,15 +254,21 @@ export class TransfersService {
       homeRule,
     );
     const lines = await this.linesOf(tx, created.id);
-    const counts: TransferCount[] = [];
-    const arrivals: TransferCount[] = [];
-    for (const line of input.lines) {
-      const converted = await this.units.toBase(line.productUnitId, line.qty, tx);
-      const found = lines.find((row) => row.productId === converted.productId);
-      if (!found) throw new Error(`push line of unit ${line.productUnitId} was not inserted`);
-      counts.push({ lineId: found.id, binId: line.binId });
-      if (line.toBinId !== undefined) arrivals.push({ lineId: found.id, binId: line.toBinId });
-    }
+    // Each product is on the transfer once, its line keeping the unit it was entered in.
+    const byUnit = new Map(lines.map((row) => [row.requestUnitId, row.id]));
+    const counts = input.lines.map((line): TransferCount => {
+      const lineId = byUnit.get(line.productUnitId);
+      if (lineId === undefined) {
+        throw new Error(`push line of unit ${line.productUnitId} was not inserted`);
+      }
+      return { lineId, binId: line.binId };
+    });
+    const arrivals = input.lines.flatMap((line): TransferCount[] => {
+      const lineId = byUnit.get(line.productUnitId);
+      return line.toBinId === undefined || lineId === undefined
+        ? []
+        : [{ lineId, binId: line.toBinId }];
+    });
     await this.shipInTx(tx, ctx, await this.lockHeader(tx, created.id), counts, homeRule);
     await this.receiveInTx(tx, ctx, await this.lockHeader(tx, created.id), arrivals);
     return this.get(created.id, tx);
@@ -393,7 +400,7 @@ export class TransfersService {
       })
       .returning();
     if (!header) throw new Error('transfer insert returned no row');
-    for (const line of input.lines ?? []) await this.insertLine(tx, header, line, homeRule);
+    await this.insertLines(tx, header, input.lines ?? [], homeRule);
     await this.audit.record(tx, ctx, {
       action: 'CREATE',
       entity: 'transfers',
@@ -434,7 +441,7 @@ export class TransfersService {
       if (Number.parseInt(count?.count ?? '0', 10) >= MAX_TRANSFER_LINES) {
         throw invalid('lines', 'max', `at most ${MAX_TRANSFER_LINES} lines`);
       }
-      await this.insertLine(tx, header, line);
+      await this.insertLines(tx, header, [line]);
       await this.touch(tx, id);
       return this.get(id, tx);
     });
@@ -1165,40 +1172,51 @@ export class TransfersService {
     header: { id: number; destWarehouseId: number },
     input: TransferLineInput,
   ): Promise<void> {
-    return this.insertLine(tx, header, input);
+    return this.insertLines(tx, header, [input]);
   }
 
-  private async insertLine(
+  /** The lines of a new or a draft transfer, checked together and written in the order given. */
+  private async insertLines(
     tx: Tx,
     header: { id: number; destWarehouseId: number },
-    input: TransferLineInput,
+    inputs: readonly TransferLineInput[],
     homeRule = true,
   ): Promise<void> {
-    if (!input.qty.gt(0)) throw invalid('qty', 'min', 'a positive quantity');
-    const converted = await this.units.toBase(input.productUnitId, input.qty, tx);
-    if (homeRule) {
-      await this.locations.assertMayReceive(tx, header.destWarehouseId, [converted.productId]);
+    if (inputs.length === 0) return;
+    if (inputs.some((input) => !input.qty.gt(0))) {
+      throw invalid('qty', 'min', 'a positive quantity');
     }
-    const [existing] = await tx
+    const converted = await this.units.toBaseMany(
+      inputs.map((input) => ({ unitId: input.productUnitId, qty: input.qty })),
+      tx,
+    );
+    const productIds = converted.map((line) => line.productId);
+    if (homeRule) {
+      await this.locations.assertMayReceive(tx, header.destWarehouseId, productIds);
+    }
+    const existing = await tx
       .select({ id: transferLines.id })
       .from(transferLines)
       .where(
         and(
           eq(transferLines.transferId, header.id),
-          eq(transferLines.productId, converted.productId),
+          idIn(transferLines.productId, productIds),
           isNull(transferLines.lotId),
         ),
-      );
-    if (existing) {
+      )
+      .limit(1);
+    if (existing.length > 0 || new Set(productIds).size !== productIds.length) {
       throw invalid('productUnitId', 'duplicate', 'the product is already on the transfer');
     }
-    await tx.insert(transferLines).values({
-      transferId: header.id,
-      productId: converted.productId,
-      requestUnitId: converted.unitId,
-      requestFactor: converted.factorSnapshot,
-      requestedQty: input.qty,
-    });
+    await tx.insert(transferLines).values(
+      converted.map((line, index) => ({
+        transferId: header.id,
+        productId: line.productId,
+        requestUnitId: line.unitId,
+        requestFactor: line.factorSnapshot,
+        requestedQty: inputs[index]?.qty ?? line.qtyBase,
+      })),
+    );
   }
 
   /** A counted quantity in base units: exact in its unit, and a unit of the line's product. */

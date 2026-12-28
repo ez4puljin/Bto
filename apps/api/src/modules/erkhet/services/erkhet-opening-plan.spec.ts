@@ -16,6 +16,7 @@ const facts = (balances: Partial<TieOutBalance>[]): TieOutFacts =>
       account('120101', 'RECEIVABLE'),
       account('150101', 'NONE'),
       account('310101', 'PAYABLE'),
+      account('310104', 'PAYABLE'),
       account('390101', 'NONE'),
       account('390102', 'NONE'),
       account('510101', 'NONE'),
@@ -43,6 +44,7 @@ const plan = (input: {
     parties: (input.parties ?? []).map((row) => ({ ...row, partyName: `P ${row.partyCode}` })),
     facts: facts(input.balances ?? []),
     clearingAccountCode: '390102',
+    otherCompanyCodes: ['310104'],
     customerIds: new Map([
       ['11', 1],
       ['12', 2],
@@ -144,6 +146,22 @@ describe('planOpeningTieOut', () => {
       ],
     });
     expect(result.lines).toEqual([]);
+  });
+
+  it("leaves another company's account alone: not compared, not listed, not posted", () => {
+    const result = plan({
+      accounts: [{ code: '310104', balance: '-900.00' }],
+      parties: [{ account: '310104', partyCode: '21', balance: '-900.00' }],
+      balances: [
+        {
+          accountCode: '310104',
+          partyKind: 'SUPPLIER',
+          partyCode: '21',
+          balance: new Decimal('-700'),
+        },
+      ],
+    });
+    expect(result).toMatchObject({ compared: 0, lines: [], diffs: [] });
   });
 
   it('skips the inventory, opening offset and clearing accounts; counts accounts Bto lacks', () => {

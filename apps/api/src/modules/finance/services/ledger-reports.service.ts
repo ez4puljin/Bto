@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import { OTHER_COMPANY_ACCOUNT_CODES } from '@tugeel/shared/finance';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { inArray, or } from 'drizzle-orm';
@@ -19,7 +20,7 @@ import {
   FinReports,
 } from '../../../finance-core';
 import { ERKHET_BOOKS } from '@tugeel/shared/erkhet';
-import { FinPartiesBridge } from '../../fin-bridge';
+import { BTO_SOURCE, FIN_DOC_TYPES, FinPartiesBridge } from '../../fin-bridge';
 import { type AuthContext, UserNamesService } from '../../identity';
 import { GoodsIssuesService, ReceiptsService } from '../../inventory';
 import { CustomersService, SuppliersService } from '../../partners';
@@ -36,6 +37,12 @@ import { FinBooks, VOUCHER_COUNTERPARTY, VOUCHER_MEMO } from './fin-books';
 /** The two ledger reports (ADR-0133): receivables and payables by party, and cash and bank. */
 export const LEDGER_REPORT_KINDS = ['PARTY', 'MONEY'] as const;
 export type LedgerReportKind = (typeof LEDGER_REPORT_KINDS)[number];
+
+/** A line without another company's accounts among its counter accounts (`D:` or `C:` + code). */
+const ownCounters = (row: FinLedgerLine): FinLedgerLine => ({
+  ...row,
+  counters: row.counters.filter((side) => !OTHER_COMPANY_ACCOUNT_CODES.includes(side.slice(2))),
+});
 
 /** The accounts each report shows unless the caller picks accounts or groups. */
 const KIND_CONTROLS: Record<LedgerReportKind, readonly FinLedgerControl[]> = {
@@ -96,20 +103,6 @@ export interface LedgerCreator {
   label: string;
 }
 
-/**
- * A receipt's padaan discount by kind (owner 2026-12-17): the note's discount («Нийт дүнгийн
- * хөнгөлөлт», with its percentage) and the chosen products' discounts summed («Сонгосон барааны
- * хөнгөлөлт»), as the receipt has them now.
- */
-export interface LedgerReceiptDiscount {
-  kind: 'NOTE' | 'LINES';
-  /** The note discount's percentage; null for an amount or for the chosen products. */
-  pct: Decimal | null;
-  /** The note's discount reckoned before the chosen products' discounts (ADR-0374). */
-  onGross: boolean;
-  amount: Decimal;
-}
-
 /** «Үүсгэсэн хэрэглэгч»'s view: every line of the report one creator made (owner 2026-12-17). */
 export interface LedgerCreatorLines {
   /** Everyone who made a line of the report, with their line counts, by name. */
@@ -121,6 +114,7 @@ export interface LedgerCreatorLines {
   orderNumbers: Map<string, string>;
   memoLabels: Map<number, string>;
   creatorOf: Map<number, LedgerCreator>;
+  discounts: Map<number, Decimal>;
   truncated: boolean;
 }
 
@@ -140,6 +134,8 @@ export interface LedgerLines extends FinLedgerLines {
   memoLabels: Map<number, string>;
   /** Who made each line, by line id; empty unless asked (`withCreators`). */
   creators: Map<number, LedgerCreator>;
+  /** What the discounts took off a receipt's payable, by line id (ADR-0424). */
+  discounts: Map<number, Decimal>;
 }
 
 /**
@@ -182,10 +178,12 @@ export class LedgerReportsService implements OnModuleInit {
     }
   }
 
+  /** The accounts to pick from; another company's is not offered (ADR-0423). */
   async accounts(ctx: AuthContext): Promise<FinLedgerAccountOption[]> {
-    return this.reports.ledgerAccounts(this.books.user(ctx), {
+    const accounts = await this.reports.ledgerAccounts(this.books.user(ctx), {
       company: await this.books.company(),
     });
+    return accounts.filter((account) => !OTHER_COMPANY_ACCOUNT_CODES.includes(account.code));
   }
 
   async report(ctx: AuthContext, query: LedgerReportQuery): Promise<LedgerReport> {
@@ -256,6 +254,7 @@ export class LedgerReportsService implements OnModuleInit {
         orderNumbers: new Map(),
         memoLabels: new Map(),
         creators: new Map(),
+        discounts: new Map(),
       };
     // A merged partner row (ADR-0306) opens the lines of both of its cards.
     const pair =
@@ -269,14 +268,23 @@ export class LedgerReportsService implements OnModuleInit {
         ? { partyIds: [pair.supplierParty, pair.customerParty] }
         : { partyId: query.partyId === 'none' ? null : query.partyId }),
     });
-    const rows = byDocument(found.rows);
+    const rows =
+      query.kind === 'PARTY'
+        ? finalReceipts(
+            byDocument(found.rows.map(ownCounters)),
+            found.opening,
+            (await this.accounts(ctx)).find((account) => account.accountId === query.accountId)
+              ?.code,
+          )
+        : byDocument(found.rows);
+    const discounts = await this.discountsOf(rows);
     const parties = await this.partiesOf(rows.flatMap((row) => (row.partyId ? [row] : [])));
     const orderNumbers = await this.orderNumbersOf(rows);
     const memoLabels = await this.memoLabelsOf(rows);
     const creators = query.withCreators
       ? await this.creatorsOf(rows)
       : new Map<number, LedgerCreator>();
-    return { ...found, rows, parties, orderNumbers, memoLabels, creators };
+    return { ...found, rows, parties, orderNumbers, memoLabels, creators, discounts };
   }
 
   /**
@@ -284,24 +292,6 @@ export class LedgerReportsService implements OnModuleInit {
    * under its conditions, who made each, and the chosen creator's lines with their sums; no
    * opening (a creator has no balance of their own).
    */
-  /** A receipt's discounts summed by kind, the note's first; none when it has none. */
-  async receiptDiscounts(receiptId: number): Promise<LedgerReceiptDiscount[]> {
-    const receipt = await this.receipts.get(receiptId);
-    const out: LedgerReceiptDiscount[] = [];
-    for (const kind of ['NOTE', 'LINES'] as const) {
-      const ofKind = receipt.discounts.filter((discount) => discount.kind === kind);
-      if (ofKind.length === 0) continue;
-      const amount = ofKind.reduce(
-        (sum, discount) => sum.plus(discount.total ?? 0),
-        new Decimal(0),
-      );
-      const pct = kind === 'NOTE' && ofKind.length === 1 ? (ofKind[0]?.pct ?? null) : null;
-      const onGross = kind === 'NOTE' && ofKind.some((discount) => discount.onGross);
-      out.push({ kind, pct, onGross, amount });
-    }
-    return out;
-  }
-
   async byCreator(
     ctx: AuthContext,
     query: LedgerReportQuery & { creator?: string },
@@ -314,6 +304,7 @@ export class LedgerReportsService implements OnModuleInit {
       orderNumbers: new Map(),
       memoLabels: new Map(),
       creatorOf: new Map(),
+      discounts: new Map(),
       truncated: false,
     };
     const filter = await this.filterOf(query);
@@ -338,7 +329,11 @@ export class LedgerReportsService implements OnModuleInit {
       const byParty = [...found.rows].sort((a, b) =>
         (a.partyId ?? '').localeCompare(b.partyId ?? ''),
       );
-      for (const row of byDocument(byParty)) all.push({ ...row, accountId: account.accountId });
+      const documents =
+        query.kind === 'PARTY'
+          ? finalReceipts(byDocument(byParty.map(ownCounters)), found.opening, account.code)
+          : byDocument(byParty);
+      for (const row of documents) all.push({ ...row, accountId: account.accountId });
     }
     const creatorOf = await this.creatorsOf(all);
     const counts = new Map<string, LedgerCreator & { lines: number }>();
@@ -363,10 +358,11 @@ export class LedgerReportsService implements OnModuleInit {
         row.partyId === null ? null : (partnerOf.get(row.partyId)?.supplierParty ?? row.partyId);
       return partyId === row.partyId ? row : { ...row, partyId };
     });
-    const [parties, orderNumbers, memoLabels] = await Promise.all([
+    const [parties, orderNumbers, memoLabels, discounts] = await Promise.all([
       this.partiesOf(rows.flatMap((row) => (row.partyId ? [row] : []))),
       this.orderNumbersOf(rows),
       this.memoLabelsOf(rows),
+      this.discountsOf(rows),
     ]);
     return {
       creators,
@@ -376,8 +372,31 @@ export class LedgerReportsService implements OnModuleInit {
       orderNumbers,
       memoLabels,
       creatorOf,
+      discounts,
       truncated,
     };
+  }
+
+  /**
+   * What the discounts took off each receipt's payable, by line id: the receipt's discounts as
+   * they stand now, said beside its final amount on the supplier's side alone.
+   */
+  private async discountsOf(
+    rows: readonly (FinLedgerLine & { discounted?: boolean })[],
+  ): Promise<Map<number, Decimal>> {
+    const receiptOf = new Map<number, number>();
+    for (const row of rows) {
+      const id = row.discounted ? receiptOfLine(row) : null;
+      if (id !== null) receiptOf.set(row.lineId, Number.parseInt(id, 10));
+    }
+    if (receiptOf.size === 0) return new Map();
+    const totals = await this.receipts.discountTotalsOf([...receiptOf.values()]);
+    const out = new Map<number, Decimal>();
+    for (const [lineId, receiptId] of receiptOf) {
+      const total = totals.get(receiptId);
+      if (total) out.set(lineId, total);
+    }
+    return out;
   }
 
   /**
@@ -676,11 +695,14 @@ export class LedgerReportsService implements OnModuleInit {
       to: query.to,
       accountIds: query.accountIds,
       groupCodes: query.groupCodes,
+      ...(query.kind === 'PARTY' ? { exceptCodes: OTHER_COMPANY_ACCOUNT_CODES } : {}),
       controls: picked && query.kind === 'PARTY' ? undefined : KIND_CONTROLS[query.kind],
       partyIds,
       description: query.description,
       counterAccount: query.counterAccount,
       withCancelled: query.withCancelled === true,
+      // A receipt counts once, at what it came to after its discounts and corrections (ADR-0424).
+      ...(query.kind === 'PARTY' ? { netted: RECEIPT_DOCUMENTS } : {}),
     };
   }
 
@@ -849,6 +871,88 @@ export function byDocument(rows: readonly FinLedgerLine[]): FinLedgerLine[] {
   return out;
 }
 
+/** A goods receipt's documents in the books: its bill and what its later corrections booked. */
+const RECEIPT_DOCUMENTS = {
+  system: BTO_SOURCE,
+  docTypes: [FIN_DOC_TYPES.SUPPLIER_BILL.docType, FIN_DOC_TYPES.RECEIPT_RECOST.docType],
+} as const;
+
+/** The receipt a line of `RECEIPT_DOCUMENTS` books, as the core nets it (`netted`); else null. */
+function receiptOfLine(row: FinLedgerLine): string | null {
+  if (row.system !== RECEIPT_DOCUMENTS.system || !row.sourceDocId) return null;
+  if (!RECEIPT_DOCUMENTS.docTypes.some((docType) => docType === row.sourceDocType)) return null;
+  return row.sourceDocId.split(':')[0] || null;
+}
+
+/**
+ * One line per goods receipt at what it came to (ADR-0424, owner 2026-12-28 «Анхны үнэ биш одоогийн
+ * засвар хийгдээд эцсийн дүнгүүд нь харагддаг»): its bill, the discounts and every later correction
+ * of the period, on the account and with the party of the line, stand where the bill stood, on the
+ * side of their net. A receipt corrected away to nothing (it went to another supplier) leaves no
+ * line; one its discounts took to zero stays. A correction whose bill lies before the period keeps
+ * its kind and reads by the receipt's own number. The balances run again over the lines that are
+ * left, so the last one is the ledger's.
+ */
+export function finalReceipts(
+  rows: readonly FinLedgerLine[],
+  opening: Decimal,
+  ownCode?: string,
+): (FinLedgerLine & { discounted?: boolean })[] {
+  const groups = new Map<string, FinLedgerLine[]>();
+  const keyOf = (row: FinLedgerLine) => {
+    const receipt = receiptOfLine(row);
+    return receipt === null ? null : `${receipt}|${row.partyId ?? ''}`;
+  };
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (key === null) continue;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  const isBill = (row: FinLedgerLine) => row.sourceDocType === FIN_DOC_TYPES.SUPPLIER_BILL.docType;
+  const isDiscount = (row: FinLedgerLine) =>
+    row.lineDescription === mn.finance.stockBooks.purchaseDiscount;
+  const sum = (lines: readonly FinLedgerLine[]) =>
+    lines.reduce((total, line) => total.plus(line.debit).minus(line.credit), new Decimal(0));
+  const out: (FinLedgerLine & { discounted?: boolean })[] = [];
+  let balance = opening;
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (key === null) {
+      balance = balance.plus(row.debit).minus(row.credit);
+      out.push({ ...row, balanceAfter: balance });
+      continue;
+    }
+    const group = groups.get(key) ?? [row];
+    const bill = group.find((line) => isBill(line) && !isDiscount(line));
+    const place = bill ?? group[0] ?? row;
+    if (place !== row) continue;
+    const net = sum(group);
+    const discounted = group.some(isDiscount);
+    if (net.isZero() && (!discounted || sum(group.filter((line) => !isDiscount(line))).isZero())) {
+      continue;
+    }
+    balance = balance.plus(net);
+    const counters = bill
+      ? bill.counters
+      : [...new Set(group.flatMap((line) => line.counters))].sort();
+    out.push({
+      ...place,
+      sourceDocId: receiptOfLine(place),
+      sourceDocNo: place.sourceDocNo?.replace(/\/e?\d+$/, '') ?? null,
+      lineDescription: null,
+      debit: net.gt(0) ? net : new Decimal(0),
+      credit: net.lt(0) ? net.negated() : new Decimal(0),
+      // With a discount the bill debits its own account too, which is no other side.
+      counters: counters.filter((counter) => counter.slice(2) !== ownCode),
+      balanceAfter: balance,
+      ...(discounted ? { discounted } : {}),
+    });
+  }
+  return out;
+}
+
 /** The source document a line belongs to, null when it merges with nothing. */
 function documentKey(row: FinLedgerLine): string | null {
   if (row.system === 'FIN' || !row.sourceDocType || !row.sourceDocId) return null;
@@ -894,7 +998,7 @@ function noteSourceOf(row: FinLedgerLine): {
         row.lineDescription === labels.purchaseDiscount ? labels.purchaseDiscount : null,
       );
     case 'RECEIPT_RECOST':
-      return of('RECEIPT', leading(row.sourceDocId), labels.revalue);
+      return of('RECEIPT', leading(row.sourceDocId), labels.revalue, labels.revalue);
     case 'SUPPLIER_RETURN':
       return of(
         'ISSUE',

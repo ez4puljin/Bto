@@ -612,12 +612,13 @@ export class SalesPicksService {
     });
     // Picked above the ordered quantity: the extra comes from free stock, never from another
     // order's reservation (owner 2026-12-07); free stock may fall below zero (ADR-0341).
-    for (const entry of input) {
-      await tx
-        .update(salesOrderLines)
-        .set({ qtyPicked: entry.qty, pickBinId: entry.qty.isZero() ? null : entry.binId })
-        .where(eq(salesOrderLines.id, entry.lineId));
-    }
+    await tx.execute(sql`
+      UPDATE sales_order_lines l SET qty_picked = v.qty, pick_bin_id = v.bin_id
+        FROM unnest(${sql.param(input.map((entry) => entry.lineId))}::bigint[],
+                    ${sql.param(input.map((entry) => salesOrderLines.qtyPicked.mapToDriverValue(entry.qty)))}::numeric[],
+                    ${sql.param(input.map((entry) => (entry.qty.isZero() ? null : entry.binId)))}::bigint[])
+             AS v (id, qty, bin_id)
+       WHERE l.id = v.id`);
     // The confirmed counts against the ordered ones, in the order's history (owner 2026-12-08).
     await this.recordPicks(
       tx,

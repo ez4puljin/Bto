@@ -238,6 +238,12 @@ export class LedgerLineDto {
   counters: string[];
   @ApiProperty() balanceAfter: string;
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "On a receipt's line: what its discounts took off, already out of the amount",
+  })
+  discount: string | null;
+  @ApiProperty({
     type: LedgerCreatorDto,
     nullable: true,
     description: 'Who made the line, when asked (`withCreators`)',
@@ -279,28 +285,4 @@ export class LedgerCreatorLinesDto {
   @ApiProperty() debit: string;
   @ApiProperty() credit: string;
   @ApiProperty({ description: 'An account had more lines than read' }) truncated: boolean;
-}
-
-@ApiSchema({ name: 'LedgerReceiptDiscountQuery' })
-export class LedgerReceiptDiscountQueryDto {
-  @ApiProperty({ description: 'The goods receipt whose padaan discount is broken down' })
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  receiptId: number;
-}
-
-@ApiSchema({ name: 'LedgerReceiptDiscount' })
-export class LedgerReceiptDiscountDto {
-  @ApiProperty({ enum: ['NOTE', 'LINES'] }) kind: 'NOTE' | 'LINES';
-  @ApiProperty({ type: String, nullable: true, example: '10' }) pct: string | null;
-  @ApiProperty({ description: 'NOTE: before the chosen products’ discounts (ADR-0374)' })
-  onGross: boolean;
-  @ApiProperty({ example: '497640.00' }) amount: string;
-}
-
-/** A receipt's padaan discount by kind (owner 2026-12-17). */
-@ApiSchema({ name: 'LedgerReceiptDiscounts' })
-export class LedgerReceiptDiscountsDto {
-  @ApiProperty({ type: [LedgerReceiptDiscountDto] }) data: LedgerReceiptDiscountDto[];
 }

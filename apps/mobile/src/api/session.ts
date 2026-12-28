@@ -113,9 +113,32 @@ export const SLOW_ROUTES =
   /^\/api\/v1\/(product-registrations\/ai\/(read|image)|sales-voice\/(understand|speak))$/;
 export const SLOW_REQUEST_TIMEOUT_MS = 120_000;
 
+/**
+ * A bigger order takes the server longer: a cart has no small limit (owner 2026-12-28), and one of
+ * 600 lines given up at ten seconds would be sent again and again while the server still works on
+ * it. Every character of a JSON body adds this much; a short order keeps the short limit.
+ */
+export const TIMEOUT_MS_PER_CHAR = 1;
+
 /** How long a call to `path` may take before it counts as no connection. */
-export function timeoutFor(path: string, base: number = REQUEST_TIMEOUT_MS): number {
-  return SLOW_ROUTES.test(path) ? Math.max(base, SLOW_REQUEST_TIMEOUT_MS) : base;
+export function timeoutFor(
+  path: string,
+  base: number = REQUEST_TIMEOUT_MS,
+  bodyChars: number = 0,
+): number {
+  if (SLOW_ROUTES.test(path)) return Math.max(base, SLOW_REQUEST_TIMEOUT_MS);
+  return Math.max(base, Math.min(base + bodyChars * TIMEOUT_MS_PER_CHAR, SLOW_REQUEST_TIMEOUT_MS));
+}
+
+/** The length of a call's JSON body; 0 for a call without one, a file or a body it cannot read. */
+async function bodyCharsOf(request: Request): Promise<number> {
+  if (request.method === 'GET' || request.method === 'HEAD') return 0;
+  if (!(request.headers.get('content-type') ?? '').includes('json')) return 0;
+  try {
+    return (await request.clone().text()).length;
+  } catch {
+    return 0;
+  }
 }
 
 export interface SessionOptions {
@@ -483,6 +506,7 @@ export abstract class MobileSession<P> {
    * connection, even where the platform's fetch ignores the abort.
    */
   private async send(request: Request): Promise<Response> {
+    const bodyChars = await bodyCharsOf(request);
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<never>((_, reject) => {
@@ -491,7 +515,7 @@ export abstract class MobileSession<P> {
           controller.abort();
           reject(new TypeError('Network request timed out'));
         },
-        timeoutFor(pathOf(request.url), this.options.timeoutMs ?? REQUEST_TIMEOUT_MS),
+        timeoutFor(pathOf(request.url), this.options.timeoutMs ?? REQUEST_TIMEOUT_MS, bodyChars),
       );
     });
     try {

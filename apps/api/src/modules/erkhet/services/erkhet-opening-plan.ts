@@ -18,6 +18,8 @@ import type { ErkhetOpeningDiff } from '../schema';
  * - The inventory account follows Bto's stock (owner «150101 хамаагүй ээ»), the opening offset
  *   account and the Erkhet copies' clearing account take what the corrections move: none of the
  *   three is compared.
+ * - Another company's account (ADR-0423: 310104, Kharkhorin's payable) is not compared either: what
+ *   Bto's opening put on it stays as it is, and nothing more comes in from Erkhet.
  * - A receivable or payable account (its control names a customer or a supplier) is compared per
  *   party: Erkhet's «Авлага өглөг» against Bto's party balances. The cents by which Erkhet's parties
  *   miss its own trial balance go to the account's largest party, so the account agrees too. A
@@ -32,6 +34,8 @@ export interface OpeningPlanInput {
   facts: TieOutFacts;
   /** The Erkhet copies' clearing account (ADR-0219), never compared. */
   clearingAccountCode: string;
+  /** Another company's accounts (ADR-0423): neither compared nor corrected. */
+  otherCompanyCodes: readonly string[];
   /** Customer and supplier ids by code, of the codes Erkhet's parties name. */
   customerIds: ReadonlyMap<string, number>;
   supplierIds: ReadonlyMap<string, number>;
@@ -68,9 +72,12 @@ const abs = (value: bigint): bigint => (value < 0n ? -value : value);
 export function planOpeningTieOut(input: OpeningPlanInput): OpeningPlan {
   const { facts } = input;
   const skipped = new Set(
-    [facts.inventoryAccountCode, facts.openingStockAccountCode, input.clearingAccountCode].filter(
-      (code): code is string => code !== null,
-    ),
+    [
+      facts.inventoryAccountCode,
+      facts.openingStockAccountCode,
+      input.clearingAccountCode,
+      ...input.otherCompanyCodes,
+    ].filter((code): code is string => code !== null),
   );
   const erkhet = new Map(input.accounts.map((row) => [row.code, row]));
   const partiesOf = new Map<string, ErkhetPartyBalance[]>();

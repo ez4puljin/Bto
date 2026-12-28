@@ -1807,8 +1807,17 @@ export class StockPostingService implements OnModuleInit {
     docIds: readonly number[],
     executor: Db | Tx = this.db,
   ): Promise<Map<number, Decimal>> {
-    const payables = new Map<number, Decimal>();
-    if (docIds.length === 0) return payables;
+    const amounts = await this.receiptAmounts(docIds, executor);
+    return new Map([...amounts].map(([id, amount]) => [id, amount.payable]));
+  }
+
+  /** `receiptPayables` with what the receipt's discounts take off, both at the latest version. */
+  async receiptAmounts(
+    docIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, { payable: Decimal; discount: Decimal }>> {
+    const amounts = new Map<number, { payable: Decimal; discount: Decimal }>();
+    if (docIds.length === 0) return amounts;
     const rows = await executor
       .select({
         docId: stockValuationAdjustments.docId,
@@ -1832,12 +1841,59 @@ export class StockPostingService implements OnModuleInit {
     for (const row of rows) {
       if (seen.has(row.docLineId)) continue;
       seen.add(row.docLineId);
+      const discount = row.freeGoods ? ZERO : (row.discountAmount ?? ZERO);
+      const payable = row.freeGoods ? ZERO : (row.docAmount ?? row.amount).minus(discount);
+      const sum = amounts.get(row.docId) ?? { payable: ZERO, discount: ZERO };
+      amounts.set(row.docId, {
+        payable: sum.payable.plus(payable),
+        discount: sum.discount.plus(discount),
+      });
+    }
+    return amounts;
+  }
+
+  /**
+   * What a receipt came to at each of its costings, the first first: every costing writes all the
+   * lines the receipt then has, so a version's rows are the whole receipt.
+   */
+  async payableHistory(
+    docId: number,
+    executor: Db | Tx = this.db,
+  ): Promise<{ version: number; at: Date; userId: number | null; payable: Decimal }[]> {
+    const rows = await executor
+      .select({
+        version: stockValuationAdjustments.version,
+        postedAt: stockValuationAdjustments.postedAt,
+        createdBy: stockValuationAdjustments.createdBy,
+        amount: stockValuationAdjustments.amount,
+        docAmount: stockValuationAdjustments.docAmount,
+        discountAmount: stockValuationAdjustments.discountAmount,
+        freeGoods: stockValuationAdjustments.freeGoods,
+      })
+      .from(stockValuationAdjustments)
+      .where(
+        and(
+          eq(stockValuationAdjustments.docType, 'GR'),
+          eq(stockValuationAdjustments.docId, docId),
+        ),
+      )
+      .orderBy(asc(stockValuationAdjustments.version), asc(stockValuationAdjustments.id));
+    const versions: { version: number; at: Date; userId: number | null; payable: Decimal }[] = [];
+    for (const row of rows) {
       const payable = row.freeGoods
         ? ZERO
         : (row.docAmount ?? row.amount).minus(row.discountAmount ?? ZERO);
-      payables.set(row.docId, (payables.get(row.docId) ?? ZERO).plus(payable));
+      const last = versions.at(-1);
+      if (last?.version === row.version) last.payable = last.payable.plus(payable);
+      else
+        versions.push({
+          version: row.version,
+          at: row.postedAt,
+          userId: row.createdBy,
+          payable,
+        });
     }
-    return payables;
+    return versions;
   }
 
   /** The provisional cost each line of a posted receipt went in at (its RECEIPT ledger row). */

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../../src/ui/text';
 import { type Quote, type RepProduct, useProductsOf, useQuote } from '../../../src/api/rep';
 import { type CartLine, linesOf } from '../../../src/cart/cart';
@@ -49,7 +49,10 @@ export default function CartScreen() {
   const quote = useQuote(linesOf(cart));
   const ids = useMemo(() => [...new Set(cart.lines.map((line) => line.productId))], [cart.lines]);
   const products = useProductsOf(ids);
-  const productOf = (id: number) => products.data?.find((product) => product.id === id);
+  const productsById = useMemo(
+    () => new Map((products.data ?? []).map((product) => [product.id, product])),
+    [products.data],
+  );
   if (cart.lines.length === 0) {
     return (
       <Page edges={[]}>
@@ -107,90 +110,102 @@ export default function CartScreen() {
           />
         }
       />
-      <ScrollView
+      {/* A list, not a scroll view: a cart of hundreds of lines draws only what is on the screen. */}
+      <FlatList<CartLine>
         style={styles.grow}
-        contentContainerStyle={[styles.body, { paddingBottom: spacing.lg }]}
-      >
-        <KeptNote />
-        <SectionHeader style={styles.section}>{t('mobile.cart.lines')}</SectionHeader>
-        <Card flush>
-          {cart.lines.map((line, index) => (
-            <View key={line.productUnitId}>
-              {index > 0 ? <Separator inset={80} /> : null}
-              <CartRow
-                line={line}
-                product={productOf(line.productId)}
-                priced={quote.data?.lines[index]}
-                estimated={estimated}
-                server={server}
-                editing={editing}
-                locked={false}
-                onOpen={() => router.push(`/product/${line.productId}`)}
-                onRemove={() => dispatch({ type: 'remove', productUnitId: line.productUnitId })}
-              />
-            </View>
-          ))}
-          <Separator />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.navigate('/shop')}
-            style={({ pressed }) => [styles.addRow, pressed && styles.pressed]}
-          >
-            <Plus size={20} strokeWidth={2.2} color={colors.link} />
-            <Text style={styles.addText}>{t('mobile.cart.addMore')}</Text>
-          </Pressable>
-        </Card>
-
-        {bonuses.length > 0 ? (
+        contentContainerStyle={styles.body}
+        data={cart.lines}
+        keyExtractor={(line) => String(line.productUnitId)}
+        ListHeaderComponentStyle={styles.listHeader}
+        ListHeaderComponent={
           <>
-            <SectionHeader style={styles.section}>{t('mobile.cart.bonus')}</SectionHeader>
-            <Card flush>
-              {bonuses.map(({ line, bonus }, index) => (
-                <View key={line.productUnitId}>
-                  {index > 0 ? <Separator inset={80} /> : null}
-                  <BonusRow
-                    line={line}
-                    product={productOf(line.productId)}
-                    freeQtyBase={bonus.freeQtyBase}
-                  />
-                </View>
-              ))}
-            </Card>
+            <KeptNote />
+            <SectionHeader style={styles.section}>{t('mobile.cart.lines')}</SectionHeader>
           </>
-        ) : null}
-
-        <SectionHeader style={styles.section}>{t('mobile.cart.totals')}</SectionHeader>
-        <Card flush>
-          {discount.gt(0) ? (
-            <>
-              <View style={styles.discountRow}>
-                <Text style={type.row}>{t('mobile.cart.discount')}</Text>
-                <Text style={[type.row, tabular, styles.green]}>
-                  {t('mobile.cart.minus', { amount: formatMnt(discount.toFixed(0)) })}
-                </Text>
-              </View>
-              <Separator />
-            </>
-          ) : null}
-          <View style={styles.totalRow}>
-            <View style={styles.text}>
-              <Text style={type.row}>{t('mobile.cart.total')}</Text>
-              {estimated ? (
-                <EstimateNote unpriced={unpricedCount(quote.data)} />
-              ) : (
-                <Text style={type.caption}>{t('mobile.cart.priceNote')}</Text>
-              )}
-            </View>
-            <Text style={styles.total}>{totalText}</Text>
+        }
+        renderItem={({ item: line, index }) => (
+          <View style={[styles.cell, index === 0 && styles.firstCell]}>
+            {index > 0 ? <Separator inset={80} /> : null}
+            <CartRow
+              line={line}
+              product={productsById.get(line.productId)}
+              priced={quote.data?.lines[index]}
+              estimated={estimated}
+              server={server}
+              editing={editing}
+              locked={false}
+              onOpen={() => router.push(`/product/${line.productId}`)}
+              onRemove={() => dispatch({ type: 'remove', productUnitId: line.productUnitId })}
+            />
           </View>
-        </Card>
+        )}
+        ListFooterComponentStyle={styles.listFooter}
+        ListFooterComponent={
+          <>
+            <View style={[styles.cell, styles.lastCell]}>
+              <Separator />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.navigate('/shop')}
+                style={({ pressed }) => [styles.addRow, pressed && styles.pressed]}
+              >
+                <Plus size={20} strokeWidth={2.2} color={colors.link} />
+                <Text style={styles.addText}>{t('mobile.cart.addMore')}</Text>
+              </Pressable>
+            </View>
 
-        {unpriced ? (
-          <Notice tone="bad" icon={CircleAlert}>
-            {t('mobile.cart.unpriced')}
-          </Notice>
-        ) : null}
-      </ScrollView>
+            {bonuses.length > 0 ? (
+              <>
+                <SectionHeader style={styles.section}>{t('mobile.cart.bonus')}</SectionHeader>
+                <Card flush>
+                  {bonuses.map(({ line, bonus }, index) => (
+                    <View key={line.productUnitId}>
+                      {index > 0 ? <Separator inset={80} /> : null}
+                      <BonusRow
+                        line={line}
+                        product={productsById.get(line.productId)}
+                        freeQtyBase={bonus.freeQtyBase}
+                      />
+                    </View>
+                  ))}
+                </Card>
+              </>
+            ) : null}
+
+            <SectionHeader style={styles.section}>{t('mobile.cart.totals')}</SectionHeader>
+            <Card flush>
+              {discount.gt(0) ? (
+                <>
+                  <View style={styles.discountRow}>
+                    <Text style={type.row}>{t('mobile.cart.discount')}</Text>
+                    <Text style={[type.row, tabular, styles.green]}>
+                      {t('mobile.cart.minus', { amount: formatMnt(discount.toFixed(0)) })}
+                    </Text>
+                  </View>
+                  <Separator />
+                </>
+              ) : null}
+              <View style={styles.totalRow}>
+                <View style={styles.text}>
+                  <Text style={type.row}>{t('mobile.cart.total')}</Text>
+                  {estimated ? (
+                    <EstimateNote unpriced={unpricedCount(quote.data)} />
+                  ) : (
+                    <Text style={type.caption}>{t('mobile.cart.priceNote')}</Text>
+                  )}
+                </View>
+                <Text style={styles.total}>{totalText}</Text>
+              </View>
+            </Card>
+
+            {unpriced ? (
+              <Notice tone="bad" icon={CircleAlert}>
+                {t('mobile.cart.unpriced')}
+              </Notice>
+            ) : null}
+          </>
+        }
+      />
       {/* The page's main button, right above the tab bar, with the total beside it. */}
       <View style={{ marginBottom: barHeight }}>
         <FooterBar style={styles.footer}>
@@ -391,7 +406,13 @@ function BonusRow({
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
-  body: { ...PAGE },
+  body: { padding: spacing.lg },
+  // The page's rhythm around the lines, which touch each other as one card.
+  listHeader: { gap: PAGE.gap, marginBottom: PAGE.gap },
+  listFooter: { gap: PAGE.gap },
+  cell: { backgroundColor: colors.card, overflow: 'hidden' },
+  firstCell: { borderTopLeftRadius: radii.card, borderTopRightRadius: radii.card },
+  lastCell: { borderBottomLeftRadius: radii.card, borderBottomRightRadius: radii.card },
   // A label sits 8 px over its card inside the page's 16 px rhythm.
   section: { marginTop: 0, marginBottom: -spacing.sm },
   row: {

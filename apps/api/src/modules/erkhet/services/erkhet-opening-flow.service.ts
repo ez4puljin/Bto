@@ -4,6 +4,7 @@ import {
   type ErkhetOpeningDiffState,
   type ErkhetOpeningFailure,
 } from '@tugeel/shared/erkhet';
+import { OTHER_COMPANY_ACCOUNT_CODES } from '@tugeel/shared/finance';
 import { Decimal } from '@tugeel/shared/money';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -120,6 +121,7 @@ export class ErkhetOpeningFlowService {
   ): void {
     const balanceOf = new Map(accounts.map((row) => [row.code, row.balance]));
     for (const [account, sum] of partySums(parties)) {
+      if (OTHER_COMPANY_ACCOUNT_CODES.includes(account)) continue;
       const balance = balanceOf.get(account);
       if (balance === undefined) {
         throw new OpeningStop('UNEXPECTED_REPORT', { account });
@@ -154,6 +156,7 @@ export class ErkhetOpeningFlowService {
         parties,
         facts,
         clearingAccountCode: ERKHET_BOOKS.clearingAccount,
+        otherCompanyCodes: OTHER_COMPANY_ACCOUNT_CODES,
         customerIds: new Map(customers.map((row) => [row.code, row.id])),
         supplierIds: new Map(suppliers.map((row) => [row.code, row.id])),
       });

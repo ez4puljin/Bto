@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyVoiceCounts, nextUncounted, voiceLines } from './pick-voice';
+import { applyVoiceCounts, nextUncounted, VOICE_LINES, voiceLines } from './pick-voice';
 
 const line = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
@@ -20,6 +20,18 @@ describe('voice picking on a part', () => {
     const [first, , third] = voiceLines(lines, {});
     expect(first?.units.map((unit) => unit.id)).toEqual([0, 101]);
     expect(third?.units.map((unit) => unit.id)).toEqual([0]);
+  });
+
+  it('sends the lines around the current one of a part longer than a command takes', () => {
+    const many = Array.from({ length: 700 }, (_, index) => line(index + 1));
+    const ids = (current: number | null) => voiceLines(many, {}, current).map((entry) => entry.id);
+    expect(ids(null)).toHaveLength(VOICE_LINES);
+    expect(ids(null)[0]).toBe(1);
+    expect(ids(400)).toHaveLength(VOICE_LINES);
+    expect(ids(400)).toContain(400);
+    expect(ids(400)).toContain(401);
+    expect(ids(700)).toHaveLength(VOICE_LINES);
+    expect(ids(700).at(-1)).toBe(700);
   });
 
   it('turns an answer into counts in base units', () => {
