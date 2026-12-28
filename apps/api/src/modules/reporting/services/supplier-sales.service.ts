@@ -11,6 +11,7 @@ import {
 } from '../../identity';
 import { checkedRange, type DateRange } from './report-periods';
 import { dateText, dec, int, intOrNull, money, rowsOf, textOrNull } from './report-sql';
+import { WHOLESALE_LINES } from './wholesale-lines';
 
 /**
  * The supplier whose report the menu «Милко нийлүүлэгч» opens when none is chosen (owner
@@ -152,34 +153,6 @@ const ids = (list: readonly number[]): string => `{${list.join(',')}}`;
 const ofSupplier = (product: SQL, supplierId: number): SQL =>
   sql`EXISTS (SELECT 1 FROM public.product_suppliers ps
                WHERE ps.product_id = ${product} AND ps.is_main AND ps.supplier_id = ${supplierId})`;
-
-/**
- * The wholesale lines of `reporting.sales_lines` — the same documents and the same author — at the
- * amount on the invoice, taxes included (owner 2026-12-22 «Нийлбэр дүн зөв бодогддог байх»): these
- * papers are held against invoices and Milko's own ERP, where VAT is inside the price; the view
- * only has the net amount.
- */
-const WHOLESALE_LINES = sql`(
-  SELECT 'INVOICE'::text AS doc_kind, i.id AS doc_id, i.number AS doc_number, i.order_id,
-         i.invoice_date AS day, o.channel, i.customer_id, il.product_id,
-         CASE WHEN o.channel = 'CUSTOMER_APP' THEN NULL ELSE coalesce(o.created_by, i.created_by) END
-           AS rep_user_id,
-         il.qty_base, il.total AS sales
-    FROM public.invoices i
-    JOIN public.invoice_lines il ON il.invoice_id = i.id
-    LEFT JOIN public.sales_orders o ON o.id = i.order_id
-   WHERE i.status = 'ISSUED'
-     AND NOT EXISTS (SELECT 1 FROM public.pos_sales ps WHERE ps.invoice_id = i.id)
-  UNION ALL
-  SELECT 'CREDIT_NOTE', cn.id, cn.number, i.order_id, cn.note_date, o.channel, cn.customer_id,
-         cnl.product_id,
-         CASE WHEN o.channel = 'CUSTOMER_APP' THEN NULL ELSE coalesce(o.created_by, i.created_by) END,
-         -cnl.qty_base, -cnl.total
-    FROM public.credit_notes cn
-    JOIN public.credit_note_lines cnl ON cnl.credit_note_id = cn.id
-    JOIN public.invoices i ON i.id = cn.invoice_id
-    LEFT JOIN public.sales_orders o ON o.id = i.order_id
-   WHERE NOT EXISTS (SELECT 1 FROM public.pos_sales ps WHERE ps.credit_note_id = cn.id))`;
 
 /** A product's code, name and base unit for the rows of `g` (column `product_id`). */
 const PRODUCT_JOIN = sql`JOIN public.products p ON p.id = g.product_id

@@ -240,6 +240,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: 'nav.groups.inventory',
     items: [
       { to: '/inventory/stock', label: 'nav.stock', icon: Boxes },
+      {
+        // ADR-0427: the wholesale sales against the days before, for the management.
+        to: '/inventory/sales-progress',
+        label: 'nav.warehouseProgress',
+        icon: ChartColumnBig,
+        permission: 'reports.view',
+      },
       { to: '/inventory/receipts', label: 'nav.receipts', icon: PackagePlus },
       {
         // ADR-0421: goods taken onto a receipt before they came, confirmed or put off here.
