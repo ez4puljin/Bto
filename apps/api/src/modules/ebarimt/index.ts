@@ -3,11 +3,13 @@
 // (ESLint G2 rejects `export *`).
 export { EbarimtHttpModule, EbarimtModule } from './ebarimt.module';
 export {
+  EbarimtPrintableReceiptDto,
+  EbarimtRelayClaimDto,
   EbarimtRelayResultDto,
   EbarimtRelayResultResponseDto,
   EbarimtReceiptDto,
 } from './dto/ebarimt.dto';
-export { toReceiptDto } from './controllers/ebarimt-receipts.controller';
+export { toReceiptDetailDto, toReceiptDto } from './controllers/ebarimt-receipts.controller';
 export {
   EbarimtReceiptsService,
   type PrepareRequest,

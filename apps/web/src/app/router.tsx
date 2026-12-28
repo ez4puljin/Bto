@@ -133,6 +133,7 @@ import {
   PosConversionsPage,
   PosHandinsPage,
   PosLoyaltyMembersPage,
+  OfficeReturnReceiptPrintPage,
   PosOfficeReturnsPage,
   PosQuickButtonsPage,
   PosReceivingsPage,
@@ -533,6 +534,18 @@ export const routes: RouteObject[] = [
       <RequireAuth>
         <RequirePermission permission={EBARIMT_READERS}>
           <EbarimtReceiptPrintPage />
+        </RequirePermission>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  // The new VAT receipt of a till's sale taken back at the office (ADR-0417).
+  {
+    path: '/pos/office-returns/:id/receipt/print',
+    element: (
+      <RequireAuth>
+        <RequirePermission permission="pos.returns.manage">
+          <OfficeReturnReceiptPrintPage />
         </RequirePermission>
       </RequireAuth>
     ),
