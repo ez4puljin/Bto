@@ -2,7 +2,7 @@ import type { SegmentCondition } from '@tugeel/shared/segments';
 import { Inject, Injectable } from '@nestjs/common';
 import { COST_SCALE, valueOf } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
-import { and, desc, eq, gt, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn } from '../../../common/db/days';
 import { OrgService } from '../../identity';
@@ -24,6 +24,7 @@ import {
 import {
   binStock,
   bins,
+  goodsReceiptLines,
   RECONCILIATION_STATUSES,
   reconciliationRuns,
   warehouseStock,
@@ -157,6 +158,30 @@ export class StockQueryService {
     private readonly org: OrgService,
     private readonly productQuery: ProductQueryService,
   ) {}
+
+  /** What posted receipts brought that has not arrived yet (ADR-0421), base units, by product. */
+  async awaitedOf(productIds: readonly number[]): Promise<Map<number, Decimal>> {
+    if (productIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        productId: goodsReceiptLines.productId,
+        qty: sql<string>`sum(${goodsReceiptLines.qtyBase})::text`,
+      })
+      .from(goodsReceiptLines)
+      .where(
+        and(
+          isNotNull(goodsReceiptLines.arrivalWarehouseId),
+          isNull(goodsReceiptLines.supersededAt),
+        ),
+      )
+      .groupBy(goodsReceiptLines.productId);
+    const wanted = new Set(productIds);
+    return new Map(
+      rows.flatMap((row) =>
+        wanted.has(row.productId) ? [[row.productId, new Decimal(row.qty)] as const] : [],
+      ),
+    );
+  }
 
   /**
    * One page of the filtered stock list and, on the first page, how many products it keeps. The

@@ -26,6 +26,7 @@ import {
   CheckNoteScannerDto,
   NoteDraftDto,
   NoteDraftResultDto,
+  NoteInstructionsDto,
   NoteMemoryDto,
   NoteReadingDto,
   NoteReadingSummaryDto,
@@ -35,10 +36,14 @@ import {
   NoteScanResultDto,
   NoteStatusDto,
   ReceiptNoteReadingRefDto,
+  RetryNoteReadingDto,
   SaveNoteScannerDto,
   StartNoteReadingDto,
 } from '../dto/receipt-notes.dto';
-import { ReceiptNoteFlowService } from '../services/receipt-note-flow.service';
+import {
+  type NoteInstructions,
+  ReceiptNoteFlowService,
+} from '../services/receipt-note-flow.service';
 
 const MANAGE = 'inventory.receipts.manage';
 const COSTS = 'inventory.costs.manage';
@@ -171,7 +176,11 @@ export class ReceiptNotesController {
     @CurrentUser() ctx: AuthContext,
     @Body() body: StartNoteReadingDto,
   ): Promise<NoteReadingDto> {
-    return this.notes.start(ctx, { fileIds: body.fileIds, supplierId: body.supplierId ?? null });
+    return this.notes.start(ctx, {
+      fileIds: body.fileIds,
+      supplierId: body.supplierId ?? null,
+      ...told(body),
+    });
   }
 
   @Get(':id')
@@ -185,6 +194,7 @@ export class ReceiptNotesController {
     return this.notes.get(ctx, id);
   }
 
+  /** Reads it again: a failed one as it was, a read one with other instructions (ADR-0420). */
   @Post(':id/retry')
   @HttpCode(200)
   @RequirePermission(MANAGE)
@@ -192,8 +202,9 @@ export class ReceiptNotesController {
   retry(
     @CurrentUser() ctx: AuthContext,
     @Param('id', ParseIntPipe) id: number,
+    @Body() body: RetryNoteReadingDto,
   ): Promise<NoteReadingDto> {
-    return this.notes.retry(ctx, id);
+    return this.notes.retry(ctx, id, { supplierId: body.supplierId ?? null, ...told(body) });
   }
 
   @Post(':id/discard')
@@ -250,6 +261,12 @@ export class ReceiptNotesController {
     await pipeline(body, response);
   }
 }
+
+/** The instructions of a request, absent ones left absent: the supplier's kept ones then hold. */
+const told = (body: NoteInstructionsDto): NoteInstructions => ({
+  ...(body.instructions === undefined ? {} : { instructions: body.instructions }),
+  ...(body.keepInstructions === undefined ? {} : { keepInstructions: body.keepInstructions }),
+});
 
 const mayOpen = (ctx: AuthContext) => ctx.permissions.has(MANAGE) || ctx.permissions.has(COSTS);
 

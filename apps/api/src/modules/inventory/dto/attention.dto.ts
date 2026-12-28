@@ -29,6 +29,8 @@ export class InventoryAttentionDto {
   stocktakesToReview: number;
   @ApiProperty({ description: 'Posted receipts waiting for their costs (cost holders)' })
   receiptsToCost: number;
+  @ApiProperty({ description: 'Receipts whose awaited goods were due by today (ADR-0421)' })
+  receiptsToArrive: number;
   @ApiProperty({ type: LowStockAttentionDto }) lowStock: LowStockAttentionDto;
   @ApiProperty({ example: 100, description: 'Counts stop here; show «99+» at the cap' })
   cap: number;

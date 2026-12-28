@@ -1,5 +1,5 @@
 import { Decimal } from '@tugeel/shared/money';
-import type { NoteDraftRequest, NoteReading } from './receipt-notes-api';
+import type { NoteDiscount, NoteDraftRequest, NoteReading } from './receipt-notes-api';
 
 // What the person does to a reading before it becomes a draft receipt (ADR-0210), kept pure so
 // its rules are tested without a screen: which lines go in, as which product unit and quantity.
@@ -97,6 +97,39 @@ export function amountOf(
     any = true;
   }
   return any ? sum.toFixed(2) : null;
+}
+
+/** A discount in tugriks on its base. */
+function discountOn(discount: NoteDiscount | null | undefined, base: Decimal): Decimal {
+  if (!discount) return new Decimal(0);
+  if (discount.amount !== null) return new Decimal(discount.amount);
+  return base
+    .times(discount.pct ?? 0)
+    .dividedBy(100)
+    .toDecimalPlaces(2);
+}
+
+/**
+ * The discounts on the lines going in, their own and the whole note's (ADR-0420), as the draft
+ * will reckon them; null when the reading carries none.
+ */
+export function discountTotalOf(
+  reading: Pick<NoteReading, 'proposal'>,
+  lines: readonly ReviewLine[],
+): string | null {
+  const read = reading.proposal?.lines ?? [];
+  let gross = new Decimal(0);
+  let own = new Decimal(0);
+  for (const line of lines) {
+    const printed = line.include ? read[line.index] : undefined;
+    if (!printed || printed.amount === null) continue;
+    const amount = new Decimal(printed.amount);
+    gross = gross.plus(amount);
+    own = own.plus(discountOn(printed.discount, amount));
+  }
+  const whole = reading.proposal?.discount;
+  const total = own.plus(discountOn(whole, whole?.onGross ? gross : gross.minus(own)));
+  return total.isZero() ? null : total.toFixed(2);
 }
 
 /** Whether the lines add up to the note's printed total, within a tugrik; null when unknown. */

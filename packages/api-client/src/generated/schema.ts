@@ -3061,6 +3061,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Reads it again: a failed one as it was, a read one with other instructions (ADR-0420). */
         post: operations["ReceiptNotes_retry"];
         delete?: never;
         options?: never;
@@ -22570,6 +22571,8 @@ export interface components {
             lines: number;
             /** @description The model's notes on the layout are kept */
             layout: boolean;
+            /** @description What people tell the model to do with every note of the supplier */
+            instructions: string | null;
         };
         ReceiptNoteReadingRef: {
             /** @description The reading a receipt was made of */
@@ -22588,6 +22591,10 @@ export interface components {
             createdAt: string;
         };
         NoteReadingRequest: {
+            /** @description How to read the note, in the person's words; null: nothing; absent: what is kept with the supplier */
+            instructions?: string | null;
+            /** @description Keep the instructions for the supplier's next notes */
+            keepInstructions?: boolean;
             /** @description Uploaded files of kind inventory.note_page, in page order: one delivery note */
             fileIds: number[];
             /** @description The supplier, when the person names it; else it is recognised from the note */
@@ -22612,6 +22619,20 @@ export interface components {
         NoteSupplierRead: {
             name: string | null;
             regNo: string | null;
+        };
+        NoteWholeDiscount: {
+            /** @example 5 */
+            pct: string | null;
+            /** @description In tugriks; pct is then null */
+            amount: string | null;
+            /** @description A percentage of the lines before their own discounts (ADR-0374) */
+            onGross: boolean;
+        };
+        NoteDiscount: {
+            /** @example 5 */
+            pct: string | null;
+            /** @description In tugriks; pct is then null */
+            amount: string | null;
         };
         NoteUnitOption: {
             unitId: number;
@@ -22640,6 +22661,8 @@ export interface components {
             unitPrice: string | null;
             /** @description Cost holders only */
             amount: string | null;
+            /** @description The line's own discount, its price and amount being before it; cost holders only */
+            discount: components["schemas"]["NoteDiscount"] | null;
             free: boolean;
             unsure: boolean;
             match: components["schemas"]["NoteLineMatch"] | null;
@@ -22653,6 +22676,8 @@ export interface components {
             totalAmount: string | null;
             /** @enum {string} */
             vat: "INCLUDED" | "ADDED" | "UNKNOWN";
+            /** @description The discount on the whole note; cost holders only */
+            discount: components["schemas"]["NoteWholeDiscount"] | null;
             /** @description Lines left out beyond the limit */
             cut: number;
             remark: string;
@@ -22672,8 +22697,18 @@ export interface components {
             createdByName: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description What the model was told about this note */
+            instructions: string | null;
             proposal: components["schemas"]["NoteProposal"] | null;
             memory: components["schemas"]["NoteMemory"] | null;
+        };
+        NoteReadingRetryRequest: {
+            /** @description How to read the note, in the person's words; null: nothing; absent: what is kept with the supplier */
+            instructions?: string | null;
+            /** @description Keep the instructions for the supplier's next notes */
+            keepInstructions?: boolean;
+            /** @description The supplier the person chose; absent or null: as it was */
+            supplierId?: number | null;
         };
         NoteDraftLine: {
             /** @description The line's index in the reading */
@@ -51319,7 +51354,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteReadingRetryRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

@@ -19,6 +19,7 @@ import type {
   ReceiptDiscountDto,
   ReceiptLineDto,
   ReceiptSummaryDto,
+  AwaitedReceiptDto,
 } from '../dto/receipts.dto';
 import type {
   MyStockCountDto,
@@ -60,6 +61,7 @@ import type {
   ReceiptDiscountView,
   ReceiptLine,
   ReceiptSummary,
+  AwaitedReceipt,
 } from '../services/receipts.service';
 import type {
   CountSettlement,
@@ -139,6 +141,9 @@ export function toReceiptLineDto(line: ReceiptLine, withCosts = false): ReceiptL
     expectedQty: line.expectedQty?.toFixed() ?? null,
     checkedAt: line.checkedAt?.toISOString() ?? null,
     note: line.note,
+    awaited: line.awaited,
+    expectedOn: line.expectedOn,
+    arrivedAt: line.arrivedAt?.toISOString() ?? null,
     ...(withCosts
       ? {
           docUnitPrice: line.docUnitPrice?.toFixed(2) ?? null,
@@ -170,6 +175,7 @@ export function toReceiptDetailDto(receipt: ReceiptDetail, withCosts = false): R
     costingStatus: receipt.costingStatus,
     costingVersion: receipt.costingVersion,
     recostUntil: receipt.recostUntil,
+    expectedOn: receipt.expectedOn,
     note: receipt.note,
     paymentMethod: receipt.paymentMethod,
     moneyAccountId: receipt.moneyAccountId,
@@ -258,7 +264,13 @@ export function toReceiptSummaryDto(summary: ReceiptSummary, withCosts = false):
     effectiveDate: summary.effectiveDate,
     createdAt: summary.createdAt.toISOString(),
     createdByName: summary.createdByName,
+    expectedOn: summary.expectedOn,
+    awaitedLines: summary.awaitedLines,
   };
+}
+
+export function toAwaitedReceiptDto(receipt: AwaitedReceipt): AwaitedReceiptDto {
+  return { ...receipt, lines: receipt.lines.map((line) => toReceiptLineDto(line)) };
 }
 
 export function toReceiptDiscountDto(discount: ReceiptDiscountView): ReceiptDiscountDto {

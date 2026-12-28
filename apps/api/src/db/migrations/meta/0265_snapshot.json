@@ -1,6 +1,6 @@
 {
-  "id": "1e26d063-5abc-439a-a82e-48e4e72e4bdf",
-  "prevId": "bd5442df-12ef-41d3-a49d-11c55c8506cf",
+  "id": "7f2cbd07-8704-4a92-a1bb-8e878a276a1d",
+  "prevId": "87bad0dc-a39e-4f7b-aa32-43e5bac56fae",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -49836,6 +49836,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "instructions": {
+          "name": "instructions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "keep_instructions": {
+          "name": "keep_instructions",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "result": {
           "name": "result",
           "type": "jsonb",
@@ -49970,6 +49983,10 @@
           "name": "receipt_note_readings_status",
           "value": "\"receipt_note_readings\".\"status\" IN ('READING', 'READY', 'FAILED', 'SAVED', 'DISCARDED')"
         },
+        "receipt_note_readings_instructions": {
+          "name": "receipt_note_readings_instructions",
+          "value": "\"receipt_note_readings\".\"instructions\" IS NULL OR length(\"receipt_note_readings\".\"instructions\") BETWEEN 1 AND 2000"
+        },
         "receipt_note_readings_state": {
           "name": "receipt_note_readings_state",
           "value": "(\"receipt_note_readings\".\"status\" = 'SAVED') = (\"receipt_note_readings\".\"receipt_id\" IS NOT NULL)\n        AND (\"receipt_note_readings\".\"status\" NOT IN ('READY', 'SAVED') OR \"receipt_note_readings\".\"result\" IS NOT NULL)\n        AND (\"receipt_note_readings\".\"status\" = 'READING') = (\"receipt_note_readings\".\"finished_at\" IS NULL)\n        AND (\"receipt_note_readings\".\"model\" IS NULL OR length(\"receipt_note_readings\".\"model\") BETWEEN 1 AND 100)"
@@ -49989,6 +50006,12 @@
         },
         "notes": {
           "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "instructions": {
+          "name": "instructions",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -50050,6 +50073,10 @@
         "receipt_note_templates_values": {
           "name": "receipt_note_templates_values",
           "value": "\"receipt_note_templates\".\"readings\" >= 0 AND (\"receipt_note_templates\".\"notes\" IS NULL OR length(\"receipt_note_templates\".\"notes\") BETWEEN 1 AND 2000)"
+        },
+        "receipt_note_templates_instructions": {
+          "name": "receipt_note_templates_instructions",
+          "value": "\"receipt_note_templates\".\"instructions\" IS NULL OR length(\"receipt_note_templates\".\"instructions\") BETWEEN 1 AND 2000"
         }
       },
       "isRLSEnabled": false

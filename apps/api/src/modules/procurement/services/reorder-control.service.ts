@@ -1187,7 +1187,7 @@ export class ReorderControlService {
    * What the open purchase orders bring of each product, base units (ADR-0257): the ordered
    * quantity, or the shipped one once the supplier is loading or on the road and it is typed, of
    * order suppliers in «Бэлдэж» … «Замд» on orders not archived. One statement over this module's
-   * tables.
+   * tables; and what receipts already took in that has not arrived yet (ADR-0421).
    */
   async onTheWay(productIds: readonly number[]): Promise<Map<number, Decimal>> {
     const result = new Map<number, Decimal>();
@@ -1217,6 +1217,9 @@ export class ReorderControlService {
       if (!wanted.has(row.productId)) continue;
       const value = new Decimal(row.qty);
       if (value.gt(0)) result.set(row.productId, value);
+    }
+    for (const [productId, qty] of await this.stock.awaitedOf(productIds)) {
+      result.set(productId, (result.get(productId) ?? ZERO).plus(qty));
     }
     return result;
   }

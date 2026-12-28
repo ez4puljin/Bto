@@ -567,7 +567,11 @@ function Ordered(props: { row: Row; qty: (value: string) => string }) {
   const { t } = useTranslation();
   const { row } = props;
   const link = (order: Row['orders'][number]) =>
-    order.kind === 'PURCHASE' ? `/procurement/orders/${order.id}` : `/sales/orders/${order.id}`;
+    order.kind === 'PURCHASE'
+      ? `/procurement/orders/${order.id}`
+      : order.kind === 'RECEIPT'
+        ? `/inventory/receipts/${order.id}`
+        : `/sales/orders/${order.id}`;
   const linkClass = 'text-link underline-offset-4 hover:underline';
   const [first, ...rest] = row.orders;
   if (row.orderedQty === null || first === undefined) {

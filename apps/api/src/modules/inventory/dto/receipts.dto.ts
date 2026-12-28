@@ -163,6 +163,24 @@ export class ReceiptLineDto {
     description: 'Base units represented by the preserved printed reference amount',
   })
   printedPriceFactor?: string | null;
+  @ApiProperty({
+    description: 'The goods are not here yet (ADR-0421); warehouseId is where they go on arrival',
+  })
+  awaited: boolean;
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description: 'The day the goods are awaited on, or were until they arrived',
+  })
+  expectedOn: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When awaited goods were confirmed here',
+  })
+  arrivedAt: string | null;
 }
 
 @ApiSchema({ name: 'ReceiptConfirmation' })
@@ -236,7 +254,7 @@ export class ReceiptDiscountRequestDto {
 export class ReceiptDiscountsDto {
   @ApiProperty({ type: [ReceiptDiscountRequestDto], description: 'Replaces the receipt’s list' })
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => ReceiptDiscountRequestDto)
   discounts: ReceiptDiscountRequestDto[];
@@ -283,6 +301,13 @@ export class ReceiptDetailDto {
   @ApiProperty({ enum: COSTING_STATUSES, nullable: true }) costingStatus: CostingStatus | null;
   @ApiProperty() costingVersion: number;
   @ApiProperty({ type: String, format: 'date', nullable: true }) recostUntil: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description: 'The day typed for goods that come later (ADR-0421); null: they were here',
+  })
+  expectedOn: string | null;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ enum: RECEIPT_PAYMENT_METHODS }) paymentMethod: ReceiptPaymentMethod;
   @ApiProperty({ type: Number, nullable: true }) moneyAccountId: number | null;
@@ -362,6 +387,15 @@ export class ReceiptSummaryDto {
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Who made the receipt' })
   createdByName?: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description: 'The draft’s expected day, else the earliest day its goods are awaited on',
+  })
+  expectedOn: string | null;
+  @ApiProperty({ description: 'Lines whose goods have not arrived yet (ADR-0421)' })
+  awaitedLines: number;
 }
 
 @ApiSchema({ name: 'ReceiptPage' })
@@ -404,6 +438,11 @@ export class ReceiptListQueryDto extends PageQueryDto {
   @Transform(queryBoolean)
   @IsBoolean()
   costingPending?: boolean;
+  @ApiPropertyOptional({ description: 'Posted receipts some of whose goods are awaited' })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  awaited?: boolean;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) supplierId?: number;
   @ApiPropertyOptional({ description: 'Receipt or delivery note number' })
   @IsOptional()
@@ -520,6 +559,16 @@ class ReceiptHeaderFieldsDto {
   @IsOptional()
   @Matches(MONEY)
   noteTotalAmount?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'The day the goods are expected when they come later (ADR-0421); null: they are here',
+  })
+  @IsOptional()
+  @Matches(ISO_DATE)
+  expectedOn?: string | null;
 }
 
 @ApiSchema({ name: 'ReceiptCreateRequest' })
@@ -650,7 +699,7 @@ export class CostReceiptDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => ReceiptDiscountRequestDto)
   discounts?: ReceiptDiscountRequestDto[];
@@ -854,4 +903,82 @@ export class ReviseReceiptDto {
   @IsOptional()
   @Matches(ISO_DATE)
   supplierDocDate?: string | null;
+}
+
+/** One line of an arrival (ADR-0421): all of it, or the part that came. */
+@ApiSchema({ name: 'ReceiptArrivalLineRequest' })
+export class ReceiptArrivalLineDto {
+  @ApiProperty() @IsInt() @Min(1) lineId: number;
+  @ApiPropertyOptional({ example: '2', description: 'What came, in the line’s unit; else all' })
+  @IsOptional()
+  @Matches(QTY)
+  enteredQty?: string;
+  @ApiPropertyOptional({ description: 'Another warehouse or hall than the line’s' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  warehouseId?: number;
+}
+
+/** Awaited goods that are here (ADR-0421). */
+@ApiSchema({ name: 'ReceiptArrivalRequest' })
+export class ReceiptArrivalDto {
+  @ApiProperty({ type: [ReceiptArrivalLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => ReceiptArrivalLineDto)
+  lines: ReceiptArrivalLineDto[];
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description: 'The new day for the rest of the lines that came in part; else theirs stays',
+  })
+  @IsOptional()
+  @Matches(ISO_DATE)
+  restExpectedOn?: string | null;
+}
+
+/** Awaited goods that did not come: another day (ADR-0421). */
+@ApiSchema({ name: 'ReceiptPostponeRequest' })
+export class ReceiptPostponeDto {
+  @ApiProperty({ type: [Number] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  lineIds: number[];
+  @ApiProperty({ type: String, format: 'date' }) @Matches(ISO_DATE) expectedOn: string;
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(500)
+  reason?: string | null;
+}
+
+export class AwaitedReceiptsQueryDto {
+  @ApiPropertyOptional({ description: 'Goods on their way to this warehouse' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  warehouseId?: number;
+}
+
+/** A posted receipt with its lines whose goods are awaited. */
+@ApiSchema({ name: 'AwaitedReceipt' })
+export class AwaitedReceiptDto {
+  @ApiProperty() receiptId: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty() supplierId: number;
+  @ApiProperty() supplierName: string;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty({ type: String, format: 'date', description: 'The earliest awaited day' })
+  expectedOn: string;
+  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: [ReceiptLineDto] }) lines: ReceiptLineDto[];
 }

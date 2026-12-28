@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   amountOf,
+  discountTotalOf,
   draftOf,
   failureKeyOf,
   problemOf,
@@ -21,6 +22,7 @@ const readLine = (patch: Partial<NoteLine> = {}): NoteLine => ({
   qty: '24',
   unitPrice: '1500',
   amount: '36000',
+  discount: null,
   free: false,
   unsure: false,
   match: {
@@ -45,6 +47,7 @@ const reading = (lines: NoteLine[]): Pick<NoteReading, 'proposal'> => ({
     totalQty: null,
     totalAmount: '36000',
     vat: 'INCLUDED',
+    discount: null,
     cut: 0,
     remark: '',
     lines,
@@ -156,6 +159,44 @@ describe('the amounts against the note’s total', () => {
     expect(totalAgrees('36000.00', '36000')).toBe(true);
     expect(totalAgrees('36000.90', '36000')).toBe(true);
     expect(totalAgrees('40500.00', '36000')).toBe(false);
+  });
+});
+
+describe('the discounts of a reading (ADR-0420)', () => {
+  const discounted = (
+    whole: { pct: string | null; amount: string | null; onGross: boolean } | null,
+  ): Pick<NoteReading, 'proposal'> => {
+    const note = reading([
+      readLine({ discount: { pct: '10', amount: null } }),
+      readLine({ index: 1, amount: '4000', discount: { pct: null, amount: '400' } }),
+    ]);
+    return { proposal: note.proposal && { ...note.proposal, discount: whole } };
+  };
+
+  it('are none when nothing was read', () => {
+    const note = reading([readLine()]);
+    expect(discountTotalOf(note, reviewLinesOf(note))).toBeNull();
+  });
+
+  it('add up the lines’ own, of the lines going in only', () => {
+    const note = discounted(null);
+    const lines = reviewLinesOf(note);
+    expect(discountTotalOf(note, lines)).toBe('4000.00');
+    expect(
+      discountTotalOf(
+        note,
+        lines.map((line) => ({ ...line, include: line.index === 1 })),
+      ),
+    ).toBe('400.00');
+  });
+
+  it('take the whole note’s after the lines’ own, or on the undiscounted sum', () => {
+    const after = discounted({ pct: '5', amount: null, onGross: false });
+    expect(discountTotalOf(after, reviewLinesOf(after))).toBe('5800.00');
+    const gross = discounted({ pct: '5', amount: null, onGross: true });
+    expect(discountTotalOf(gross, reviewLinesOf(gross))).toBe('6000.00');
+    const sum = discounted({ pct: null, amount: '1000', onGross: false });
+    expect(discountTotalOf(sum, reviewLinesOf(sum))).toBe('5000.00');
   });
 });
 
