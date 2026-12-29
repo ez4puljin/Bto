@@ -5,10 +5,13 @@ import {
   checkRelayReceipt,
   type RelayReceiptLine,
   type RelayReceiptRequest,
+  receiptTaxesOf,
   replacementPayments,
+  scaleReceiptLines,
   wholesalePaymentCode,
   wholesaleReceiptType,
 } from './relay';
+import { taxSplit } from './tax';
 
 const line = (fields: Partial<RelayReceiptLine> = {}): RelayReceiptLine => ({
   name: 'Туршилтын бараа',
@@ -146,5 +149,42 @@ describe('replacementPayments (ADR-0417)', () => {
     expect(replacementPayments({ card: 3000, transfer: 0 }, 1200)).toEqual([
       { code: 'PAYMENT_CARD', amount: '1200.00' },
     ]);
+  });
+});
+
+describe('what is left of a line is taxed anew (2026-12-29)', () => {
+  it('says the VAT PosAPI works out for the kept part, not the sold less the returned', () => {
+    // 7 sold, 3 returned: 12803.64 − 5487.27 would be 7316.37, which PosAPI refused.
+    expect(receiptTaxesOf({ total: '140840.00', vat: '12803.64' }, '80480')).toEqual({
+      vat: '7316.36',
+      cityTax: '0.00',
+    });
+  });
+
+  it('is exact for every line brought down by points or a voucher, city tax included', () => {
+    for (const city of [0, 2]) {
+      for (let total = 100; total < 60_000; total += 977) {
+        const sold = [total, total * 3].map((amount) => {
+          const split = taxSplit(amount, 10, city);
+          return line({
+            total: amount.toFixed(2),
+            vat: split.vat.toFixed(2),
+            cityTax: split.cityTax.toFixed(2),
+          });
+        });
+        for (const kept of scaleReceiptLines(sold, total * 4 - 33)) {
+          const split = taxSplit(kept.total, 10, city);
+          expect(kept.vat).toBe(split.vat.toFixed(2));
+          expect(kept.cityTax).toBe(split.cityTax.toFixed(2));
+        }
+      }
+    }
+  });
+
+  it('leaves a line without VAT without VAT', () => {
+    expect(receiptTaxesOf({ total: '3000.00', vat: '0.00' }, '1000')).toEqual({
+      vat: '0.00',
+      cityTax: '0.00',
+    });
   });
 });

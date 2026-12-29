@@ -6,6 +6,7 @@ import {
   type PosapiReceiptRequest,
   type ReceiptType,
 } from './ebarimt';
+import { taxSplit } from './tax';
 
 /**
  * The wholesale e-Barimt relay (ADR-0185): the centre keeps a receipt request per source document
@@ -270,8 +271,35 @@ interface ScalableLine {
 }
 
 /**
+ * The taxes of `total` at the rates `line` was sold at. PosAPI works out each item's VAT from the
+ * item's own total and refuses a cent apart (2026-12-29: 7316.37 for an 80480.00 line, a sold
+ * line's VAT less the returned part's, both rounded; its own figure was 7316.36). So what is left
+ * of a line is taxed anew, never by subtracting or sharing rounded amounts. The rates are read off
+ * the line; one whose taxes are not those of whole rates keeps its taxes' proportion.
+ */
+export function receiptTaxesOf(
+  line: ScalableLine,
+  total: DecimalInput,
+): { vat: string; cityTax: string } {
+  const was = new Decimal(line.total);
+  const vat = new Decimal(line.vat);
+  const cityTax = new Decimal(line.cityTax ?? 0);
+  const net = was.minus(vat).minus(cityTax);
+  if (!was.gt(0) || !net.gt(0)) return { vat: '0.00', cityTax: '0.00' };
+  const vatRate = vat.times(100).div(net).toDecimalPlaces(0);
+  const cityRate = cityTax.times(100).div(net).toDecimalPlaces(0);
+  const sold = taxSplit(was, vatRate, cityRate);
+  if (sold.vat.eq(vat) && sold.cityTax.eq(cityTax)) {
+    const split = taxSplit(total, vatRate, cityRate);
+    return { vat: split.vat.toFixed(2), cityTax: split.cityTax.toFixed(2) };
+  }
+  const share = (amount: Decimal) => amount.times(total).div(was).toFixed(2);
+  return { vat: share(vat), cityTax: share(cityTax) };
+}
+
+/**
  * The lines brought down to `target` (≤ their sum) in proportion to each line, money to 2 places,
- * the last line taking what rounding leaves; each line's VAT in the same proportion (ADR-0284).
+ * the last line taking what rounding leaves; each line's VAT is that of its new total (ADR-0284).
  */
 export function scaleReceiptLines<T extends ScalableLine>(
   lines: readonly T[],
@@ -286,13 +314,12 @@ export function scaleReceiptLines<T extends ScalableLine>(
     const total =
       index === lines.length - 1 ? left : was.times(wanted).div(full).toDecimalPlaces(2);
     left = left.minus(total);
-    const share = (amount: string) =>
-      was.gt(0) ? new Decimal(amount).times(total).div(was).toFixed(2) : '0.00';
+    const taxes = receiptTaxesOf(line, total);
     return {
       ...line,
       total: total.toFixed(2),
-      vat: share(line.vat),
-      ...(line.cityTax ? { cityTax: share(line.cityTax) } : {}),
+      vat: taxes.vat,
+      ...(line.cityTax ? { cityTax: taxes.cityTax } : {}),
     };
   });
 }

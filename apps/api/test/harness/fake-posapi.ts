@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
+import { Decimal } from '@tugeel/shared/money';
 
 /** What a POST /rest/receipt does: answers SUCCESS, refuses, or takes it and never answers. */
 export type FakeReceiptMode = 'ok' | 'error' | 'hang';
@@ -19,7 +20,7 @@ export const FAKE_BUYER = { regNo: '1234567', tin: '10000000001', name: 'Тур�
  * A stand-in for the store PosAPI 3.0 and the tax office's taxpayer lookup (ADR-0065): tests never
  * reach a real one. It numbers receipts itself (a 33-digit id), answers a lottery and QR data
  * marked TEST-LOT- / TEST-QR- (so a test can look for them where they must never be), records
- * every call, and can be stopped and started again on the same port to play PosAPI being away.
+ * every call, refuses an item whose VAT is not its own total's, and can be stopped and started again on the same port to play PosAPI being away.
  */
 export class FakePosapi {
   readonly calls: FakePosapiCall[] = [];
@@ -104,6 +105,11 @@ export class FakePosapi {
         send(200, { status: 'ERROR', message: 'TEST: the receipt was refused' });
         return;
       }
+      const wrong = wrongVat(body);
+      if (wrong) {
+        send(200, { status: 'ERROR', message: wrong });
+        return;
+      }
       this.issued += 1;
       const n = String(this.issued);
       send(200, {
@@ -151,4 +157,30 @@ export class FakePosapi {
     }
     send(404, { message: 'not found' });
   }
+}
+
+interface FakeItem {
+  name: string;
+  totalAmount: number;
+  totalVAT: number;
+  totalCityTax?: number;
+}
+
+/**
+ * The real PosAPI's check of every item (2026-12-29): the VAT is 10 percent of the item's own
+ * total, to the cent. Items with city tax are left alone: their check was never seen.
+ */
+function wrongVat(body: unknown): string | null {
+  const { receipts } = body as { receipts?: { taxType?: string; items?: FakeItem[] }[] };
+  for (const receipt of receipts ?? []) {
+    if (receipt.taxType !== 'VAT_ABLE') continue;
+    for (const item of receipt.items ?? []) {
+      if (item.totalCityTax) continue;
+      const expected = new Decimal(item.totalAmount).times(10).div(110).toDecimalPlaces(2);
+      if (!expected.eq(item.totalVAT)) {
+        return `TEST: '${item.name}' НӨАТ-г 10%-р тооцоолоогүй байна. Шалгуур дүн: ${expected.toFixed(2)}`;
+      }
+    }
+  }
+  return null;
 }

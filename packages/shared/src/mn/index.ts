@@ -70,6 +70,7 @@ export {
   type RelayResultWire,
   type RelayStoreFacts,
   replacementPayments,
+  receiptTaxesOf,
   scaleReceiptLines,
   VOUCHERS_OFF_RECEIPT,
   WHOLESALE_CANCEL_STATUSES,
