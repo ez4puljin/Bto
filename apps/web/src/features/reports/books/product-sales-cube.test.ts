@@ -9,6 +9,7 @@ import {
   salesDocuments,
   salesReport,
 } from './product-sales-cube';
+import { overTotals, salesGroups } from './product-sales-groups';
 
 const ALL: SalesConditions = { source: 'ALL', kind: 'ALL', brandIds: [], segmentIds: [] };
 const NAMES = { none: 'Брэндгүй', app: 'Апп' };
@@ -26,6 +27,7 @@ function data(): ProductSalesData {
       qty: ['10', '2', '-1', '3', '1.5'],
       sales: ['1000.00', '300.00', '-100.00', '333.33', '150.00'],
       returns: ['0', '0', '100.00', '0', '0'],
+      gross: ['1100.00', '330.00', '-110.00', '366.66', '165.00'],
       cost: ['600.12345', '200', '-60', '210', '90'],
     },
     docs: [
@@ -216,6 +218,73 @@ describe('by location', () => {
   });
 });
 
+describe('by customer', () => {
+  const two = (): ProductSalesData => {
+    const base = data();
+    return {
+      ...base,
+      docs: base.docs.map((doc) => (doc.kind === 'POS_SALE' ? { ...doc, customerId: 6 } : doc)),
+      customers: [
+        { id: 5, name: 'Дэлгүүр', categoryId: 9 },
+        { id: 6, name: 'Айл', categoryId: null },
+      ],
+    };
+  };
+  const names = {
+    ...NAMES,
+    none: 'Харилцагчгүй',
+    overNone: 'Бүлэггүй',
+    customerCategories: new Map([['9', 'Хөдөө']]),
+  };
+
+  it('gives each customer their products of the chosen supplier, with VAT', () => {
+    const report = salesReport(
+      buildCube(two()),
+      { ...ALL, brandIds: [50] },
+      'customer',
+      false,
+      names,
+    );
+    const groups = salesGroups(report);
+    expect(
+      groups.map((group) => [group.name, group.rows.length, group.totals.qty, group.totals.gross]),
+    ).toEqual([
+      ['Дэлгүүр', 1, '9', '990.00'],
+      ['Айл', 1, '3', '366.66'],
+    ]);
+    expect(report.totals).toMatchObject({ sales: '1233.33', gross: '1356.66' });
+  });
+
+  it('stands the customers under their groups, the ones without a group last', () => {
+    const cube = buildCube(two());
+    const choice = { by: 'customer', over: 'customerCategory' } as const;
+    const report = salesReport(cube, ALL, choice, false, names);
+    const groups = salesGroups(report);
+    expect(groups.map((group) => [group.over?.name, group.name])).toEqual([
+      ['Хөдөө', 'Дэлгүүр'],
+      ['Бүлэггүй', 'Айл'],
+    ]);
+    const over = overTotals(groups, true);
+    expect(over.get('9')?.gross).toBe('1320.00');
+    expect(over.get('NONE')?.gross).toBe('531.66');
+    const documents = salesDocuments(cube, ALL, choice, 100, '5', false, '9');
+    expect(documents.rows.map((doc) => [doc.number, doc.gross])).toEqual([
+      ['INV-1', '1100.00'],
+      ['CN-1', '-110.00'],
+    ]);
+  });
+
+  it('leaves the pieces out where the units differ', () => {
+    const base = two();
+    const mixed = {
+      ...base,
+      products: base.products.map((p, at) => (at === 1 ? { ...p, unit: 'кг' } : p)),
+    };
+    const report = salesReport(buildCube(mixed), ALL, 'customer', false, names);
+    expect(salesGroups(report).map((group) => group.totals.qty)).toEqual([null, null]);
+  });
+});
+
 describe('speed', () => {
   it('works 200,000 lines out quickly', () => {
     const base = data();
@@ -242,6 +311,7 @@ describe('speed', () => {
         qty: Array.from({ length: n }, () => '2.5'),
         sales: Array.from({ length: n }, (_, i) => `${1000 + (i % 97)}.25`),
         returns: Array.from({ length: n }, () => '0'),
+        gross: Array.from({ length: n }, () => '1100.00'),
         cost: Array.from({ length: n }, () => '700.1234'),
       },
     };

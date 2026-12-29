@@ -1,4 +1,4 @@
-import { columnName, escapeXml, workbookBlob } from '@/lib/xlsx';
+import { columnName, escapeXml, type WorkbookSheet, workbookBlob } from '@/lib/xlsx';
 import { MINUS } from './book-format';
 
 /**
@@ -42,7 +42,7 @@ export async function bookExcel(paper: HTMLElement): Promise<BookExcelResult> {
 }
 
 /** A piece of a cell's text, bold where the screen has it so. */
-interface Run {
+export interface Run {
   text: string;
   bold: boolean;
 }
@@ -50,7 +50,7 @@ interface Run {
 type Align = 'left' | 'center' | 'right';
 type Line = 'hair' | 'group' | 'head' | 'rule' | 'double' | 'mark';
 
-interface Style {
+export interface Style {
   size: number;
   bold?: boolean;
   muted?: boolean;
@@ -67,7 +67,7 @@ interface Style {
   bottom?: Line;
 }
 
-interface Cell {
+export interface Cell {
   /** 0-based. */
   column: number;
   span: number;
@@ -78,14 +78,16 @@ interface Cell {
   style: Style;
 }
 
-interface Row {
+export interface Row {
   cells: Cell[];
+  /** Folded under the row above it by Excel's own «+» / «−» (an outline). */
+  folds?: boolean;
   /** In points; worked out of the longest wrapped text when left out. */
   height?: number;
 }
 
 /** The screen's colours (`index.css`) as Excel writes them. */
-const COLOURS = {
+export const COLOURS = {
   text: 'FF1D1D1F',
   muted: 'FF636366',
   head: 'FFF2F2F7',
@@ -104,8 +106,8 @@ const LINES: Record<Line, { style: string; colour: string }> = {
 };
 
 const FONT = 'Arial';
-const SIZE = 10;
-const SMALL = 9;
+export const SIZE = 10;
+export const SMALL = 9;
 /** Column widths in characters. */
 const MIN_WIDTH = 11;
 const MONEY_WIDTH = 17;
@@ -218,10 +220,72 @@ function rowCells(row: HTMLTableRowElement, taken: Map<number, number>): Cell[] 
   return cells;
 }
 
+/** What stands above and below a paper's table. */
+export interface PaperParts {
+  title: string;
+  company: string;
+  companyNote: string;
+  period: string;
+  currency: string;
+  filters: string;
+  /** The lines to sign. */
+  signatures: string[];
+}
+
+/** The parts of the paper on screen. */
+export function paperParts(paper: HTMLElement): PaperParts {
+  return {
+    title: partText(paper, 'title'),
+    company: partText(paper, 'company'),
+    companyNote: partText(paper, 'company-note'),
+    period: partText(paper, 'period'),
+    currency: partText(paper, 'currency'),
+    filters: partText(paper, 'filters'),
+    signatures: [...paper.querySelectorAll('[data-paper="signature"]')].map((signature) =>
+      [...signature.children]
+        .map((child) => (child.hasAttribute('aria-hidden') ? '_'.repeat(24) : child.textContent))
+        .join(' '),
+    ),
+  };
+}
+
 function paperWorkbook(paper: HTMLElement, table: HTMLTableElement): Blob {
-  const columns = table.querySelectorAll('colgroup > col').length;
+  const headTaken = new Map<number, number>();
+  const bodyTaken = new Map<number, number>();
+  const styles = new StyleBook();
+  const sheet = paperSheet(
+    paperParts(paper),
+    {
+      columns: table.querySelectorAll('colgroup > col').length,
+      landscape: paper.dataset.orientation === 'landscape',
+      head: [...(table.tHead?.rows ?? [])].map((row) => ({
+        height: 18,
+        cells: rowCells(row, headTaken),
+      })),
+      body: [...table.tBodies].flatMap((body) =>
+        [...body.rows].map((row) => ({ cells: rowCells(row, bodyTaken) })),
+      ),
+    },
+    styles,
+  );
+  return workbookBlob({ ...sheet, styles: styles.xml() });
+}
+
+/** A paper as a sheet: its parts around a table of `head` and `body` rows. */
+export function paperSheet(
+  parts: PaperParts,
+  table: {
+    columns: number;
+    landscape: boolean;
+    head: readonly Row[];
+    body: readonly Row[];
+    /** The tab's name, the title when left out. */
+    name?: string;
+  },
+  styles: StyleBook,
+): WorkbookSheet {
+  const { columns, landscape } = table;
   const lastTwo = Math.max(1, columns - 2);
-  const title = partText(paper, 'title');
   const line = (column: number, span: number, text: string, style: Style): Cell => ({
     column,
     span,
@@ -230,19 +294,22 @@ function paperWorkbook(paper: HTMLElement, table: HTMLTableElement): Blob {
     style: { valign: 'center', ...style },
   });
   const rows: Row[] = [
-    { height: 26, cells: [line(0, columns, title, { size: 14, bold: true, align: 'center' })] },
+    {
+      height: 26,
+      cells: [line(0, columns, parts.title, { size: 14, bold: true, align: 'center' })],
+    },
     {
       height: 16,
       cells: [
-        line(0, 2, partText(paper, 'company'), { size: SIZE, bold: true, bottom: 'head' }),
-        line(lastTwo, columns - lastTwo, partText(paper, 'period'), { size: SIZE, align: 'right' }),
+        line(0, 2, parts.company, { size: SIZE, bold: true, bottom: 'head' }),
+        line(lastTwo, columns - lastTwo, parts.period, { size: SIZE, align: 'right' }),
       ],
     },
     {
       height: 14,
       cells: [
-        line(0, 2, partText(paper, 'company-note'), { size: SMALL, muted: true }),
-        line(lastTwo, columns - lastTwo, partText(paper, 'currency'), {
+        line(0, 2, parts.companyNote, { size: SMALL, muted: true }),
+        line(lastTwo, columns - lastTwo, parts.currency, {
           size: SMALL,
           muted: true,
           align: 'right',
@@ -250,46 +317,35 @@ function paperWorkbook(paper: HTMLElement, table: HTMLTableElement): Blob {
       ],
     },
   ];
-  const filters = partText(paper, 'filters');
-  if (filters) rows.push({ cells: [line(0, columns, filters, { size: SIZE, wrap: true })] });
+  if (parts.filters) {
+    rows.push({ cells: [line(0, columns, parts.filters, { size: SIZE, wrap: true })] });
+  }
   rows.push({ height: 6, cells: [] });
 
   const headFrom = rows.length;
-  const headTaken = new Map<number, number>();
-  for (const row of table.tHead?.rows ?? []) {
-    rows.push({ height: 18, cells: rowCells(row, headTaken) });
-  }
+  rows.push(...table.head);
   const headTo = rows.length;
-  const bodyTaken = new Map<number, number>();
-  for (const body of table.tBodies) {
-    for (const row of body.rows) rows.push({ cells: rowCells(row, bodyTaken) });
-  }
+  for (const row of table.body) rows.push(row);
   const tableTo = rows.length;
+  const folds = table.body.some((row) => row.folds);
 
-  const signatures = [...paper.querySelectorAll('[data-paper="signature"]')].map((signature) =>
-    [...signature.children]
-      .map((child) => (child.hasAttribute('aria-hidden') ? '_'.repeat(24) : child.textContent))
-      .join(' '),
-  );
-  if (signatures.length > 0) rows.push({ height: 24, cells: [] });
-  for (const text of signatures) {
+  if (parts.signatures.length > 0) rows.push({ height: 24, cells: [] });
+  for (const text of parts.signatures) {
     rows.push({ height: 22, cells: [line(0, columns, text, { size: SIZE })] });
   }
 
   const widths = columnWidths(rows.slice(headFrom, tableTo), columns);
-  const styles = new StyleBook();
   const merges: string[] = [];
   const body = rows.map((row, at) => rowXml(row, at, widths, styles, merges)).join('');
   const range = `A1:${columnName(columns - 1)}${rows.length}`;
-  const landscape = paper.dataset.orientation === 'landscape';
   const xml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+    `<sheetPr>${folds ? '<outlinePr summaryBelow="0"/>' : ''}<pageSetUpPr fitToPage="1"/></sheetPr>` +
     `<dimension ref="${range}"/>` +
     '<sheetViews><sheetView showGridLines="0" workbookViewId="0">' +
     `<pane ySplit="${headTo}" topLeftCell="A${headTo + 1}" activePane="bottomLeft" state="frozen"/>` +
-    '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>' +
+    `</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"${folds ? ' outlineLevelRow="1"' : ''}/>` +
     `<cols>${widths
       .map((width, at) => `<col min="${at + 1}" max="${at + 1}" width="${width}" customWidth="1"/>`)
       .join('')}</cols>` +
@@ -303,12 +359,11 @@ function paperWorkbook(paper: HTMLElement, table: HTMLTableElement): Blob {
     // An account's or a party's code is a text, as it is on screen; Excel need not point at it.
     `<ignoredErrors><ignoredError sqref="${range}" numberStoredAsText="1"/></ignoredErrors>` +
     '</worksheet>';
-  return workbookBlob({
-    name: title,
+  return {
+    name: table.name ?? parts.title,
     xml,
-    styles: styles.xml(),
     titleRows: { from: headFrom + 1, to: headTo },
-  });
+  };
 }
 
 /** How many characters wide a cell's text runs, its indent with it. */
@@ -379,7 +434,8 @@ function rowXml(
     }
   }
   const height = row.height ?? 5.5 + 12 * lines;
-  return `<row r="${at + 1}" ht="${height}" customHeight="1">${out.join('')}</row>`;
+  const outline = row.folds ? ' outlineLevel="1"' : '';
+  return `<row r="${at + 1}" ht="${height}" customHeight="1"${outline}>${out.join('')}</row>`;
 }
 
 function runsXml(cell: Cell): string {
@@ -396,7 +452,7 @@ function runsXml(cell: Cell): string {
 }
 
 /** The looks the sheet's cells use, each written once. */
-class StyleBook {
+export class StyleBook {
   private readonly fonts = new Listed(`<font><sz val="${SIZE}"/><name val="${FONT}"/></font>`);
   // Excel keeps the first two fills for itself.
   private readonly fills = new Listed(

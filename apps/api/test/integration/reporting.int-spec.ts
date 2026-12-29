@@ -304,6 +304,34 @@ describe('management reports', () => {
     expect(report.repProductsTotals).toEqual({ qty: '13.000', sales: total });
   });
 
+  it('gives the product report its lines with VAT too, as on the papers', async () => {
+    interface DataJson {
+      lines: { doc: number[]; sales: string[]; gross: string[] };
+      docs: { kind: string; id: number; customerId: number | null }[];
+    }
+    const data = (await get(viewer, '/product-sales/data', { from, to: today }).expect(200))
+      .body as DataJson;
+    const sum = (kind: string, column: 'sales' | 'gross', customerId?: number) =>
+      data.lines.doc.reduce((total, doc, line) => {
+        const found = data.docs[doc];
+        return found?.kind === kind && (customerId === undefined || found.customerId === customerId)
+          ? total.plus(d(data.lines[column][line]))
+          : total;
+      }, d('0'));
+    expect(sum('INVOICE', 'gross', shop.id).toFixed(2)).toBe(d(invoice.total).toFixed(2));
+    expect(sum('INVOICE', 'sales', shop.id).toFixed(2)).toBe(net(invoice).toFixed(2));
+    expect(sum('CREDIT_NOTE', 'gross', shop.id).toFixed(2)).toBe(creditTotal.neg().toFixed(2));
+    expect(
+      (
+        await migrator.query(
+          `SELECT sum(pl.total) AS total FROM pos_sale_lines pl JOIN pos_sales s ON s.id = pl.sale_id
+        WHERE s.kind = 'SALE' AND s.sold_day::date BETWEEN $1 AND $2`,
+          [from, today],
+        )
+      ).rows[0].total,
+    ).toBe(sum('POS_SALE', 'gross').toFixed(2));
+  });
+
   it('flags a margin only under the threshold', async () => {
     const report = (
       await get(accountant, '/profit', {

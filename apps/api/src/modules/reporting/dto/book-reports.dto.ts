@@ -353,6 +353,8 @@ export class ProductSalesDataLinesDto {
   @ApiProperty({ type: [String] }) qty: string[];
   @ApiProperty({ type: [String] }) sales: string[];
   @ApiProperty({ type: [String] }) returns: string[];
+  @ApiProperty({ type: [String], description: 'The sales with VAT and city tax, as on the paper' })
+  gross: string[];
   @ApiProperty({ type: [String], description: 'Empty without reports.margins.view' })
   cost: string[];
 }

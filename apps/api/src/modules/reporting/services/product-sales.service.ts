@@ -20,6 +20,7 @@ import {
   rowsOf,
   textOrNull,
 } from './report-sql';
+import { WHOLESALE_LINES } from './wholesale-lines';
 
 /** «Гүйлгээний төрөл»: everything, the sales only or the returns only. */
 export const PRODUCT_SALES_KINDS = ['ALL', 'SALES', 'RETURNS'] as const;
@@ -193,7 +194,8 @@ export interface ProductSalesDataCustomer {
 /**
  * The lines, one per document × product × warehouse, as parallel columns: `doc` and `product`
  * index `docs` and `products`, `warehouse` is an id (0 for none); the figures as decimal text
- * (`cost` empty without `reports.margins.view`).
+ * (`cost` empty without `reports.margins.view`). `sales` and `returns` are net of VAT, `gross` is
+ * the sales as on the paper the customer got, taxes included.
  */
 export interface ProductSalesDataLines {
   doc: number[];
@@ -202,6 +204,7 @@ export interface ProductSalesDataLines {
   qty: string[];
   sales: string[];
   returns: string[];
+  gross: string[];
   cost: string[];
 }
 
@@ -501,7 +504,7 @@ export class ProductSalesService {
   async data(ctx: AuthContext, period: { from: string; to: string }): Promise<ProductSalesData> {
     const scope = await this.context.scope(ctx);
     const range = checkedRange(period.from, period.to);
-    const rows = await rowsOf(
+    const lineRows = rowsOf(
       this.db,
       sql`SELECT m.doc_kind, m.doc_id, m.product_id, coalesce(m.warehouse_id, 0) AS warehouse_id,
                  min(m.doc_number) AS doc_number, min(m.day) AS day,
@@ -522,10 +525,20 @@ export class ProductSalesService {
            ORDER BY m.doc_kind, m.doc_id, m.product_id
            LIMIT ${MAX_DATA_LINES + 1}`,
     );
+    const [rows, gross] = await Promise.all([lineRows, this.grossAmounts(range)]);
     const empty: ProductSalesData = {
       ...range,
       margins: scope.margins,
-      lines: { doc: [], product: [], warehouse: [], qty: [], sales: [], returns: [], cost: [] },
+      lines: {
+        doc: [],
+        product: [],
+        warehouse: [],
+        qty: [],
+        sales: [],
+        returns: [],
+        gross: [],
+        cost: [],
+      },
       docs: [],
       products: [],
       customers: [],
@@ -572,6 +585,7 @@ export class ProductSalesService {
       lines.qty.push(dec(row.qty).toFixed());
       lines.sales.push(dec(row.sales).toFixed());
       lines.returns.push(dec(row.returns).toFixed());
+      lines.gross.push(money(gross(key, productId, int(row.warehouse_id))));
       if (scope.margins) lines.cost.push(dec(row.cost).toFixed());
     }
 
@@ -677,6 +691,49 @@ export class ProductSalesService {
       })),
       names: { warehouses, categories, brands, segments, users },
       payments: await this.paymentColumns([...keys]),
+    };
+  }
+
+  /**
+   * The amounts with VAT of the period's lines (owner 2026-12-22: a sum is held against the paper,
+   * where VAT is inside the price): the invoices' and notes' by location, a till sale's by product.
+   * Returns a reader that hands each amount out once, so a till product drawn from two locations
+   * counts once.
+   */
+  private async grossAmounts(range: DateRange) {
+    const [wholesale, tills] = await Promise.all([
+      rowsOf(
+        this.db,
+        sql`SELECT m.doc_kind, m.doc_id, m.product_id, coalesce(m.warehouse_id, 0) AS warehouse_id,
+                   sum(m.sales) AS gross
+              FROM ${WHOLESALE_LINES} m
+             WHERE m.day BETWEEN ${range.from}::date AND ${range.to}::date
+               AND m.product_id IS NOT NULL
+             GROUP BY 1, 2, 3, 4`,
+      ),
+      rowsOf(
+        this.db,
+        sql`SELECT CASE WHEN s.kind = 'RETURN' THEN 'POS_RETURN' ELSE 'POS_SALE' END AS doc_kind,
+                   s.id AS doc_id, pl.product_id,
+                   sum(CASE WHEN s.kind = 'RETURN' THEN -pl.total ELSE pl.total END) AS gross
+              FROM public.pos_sales s
+              JOIN public.pos_sale_lines pl ON pl.sale_id = s.id
+             WHERE s.sold_day::date BETWEEN ${range.from}::date AND ${range.to}::date
+             GROUP BY 1, 2, 3`,
+      ),
+    ]);
+    const amounts = new Map<string, unknown>();
+    const document = (row: Record<string, unknown>) =>
+      `${scalarText(row.doc_kind)}:${int(row.doc_id)}|${int(row.product_id)}`;
+    for (const row of wholesale)
+      amounts.set(`${document(row)}|${int(row.warehouse_id)}`, row.gross);
+    for (const row of tills) amounts.set(document(row), row.gross);
+    return (doc: string, productId: number, warehouseId: number) => {
+      const product = `${doc}|${productId}`;
+      const key = doc.startsWith('POS_') ? product : `${product}|${warehouseId}`;
+      const amount = amounts.get(key);
+      amounts.delete(key);
+      return dec(amount ?? 0);
     };
   }
 
