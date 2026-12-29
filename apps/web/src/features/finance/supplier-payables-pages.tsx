@@ -4,7 +4,8 @@ import { Decimal } from '@tugeel/shared/money';
 import { addDays, addMonths, businessDate, businessMonthStart } from '@tugeel/shared/time';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { useHasPermission } from '@/app/auth-context';
+import { SupplierContract } from './supplier-contract';
+import { useIsAdmin, useHasPermission } from '@/app/auth-context';
 import {
   ButtonRow,
   ChevronHead,
@@ -233,6 +234,7 @@ type ReportRow =
  * check is listed in its place, muted, outside the balance, until it is confirmed on the receipt.
  */
 export function SupplierLedgerPage() {
+  const admin = useIsAdmin();
   const { t } = useTranslation();
   const supplierId = Number.parseInt(useParams().id ?? '', 10);
   const [params, setParams] = useSearchParams();
@@ -352,6 +354,7 @@ export function SupplierLedgerPage() {
         }
         actions={
           <>
+            {admin && <SupplierContract supplierId={supplierId} name={summary.name} />}
             <Button variant="outline" asChild>
               <Link to={`/inventory/receipts?supplierId=${supplierId}&costing=pending`}>
                 <ClipboardCheck />

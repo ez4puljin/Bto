@@ -297,3 +297,15 @@ A wholesale customer's goods back against their sale: one return for the sale, a
 Routes: `GET /customer-returns?filter=WAITING|PARTIAL|CONFIRMED|NOT_ARRIVED|CANCELLED|ALL&keeperError=true`, `GET /customer-returns/:id` [`inventory.customer_returns.enter` or `.confirm`]; `GET /customer-returns/sale?number=|invoiceId=`, `GET /customer-returns/sales?customerId=`, `POST /customer-returns` (idempotent), `POST /customer-returns/:id/cancel` [`.enter`]; `POST /customer-returns/:id/warehouses/:warehouseId/confirm` and `…/not-arrived` (idempotent) [`.confirm`, and the warehouse scope]. A return or part that no longer waits answers 409 `DOC_STATE_INVALID`.
 
 Screens: the web's «Агуулах → Агуулахын буцаалт» (`/inventory/customer-returns`, `?new=1` records one; `/:id` a card per warehouse; `/:id/print`) and the staff app's «Агуулахын буцаалт» (`/customer-returns`, `/new`, `/[id]`). Tests: `finance-customer-returns` (integration).
+
+## Supplier agreements (ADR-0428)
+
+In supplier payables, administrators with finance read access can open a supplier's contract,
+inspect its history and bills, and save a new revision. GET and PUT on
+`/supplier-balances/:supplierId/contract` both enforce administrator access. First costing
+selects the dated terms and freezes eligibility. An explicit product rate takes priority over
+its assigned group and the supplier default. Zero exempts a product. Manual receipt discounts
+suspend the automatic calculation. Stock-count differences are excluded. Contract reductions
+use the same payable, VAT and purchase-discount postings as invoice discounts (ADR-0236).
+They are visible in financial reports to those entitled to read them. Receiving staff see
+the ordinary invoice. Receipt date corrections preserve the original agreement.
