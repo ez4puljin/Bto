@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { addDays, businessDate as today, businessMonthStart } from '@tugeel/shared/time';
 import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ACCOUNTANT_ME, calls, list } from '@/test/inventory-fixtures';
 import { choose } from '@/test/choose';
 import { findSidebar, json, renderApp, signedIn } from '@/test/render-app';
@@ -133,15 +133,31 @@ const routes = () => ({
 });
 
 describe('supplier payables (F3, ADR-0091)', () => {
-  it('lists what is owed to suppliers and opens a supplier’s ledger', async () => {
+  it('links the supplier name to a new tab and keeps the original list open', async () => {
     const user = userEvent.setup();
     renderApp('/', signedIn(ACCOUNTANT_ME, routes()));
     const sidebar = within(await findSidebar());
     await user.click(sidebar.getByRole('link', { name: mn.nav.supplierBalances }));
     const row = await screen.findByRole('row', { name: /МСМ ХХК/ });
     expect(within(row).getByText('26,400₮')).toBeInTheDocument();
-    await user.click(within(row).getByRole('link', { name: 'МСМ ХХК' }));
+    const link = within(row).getByRole('link', { name: 'МСМ ХХК' });
+    expect(link).toHaveAttribute('href', '/finance/suppliers/5');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      await user.click(link);
+      expect(open).not.toHaveBeenCalled();
+      expect(row).toBeInTheDocument();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it('titles the supplier tab with the name and links to its bills', async () => {
+    renderApp('/finance/suppliers/5', signedIn(ACCOUNTANT_ME, routes()));
     expect(await screen.findByRole('heading', { name: 'МСМ ХХК' })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe(`МСМ ХХК · ${mn.app.name}`));
     const bill = await screen.findByRole('row', { name: /GR-20261018-0001/ });
     expect(within(bill).getByText(mn.finance.apKinds.BILL)).toBeInTheDocument();
     expect(within(bill).getByRole('link', { name: 'GR-20261018-0001' })).toHaveAttribute(
@@ -182,9 +198,20 @@ describe('supplier payables (F3, ADR-0091)', () => {
           },
         ]),
     });
-    renderApp('/finance/suppliers?category=4&segment=9', fetchMock);
+    const { router } = renderApp('/finance/suppliers?category=4&segment=9&q=MC', fetchMock);
     const row = await screen.findByRole('row', { name: /МСМ ХХК/ });
-    expect(within(row).getByText('010')).toBeInTheDocument();
+    const user = userEvent.setup();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      await user.click(within(row).getByText('010'));
+      expect(open).toHaveBeenCalledExactlyOnceWith('/finance/suppliers/5', '_blank', 'noopener');
+      expect(router.state.location.pathname).toBe('/finance/suppliers');
+      expect(router.state.location.search).toBe('?category=4&segment=9&q=MC');
+      expect(screen.getByDisplayValue('MC')).toBeInTheDocument();
+      expect(row).toBeInTheDocument();
+    } finally {
+      open.mockRestore();
+    }
     expect(within(row).getByText('Архи')).toBeInTheDocument();
     expect(within(row).getByText('Том нийлүүлэгч')).toBeInTheDocument();
     expect(within(row).getByText('2026-11-20')).toBeInTheDocument();

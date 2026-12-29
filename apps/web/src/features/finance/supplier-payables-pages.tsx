@@ -6,10 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import {
+  ButtonRow,
   ChevronHead,
   EmptyState,
   FilterBar,
-  LinkRow,
   ListCard,
   ListTable,
   LoadMore,
@@ -153,13 +153,19 @@ export function SupplierBalancesPage() {
           <TableBody>
             {balances.isPending ? <SkeletonRows columns={7} /> : null}
             {rows.map((row) => {
+              const ledger = `/finance/suppliers/${row.supplierId}`;
               const segments = row.segments.map((segment) => segment.name).join(', ');
               return (
-                <LinkRow key={row.supplierId} to={`/finance/suppliers/${row.supplierId}`}>
+                <ButtonRow
+                  key={row.supplierId}
+                  onOpen={() => window.open(ledger, '_blank', 'noopener')}
+                >
                   <TableCell className="font-mono text-muted-foreground">{row.code}</TableCell>
                   <TruncateCell text={row.name}>
                     <Link
-                      to={`/finance/suppliers/${row.supplierId}`}
+                      to={ledger}
+                      target="_blank"
+                      rel="noopener"
                       className="font-medium underline-offset-4 hover:underline"
                     >
                       {row.name}
@@ -177,7 +183,7 @@ export function SupplierBalancesPage() {
                   <TableCell className="text-right font-mono text-muted-foreground">
                     {row.latestBillDate ?? ''}
                   </TableCell>
-                </LinkRow>
+                </ButtonRow>
               );
             })}
           </TableBody>
