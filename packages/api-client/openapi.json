@@ -140259,6 +140259,13 @@
               "type": "string"
             }
           },
+          "gross": {
+            "description": "The sales with VAT and city tax, as on the paper",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "cost": {
             "description": "Empty without reports.margins.view",
             "type": "array",
@@ -140274,6 +140281,7 @@
           "qty",
           "sales",
           "returns",
+          "gross",
           "cost"
         ]
       },

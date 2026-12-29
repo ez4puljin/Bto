@@ -38290,6 +38290,8 @@ export interface components {
             qty: string[];
             sales: string[];
             returns: string[];
+            /** @description The sales with VAT and city tax, as on the paper */
+            gross: string[];
             /** @description Empty without reports.margins.view */
             cost: string[];
         };

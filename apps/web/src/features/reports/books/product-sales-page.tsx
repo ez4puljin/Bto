@@ -27,13 +27,11 @@ import {
   type ProductSalesDocument,
   type ProductSalesPayment,
   type ProductSalesQuery,
-  type ProductSalesRow,
   useBookDownloads,
   useBookOptions,
   useProductSalesData,
 } from './book-api';
 import {
-  addMoney,
   amount,
   type BookColumn,
   categoryOptions,
@@ -58,6 +56,7 @@ import {
   DetailLabel,
   DetailRow,
   DrillCell,
+  DrillMark,
   DetailCapRow,
   DrillRow,
   EmptyRow,
@@ -74,6 +73,7 @@ import {
   SkeletonBody,
   TextCell,
   TotalRow,
+  TOUCH_WRAP,
 } from './book-kit';
 import { salesDocHref, salesDocPeek } from './book-links';
 import {
@@ -90,17 +90,50 @@ import {
 import {
   buildCube,
   categoryTree,
+  OVER_GROUPINGS,
+  type OverGrouping,
   type SalesConditions,
+  type SalesDocument,
   type SalesReport,
+  type SalesRow,
   salesDocuments,
   salesReport,
 } from './product-sales-cube';
+import { paperParts } from './book-excel';
+import { salesWorkbook } from './product-sales-excel';
+import {
+  marginOf,
+  overTotals,
+  paidOf,
+  type SalesGroup,
+  salesGroups,
+  type SalesTotals,
+  sumOf,
+} from './product-sales-groups';
 
-const GROUPINGS = ['warehouse', 'none', 'category', 'brand', 'segment', 'user'] as const;
+const GROUPINGS = [
+  'warehouse',
+  'customer',
+  'none',
+  'category',
+  'brand',
+  'segment',
+  'user',
+] as const;
 type Grouping = (typeof GROUPINGS)[number];
 /** «Байршил-Бараа» unless the address says otherwise (owner 2026-12-23). */
 const groupingOf = (value: string | null): Grouping =>
   GROUPINGS.find((grouping) => grouping === value) ?? 'warehouse';
+/** «Давхар бүлэглэл» of the address: only the customers stand under a second grouping. */
+const overOf = (grouping: Grouping, value: string | null): OverGrouping | null =>
+  grouping === 'customer' ? (OVER_GROUPINGS.find((over) => over === value) ?? null) : null;
+/** The page's report: the server's conditions, and what only the browser groups. */
+interface SalesPageQuery extends Omit<ProductSalesQuery, 'by'> {
+  by: Grouping;
+  over: OverGrouping | null;
+  /** «Хураангуй»: the groups' sums, a group's products on a click. */
+  summary: boolean;
+}
 const SOURCES = ['ALL', 'WHOLESALE', 'POS'] as const;
 const KINDS = ['ALL', 'SALES', 'RETURNS'] as const;
 type Source = (typeof SOURCES)[number];
@@ -128,8 +161,10 @@ function useProductSalesQuery() {
   const params = useBookParams();
   const { search } = params;
   const grouping = groupingOf(search.get('by'));
+  const over = overOf(grouping, search.get('ov'));
+  const summary = grouping !== 'none' && search.get('sum') === '1';
   const payments = search.get('pay') === '1';
-  const query = useMemo<ProductSalesQuery | null>(() => {
+  const query = useMemo<SalesPageQuery | null>(() => {
     if (!params.ready) return null;
     const source = SOURCES.find((value) => value === search.get('src'));
     const kind = KINDS.find((value) => value === search.get('kind'));
@@ -156,16 +191,18 @@ function useProductSalesQuery() {
       ...(brandIds.length ? { brandIds } : {}),
       ...(segmentIds.length ? { segmentIds } : {}),
       ...(customerCategoryIds.length ? { customerCategoryIds } : {}),
-      ...(grouping === 'none' ? {} : { by: grouping }),
+      by: grouping,
+      over,
+      summary,
       ...(payments ? { payments: true } : {}),
     };
-  }, [params.ready, params.from, params.to, search, grouping, payments]);
-  return { ...params, query, grouping, payments };
+  }, [params.ready, params.from, params.to, search, grouping, over, summary, payments]);
+  return { ...params, query, grouping, over, summary, payments };
 }
 
 /** The address's conditions as the browser's report reads them (a category with its children). */
 function conditionsOf(
-  query: ProductSalesQuery,
+  query: SalesPageQuery,
   categories: BookOptions['categories'] | undefined,
   customerCategories: BookOptions['customerCategories'] | undefined,
 ): SalesConditions {
@@ -224,28 +261,82 @@ export function ProductSalesPage() {
     [options.data?.customerCategories],
   );
   const grouping: Grouping = query?.by ?? 'none';
+  const over = query?.over ?? null;
+  const summary = query?.summary === true;
+  const choice = useMemo(() => ({ by: grouping, over }), [grouping, over]);
   const payments = query?.payments === true;
   const names = useMemo(
     () => ({
       none: grouping === 'none' ? '' : t(`reports.books.noGroup.${grouping}`),
       app: t('reports.books.appOrders'),
+      ...(over ? { overNone: t(`reports.books.noGroup.${over}`) } : {}),
+      customerCategories: new Map(
+        customerGroupOptions.map((option) => [option.value, option.label]),
+      ),
     }),
-    [grouping, t],
+    [grouping, over, customerGroupOptions, t],
   );
   const report = useMemo(
     () =>
       cube && conditions && !cube.data.truncated
-        ? salesReport(cube, conditions, grouping, payments, names)
+        ? salesReport(cube, conditions, choice, payments, names)
         : null,
-    [cube, conditions, grouping, payments, names],
+    [cube, conditions, choice, payments, names],
   );
+  const groups = useMemo(() => (report ? salesGroups(report) : []), [report]);
+  // The customers' amounts are held against their papers, where VAT is inside the price.
+  const gross = grouping === 'customer';
   const documentsOf = useCallback(
-    (productId: number, group: string | null) =>
+    (row: SalesRow) =>
       cube && conditions
-        ? salesDocuments(cube, conditions, grouping, productId, group, payments)
+        ? salesDocuments(cube, conditions, choice, row.productId, row.group, payments, row.over)
         : { rows: [], truncated: false },
-    [cube, conditions, grouping, payments],
+    [cube, conditions, choice, payments],
   );
+  // By customer, and every summary, the browser writes the file: the server has neither.
+  const excelHere = grouping === 'customer' || summary;
+  const saveExcel = (current: SalesPageQuery) => {
+    const name = `borluulalt-baraagaar-${current.from}-${current.to}.xlsx`;
+    void action.run(async () => {
+      if (!excelHere) {
+        const { by, over: _over, summary: _summary, ...conditionsOnly } = current;
+        const asked = { ...conditionsOnly, ...(by === 'none' || by === 'customer' ? {} : { by }) };
+        saveBlob(await downloads.productSales.mutateAsync(asked), name);
+        return;
+      }
+      const paper = document.querySelector<HTMLElement>('[data-paper="sheet"]');
+      if (!paper || !report || grouping === 'none') return;
+      const column = (key: keyof typeof COLUMN_LABELS) => t(COLUMN_LABELS[key]);
+      saveBlob(
+        salesWorkbook({
+          parts: paperParts(paper),
+          groups,
+          totals: { ...sumOf(report.rows, costs), ...report.totals },
+          payments: report.payments,
+          gross,
+          labels: {
+            summarySheet: t('reports.books.salesExcel.summary'),
+            productsSheet: t('reports.books.salesExcel.products'),
+            group: t(`reports.books.columns.${grouping}`),
+            products: column('products'),
+            sku: column('sku'),
+            name: column('name'),
+            unit: column('unit'),
+            qty: column('qty'),
+            avgPrice: column('avgPrice'),
+            gross: column('gross'),
+            sales: column('sales'),
+            returns: column('returns'),
+            cost: column('cost'),
+            profit: column('profit'),
+            margin: column('margin'),
+            total: t('reports.prompt.total'),
+          },
+        }),
+        name,
+      );
+    });
+  };
   const filters = [
     ...(idParamOf(search, 'rep')
       ? [options.data?.users.find((u) => u.id === idParamOf(search, 'rep'))?.name ?? '']
@@ -273,7 +364,7 @@ export function ProductSalesPage() {
   const paymentCount = report?.payments.length ?? 0;
   const openPrompt = () => setPrompting(true);
   return (
-    <BookPage columns={productSalesColumns(costs, paymentCount)}>
+    <BookPage columns={productSalesColumns(costs, paymentCount, gross)}>
       <div className="print:hidden">
         <PageHeader
           compact
@@ -286,14 +377,7 @@ export function ProductSalesPage() {
               onPrompt={openPrompt}
               excelPending={downloads.productSales.isPending}
               onExcel={() => {
-                const current = state.query;
-                if (!current) return;
-                void action.run(async () =>
-                  saveBlob(
-                    await downloads.productSales.mutateAsync(current),
-                    `borluulalt-baraagaar-${current.from}-${current.to}.xlsx`,
-                  ),
-                );
+                if (state.query) saveExcel(state.query);
               }}
             />
           }
@@ -323,7 +407,10 @@ export function ProductSalesPage() {
           ) : (
             <ProductSalesTable
               report={report}
+              groups={groups}
               grouping={grouping}
+              summary={summary}
+              gross={gross}
               precision={state.precision}
               costs={costs}
               documentsOf={documentsOf}
@@ -439,8 +526,27 @@ function SalesConditionBar(props: {
           value,
           label: t(`reports.books.prompt.groupings.${value}`),
         }))}
-        onChange={(value) => update({ by: value || 'none' })}
+        onChange={(value) => update({ by: value || 'none', ov: null, o: null })}
       />
+      {props.state.grouping === 'customer' ? (
+        <Combobox
+          aria-label={t('reports.books.prompt.over')}
+          value={props.state.over ?? ''}
+          emptyLabel={t('reports.books.prompt.overNone')}
+          options={OVER_GROUPINGS.map((value) => ({
+            value,
+            label: t(`reports.books.prompt.overs.${value}`),
+          }))}
+          onChange={(value) => update({ ov: value, o: null })}
+        />
+      ) : null}
+      {props.state.grouping === 'none' ? null : (
+        <FilterToggle
+          label={t('reports.books.prompt.summary')}
+          checked={props.state.summary}
+          onCheckedChange={(checked) => update({ sum: checked ? '1' : null, o: null })}
+        />
+      )}
       <FilterToggle
         label={t('reports.books.prompt.payments')}
         checked={search.get('pay') === '1'}
@@ -530,16 +636,17 @@ function SalesConditionBar(props: {
 }
 
 /**
- * Code, name, unit, quantity, average price, sales, returns, with the margins right cost, profit
+ * Code, name, unit, quantity, average price, by customer the sales with VAT, sales, returns, with the margins right cost, profit
  * and margin, then one column per payment (landscape A4).
  */
-function productSalesColumns(costs: boolean, payments: number): BookColumn[] {
+function productSalesColumns(costs: boolean, payments: number, gross: boolean): BookColumn[] {
   return [
     COL.code,
     textColumn(21),
     COL.unit,
     COL.qty,
     COL.money,
+    ...(gross ? [COL.money] : []),
     COL.money,
     COL.money,
     ...(costs ? [COL.money, COL.money, COL.percent] : []),
@@ -563,6 +670,8 @@ function ProductSalesPrompt(props: {
   const [customerLabel, setCustomerLabel] = useState(search.get('cn'));
   const [source, setSource] = useState(search.get('src') ?? 'ALL');
   const [grouping, setGrouping] = useState<Grouping>(props.state.grouping);
+  const [over, setOver] = useState(search.get('ov') ?? '');
+  const [summary, setSummary] = useState(search.get('sum') === '1');
   const [products, setProducts] = useState<PickedProduct[]>([]);
   const [categoryId, setCategoryId] = useState(search.get('cat') ?? '');
   const [warehouses, setWarehouses] = useState<string[]>(search.getAll('w'));
@@ -585,6 +694,8 @@ function ProductSalesPrompt(props: {
     setBrands(search.getAll('br'));
     setSegments(search.getAll('sg'));
     setGrouping(groupingOf(search.get('by')));
+    setOver(search.get('ov') ?? '');
+    setSummary(search.get('sum') === '1');
     setPayments(search.get('pay') === '1');
   }, [props.open, search]);
   const categories = useMemo(
@@ -604,6 +715,8 @@ function ProductSalesPrompt(props: {
       cn: customerId ? (customer ? `${customer.name} · ${customer.code}` : customerLabel) : null,
       src: source === 'ALL' ? null : source,
       by: grouping,
+      ov: overOf(grouping, over),
+      sum: summary && grouping !== 'none' ? '1' : null,
       pr: products.map((product) => String(product.id)),
       prn: products.map((product) => product.label),
       cat: categoryId,
@@ -737,6 +850,27 @@ function ProductSalesPrompt(props: {
             }))}
             onChange={(value) => setGrouping(groupingOf(value))}
           />
+          {grouping === 'customer' ? (
+            <SelectField
+              id="book-over"
+              label={t('reports.books.prompt.over')}
+              value={over}
+              emptyLabel={t('reports.books.prompt.overNone')}
+              options={OVER_GROUPINGS.map((value) => ({
+                value,
+                label: t(`reports.books.prompt.overs.${value}`),
+              }))}
+              onChange={setOver}
+            />
+          ) : null}
+          {grouping === 'none' ? null : (
+            <CheckField
+              id="book-summary"
+              label={t('reports.books.prompt.summary')}
+              checked={summary}
+              onChange={setSummary}
+            />
+          )}
           <CheckField
             id="book-payments"
             label={t('reports.books.prompt.payments')}
@@ -749,32 +883,27 @@ function ProductSalesPrompt(props: {
   );
 }
 
-interface SalesTotals {
-  sales: string;
-  returns: string;
-  cost: string | null;
-  profit: string | null;
-  paid: readonly PaidAmount[];
-}
+/** The Excel's column names. */
+const COLUMN_LABELS = {
+  products: 'reports.books.columns.products',
+  sku: 'reports.books.columns.sku',
+  name: 'reports.books.columns.name',
+  unit: 'reports.books.columns.unit',
+  qty: 'reports.books.columns.qty',
+  avgPrice: 'reports.books.columns.avgPrice',
+  gross: 'reports.books.columns.gross',
+  sales: 'reports.books.columns.sales',
+  returns: 'reports.books.columns.returns',
+  cost: 'reports.books.columns.cost',
+  profit: 'reports.books.columns.profit',
+  margin: 'reports.books.columns.margin',
+} as const;
 
-/** A payment's amount in a row's split, null without one. */
-function paidOf(paid: readonly PaidAmount[], key: string): string | null {
-  return paid.find((p) => p.key === key)?.amount ?? null;
-}
-
-/** Adds two splits by payment. */
-function addPaid(a: readonly PaidAmount[], b: readonly PaidAmount[]): PaidAmount[] {
-  const sum = new Map(a.map((p) => [p.key, p.amount]));
-  for (const p of b) sum.set(p.key, addMoney(sum.get(p.key) ?? '0', p.amount) ?? '0');
-  return [...sum].map(([key, amount]) => ({ key, amount }));
-}
-
-/** The groups' order: by name, the customer app and «… -гүй» last. */
-function groupRank(key: string | null): number {
-  return key === 'NONE' ? 2 : key === 'APP' ? 1 : 0;
-}
-
-function ProductSalesHead(props: { costs: boolean; payments: readonly ProductSalesPayment[] }) {
+function ProductSalesHead(props: {
+  costs: boolean;
+  gross: boolean;
+  payments: readonly ProductSalesPayment[];
+}) {
   const { t } = useTranslation();
   const twoRows = props.payments.length > 0;
   const head = (label: ReactNode, className?: string) => (
@@ -791,6 +920,15 @@ function ProductSalesHead(props: { costs: boolean; payments: readonly ProductSal
         {head(t('reports.books.head.unit'), GROUP_END)}
         {head(t('reports.books.columns.qty'), 'text-right')}
         {head(t('reports.books.columns.avgPrice'), 'text-right')}
+        {props.gross
+          ? head(
+              <HeadLabel
+                label={t('reports.books.head.gross')}
+                note={t('reports.books.head.withVat')}
+              />,
+              'text-right',
+            )
+          : null}
         {head(<HeadLabel label={t('reports.books.head.sales')} note={exVat} />, 'text-right')}
         {head(t('reports.books.columns.returns'), cn('text-right', GROUP_END))}
         {props.costs ? (
@@ -819,47 +957,40 @@ function ProductSalesHead(props: { costs: boolean; payments: readonly ProductSal
   );
 }
 
-type DocumentsOf = (
-  productId: number,
-  group: string | null,
-) => { rows: ProductSalesDocument[]; truncated: boolean };
+type DocumentsOf = (row: SalesRow) => { rows: SalesDocument[]; truncated: boolean };
 
 /** A row's key in the address (`?o=`). */
-const salesRowKey = (row: ProductSalesRow) => `${row.productId}|${row.group ?? ''}`;
+const salesRowKey = (row: SalesRow) =>
+  `${row.productId}|${row.group ?? ''}${row.over === null ? '' : `|${row.over}`}`;
+/** A summary's group in the address, beside the products' keys. */
+const groupKey = (group: SalesGroup) => `g:${group.key}`;
 
 function ProductSalesTable(props: {
   report: SalesReport | null;
+  groups: readonly SalesGroup[];
   grouping: Grouping;
+  /** Only the groups' sums; a group opens its products on a click. */
+  summary: boolean;
+  /** The sales with VAT stand before the net ones. */
+  gross: boolean;
   precision: Precision;
   costs: boolean;
   documentsOf: DocumentsOf;
   onPrompt: () => void;
 }) {
-  const { costs } = props;
+  const { costs, gross, summary, groups } = props;
   const payments = props.report?.payments ?? [];
-  const span = (costs ? 10 : 7) + payments.length;
-  const groups = useMemo(() => {
-    const rows = props.report?.rows ?? [];
-    if (props.grouping === 'none') return [{ key: '', name: '', rows }];
-    const map = new Map<string, { key: string; name: string; rows: ProductSalesRow[] }>();
-    for (const row of rows) {
-      const key = row.group ?? 'NONE';
-      const group = map.get(key) ?? { key, name: row.groupName ?? '', rows: [] };
-      group.rows.push(row);
-      map.set(key, group);
-    }
-    return [...map.values()].sort(
-      (a, b) => groupRank(a.key) - groupRank(b.key) || a.name.localeCompare(b.name, 'mn'),
-    );
-  }, [props.report?.rows, props.grouping]);
-  const shown = useShownRows<ProductSalesRow>(groups);
+  const span = (costs ? 10 : 7) + (gross ? 1 : 0) + payments.length;
+  const over = useMemo(() => overTotals(groups, costs), [groups, costs]);
+  const shown = useShownRows<SalesRow, SalesGroup>(groups);
   const order = useMemo(
-    () => shown.groups.flatMap((group) => group.shown.map(salesRowKey)),
-    [shown.groups],
+    // A summary opens nothing by itself.
+    () => (summary ? [] : shown.groups.flatMap((group) => group.shown.map(salesRowKey))),
+    [shown.groups, summary],
   );
   const drill = useDrill(order);
-  const columns = productSalesColumns(costs, payments.length);
-  const head = <ProductSalesHead costs={costs} payments={payments} />;
+  const columns = productSalesColumns(costs, payments.length, gross);
+  const head = <ProductSalesHead costs={costs} gross={gross} payments={payments} />;
   if (props.report === null) {
     return (
       <BookTable columns={columns}>
@@ -877,23 +1008,9 @@ function ProductSalesTable(props: {
     );
   }
   const money = (value: string | null, zero = '') => amount(value, props.precision, zero);
-  const sumOf = (rows: readonly ProductSalesRow[]): SalesTotals =>
-    rows.reduce<SalesTotals>(
-      (sum, row) => ({
-        sales: addMoney(sum.sales, row.sales) ?? '0',
-        returns: addMoney(sum.returns, row.returns) ?? '0',
-        cost: addMoney(sum.cost, row.cost),
-        profit: addMoney(sum.profit, row.profit),
-        paid: addPaid(sum.paid, row.paid),
-      }),
-      {
-        sales: '0',
-        returns: '0',
-        cost: costs ? '0' : null,
-        profit: costs ? '0' : null,
-        paid: [],
-      },
-    );
+  // The pieces together, where the reader asked what a group took.
+  const counted = gross || summary;
+  const allQty = counted ? sumOf(props.report.rows, costs).qty : null;
   const paidCells = (paid: readonly PaidAmount[], zero = '') =>
     payments.map((payment, index) => (
       <TableCell key={payment.key} className={cn(NUM, index === payments.length - 1 && GROUP_END)}>
@@ -902,15 +1019,16 @@ function ProductSalesTable(props: {
     ));
   const totalCells = (totals: SalesTotals) => (
     <>
+      <TableCell className={NUM}>{counted ? quantity(totals.qty) : ''}</TableCell>
       <TableCell />
-      <TableCell />
+      {gross ? <TableCell className={NUM}>{money(totals.gross, '0')}</TableCell> : null}
       <TableCell className={NUM}>{money(totals.sales, '0')}</TableCell>
       <TableCell className={cn(NUM, GROUP_END)}>{money(totals.returns, '0')}</TableCell>
       {costs ? (
         <>
           <TableCell className={NUM}>{money(totals.cost, '0')}</TableCell>
           <TableCell className={NUM}>{money(totals.profit, '0')}</TableCell>
-          <TableCell className={GROUP_END} />
+          <TableCell className={cn(NUM, GROUP_END)}>{percentText(marginOf(totals))}</TableCell>
         </>
       ) : null}
       {paidCells(totals.paid, '0')}
@@ -921,58 +1039,93 @@ function ProductSalesTable(props: {
       {head}
       <TableBody>
         <DetailCapRow colSpan={span} hidden={drill.hidden} />
-        {shown.groups.map((group) => (
-          <Fragment key={group.key}>
-            {props.grouping !== 'none' ? (
-              <GroupRow>
-                <TextCell text={group.name} colSpan={3} className={GROUP_END} />
-                {totalCells(sumOf(group.rows))}
-              </GroupRow>
-            ) : null}
-            {group.shown.map((row) => {
-              const key = salesRowKey(row);
-              const expanded = drill.open.has(key);
-              const toggle = () => drill.toggle(key);
-              return (
-                <Fragment key={key}>
-                  <DrillRow expanded={expanded} onToggle={toggle}>
-                    <DrillCell expanded={expanded} onToggle={toggle} text={row.sku} />
-                    <TextCell text={row.name} />
-                    <TextCell text={row.unit ?? ''} className={GROUP_END} />
-                    <TableCell className={NUM}>{quantity(row.qty)}</TableCell>
-                    <TableCell className={NUM}>
-                      {row.avgPrice === null ? '' : money(row.avgPrice)}
-                    </TableCell>
-                    <TableCell className={NUM}>{money(row.sales)}</TableCell>
-                    <TableCell className={cn(NUM, GROUP_END)}>{money(row.returns)}</TableCell>
-                    {costs ? (
-                      <>
-                        <TableCell className={NUM}>{money(row.cost)}</TableCell>
-                        <TableCell className={NUM}>{money(row.profit)}</TableCell>
-                        <TableCell className={cn(NUM, GROUP_END)}>
-                          {percentText(row.margin)}
-                        </TableCell>
-                      </>
+        {shown.groups.map((group, at) => {
+          const { over: outer } = group;
+          const outerTotals = outer ? over.get(outer.key) : undefined;
+          const opened = !summary || drill.open.has(groupKey(group));
+          return (
+            <Fragment key={group.key}>
+              {outer && outerTotals && shown.groups[at - 1]?.over?.key !== outer.key ? (
+                <GroupRow outer>
+                  <TextCell text={outer.name} colSpan={3} className={GROUP_END} />
+                  {totalCells(outerTotals)}
+                </GroupRow>
+              ) : null}
+              {props.grouping === 'none' ? null : summary ? (
+                <DrillRow expanded={opened} onToggle={() => drill.toggle(groupKey(group))}>
+                  <TableCell colSpan={3} title={group.name} className={GROUP_END} data-indent={1}>
+                    <span className="flex min-w-0 items-center">
+                      <DrillMark
+                        expanded={opened}
+                        onToggle={() => drill.toggle(groupKey(group))}
+                        name={group.name}
+                      />
+                      <span className={cn('min-w-0 truncate print:whitespace-normal', TOUCH_WRAP)}>
+                        {group.name}
+                      </span>
+                    </span>
+                  </TableCell>
+                  {totalCells(group.totals)}
+                </DrillRow>
+              ) : (
+                <GroupRow>
+                  <TextCell text={group.name} colSpan={3} className={GROUP_END} />
+                  {totalCells(group.totals)}
+                </GroupRow>
+              )}
+              {(opened ? group.shown : []).map((row) => {
+                const key = salesRowKey(row);
+                const expanded = drill.open.has(key);
+                const toggle = () => drill.toggle(key);
+                return (
+                  <Fragment key={key}>
+                    <DrillRow expanded={expanded} onToggle={toggle}>
+                      <DrillCell expanded={expanded} onToggle={toggle} text={row.sku} />
+                      <TextCell text={row.name} />
+                      <TextCell text={row.unit ?? ''} className={GROUP_END} />
+                      <TableCell className={NUM}>{quantity(row.qty)}</TableCell>
+                      <TableCell className={NUM}>
+                        {row.avgPrice === null ? '' : money(row.avgPrice)}
+                      </TableCell>
+                      {gross ? <TableCell className={NUM}>{money(row.gross)}</TableCell> : null}
+                      <TableCell className={NUM}>{money(row.sales)}</TableCell>
+                      <TableCell className={cn(NUM, GROUP_END)}>{money(row.returns)}</TableCell>
+                      {costs ? (
+                        <>
+                          <TableCell className={NUM}>{money(row.cost)}</TableCell>
+                          <TableCell className={NUM}>{money(row.profit)}</TableCell>
+                          <TableCell className={cn(NUM, GROUP_END)}>
+                            {percentText(row.margin)}
+                          </TableCell>
+                        </>
+                      ) : null}
+                      {paidCells(row.paid)}
+                    </DrillRow>
+                    {expanded ? (
+                      <SalesDetail
+                        documents={props.documentsOf(row)}
+                        omit={[group.name]}
+                        costs={costs}
+                        gross={gross}
+                        payments={payments}
+                        precision={props.precision}
+                        span={span}
+                      />
                     ) : null}
-                    {paidCells(row.paid)}
-                  </DrillRow>
-                  {expanded ? (
-                    <SalesDetail
-                      documents={props.documentsOf(row.productId, row.group)}
-                      omit={[group.name]}
-                      costs={costs}
-                      payments={payments}
-                      precision={props.precision}
-                      span={span}
-                    />
-                  ) : null}
-                </Fragment>
-              );
-            })}
-            <MoreRows colSpan={span} rest={group.rest} onShowAll={() => shown.showAll(group.key)} />
-          </Fragment>
-        ))}
-        <TotalRow labelSpan={3}>{totalCells(props.report.totals)}</TotalRow>
+                  </Fragment>
+                );
+              })}
+              {opened ? (
+                <MoreRows
+                  colSpan={span}
+                  rest={group.rest}
+                  onShowAll={() => shown.showAll(group.key)}
+                />
+              ) : null}
+            </Fragment>
+          );
+        })}
+        <TotalRow labelSpan={3}>{totalCells({ ...props.report.totals, qty: allQty })}</TotalRow>
       </TableBody>
     </BookTable>
   );
@@ -986,6 +1139,7 @@ function SalesDetail(props: {
   documents: ReturnType<DocumentsOf>;
   omit: readonly string[];
   costs: boolean;
+  gross: boolean;
   payments: readonly ProductSalesPayment[];
   precision: Precision;
   span: number;
@@ -1014,6 +1168,9 @@ function SalesDetail(props: {
             <DetailLabel number={null} parts={parts} colSpan={3} />
             <TableCell className={NUM}>{quantity(doc.qty)}</TableCell>
             <TableCell />
+            {props.gross ? (
+              <TableCell className={NUM}>{amount(doc.gross, props.precision)}</TableCell>
+            ) : null}
             <TableCell className={NUM}>{amount(doc.sales, props.precision)}</TableCell>
             <TableCell className={cn(NUM, GROUP_END)}>
               {isReturn ? amount(negate(doc.sales), props.precision) : ''}

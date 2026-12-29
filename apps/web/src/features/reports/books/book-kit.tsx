@@ -839,14 +839,17 @@ export function TextCell(props: { text: string; colSpan?: number; className?: st
 /** A body row's opaque ground (the sticky first cell takes it over). */
 const ITEM_ROW = 'bg-card';
 
-/** A group's row (an account, a warehouse, a category): bold under a darker rule, with «0». */
-export function GroupRow({ children }: { children: ReactNode }) {
+/**
+ * A group's row (an account, a warehouse, a category): bold under a darker rule, with «0»; `outer`
+ * (groups under groups) on a grey ground.
+ */
+export function GroupRow({ children, outer }: { children: ReactNode; outer?: boolean }) {
   return (
     <tr
       data-slot="table-row"
       data-row="group"
       className={cn(
-        ITEM_ROW,
+        outer ? 'bg-muted' : ITEM_ROW,
         'font-semibold text-foreground [&>td]:border-t [&>td]:border-t-foreground/25 [&>td]:pt-2! print:break-after-avoid',
       )}
     >

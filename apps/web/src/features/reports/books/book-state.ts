@@ -191,9 +191,10 @@ export function groupCap(sizes: readonly number[], budget: number = SHOWN_ROWS):
  * group's first `groupCap` rows until its «Бүгдийг харуулах» is pressed. The groups' sums and the
  * total always read every row. Another report (another `rows`) starts closed again.
  */
-export function useShownRows<T>(
-  groups: readonly { key: string; name: string; rows: readonly T[] }[],
-) {
+export function useShownRows<
+  T,
+  G extends { key: string; rows: readonly T[] } = { key: string; name: string; rows: readonly T[] },
+>(groups: readonly G[]) {
   const [full, setFull] = useState<{ of: unknown; keys: ReadonlySet<string> }>({
     of: groups,
     keys: new Set(),

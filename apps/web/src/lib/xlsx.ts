@@ -1,6 +1,6 @@
 /**
  * An Excel file made in the browser: a stored zip of the parts a workbook needs, no library. The
- * callers write the sheet's own XML (`stock-list-export.ts`, `book-excel.ts`).
+ * callers write the sheets' own XML (`stock-list-export.ts`, `book-excel.ts`).
  */
 
 /** Text as XML holds it. */
@@ -92,23 +92,36 @@ function zip(files: readonly { name: string; text: string }[]): Blob {
   });
 }
 
-/** A workbook of one sheet. */
-export function workbookBlob(sheet: {
+export interface WorkbookSheet {
   /** The tab's name (cut to what Excel takes). */
   name: string;
-  /** `xl/worksheets/sheet1.xml`. */
+  /** `xl/worksheets/sheetN.xml`. */
   xml: string;
-  /** `xl/styles.xml`, when the sheet's cells name styles. */
-  styles?: string;
   /** Rows repeated at the head of each printed page, 1-based. */
   titleRows?: { from: number; to: number };
-}): Blob {
-  const name = sheet.name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Sheet1';
-  const quoted = `'${name.replace(/'/g, "''")}'`;
-  const titles = sheet.titleRows
-    ? '<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">' +
-      `${escapeXml(quoted)}!$${sheet.titleRows.from}:$${sheet.titleRows.to}</definedName></definedNames>`
-    : '';
+}
+
+/** A workbook of one sheet; `styles` is `xl/styles.xml`, when the sheet's cells name styles. */
+export function workbookBlob({ styles, ...sheet }: WorkbookSheet & { styles?: string }): Blob {
+  return workbookOf([sheet], styles);
+}
+
+/** A workbook of several sheets (each with its own name) sharing `styles`. */
+export function workbookOf(sheets: readonly WorkbookSheet[], styles?: string): Blob {
+  const names = sheets.map(
+    (sheet, at) => sheet.name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || `Sheet${at + 1}`,
+  );
+  const titles = sheets
+    .map((sheet, at) => {
+      if (!sheet.titleRows) return '';
+      const quoted = `'${(names[at] ?? '').replace(/'/g, "''")}'`;
+      return (
+        `<definedName name="_xlnm.Print_Titles" localSheetId="${at}">` +
+        `${escapeXml(quoted)}!$${sheet.titleRows.from}:$${sheet.titleRows.to}</definedName>`
+      );
+    })
+    .join('');
+  const stylesId = `rId${sheets.length + 1}`;
   return zip([
     {
       name: '[Content_Types].xml',
@@ -118,8 +131,13 @@ export function workbookBlob(sheet: {
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         '<Default Extension="xml" ContentType="application/xml"/>' +
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-        (sheet.styles
+        sheets
+          .map(
+            (_, at) =>
+              `<Override PartName="/xl/worksheets/sheet${at + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+          )
+          .join('') +
+        (styles
           ? '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
           : '') +
         '</Types>',
@@ -137,20 +155,31 @@ export function workbookBlob(sheet: {
       text:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        `<sheets><sheet name="${escapeXml(name)}" sheetId="1" r:id="rId1"/></sheets>${titles}</workbook>`,
+        `<sheets>${names
+          .map(
+            (name, at) =>
+              `<sheet name="${escapeXml(name)}" sheetId="${at + 1}" r:id="rId${at + 1}"/>`,
+          )
+          .join('')}</sheets>` +
+        `${titles ? `<definedNames>${titles}</definedNames>` : ''}</workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',
       text:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-        (sheet.styles
-          ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        sheets
+          .map(
+            (_, at) =>
+              `<Relationship Id="rId${at + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${at + 1}.xml"/>`,
+          )
+          .join('') +
+        (styles
+          ? `<Relationship Id="${stylesId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
           : '') +
         '</Relationships>',
     },
-    ...(sheet.styles ? [{ name: 'xl/styles.xml', text: sheet.styles }] : []),
-    { name: 'xl/worksheets/sheet1.xml', text: sheet.xml },
+    ...(styles ? [{ name: 'xl/styles.xml', text: styles }] : []),
+    ...sheets.map((sheet, at) => ({ name: `xl/worksheets/sheet${at + 1}.xml`, text: sheet.xml })),
   ]);
 }
