@@ -404,6 +404,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0425](ADR-0425-posted-move-cancelled.md) | A posted «Хөдөлгөөн» is cancelled, always with a reason, by who may write every location of it; its goods go back to the shelf they left in the same transaction | Accepted (amends ADR-0371) | 2026-12-28 |
 | [ADR-0426](ADR-0426-count-refresh-by-document-day.md) | «Үлдэгдэл шинэчлэх» on a product count offers only documents whose own day (a receipt's note date, a sale's day, the day of what a correction corrects) is on or before the day compared with | Accepted (amends ADR-0372, ADR-0405) | 2026-12-28 |
 | [ADR-0427](ADR-0427-warehouse-sales-progress.md) | «Агуулах → Агуулахын борлуулалтын биелэлт»: the wholesale by warehouse, category, supplier, rep and customer against the same days a week or a month before, as invoiced with VAT; a row opens the report behind it; no plan yet | Accepted | 2026-12-28 |
+| [ADR-0428](ADR-0428-supplier-contracts.md) | «Санхүү → Нийлүүлэгчийн тооцоо → Гэрээний хөнгөлөлт»: an administrator keeps a supplier's contract discounts (product, group or supplier rate, by period); the first costing of a receipt takes them off the payable, the stock cost stays gross, a delivery note with a typed discount or a count difference gets none, and later corrections keep the revision chosen first (migration 0266) | Accepted | 2026-12-29 |
 
 ## Template
 

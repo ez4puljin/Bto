@@ -1,6 +1,6 @@
 # ADR-0428 Supplier contract discounts at receipt costing
 
-Status: Proposed, 2026-12-29
+Status: Accepted, 2026-12-29
 
 ## Context
 
