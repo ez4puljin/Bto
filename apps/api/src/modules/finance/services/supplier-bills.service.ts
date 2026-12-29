@@ -25,6 +25,7 @@ import {
 import { FinBooks } from './fin-books';
 import { FinPosting } from './fin-posting';
 import { controlTotal, intakeLines, type RoleLine } from './intake-lines';
+import { SupplierTermsService } from './supplier-terms.service';
 import { receiptCounterKey } from './receipt-counter-key';
 
 const ZERO = new Decimal(0);
@@ -70,6 +71,7 @@ export class SupplierBillsService implements PurchaseBooks {
     private readonly purge: FinPurge,
     private readonly redate: FinRedate,
     private readonly chart: FinChartService,
+    private readonly contracts: SupplierTermsService,
   ) {}
 
   /**
@@ -98,11 +100,14 @@ export class SupplierBillsService implements PurchaseBooks {
     const cleared = first ? await this.bookedAtConfirmation(tx, actor, facts.receiptId) : ZERO;
     // The discounts the costing keeps out of the cost (ADR-0236): the payable is credited before
     // them and debited with them, and what the stock and the VAT exceed the payable by is income.
-    const discount = (await this.stock.costingDiscount(facts.receiptId, tx, facts.version)).minus(
+    const manual = (await this.stock.costingDiscount(facts.receiptId, tx, facts.version)).minus(
       first ? ZERO : await this.stock.costingDiscount(facts.receiptId, tx, facts.version - 1),
     );
-    const gross = delta.payable.plus(discount);
-    const income = delta.stock.plus(delta.vat).minus(delta.payable);
+    const contract = await this.contracts.apply(tx, facts);
+    const discount = manual.plus(contract.discount);
+    const gross = delta.payable.plus(manual);
+    const vat = delta.vat.minus(contract.vat);
+    const income = delta.stock.plus(vat).minus(delta.payable).plus(contract.discount);
     // Two movements of the payable, each on the side of its sign; equal sides are one line.
     const credit = above(gross).plus(above(discount.negated()));
     const debit = above(gross.negated()).plus(above(discount));
@@ -190,7 +195,7 @@ export class SupplierBillsService implements PurchaseBooks {
         signed('INVENTORY', delta.stock.minus(variance).minus(cleared)),
         signed('COGS', variance),
         signed('GOODS_RECEIVED', cleared),
-        { ...signed('VAT_INPUT', delta.vat), taxBase: delta.vatBase.abs() },
+        { ...signed('VAT_INPUT', vat), taxBase: delta.vatBase.minus(contract.vatBase).abs() },
         ...(owed === null ? [] : [owed]),
         ...(taken === null ? [] : [taken]),
         signed('PURCHASE_DISCOUNT', income.negated()),
@@ -234,6 +239,7 @@ export class SupplierBillsService implements PurchaseBooks {
         tx,
         documents.map((document) => document.id),
       );
+      await this.contracts.remove(tx, receiptId);
       return purged.map((own) => own.copy);
     } catch (error) {
       const refusal = finPurgeRefusal(error);
@@ -285,6 +291,7 @@ export class SupplierBillsService implements PurchaseBooks {
     }
     try {
       await this.redate.redateInTx(tx, documents, { documentDate: facts.date, accountingDate });
+      await this.contracts.redate(tx, facts.receiptId, facts.date);
     } catch (error) {
       if (finPurgeRefusal(error) !== 'PERIOD_CLOSED') throw error;
       throw new AppError(

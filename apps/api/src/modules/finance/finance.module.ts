@@ -34,6 +34,8 @@ import {
 } from './controllers/receivables.controller';
 import { AllocationsController } from './controllers/allocations.controller';
 import { BankStatementsController } from './controllers/bank-statements.controller';
+import { SupplierTermsController } from './controllers/supplier-terms.controller';
+import { SupplierTermsService } from './services/supplier-terms.service';
 import { SupplierBalancesController } from './controllers/payables.controller';
 import { PeriodsController } from './controllers/periods.controller';
 import { IssueExpenseAccountsController } from './controllers/issue-expense-accounts.controller';
@@ -107,6 +109,7 @@ const SERVICES = [
   ReceiptCounterAccountsService,
   ReceiptMoneyAccountsService,
   SupplierBillsService,
+  SupplierTermsService,
   StockBooksService,
   JournalRepostService,
   PurchaseDiscountsService,
@@ -193,6 +196,7 @@ export class FinanceModule {}
     AllocationsController,
     BankStatementsController,
     SupplierBalancesController,
+    SupplierTermsController,
     PeriodsController,
     ReportsController,
     StatementsController,

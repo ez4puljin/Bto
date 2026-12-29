@@ -2319,7 +2319,10 @@ export class ReceiptsService implements OnModuleInit {
         })),
       },
     });
-    await this.purchases.receiptCostedInTx(tx, ctx, await this.bookFacts(id, tx, previous));
+    await this.purchases.receiptCostedInTx(tx, ctx, {
+      ...(await this.bookFacts(id, tx, previous)),
+      firstCosting: version === 1,
+    });
     // The first price check puts the receipt's prices to work (ADR-0384): the sale prices typed on
     // it, then the supplier's prices. A receipt posted before ADR-0384 did the first at its posting.
     if (
@@ -4128,6 +4131,8 @@ export class ReceiptsService implements OnModuleInit {
     const rates = await this.lineVatRates(executor, rows, header.vatRatePct);
     const zero = new Decimal(0);
     const totals = { payable: zero, vat: zero, vatBase: zero, stock: zero };
+    const purchaseLines: ReceiptBookFacts['purchaseLines'] = [];
+    let manualDiscount = (await this.discountsOf(executor, id)).length > 0;
     for (const row of rows) {
       const valuation = latest.get(row.id);
       if (!valuation || valuation.freeGoods) continue;
@@ -4135,6 +4140,13 @@ export class ReceiptsService implements OnModuleInit {
       const payable = (valuation.docAmount ?? valuation.amount).minus(
         valuation.discountAmount ?? zero,
       );
+      if (valuation.discountAmount?.gt(0)) manualDiscount = true;
+      purchaseLines.push({
+        lineId: row.id,
+        productId: row.productId,
+        gross: payable,
+        vatRate: rates.get(row.id) ?? zero,
+      });
       totals.payable = totals.payable.plus(payable);
       totals.stock = totals.stock.plus(stock);
       // A line that keeps its discount out of its cost (ADR-0236): the VAT is the payable's, and
@@ -4156,6 +4168,8 @@ export class ReceiptsService implements OnModuleInit {
       date: header.supplierDocDate ?? header.effectiveDate ?? businessDate(),
       bookDate: header.effectiveDate ?? businessDate(),
       version: header.costingVersion,
+      purchaseLines,
+      manualDiscount,
       totals,
       previous,
       counterAccountCode: header.counterAccountCode,
