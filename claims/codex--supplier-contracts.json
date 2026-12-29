@@ -1,0 +1,25 @@
+{
+  "who": "codex",
+  "slug": "supplier-contracts",
+  "paths": [
+    "apps/api/src/modules/finance/controllers/supplier-terms.controller.ts",
+    "apps/api/src/modules/finance/dto/supplier-terms.dto.ts",
+    "apps/api/src/modules/finance/finance.module.ts",
+    "apps/api/src/modules/finance/services/contract-tables.ts",
+    "apps/api/src/modules/finance/services/supplier-bills.service.ts",
+    "apps/api/src/modules/finance/services/supplier-terms.service.spec.ts",
+    "apps/api/src/modules/finance/services/supplier-terms.service.ts",
+    "apps/api/src/modules/inventory/hooks.ts",
+    "apps/api/src/modules/inventory/services/receipts.service.ts",
+    "apps/api/src/modules/reporting/services/receipt-discount-entries.ts",
+    "apps/api/test/integration/finance-payables.int-spec.ts",
+    "apps/web/src/features/finance/supplier-contract.tsx",
+    "apps/web/src/features/finance/supplier-payables-pages.tsx",
+    "apps/web/src/features/news/content/2026-12-29-supplier-contracts.md",
+    "docs/modules/finance.md",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts"
+  ],
+  "what": "Supplier contract rates, admin access, receipt posting and discount reporting",
+  "since": "2026-12-29T01:17:15.144Z"
+}
