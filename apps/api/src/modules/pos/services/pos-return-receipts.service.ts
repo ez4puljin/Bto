@@ -381,17 +381,13 @@ export class PosReturnReceiptsService {
       .from(posSaleLines)
       .where(eq(posSaleLines.saleId, sale.id))
       .orderBy(asc(posSaleLines.lineNo));
-    const gone = new Map<number, { qtyBase: Decimal; total: Decimal; vat: Decimal }>();
-    const take = (
-      lineId: number | null,
-      line: { qtyBase: Decimal; total: Decimal; vatAmount: Decimal },
-    ) => {
+    const gone = new Map<number, { qtyBase: Decimal; total: Decimal }>();
+    const take = (lineId: number | null, line: { qtyBase: Decimal; total: Decimal }) => {
       if (lineId === null) return;
-      const was = gone.get(lineId) ?? { qtyBase: ZERO, total: ZERO, vat: ZERO };
+      const was = gone.get(lineId) ?? { qtyBase: ZERO, total: ZERO };
       gone.set(lineId, {
         qtyBase: was.qtyBase.plus(line.qtyBase),
         total: was.total.plus(line.total),
-        vat: was.vat.plus(line.vatAmount),
       });
     };
     const atTill = await tx
@@ -442,12 +438,12 @@ export class PosReturnReceiptsService {
     );
     const tillCode = (await this.tills.get(sale.tillId, tx)).ebarimtClassificationCode;
     const lines = sold.flatMap((line): RelayReceiptLine[] => {
-      const back = gone.get(line.id) ?? { qtyBase: ZERO, total: ZERO, vat: ZERO };
+      const back = gone.get(line.id) ?? { qtyBase: ZERO, total: ZERO };
       const qtyBase = line.qtyBase.minus(back.qtyBase);
       if (qtyBase.lte(0)) return [];
       const total = line.total.minus(back.total);
-      const cityRate = cityRates.get(line.id) ?? ZERO;
-      const split = cityRate.gt(0) ? taxSplit(total, line.vatRatePct, cityRate) : null;
+      // Taxed anew from what is left: PosAPI refuses a cent apart from the line's own total.
+      const split = taxSplit(total, line.vatRatePct, cityRates.get(line.id) ?? ZERO);
       const product = attributes.products.get(line.productId);
       const printed = attributes.barcodes.get(line.productUnitId);
       const classified = printed ? classifyBarcode(printed) : null;
@@ -462,8 +458,8 @@ export class PosReturnReceiptsService {
           measureUnit: line.uomName,
           qty: qtyBase.div(line.factorSnapshot).toFixed(3),
           total: total.toFixed(2),
-          vat: (split?.vat ?? line.vatAmount.minus(back.vat)).toFixed(2),
-          cityTax: (split?.cityTax ?? ZERO).toFixed(2),
+          vat: split.vat.toFixed(2),
+          cityTax: split.cityTax.toFixed(2),
         },
       ];
     });
