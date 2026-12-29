@@ -10,6 +10,7 @@ import {
   offReceipt,
   type PosapiCardData,
   replacementPayments,
+  receiptTaxesOf,
   scaleReceiptLines,
   VOUCHERS_OFF_RECEIPT,
   type EbarimtStatus,
@@ -254,10 +255,7 @@ export class EbarimtService implements OnApplicationBootstrap {
       })
       .from(edgeSales)
       .where(and(eq(edgeSales.refundsClientId, sale.clientId), eq(edgeSales.kind, 'RETURN')));
-    const back = new Map<
-      number,
-      { qty: Decimal; total: Decimal; vat: Decimal; cityTax: Decimal }
-    >();
+    const back = new Map<number, { qty: Decimal; total: Decimal }>();
     for (const row of returns) {
       for (const line of row.doc.lines) {
         if (line.refundsLineNo === null) continue;
@@ -265,8 +263,6 @@ export class EbarimtService implements OnApplicationBootstrap {
         back.set(line.refundsLineNo, {
           qty: was.qty.plus(line.qty),
           total: was.total.plus(line.total),
-          vat: was.vat.plus(line.vatAmount),
-          cityTax: was.cityTax.plus(line.cityTaxAmount ?? 0),
         });
       }
     }
@@ -277,20 +273,23 @@ export class EbarimtService implements OnApplicationBootstrap {
       const gone = back.get(sold.lineNo) ?? zeroes();
       const qty = new Decimal(sold.qty).minus(gone.qty);
       if (qty.lte(0)) return;
+      const total = new Decimal(sold.total).minus(gone.total);
+      const taxes = receiptTaxesOf(
+        {
+          total: sold.total,
+          vat: sold.vatAmount,
+          ...(sold.cityTaxAmount ? { cityTax: sold.cityTaxAmount } : {}),
+        },
+        total,
+      );
       kept.push({
         ...line,
         // A replacement references the issued receipt. Only the first issue may be backdated.
         reportMonth: undefined,
         qty: qty.toFixed(3),
-        total: new Decimal(sold.total).minus(gone.total).toFixed(2),
-        ...(sold.cityTaxAmount
-          ? {
-              cityTax: Decimal.max(0, new Decimal(sold.cityTaxAmount).minus(gone.cityTax)).toFixed(
-                2,
-              ),
-            }
-          : {}),
-        vat: new Decimal(sold.vatAmount).minus(gone.vat).toFixed(2),
+        total: total.toFixed(2),
+        ...(sold.cityTaxAmount ? { cityTax: taxes.cityTax } : {}),
+        vat: taxes.vat,
       });
     });
     const common = {
@@ -992,8 +991,6 @@ function zeroes() {
   return {
     qty: new Decimal(0),
     total: new Decimal(0),
-    vat: new Decimal(0),
-    cityTax: new Decimal(0),
   };
 }
 

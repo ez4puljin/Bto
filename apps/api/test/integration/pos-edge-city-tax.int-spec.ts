@@ -86,7 +86,8 @@ it('carries city tax through the till, printed data, PosAPI and the centre on a 
     expect(posapi.receiptPosts().at(-1)).toMatchObject({
       inactiveId: sale.receipt.ebarimt.ddtd,
       totalAmount: 1300,
-      totalCityTax: 23.22,
+      // 1300 × 2 / 112: the kept part taxed anew, not 46.43 − 23.21 (2026-12-29).
+      totalCityTax: 23.21,
       totalVAT: 116.07,
       reportMonth: null,
     });

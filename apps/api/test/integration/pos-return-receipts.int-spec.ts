@@ -73,6 +73,7 @@ describe('office returns: the VAT receipt and the sales with more than money (AD
   let sql: Client;
   let cola: ProductJson; // 1300
   let bread: ProductJson; // 2600
+  let candy: ProductJson; // 20120
   let shiftClientId: string;
   let cashBoxId: number;
   let issued = 0;
@@ -181,6 +182,7 @@ describe('office returns: the VAT receipt and the sales with more than money (AD
       .expect(200);
     cola = await store.product('9811', 'Кола', '1000', '200');
     bread = await store.product('9812', 'Талх', '2000', '100');
+    candy = await store.product('9816', 'Чихэр', '15477', '50');
     shiftClientId = (await store.openShift('50000')).clientId;
     organiser = posApi(
       central,
@@ -287,6 +289,36 @@ describe('office returns: the VAT receipt and the sales with more than money (AD
       expect(posapi.deletes().at(-1)).toMatchObject({ id: standing.receipt?.ddtd });
       expect((await again(last.id)).receipt).toMatchObject({ view: 'CANCELLED', printable: false });
       expect((await again(last.id)).receiptState).toBe('DONE');
+    });
+
+    it('says the VAT of what is kept to the cent, and a refused one goes again right (2026-12-29)', async () => {
+      const sale = await sell([{ product: candy, qty: '7', unitPrice: '20120.00' }], {
+        ebarimt: confirmed(),
+      });
+      const back = await giveBack(sale, [0, '3']);
+      // What live asked for that day: the sold VAT less the returned part's, a cent too much.
+      const asked = await sql.query(
+        `update ebarimt_receipts set lines = jsonb_set(lines, '{0,vat}', '"7316.37"')
+          where source_doc_type = 'POS_OFFICE_RETURN' and doc_number = $1`,
+        [back.number],
+      );
+      expect(asked.rowCount).toBe(1);
+      await drain();
+      expect((await again(back.id)).receipt).toMatchObject({
+        view: 'ERROR',
+        message: expect.stringContaining('7316.36'),
+      });
+
+      await http()
+        .post(`/api/v1/pos/office-returns/${back.id}/receipt/retry`)
+        .set(organiser.auth)
+        .set('Idempotency-Key', randomUUID())
+        .expect(200);
+      await drain();
+      const sent = posapi.receiptPosts().at(-1) as { receipts: { items: object[] }[] };
+      expect(sent).toMatchObject({ totalAmount: 80480, totalVAT: 7316.36 });
+      expect(sent.receipts[0]?.items[0]).toMatchObject({ qty: 4, totalVAT: 7316.36 });
+      expect((await again(back.id)).receipt?.view).toBe('ISSUED');
     });
 
     it('cancels the till’s own receipt when everything comes back at once', async () => {
