@@ -1262,4 +1262,150 @@ describe('finance payables', () => {
       '313011': '-2000.00',
     });
   });
+  it('keeps negotiated rates private, freezes them on costing and never stacks discounts', async () => {
+    const shop = await supplier('Contract AP', true);
+    const url = `/api/v1/supplier-balances/${shop}/contract`;
+    const rules = {
+      revision: 0,
+      enabled: true,
+      start: today,
+      end: '',
+      rate: '10',
+      groups: [],
+      products: [],
+    };
+    await http().get(url).set(bearer(accountant)).expect(403);
+    await http().put(url).set(bearer(accountant)).send(rules).expect(403);
+    await http()
+      .put(url)
+      .set(bearer(admin))
+      .send({ ...rules, rate: '101' })
+      .expect(422);
+    await http().put(url).set(bearer(admin)).send(rules).expect(200);
+    await http().put(url).set(bearer(admin)).send(rules).expect(409);
+    const rows = [
+      { productUnitId: unitOf(water, 'BOX').id, enteredQty: '2', docUnitPrice: '13200' },
+    ];
+    const posted = await billed(shop, rows);
+    expect(await linesOf('GOODS_RECEIPT', String(posted.id))).toEqual({
+      '130301': '2160.00',
+      '140101': '24000.00',
+      '310101': '-23760.00',
+      '520202': '-2400.00',
+    });
+    expect(await balance(shop)).toMatchObject({ balance: '23760.00' });
+    expect(await items(shop)).toEqual([expect.objectContaining({ openAmount: '23760.00' })]);
+    expect(posted).toMatchObject({ discounts: [] });
+    const corrected = addDays(today, -1);
+    const revised = await http()
+      .post(`/api/v1/receipts/${posted.id}/revise`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        reason: 'Correct delivery date',
+        supplierDocDate: corrected,
+        lines: [
+          { lineId: posted.lines[0]?.id, productUnitId: unitOf(water, 'BOX').id, enteredQty: '2' },
+        ],
+      })
+      .expect(200);
+    // Moving across the VAT start date can itself create a new costing version.
+    const { costingVersion } = revised.body as { costingVersion: number };
+    expect((await http().get(url).set(bearer(admin)).expect(200)).body).toMatchObject({
+      bills: [
+        expect.objectContaining({ date: corrected, discount: '2640.00', version: costingVersion }),
+      ],
+    });
+    await http()
+      .put(url)
+      .set(bearer(admin))
+      .send({ ...rules, revision: 1, rate: '20' })
+      .expect(200);
+    const recost = async (
+      version: number,
+      discounts: Record<string, unknown>[],
+      noteTotalAmount: string,
+    ) => {
+      await http()
+        .put(`/api/v1/receipts/${posted.id}/costs`)
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          costingVersion: version,
+          discounts,
+          noteTotalAmount,
+          lines: [{ lineId: posted.lines[0]?.id, amount: '33000' }],
+        })
+        .expect(200);
+    };
+    await recost(costingVersion, [], '33000');
+    expect(await balance(shop)).toMatchObject({ balance: '29700.00' });
+    await recost(costingVersion + 1, [{ kind: 'NOTE', pct: '5' }], '31350');
+    expect(await balance(shop)).toMatchObject({ balance: '31350.00' });
+    await recost(costingVersion + 2, [], '33000');
+    expect(await balance(shop)).toMatchObject({ balance: '29700.00' });
+    const manual = await billed(shop, rows, { discounts: [{ kind: 'NOTE', pct: '10' }] });
+    expect(await balance(shop)).toMatchObject({ balance: '53460.00' });
+    const panel = await http().get(url).set(bearer(admin)).expect(200);
+    expect(panel.body).toMatchObject({
+      bills: [
+        { number: manual.number, manual: true, discount: '0.00' },
+        { number: posted.number, revision: 1, version: costingVersion + 3, net: '29700.00' },
+      ],
+    });
+    await http()
+      .post(`/api/v1/receipts/${manual.id}/delete`)
+      .set(bearer(admin))
+      .send({ reason: 'Duplicate delivery' })
+      .expect(200);
+    await http()
+      .post(`/api/v1/receipts/${posted.id}/delete`)
+      .set(bearer(admin))
+      .send({ reason: 'Duplicate delivery' })
+      .expect(200);
+    expect((await http().get(url).set(bearer(admin)).expect(200)).body).toMatchObject({
+      bills: [],
+    });
+    expect(await balance(shop)).toMatchObject({ balance: '0.00' });
+    // Posting the first delivery has already linked its product to this supplier.
+    expect(panel.body).toMatchObject({ items: [{ id: water.id }] });
+    const grouped = {
+      ...rules,
+      revision: 2,
+      groups: [{ name: 'Food', rate: '5' }],
+      products: [{ productId: water.id, group: 1, rate: '' }],
+    };
+    await http().put(url).set(bearer(admin)).send(grouped).expect(200);
+    await billed(shop, rows);
+    expect(await balance(shop)).toMatchObject({ balance: '25080.00' });
+    await http()
+      .put(url)
+      .set(bearer(admin))
+      .send({ ...grouped, revision: 3, products: [{ productId: water.id, group: 1, rate: '0' }] })
+      .expect(200);
+    await billed(shop, rows);
+    expect(await balance(shop)).toMatchObject({ balance: '51480.00' });
+    const report = await http()
+      .get('/api/v1/reports/suppliers')
+      .query({ from: today, to: today, splitDiscounts: true })
+      .set(bearer(admin))
+      .expect(200);
+    expect(report.body).toMatchObject({
+      rows: expect.arrayContaining([
+        expect.objectContaining({ supplierId: shop, discounts: '1320.00', balance: '51480.00' }),
+      ]),
+    });
+    await billed(shop, rows, { counterAccountCode: '313011' });
+    expect((await http().get(url).set(bearer(admin)).expect(200)).body).toMatchObject({
+      bills: [{ discount: '0.00' }, { discount: '1320.00' }],
+    });
+    const ai = await connectAs('ai_reader');
+    try {
+      await expect(ai.query('SELECT * FROM supplier_private.terms')).rejects.toMatchObject({
+        code: '42501',
+      });
+    } finally {
+      await ai.end();
+    }
+  });
 });

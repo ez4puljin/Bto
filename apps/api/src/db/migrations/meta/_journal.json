@@ -1758,6 +1758,13 @@
       "when": 1798453000000,
       "tag": "0265_receipt_arrivals",
       "breakpoints": true
+    },
+    {
+      "idx": 261,
+      "version": "7",
+      "when": 1798507194711,
+      "tag": "0266_supplier_contracts",
+      "breakpoints": true
     }
   ]
 }

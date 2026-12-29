@@ -11481,6 +11481,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-balances/{supplierId}/contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTerms_panel"];
+        put: operations["SupplierTerms_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/periods": {
         parameters: {
             query?: never;
@@ -33390,6 +33406,52 @@ export interface components {
         };
         PayableOpenItemList: {
             data: components["schemas"]["PayableOpenItem"][];
+        };
+        ContractItemDto: {
+            id: number;
+            sku: string;
+            name: string;
+            category: string;
+        };
+        ContractGroupDto: {
+            name: string;
+            rate: string;
+        };
+        ContractProductDto: {
+            productId: number;
+            /** @description One-based index in this revision, zero means no group. */
+            group: number;
+            /** @description Empty inherits; an explicit zero is an exclusion. */
+            rate: string;
+        };
+        SupplierTermsDto: {
+            revision: number;
+            enabled: boolean;
+            start: string;
+            end: string;
+            rate: string;
+            groups: components["schemas"]["ContractGroupDto"][];
+            products: components["schemas"]["ContractProductDto"][];
+        };
+        ContractRevisionDto: {
+            savedAt: string;
+            savedBy: number;
+            rules: components["schemas"]["SupplierTermsDto"];
+        };
+        ContractBillDto: {
+            number: string;
+            date: string;
+            version: number;
+            revision: number;
+            gross: string;
+            discount: string;
+            net: string;
+            manual: boolean;
+        };
+        ContractPanelDto: {
+            items: components["schemas"]["ContractItemDto"][];
+            history: components["schemas"]["ContractRevisionDto"][];
+            bills: components["schemas"]["ContractBillDto"][];
         };
         FinancePeriodEvent: {
             id: number;
@@ -71455,6 +71517,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayableOpenItemList"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierTerms_panel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractPanelDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierTerms_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierTermsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTermsDto"];
                 };
             };
             /** @description RFC 9457 problem details */

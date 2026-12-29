@@ -73,10 +73,13 @@ export async function receiptDiscountEntries(
       : sql`s.warehouse_id IN (SELECT w.id FROM public.warehouses w WHERE w.branch_id = ${options.branchId})`;
   const costing = await rowsOf(
     db,
-    sql`SELECT s.doc_id, s.doc_line_id, s.version, s.discount_amount, s.free_goods, s.amount, s.doc_amount,
+    sql`SELECT s.doc_id, s.doc_line_id, s.version,
+               coalesce((c.by_line ->> s.doc_line_id::text)::numeric, s.discount_amount) AS discount_amount,
+               s.free_goods, s.amount, s.doc_amount,
                g.vat_rate_pct, ${branch} AS in_branch
           FROM public.stock_valuation_adjustments s
           JOIN public.goods_receipts g ON g.id = s.doc_id
+          LEFT JOIN reporting.supplier_contract_amounts c ON c.receipt_id=s.doc_id AND c.version=s.version
          WHERE s.doc_type = 'GR' AND s.doc_id = ANY(${`{${ids.join(',')}}`}::bigint[])`,
   );
   const discounts = entryDiscounts(

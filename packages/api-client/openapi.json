@@ -45175,6 +45175,104 @@
         ]
       }
     },
+    "/api/v1/supplier-balances/{supplierId}/contract": {
+      "get": {
+        "operationId": "SupplierTerms_panel",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPanelDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      },
+      "put": {
+        "operationId": "SupplierTerms_save",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierTermsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierTermsDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/finance/periods": {
       "get": {
         "operationId": "Periods_list",
@@ -122902,6 +123000,202 @@
         },
         "required": [
           "data"
+        ]
+      },
+      "ContractItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "category"
+        ]
+      },
+      "ContractGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 70,
+            "pattern": "\\S"
+          },
+          "rate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "rate"
+        ]
+      },
+      "ContractProductDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "group": {
+            "type": "number",
+            "description": "One-based index in this revision, zero means no group.",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "rate": {
+            "type": "string",
+            "description": "Empty inherits; an explicit zero is an exclusion."
+          }
+        },
+        "required": [
+          "productId",
+          "group",
+          "rate"
+        ]
+      },
+      "SupplierTermsDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "rate": {
+            "type": "string"
+          },
+          "groups": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractGroupDto"
+            }
+          },
+          "products": {
+            "maxItems": 25000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractProductDto"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "enabled",
+          "start",
+          "end",
+          "rate",
+          "groups",
+          "products"
+        ]
+      },
+      "ContractRevisionDto": {
+        "type": "object",
+        "properties": {
+          "savedAt": {
+            "type": "string"
+          },
+          "savedBy": {
+            "type": "number"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/SupplierTermsDto"
+          }
+        },
+        "required": [
+          "savedAt",
+          "savedBy",
+          "rules"
+        ]
+      },
+      "ContractBillDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "gross": {
+            "type": "string"
+          },
+          "discount": {
+            "type": "string"
+          },
+          "net": {
+            "type": "string"
+          },
+          "manual": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "date",
+          "version",
+          "revision",
+          "gross",
+          "discount",
+          "net",
+          "manual"
+        ]
+      },
+      "ContractPanelDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractItemDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractRevisionDto"
+            }
+          },
+          "bills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractBillDto"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "history",
+          "bills"
         ]
       },
       "FinancePeriodEvent": {

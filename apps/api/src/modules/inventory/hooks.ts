@@ -180,6 +180,10 @@ export interface ReceiptBookTotals {
 
 /** A receipt that got its prices (version 1) or was costed again (version n ≥ 2, with n − 1's). */
 export interface ReceiptBookFacts {
+  /** Input to finance only. Never send supplier contract data back to receiving. */
+  purchaseLines: { lineId: number; productId: number; gross: Decimal; vatRate: Decimal }[];
+  manualDiscount: boolean;
+  firstCosting?: boolean;
   receiptId: number;
   number: string;
   supplierId: number;
