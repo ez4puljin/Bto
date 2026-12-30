@@ -4109,6 +4109,26 @@ export class ReceiptsService implements OnModuleInit {
     return rows.map((row) => row.id);
   }
 
+  async priorBillIds(tx: Tx, supplierId: number, start: string, end: string, lock: boolean) {
+    const date = sql`coalesce(${goodsReceipts.supplierDocDate}, ${goodsReceipts.effectiveDate})`;
+    const query = tx
+      .select({ id: goodsReceipts.id })
+      .from(goodsReceipts)
+      .where(
+        and(
+          eq(goodsReceipts.supplierId, supplierId),
+          eq(goodsReceipts.status, 'POSTED'),
+          sql`${goodsReceipts.costingVersion} > 0`,
+          sql`${date} >= ${start}::date`,
+          end ? sql`${date} <= ${end}::date` : undefined,
+          sql`${goodsReceipts.counterAccountCode} is distinct from '313011'`,
+        ),
+      )
+      .orderBy(goodsReceipts.id);
+    // Same header locks as edits and re-costings, always acquired in id order.
+    return (await (lock ? query.for('update') : query)).map((row) => row.id);
+  }
+
   /**
    * A posted, costed receipt's figures for the books at its latest costing version (F3, ADR-0091):
    * the payable Σ delivery-note amounts less the discounts, the stock Σ ex-VAT costs, the VAT inside

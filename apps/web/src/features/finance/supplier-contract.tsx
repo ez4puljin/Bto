@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { LockKeyhole, Plus, Trash2 } from 'lucide-react';
 import type { components } from '@tugeel/api-client';
@@ -63,7 +63,7 @@ function ContractWindow({ supplierId, name }: { supplierId: number; name: string
   const api = useApiClient();
   const params = { path: { supplierId } };
   const [draft, setDraft] = useState<Rules | null>(null);
-  const [tab, setTab] = useState<'setup' | 'report' | 'history'>('setup');
+  const [tab, setTab] = useState<'setup' | 'report' | 'history' | 'backfill'>('setup');
   const panel = useQuery({
     queryKey: ['supplier-contract', supplierId],
     gcTime: 0,
@@ -74,9 +74,10 @@ function ContractWindow({ supplierId, name }: { supplierId: number; name: string
   const save = useMutation({
     gcTime: 0,
     mutationFn: async (body: Rules) => unwrap(await api.PUT(url, { params, body })),
-    onSuccess: async () => {
+    onSuccess: async (updated) => {
       await panel.refetch();
       setDraft(null);
+      if (updated.enabled) setTab('backfill');
     },
   });
   const data = panel.data;
@@ -101,12 +102,13 @@ function ContractWindow({ supplierId, name }: { supplierId: number; name: string
         <DialogDescription>{t('finance.contract.notice')}</DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap gap-1 border-b pb-2">
-        {(['setup', 'report', 'history'] as const).map((k) => (
+        {(['setup', 'backfill', 'report', 'history'] as const).map((k) => (
           <Button
             key={k}
             size="sm"
             variant={k === tab ? 'secondary' : 'ghost'}
             aria-pressed={k === tab}
+            disabled={save.isPending || (k === 'backfill' && (!!draft || !saved.enabled))}
             onClick={() => setTab(k)}
           >
             {t(`finance.contract.${k}`)}
@@ -142,6 +144,9 @@ function ContractWindow({ supplierId, name }: { supplierId: number; name: string
             </Button>
           </div>
         </>
+      )}
+      {data && tab === 'backfill' && !draft && saved.enabled && (
+        <Backfill supplierId={supplierId} rules={saved} />
       )}
       {data && tab === 'report' && <Report bills={data.bills} />}
       {data && tab === 'history' && <History data={data} />}
@@ -648,6 +653,115 @@ function History({ data }: { data: Panel }) {
           </div>
         </details>
       ))}
+    </div>
+  );
+}
+
+function Backfill({ supplierId, rules }: { supplierId: number; rules: Rules }) {
+  const api = useApiClient();
+  const cache = useQueryClient();
+  const { t } = useTranslation();
+  const path = '/api/v1/supplier-balances/{supplierId}/contract/backfill';
+  const params = { path: { supplierId } };
+  const preview = useQuery({
+    queryKey: ['supplier-backfill', supplierId, rules.revision],
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async ({ signal }) => unwrap(await api.GET(path, { params, signal })),
+  });
+  const confirm = useMutation({
+    gcTime: 0,
+    retry: false,
+    mutationFn: async (body: components['schemas']['ContractConfirmationDto']) =>
+      unwrap(await api.PUT(path, { params, body })),
+    onSuccess: async () => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ['supplier-contract', supplierId] }),
+        cache.invalidateQueries({ queryKey: ['finance'] }),
+        cache.invalidateQueries({ queryKey: ['books'] }),
+        cache.invalidateQueries({ queryKey: ['reports'] }),
+      ]);
+    },
+  });
+  if (confirm.data)
+    return (
+      <p role="status" className="rounded-lg bg-success-soft p-4">
+        {t('finance.contract.applied', {
+          n: confirm.data.bills.length,
+          amount: formatTugrik(confirm.data.total),
+        })}
+      </p>
+    );
+  const data = preview.data;
+  if (preview.isError)
+    return <ProblemAlert problem={problemFromError(preview.error)} onRetry={preview.refetch} />;
+  if (!data) return <p>{t('finance.contract.loading')}</p>;
+  if (confirm.isError || data.revision !== rules.revision)
+    return (
+      <div role="alert" className="space-y-3">
+        <ProblemAlert problem={problemFromError(confirm.error)} />
+        <p>{t('finance.contract.recheck')}</p>
+      </div>
+    );
+  return (
+    <div className="space-y-3">
+      <div className="rounded-lg bg-muted p-3 text-sm">
+        <p className="font-semibold">
+          {t('finance.contract.revision')} #{rules.revision} · {rules.start}{' '}
+          {rules.end && ' – ' + rules.end}
+        </p>
+        <p>{t('finance.contract.priorScope')}</p>
+      </div>
+      {data.bills.length === 0 ? (
+        <p role="status">{t('finance.contract.noneDue')}</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm tabular-nums">
+              <thead className="bg-muted">
+                <tr>
+                  {(['date', 'number', 'gross', 'discount', 'net'] as const).map((k, i) => (
+                    <th key={k} className={i > 1 ? 'p-2 text-right' : 'p-2'}>
+                      {t(`finance.contract.${k}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.bills.map((b) => (
+                  <tr key={b.number} className="border-t">
+                    <td className="p-2">{b.date}</td>
+                    <td className="p-2">{b.number}</td>
+                    {(['gross', 'discount', 'net'] as const).map((k) => (
+                      <td className="p-2 text-right" key={k}>
+                        {formatTugrik(b[k])}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-sm text-muted-foreground">{t('finance.contract.effect')}</p>
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-popover py-3">
+            <strong>
+              {t('finance.contract.previewTotal', {
+                n: data.bills.length,
+                amount: formatTugrik(data.total),
+              })}
+            </strong>
+            <Button
+              type="button"
+              disabled={confirm.isPending || preview.isFetching}
+              onClick={() => confirm.mutate({ revision: data.revision, token: data.token })}
+            >
+              {t('finance.contract.confirmPrior')}
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -11481,6 +11481,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-balances/{supplierId}/contract/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTerms_preview"];
+        put: operations["SupplierTerms_confirm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supplier-balances/{supplierId}/contract": {
         parameters: {
             query?: never;
@@ -33343,6 +33359,8 @@ export interface components {
             updatedAt: string | null;
         };
         PayableEntry: {
+            invoiceDiscount?: string;
+            contractDiscount?: string;
             id: number;
             /** @example 2026-10-20 */
             entryDate: string;
@@ -33406,6 +33424,23 @@ export interface components {
         };
         PayableOpenItemList: {
             data: components["schemas"]["PayableOpenItem"][];
+        };
+        PriorReceiptDto: {
+            number: string;
+            date: string;
+            gross: string;
+            discount: string;
+            net: string;
+        };
+        ContractPreviewDto: {
+            revision: number;
+            token: string;
+            total: string;
+            bills: components["schemas"]["PriorReceiptDto"][];
+        };
+        ContractConfirmationDto: {
+            revision: number;
+            token: string;
         };
         ContractItemDto: {
             id: number;
@@ -71519,6 +71554,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayableOpenItemList"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierTerms_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractPreviewDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierTerms_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractConfirmationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractPreviewDto"];
                 };
             };
             /** @description RFC 9457 problem details */

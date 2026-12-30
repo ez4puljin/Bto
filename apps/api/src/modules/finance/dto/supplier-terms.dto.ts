@@ -80,3 +80,21 @@ export class ContractPanelDto {
   @ApiProperty({ type: [ContractRevisionDto] }) history: ContractRevisionDto[];
   @ApiProperty({ type: [ContractBillDto] }) bills: ContractBillDto[];
 }
+
+export class ContractConfirmationDto {
+  @ApiProperty() @IsInt() @Min(1) revision: number;
+  @ApiProperty() @Matches(/^[0-9a-f]{64}$/) token: string;
+}
+class PriorReceiptDto {
+  @ApiProperty() number: string;
+  @ApiProperty() date: string;
+  @ApiProperty() gross: string;
+  @ApiProperty() discount: string;
+  @ApiProperty() net: string;
+}
+export class ContractPreviewDto {
+  @ApiProperty() revision: number;
+  @ApiProperty() token: string;
+  @ApiProperty() total: string;
+  @ApiProperty({ type: [PriorReceiptDto] }) bills: PriorReceiptDto[];
+}
