@@ -249,6 +249,7 @@ export function toReceiptSummaryDto(summary: ReceiptSummary, withCosts = false):
     number: summary.number,
     supplierId: summary.supplierId,
     supplierName: summary.supplierName,
+    counterAccountCode: summary.counterAccountCode,
     supplierDocNo: summary.supplierDocNo,
     note: summary.note,
     supplierDocDate: summary.supplierDocDate,

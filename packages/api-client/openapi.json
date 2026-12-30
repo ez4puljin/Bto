@@ -45013,6 +45013,18 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "site",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "muron",
+                "kharkhorin"
+              ]
+            }
           }
         ],
         "responses": {
@@ -45095,6 +45107,18 @@
             "schema": {
               "example": "2026-10-31",
               "type": "string"
+            }
+          },
+          {
+            "name": "site",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "muron",
+                "kharkhorin"
+              ]
             }
           }
         ],
@@ -84729,6 +84753,10 @@
       "ReceiptSummary": {
         "type": "object",
         "properties": {
+          "counterAccountCode": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "number"
           },
@@ -122810,6 +122838,12 @@
             "nullable": true,
             "format": "date-time"
           },
+          "muronBalance": {
+            "type": "string"
+          },
+          "kharkhorinBalance": {
+            "type": "string"
+          },
           "categoryPath": {
             "type": "string",
             "nullable": true,
@@ -122832,6 +122866,8 @@
           "oldestBillDate",
           "latestBillDate",
           "updatedAt",
+          "muronBalance",
+          "kharkhorinBalance",
           "categoryPath",
           "segments"
         ]

@@ -1486,10 +1486,26 @@ export class SupplierBalanceSegmentDto {
 
 @ApiSchema({ name: 'SupplierBalanceListItem' })
 export class SupplierBalanceListItemDto extends SupplierBalanceDto {
+  @ApiProperty() muronBalance: string;
+  @ApiProperty() kharkhorinBalance: string;
   @ApiProperty({ type: String, nullable: true, description: "The supplier's category path" })
   categoryPath: string | null;
   @ApiProperty({ type: [SupplierBalanceSegmentDto], description: 'Live segments it is in' })
   segments: SupplierBalanceSegmentDto[];
+}
+
+const SUPPLIER_SITES = ['muron', 'kharkhorin'] as const;
+export class SupplierSiteQueryDto {
+  @ApiPropertyOptional({ enum: SUPPLIER_SITES })
+  @IsOptional()
+  @IsIn(SUPPLIER_SITES)
+  site?: (typeof SUPPLIER_SITES)[number];
+}
+export class SupplierLedgerQueryDto extends DateRangeQueryDto {
+  @ApiPropertyOptional({ enum: SUPPLIER_SITES })
+  @IsOptional()
+  @IsIn(SUPPLIER_SITES)
+  site?: (typeof SUPPLIER_SITES)[number];
 }
 
 @ApiSchema({ name: 'SupplierBalancesQuery' })

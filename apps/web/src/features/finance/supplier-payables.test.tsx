@@ -20,7 +20,11 @@ const SUPPLIER: SupplierBalance = {
   latestBillDate: '2026-11-20',
   updatedAt: STAMP,
 };
+const isKh = (req: Request) => new URL(req.url).searchParams.get('site') === 'kharkhorin';
+const emptyLedger = { data: [], nextCursor: null, opening: '0.00' };
 const LISTED = {
+  muronBalance: '26400.00',
+  kharkhorinBalance: '0.00',
   ...SUPPLIER,
   categoryPath: 'Архи',
   segments: [{ id: 9, name: 'Том нийлүүлэгч' }],
@@ -80,9 +84,10 @@ const OPEN_ITEMS: PayableOpenItem[] = [
 
 const routes = () => ({
   'GET /api/v1/supplier-balances': () => list([LISTED]),
-  'GET /api/v1/supplier-balances/5': () => json(SUPPLIER),
-  'GET /api/v1/supplier-balances/5/ledger': () =>
-    json({ data: LEDGER, nextCursor: null, opening: '0.00' }),
+  'GET /api/v1/supplier-balances/5': (req: Request) =>
+    json(isKh(req) ? { ...SUPPLIER, balance: '0.00' } : SUPPLIER),
+  'GET /api/v1/supplier-balances/5/ledger': (req: Request) =>
+    json(isKh(req) ? emptyLedger : { data: LEDGER, nextCursor: null, opening: '0.00' }),
   'GET /api/v1/supplier-balances/5/open-items': () => json({ data: OPEN_ITEMS }),
   'GET /api/v1/gl-accounts': () =>
     json([
@@ -154,6 +159,74 @@ describe('supplier payables (F3, ADR-0091)', () => {
     }
   });
 
+  it('shows both balances on the same supplier row without selecting a site', async () => {
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...routes(),
+      'GET /api/v1/supplier-balances': () =>
+        list([{ ...LISTED, balance: '35600.00', kharkhorinBalance: '9200.00' }]),
+    });
+    renderApp('/finance/suppliers?q=010', fetchMock);
+    const row = await screen.findByRole('row', { name: /МСМ ХХК/ });
+    expect(row).toHaveTextContent('26,400₮');
+    expect(row).toHaveTextContent('9,200₮');
+    expect(row).not.toHaveTextContent('35,600₮');
+    expect(screen.queryByRole('button', { name: mn.brand.places.kharkhorin })).toBeNull();
+    expect(within(row).getByRole('link')).toHaveAttribute('href', '/finance/suppliers/5');
+    expect(
+      new URL(calls(fetchMock, 'GET', '/api/v1/supplier-balances')[0]!.url).searchParams.get('q'),
+    ).toBe('010');
+  });
+
+  it('shows two independent openings, movements, pending receipts and totals for one period', async () => {
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...routes(),
+      'GET /api/v1/supplier-balances/5': (req) =>
+        json(isKh(req) ? { ...SUPPLIER, balance: '9200.00' } : SUPPLIER),
+      'GET /api/v1/supplier-balances/5/ledger': (req) =>
+        json(
+          isKh(req)
+            ? {
+                data: [{ ...LEDGER[0], docNumber: 'KH-1234', debit: '800.00' }],
+                nextCursor: null,
+                opening: '10000.00',
+              }
+            : { data: LEDGER, nextCursor: null, opening: '0.00' },
+        ),
+      'GET /api/v1/receipts': () =>
+        list([
+          {
+            id: 90,
+            number: 'KH-PENDING',
+            counterAccountCode: '310104',
+            supplierDocDate: '2026-10-20',
+            status: 'POSTED',
+            costingStatus: 'PENDING',
+          },
+        ]),
+    });
+    renderApp('/finance/suppliers/5?from=2026-10-01&to=2026-10-31', fetchMock);
+    expect(await screen.findByText('GR-20261018-0001')).toBeInTheDocument();
+    expect(await screen.findByText('KH-1234')).toBeInTheDocument();
+    const muron = screen.getByRole('region', { name: mn.brand.places.muron });
+    const kh = screen.getByRole('region', { name: mn.brand.places.kharkhorin });
+    expect(kh).toHaveTextContent('KH-PENDING');
+    expect(muron).not.toHaveTextContent('KH-PENDING');
+    expect(kh).not.toHaveTextContent('GR-20261018-0001');
+    expect(kh).toHaveTextContent('9,200');
+    expect(kh).toHaveTextContent('10,000');
+    expect(muron).toHaveTextContent('26,400₮');
+    expect(muron).not.toHaveTextContent('KH-1234');
+    expect(screen.queryByRole('button', { name: mn.brand.places.muron })).toBeNull();
+    const queries = calls(fetchMock, 'GET', '/api/v1/supplier-balances/5/ledger').map(
+      (req) => new URL(req.url).searchParams,
+    );
+    expect(queries.map((q) => q.get('site')).sort()).toEqual(['kharkhorin', 'muron']);
+    for (const query of queries) {
+      expect(query.get('from')).toBe('2026-10-01');
+      expect(query.get('to')).toBe('2026-10-31');
+    }
+  });
+
   it('titles the supplier tab with the name and links to its bills', async () => {
     renderApp('/finance/suppliers/5', signedIn(ACCOUNTANT_ME, routes()));
     expect(await screen.findByRole('heading', { name: 'МСМ ХХК' })).toBeInTheDocument();
@@ -193,9 +266,11 @@ describe('supplier payables (F3, ADR-0091)', () => {
       signedIn(ACCOUNTANT_ME, {
         ...routes(),
         'GET /api/v1/supplier-balances/5/ledger': (req) =>
-          new URL(req.url).searchParams.has('cursor')
-            ? json({ data: [bill], nextCursor: null, opening: '0.00' })
-            : json({ data: [debit, LEDGER[0]], nextCursor: 'older', opening: '0.00' }),
+          isKh(req)
+            ? json(emptyLedger)
+            : new URL(req.url).searchParams.has('cursor')
+              ? json({ data: [bill], nextCursor: null, opening: '0.00' })
+              : json({ data: [debit, LEDGER[0]], nextCursor: 'older', opening: '0.00' }),
       }),
     );
     const row = await screen.findByRole('row', { name: /GR-20261018-0001/ });
@@ -215,8 +290,8 @@ describe('supplier payables (F3, ADR-0091)', () => {
       '/finance/suppliers/5',
       signedIn(ACCOUNTANT_ME, {
         ...routes(),
-        'GET /api/v1/supplier-balances/5/ledger': () =>
-          json({ data: [bill], nextCursor: null, opening: '0.00' }),
+        'GET /api/v1/supplier-balances/5/ledger': (req) =>
+          json(isKh(req) ? emptyLedger : { data: [bill], nextCursor: null, opening: '0.00' }),
       }),
     );
     const row = await screen.findByRole('row', { name: /GR-20261018-0001/ });
@@ -316,7 +391,13 @@ describe('supplier payables (F3, ADR-0091)', () => {
     expect(within(row).getByText('Архи')).toBeInTheDocument();
     expect(within(row).getByText('Том нийлүүлэгч')).toBeInTheDocument();
     expect(within(row).getByText('2026-11-20')).toBeInTheDocument();
-    for (const name of ['code', 'name', 'category', 'segment', 'balance', 'latestBill'] as const) {
+    for (const site of ['muron', 'kharkhorin'] as const)
+      expect(
+        screen.getByRole('columnheader', {
+          name: mn.brand.places[site] + ' · ' + mn.finance.payables.balance,
+        }),
+      ).toBeInTheDocument();
+    for (const name of ['code', 'name', 'category', 'segment', 'latestBill'] as const) {
       expect(
         screen.getByRole('columnheader', { name: mn.finance.payables[name] }),
       ).toBeInTheDocument();
@@ -363,9 +444,11 @@ describe('supplier payables (F3, ADR-0091)', () => {
     const moved = ledgerUrl().searchParams;
     expect(moved.get('from')).toMatch(/^\d{4}-\d{2}-01$/);
     expect(moved.get('to')).toBe(addDays(businessMonthStart(), -1));
-    expect(
-      screen.getByRole('columnheader', { name: mn.finance.payables.confirmedBy }),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('columnheader', { name: mn.finance.payables.confirmedBy }),
+      ).toHaveLength(2),
+    );
     expect(
       screen.queryByRole('button', { name: mn.finance.allocations.action }),
     ).not.toBeInTheDocument();
