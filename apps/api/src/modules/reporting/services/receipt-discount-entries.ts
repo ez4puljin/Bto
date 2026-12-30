@@ -75,6 +75,7 @@ export async function receiptDiscountEntries(
     db,
     sql`SELECT s.doc_id, s.doc_line_id, s.version,
                coalesce((c.by_line ->> s.doc_line_id::text)::numeric, s.discount_amount) AS discount_amount,
+               c.receipt_id IS NOT NULL AS contract,
                s.free_goods, s.amount, s.doc_amount,
                g.vat_rate_pct, ${branch} AS in_branch
           FROM public.stock_valuation_adjustments s
@@ -111,6 +112,7 @@ export async function receiptDiscountEntries(
                   },
                   dec(row.vat_rate_pct),
                 ),
+        contract: row.contract === true,
         freeGoods,
       };
     }),

@@ -1339,6 +1339,16 @@ describe('finance payables', () => {
         }),
       ]),
     );
+    const suppliers = await http()
+      .get('/api/v1/reports/suppliers')
+      .query({ from: today, to: today, splitDiscounts: true })
+      .set(bearer(admin))
+      .expect(200);
+    expect(suppliers.body).toMatchObject({
+      rows: expect.arrayContaining([
+        expect.objectContaining({ supplierId: shop, discounts: '5280.00', balance: '47520.00' }),
+      ]),
+    });
     expect(await ledger(shop)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

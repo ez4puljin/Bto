@@ -1,6 +1,6 @@
 # ADR-0429 Prior supplier discounts by explicit confirmation
 
-Status: Proposed, 2026-12-30. Amends ADR-0428 for previously costed receipts with no recorded agreement.
+Status: Accepted, 2026-12-30. Amends ADR-0428 for previously costed receipts with no recorded agreement.
 
 Saving still changes no historical balance. A finance administrator may preview the latest saved revision and confirm the entire displayed set. Select posted, costed receipts by supplier document date (effective date as fallback). Skip count variances, manual discounts, zero reductions and previously recorded calculations, including zero. A later change to an existing agreement cannot silently replace a recorded revision.
 
