@@ -421,6 +421,7 @@ interface LineSplit {
 }
 
 export interface ReceiptSummary {
+  counterAccountCode: string | null;
   id: number;
   number: string | null;
   supplierId: number;
@@ -3870,6 +3871,7 @@ export class ReceiptsService implements OnModuleInit {
         id: goodsReceipts.id,
         number: goodsReceipts.number,
         supplierId: goodsReceipts.supplierId,
+        counterAccountCode: goodsReceipts.counterAccountCode,
         supplierDocNo: goodsReceipts.supplierDocNo,
         note: goodsReceipts.note,
         supplierDocDate: goodsReceipts.supplierDocDate,

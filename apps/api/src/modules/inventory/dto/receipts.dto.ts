@@ -360,6 +360,7 @@ export class ReceiptDetailDto {
 
 @ApiSchema({ name: 'ReceiptSummary' })
 export class ReceiptSummaryDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) counterAccountCode?: string | null;
   @ApiProperty() id: number;
   @ApiProperty({ type: String, nullable: true }) number: string | null;
   @ApiProperty() supplierId: number;

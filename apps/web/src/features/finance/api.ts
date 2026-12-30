@@ -518,6 +518,8 @@ export function useOpenItems(customerId: number, enabled = true) {
   });
 }
 
+export type SupplierSite = 'muron' | 'kharkhorin';
+
 /** The suppliers' payables, largest first (F3, ADR-0091). */
 export function useSupplierBalances(filter: {
   q?: string;
@@ -544,26 +546,28 @@ export function useSupplierBalances(filter: {
         }),
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    placeholderData: keepPreviousData,
   });
 }
 
-export function useSupplierBalance(supplierId: number) {
+export function useSupplierBalance(supplierId: number, site: SupplierSite) {
   const api = useApiClient();
   return useQuery({
-    queryKey: [...KEYS.supplierBalances, supplierId],
+    queryKey: [...KEYS.supplierBalances, supplierId, site],
     enabled: supplierId > 0,
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/supplier-balances/{supplierId}', {
-          params: { path: { supplierId } },
+          params: { path: { supplierId }, query: { site } },
           signal,
         }),
       ),
   });
 }
 
-export function useSupplierLedger(supplierId: number, range: { from?: string; to?: string }) {
+export function useSupplierLedger(
+  supplierId: number,
+  range: { site: SupplierSite; from?: string; to?: string },
+) {
   const api = useApiClient();
   return useInfiniteQuery({
     queryKey: [...KEYS.supplierBalances, supplierId, 'ledger', range],
@@ -574,13 +578,18 @@ export function useSupplierLedger(supplierId: number, range: { from?: string; to
         await api.GET('/api/v1/supplier-balances/{supplierId}/ledger', {
           params: {
             path: { supplierId },
-            query: { from: range.from, to: range.to, cursor: pageParam, limit: 50 },
+            query: {
+              site: range.site,
+              from: range.from,
+              to: range.to,
+              cursor: pageParam,
+              limit: 50,
+            },
           },
           signal,
         }),
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    placeholderData: keepPreviousData,
   });
 }
 

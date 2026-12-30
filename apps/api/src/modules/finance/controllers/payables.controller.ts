@@ -2,7 +2,8 @@ import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
-  DateRangeQueryDto,
+  SupplierSiteQueryDto,
+  SupplierLedgerQueryDto,
   PayableOpenItemListDto,
   SupplierBalanceDto,
   SupplierBalancesPageDto,
@@ -40,6 +41,8 @@ export class SupplierBalancesController {
     return {
       data: page.data.map((row) => ({
         ...supplierBalanceDto(row),
+        muronBalance: money(row.muronBalance),
+        kharkhorinBalance: money(row.kharkhorinBalance),
         categoryPath: row.categoryPath,
         segments: row.segments,
       })),
@@ -50,8 +53,11 @@ export class SupplierBalancesController {
   @Get(':supplierId')
   @RequirePermission(READ)
   @ApiOkResponse({ type: SupplierBalanceDto })
-  async get(@Param('supplierId', ParseIntPipe) supplierId: number): Promise<SupplierBalanceDto> {
-    return supplierBalanceDto(await this.ledger.rowOf(supplierId));
+  async get(
+    @Param('supplierId', ParseIntPipe) supplierId: number,
+    @Query() query: SupplierSiteQueryDto,
+  ): Promise<SupplierBalanceDto> {
+    return supplierBalanceDto(await this.ledger.rowOf(supplierId, query.site));
   }
 
   @Get(':supplierId/ledger')
@@ -59,7 +65,7 @@ export class SupplierBalancesController {
   @ApiOkResponse({ type: SupplierLedgerPageDto })
   async entries(
     @Param('supplierId', ParseIntPipe) supplierId: number,
-    @Query() query: DateRangeQueryDto,
+    @Query() query: SupplierLedgerQueryDto,
   ): Promise<SupplierLedgerPageDto> {
     const page = await this.ledger.ledger(supplierId, query);
     return {

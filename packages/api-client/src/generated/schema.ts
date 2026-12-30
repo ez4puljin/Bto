@@ -22115,6 +22115,7 @@ export interface components {
             name: string;
         };
         ReceiptSummary: {
+            counterAccountCode?: string | null;
             id: number;
             number: string | null;
             supplierId: number;
@@ -33327,6 +33328,8 @@ export interface components {
             latestBillDate: string | null;
             /** Format: date-time */
             updatedAt: string | null;
+            muronBalance: string;
+            kharkhorinBalance: string;
             /** @description The supplier's category path */
             categoryPath: string | null;
             /** @description Live segments it is in */
@@ -71473,7 +71476,9 @@ export interface operations {
     };
     SupplierBalances_get: {
         parameters: {
-            query?: never;
+            query?: {
+                site?: "muron" | "kharkhorin";
+            };
             header?: never;
             path: {
                 supplierId: number;
@@ -71509,6 +71514,7 @@ export interface operations {
                 limit?: number;
                 from?: string;
                 to?: string;
+                site?: "muron" | "kharkhorin";
             };
             header?: never;
             path: {

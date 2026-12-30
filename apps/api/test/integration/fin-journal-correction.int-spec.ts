@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { businessDate } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import request from 'supertest';
 import { DB } from '../../src/common/db/db.tokens';
 import type { Db } from '../../src/common/db/db.types';
@@ -342,6 +342,62 @@ describe('finance journal correction', () => {
       .query({ from: today, to: today })
       .set(bearer(admin))
       .expect(200);
+    // The same supplier has a payable in both companies. The supplier screen can
+    // read each account independently, including the opening before the chosen date.
+    const own = listed.find((row) => row.code === '310101');
+    if (!own) throw new Error('Missing payable');
+    await http()
+      .post('/api/v1/journal-entries')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        entryDate: today,
+        description: 'Supplier payable',
+        lines: [
+          { accountId: debt.id, debit: '400', customerId: first },
+          { accountId: own.id, credit: '400', supplierId },
+        ],
+      })
+      .expect(201);
+    const base = '/api/v1/supplier-balances';
+    const read = async (path: string, query: object) =>
+      (
+        await http()
+          .get(base + path)
+          .query(query)
+          .set(bearer(admin))
+          .expect(200)
+      ).body as { data: unknown[]; balance: string; opening: string };
+    for (const [site, amount] of [
+      ['muron', '400.00'],
+      ['kharkhorin', '900.00'],
+    ] as const) {
+      expect((await read('/' + supplierId, { site })).balance).toBe(amount);
+      const path = '/' + supplierId + '/ledger';
+      const linesToday = await read(path, { site, from: today, to: today });
+      expect(linesToday.opening).toBe('0.00');
+      expect(linesToday.data).toEqual([
+        expect.objectContaining({ credit: amount, balanceAfter: amount }),
+      ]);
+      expect(await read(path, { site, from: addDays(today, 1) })).toMatchObject({
+        opening: amount,
+        data: [],
+      });
+    }
+    expect((await read('', {})).data).toContainEqual(
+      expect.objectContaining({
+        supplierId,
+        balance: '1300.00',
+        muronBalance: '400.00',
+        kharkhorinBalance: '900.00',
+      }),
+    );
+    expect((await read('/' + supplierId, {})).balance).toBe('1300.00');
+    await http()
+      .get(base + '/' + supplierId + '/ledger')
+      .set(bearer(admin))
+      .query({ site: 'invalid' })
+      .expect(422);
     expect(JSON.stringify(trial.body)).toContain('310104');
   });
 });
