@@ -85,6 +85,33 @@ describe('the receipt discount of each payable entry (ADR-0234)', () => {
     });
   });
 
+  it('gives a contract discount booked afterwards to its own entry (ADR-0429)', () => {
+    const contract = (version: number, discount: string) => ({
+      ...row(5, 50, version, discount),
+      contract: true,
+    });
+    const bill = entry(500, 'GOODS_RECEIPT', '5');
+    const backfill = entry(501, 'RECEIPT_RECOST', '5:0');
+    expect(texts(entryDiscounts([bill, backfill], [contract(1, '2640')]))).toEqual({
+      500: '0.00',
+      501: '2640.00',
+    });
+    // The note's discount was taken off again before, and the receipt was costed again after it.
+    expect(
+      texts(
+        entryDiscounts(
+          [
+            bill,
+            entry(502, 'RECEIPT_RECOST', '5:2'),
+            backfill,
+            entry(503, 'RECEIPT_RECOST', '5:3'),
+          ],
+          [row(5, 50, 1, '100'), contract(2, '2640'), contract(3, '3300')],
+        ),
+      ),
+    ).toEqual({ 500: '100.00', 501: '2640.00', 502: '-100.00', 503: '660.00' });
+  });
+
   it('carries nothing for a receipt without discounts or an entry of no receipt', () => {
     const costing = [row(4, 40, 1, '0'), row(4, 41, 1, null)];
     const entries = [entry(400, 'GOODS_RECEIPT', '4'), entry(401, 'SUPPLIER_RETURN', '9:1')];

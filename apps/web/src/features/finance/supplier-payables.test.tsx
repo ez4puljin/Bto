@@ -5,7 +5,7 @@ import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it, vi } from 'vitest';
 import { ACCOUNTANT_ME, calls, list } from '@/test/inventory-fixtures';
 import { choose } from '@/test/choose';
-import { findSidebar, json, renderApp, signedIn } from '@/test/render-app';
+import { ADMIN_ME, findSidebar, json, renderApp, signedIn } from '@/test/render-app';
 import type { PayableEntry, PayableOpenItem, SupplierBalance } from './api';
 import { ACCOUNTS, CASH_BOX } from './finance-fixtures';
 
@@ -175,7 +175,97 @@ describe('supplier payables (F3, ADR-0091)', () => {
     const strip = within(card).getByText(SUPPLIER.name).closest('.sticky');
     expect(strip).toHaveTextContent(mn.finance.payables.owedNow);
     expect(strip).toHaveTextContent('26,400');
-    expect(within(card).getAllByRole('columnheader')).toHaveLength(7);
+    expect(within(card).getAllByRole('columnheader')).toHaveLength(9);
+  });
+
+  it('nets the bill once across pages, retaining the link and the balance after an intervening payment', async () => {
+    const bill = { ...LEDGER[1], contractDiscount: '3600.00', invoiceDiscount: '0.00' };
+    const debit = {
+      ...bill,
+      id: 93,
+      kind: 'RECOST',
+      entryDate: '2026-10-21',
+      debit: '3600.00',
+      credit: '0.00',
+    };
+    renderApp(
+      '/finance/suppliers/5',
+      signedIn(ACCOUNTANT_ME, {
+        ...routes(),
+        'GET /api/v1/supplier-balances/5/ledger': (req) =>
+          new URL(req.url).searchParams.has('cursor')
+            ? json({ data: [bill], nextCursor: null, opening: '0.00' })
+            : json({ data: [debit, LEDGER[0]], nextCursor: 'older', opening: '0.00' }),
+      }),
+    );
+    const row = await screen.findByRole('row', { name: /GR-20261018-0001/ });
+    expect(within(row).getByRole('link')).toHaveAttribute('href', '/inventory/receipts/7');
+    expect(row).toHaveTextContent('36,400');
+    expect(row).toHaveTextContent('3,600');
+    expect(row).toHaveTextContent(mn.finance.contract.byContract);
+    expect(row).toHaveTextContent('32,800');
+    expect(screen.getByRole('row', { name: /20261020-0002/ })).toHaveTextContent('22,800');
+    expect(
+      screen.queryByRole('button', { name: mn.finance.contract.title }),
+    ).not.toBeInTheDocument();
+  });
+  it('keeps the original gross when a later discount is outside the selected period', async () => {
+    const bill = { ...LEDGER[1], contractDiscount: '3600.00' };
+    renderApp(
+      '/finance/suppliers/5',
+      signedIn(ACCOUNTANT_ME, {
+        ...routes(),
+        'GET /api/v1/supplier-balances/5/ledger': () =>
+          json({ data: [bill], nextCursor: null, opening: '0.00' }),
+      }),
+    );
+    const row = await screen.findByRole('row', { name: /GR-20261018-0001/ });
+    expect(row).toHaveTextContent('36,400');
+    expect(row).not.toHaveTextContent('40,000');
+    expect(row).not.toHaveTextContent(mn.finance.contract.byContract);
+  });
+
+  it('shows the saved agreement preview without writing until the admin explicitly confirms', async () => {
+    const user = userEvent.setup();
+    const url = '/api/v1/supplier-balances/5/contract';
+    const rules = {
+      revision: 1,
+      start: '2026-10-01',
+      end: '',
+      enabled: true,
+      rate: '10',
+      groups: [],
+      products: [],
+    };
+    const preview = {
+      revision: 1,
+      token: 'a'.repeat(64),
+      total: '3640.00',
+      bills: [
+        {
+          date: '2026-10-18',
+          number: 'GR-OLD',
+          gross: '36400.00',
+          discount: '3640.00',
+          net: '32760.00',
+        },
+      ],
+    };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...routes(),
+      [`GET ${url}`]: () =>
+        json({ items: [], history: [{ rules, savedAt: STAMP, savedBy: 1 }], bills: [] }),
+      [`GET ${url}/backfill`]: () => json(preview),
+      [`PUT ${url}/backfill`]: () => json(preview),
+    });
+    renderApp('/finance/suppliers/5', fetchMock);
+    await user.click(await screen.findByRole('button', { name: mn.finance.contract.title }));
+    await user.click(await screen.findByRole('button', { name: mn.finance.contract.backfill }));
+    expect(await screen.findByText('GR-OLD')).toBeInTheDocument();
+    expect(calls(fetchMock, 'PUT', url + '/backfill')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: mn.finance.contract.confirmPrior }));
+    await waitFor(() => expect(calls(fetchMock, 'PUT', url + '/backfill')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText('GR-OLD')).not.toBeInTheDocument());
   });
 
   it('filters by category and segment and shows the owner’s columns', async () => {

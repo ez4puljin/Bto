@@ -1,3 +1,4 @@
+import { SupplierTermsService } from './supplier-terms.service';
 import { Injectable } from '@nestjs/common';
 import type { PayableDocKind, PayableEntryKind } from '@tugeel/shared/finance';
 import { Decimal } from '@tugeel/shared/money';
@@ -46,6 +47,8 @@ export interface PayableEntry {
   docType: PayableDocKind;
   /** The receipt's, the issue's or the journal entry's id. */
   docId: number;
+  invoiceDiscount?: string;
+  contractDiscount?: string;
   docNumber: string;
   debit: Decimal;
   credit: Decimal;
@@ -113,6 +116,7 @@ export class ApLedgerService {
     private readonly parties: FinPartiesBridge,
     private readonly categories: SupplierCategoriesService,
     private readonly segments: PartnerSegmentsService,
+    private readonly contracts: SupplierTermsService,
     private readonly receipts: ReceiptsService,
   ) {}
 
@@ -231,15 +235,24 @@ export class ApLedgerService {
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     const documents = page.map(documentOf);
-    const confirmedBy = await this.receipts.costedByOf(
-      documents.flatMap((doc) => (doc.docType === 'RECEIPT' ? [doc.docId] : [])),
-    );
+    const ids = documents.flatMap((doc) => (doc.docType === 'RECEIPT' ? [doc.docId] : []));
+    const [confirmedBy, manual, contracts] = await Promise.all([
+      this.receipts.costedByOf(ids),
+      this.receipts.discountTotalsOf(ids),
+      this.contracts.amounts(ids),
+    ]);
     return {
       data: page.map((row, index) => {
         const doc = documents[index] ?? documentOf(row);
         return {
           id: row.lineId,
           entryDate: row.entryDate,
+          ...(doc.docType === 'RECEIPT'
+            ? {
+                invoiceDiscount: manual.get(doc.docId)?.toFixed(2) ?? '0.00',
+                contractDiscount: contracts.get(doc.docId)?.toFixed(2) ?? '0.00',
+              }
+            : {}),
           ...doc,
           debit: row.debit,
           credit: row.credit,

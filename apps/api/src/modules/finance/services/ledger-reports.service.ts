@@ -1,3 +1,4 @@
+import { SupplierTermsService } from './supplier-terms.service';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { OTHER_COMPANY_ACCOUNT_CODES } from '@tugeel/shared/finance';
@@ -156,6 +157,7 @@ export class LedgerReportsService implements OnModuleInit {
     private readonly parties: FinPartiesBridge,
     private readonly customers: CustomersService,
     private readonly suppliers: SuppliersService,
+    private readonly contracts: SupplierTermsService,
     private readonly receipts: ReceiptsService,
     private readonly issues: GoodsIssuesService,
     private readonly orders: SalesOrderQueryService,
@@ -390,10 +392,14 @@ export class LedgerReportsService implements OnModuleInit {
       if (id !== null) receiptOf.set(row.lineId, Number.parseInt(id, 10));
     }
     if (receiptOf.size === 0) return new Map();
-    const totals = await this.receipts.discountTotalsOf([...receiptOf.values()]);
+    const ids = [...receiptOf.values()];
+    const [totals, contracts] = await Promise.all([
+      this.receipts.discountTotalsOf(ids),
+      this.contracts.amounts(ids),
+    ]);
     const out = new Map<number, Decimal>();
     for (const [lineId, receiptId] of receiptOf) {
-      const total = totals.get(receiptId);
+      const total = totals.get(receiptId) ?? contracts.get(receiptId);
       if (total) out.set(lineId, total);
     }
     return out;

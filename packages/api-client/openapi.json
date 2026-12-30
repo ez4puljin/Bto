@@ -45175,6 +45175,104 @@
         ]
       }
     },
+    "/api/v1/supplier-balances/{supplierId}/contract/backfill": {
+      "get": {
+        "operationId": "SupplierTerms_preview",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPreviewDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      },
+      "put": {
+        "operationId": "SupplierTerms_confirm",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractConfirmationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPreviewDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/supplier-balances/{supplierId}/contract": {
       "get": {
         "operationId": "SupplierTerms_panel",
@@ -122813,6 +122911,12 @@
       "PayableEntry": {
         "type": "object",
         "properties": {
+          "invoiceDiscount": {
+            "type": "string"
+          },
+          "contractDiscount": {
+            "type": "string"
+          },
           "id": {
             "type": "number"
           },
@@ -123000,6 +123104,76 @@
         },
         "required": [
           "data"
+        ]
+      },
+      "PriorReceiptDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "gross": {
+            "type": "string"
+          },
+          "discount": {
+            "type": "string"
+          },
+          "net": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "date",
+          "gross",
+          "discount",
+          "net"
+        ]
+      },
+      "ContractPreviewDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "token": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "bills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriorReceiptDto"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "token",
+          "total",
+          "bills"
+        ]
+      },
+      "ContractConfirmationDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 1
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "revision",
+          "token"
         ]
       },
       "ContractItemDto": {
