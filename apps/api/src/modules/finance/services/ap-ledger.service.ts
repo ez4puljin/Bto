@@ -1,6 +1,10 @@
 import { SupplierTermsService } from './supplier-terms.service';
 import { Injectable } from '@nestjs/common';
-import type { PayableDocKind, PayableEntryKind } from '@tugeel/shared/finance';
+import {
+  OTHER_COMPANY_ACCOUNT_CODES,
+  type PayableDocKind,
+  type PayableEntryKind,
+} from '@tugeel/shared/finance';
 import { Decimal } from '@tugeel/shared/money';
 import { notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, encodeCursor } from '../../../common/pagination/page';
@@ -36,6 +40,8 @@ export interface SupplierBalanceRow extends SupplierBalance {
 
 /** A row of «Нийлүүлэгчийн тооцоо»: the supplier's category path and the segments it is in. */
 export interface SupplierBalanceListRow extends SupplierBalanceRow {
+  muronBalance: Decimal;
+  kharkhorinBalance: Decimal;
   categoryPath: string | null;
   segments: { id: number; name: string }[];
 }
@@ -82,6 +88,15 @@ export interface PayableOpenItem {
   openAmount: Decimal;
 }
 
+type SupplierSite = 'muron' | 'kharkhorin';
+// The opening from Erkhet keeps the same party across both companies. Its account,
+// not the supplier or a warehouse on a later receipt, determines the payable.
+function siteAccounts(site?: SupplierSite) {
+  return site
+    ? { accounts: { codes: OTHER_COMPANY_ACCOUNT_CODES, exclude: site === 'muron' } }
+    : {};
+}
+
 export interface SupplierBalancesQuery {
   q?: string;
   /** The supplier's category and everything below it. */
@@ -121,7 +136,7 @@ export class ApLedgerService {
   ) {}
 
   /** One supplier's payable (zeros for a supplier without payable lines). */
-  async rowOf(supplierId: number): Promise<SupplierBalanceRow> {
+  async rowOf(supplierId: number, site?: SupplierSite): Promise<SupplierBalanceRow> {
     const supplier = await this.supplierOrThrow(supplierId);
     const party = await this.partyOf(supplierId);
     const row =
@@ -130,6 +145,7 @@ export class ApLedgerService {
         : await this.reader.partyBalance(this.books.source(), {
             company: await this.books.company(),
             partyId: party,
+            ...siteAccounts(site),
             control: 'PAYABLE',
           });
     return {
@@ -167,6 +183,7 @@ export class ApLedgerService {
     }
     const rows = await this.reader.partyBalances(this.books.source(), {
       company: await this.books.company(),
+      subtotalAccounts: { codes: OTHER_COMPANY_ACCOUNT_CODES, exclude: false },
       control: 'PAYABLE',
       ...(partyIds ? { partyIds } : {}),
       ...(typeof after?.balance === 'string' && typeof after?.id === 'number'
@@ -201,6 +218,8 @@ export class ApLedgerService {
             name: supplier?.name ?? '',
             status: supplier?.status ?? 'ACTIVE',
             balance: row.net,
+            muronBalance: row.net.minus(row.subtotal ?? 0),
+            kharkhorinBalance: row.subtotal ?? new Decimal(0),
             oldestBillDate: row.oldestDueDate,
             latestBillDate: row.latestItemDate,
             updatedAt: row.updatedAt,
@@ -217,7 +236,10 @@ export class ApLedgerService {
   }
 
   /** The supplier's payable lines newest first with what is owed after each, and the opening. */
-  async ledger(supplierId: number, query: LedgerQuery): Promise<PayableLedgerPage> {
+  async ledger(
+    supplierId: number,
+    query: LedgerQuery & { site?: SupplierSite },
+  ): Promise<PayableLedgerPage> {
     await this.supplierOrThrow(supplierId);
     const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
     const party = await this.partyOf(supplierId);
@@ -226,6 +248,7 @@ export class ApLedgerService {
     const { rows, opening } = await this.reader.partyLedger(this.books.source(), {
       company: await this.books.company(),
       partyId: party,
+      ...siteAccounts(query.site),
       control: 'PAYABLE',
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),

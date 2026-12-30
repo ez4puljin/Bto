@@ -106,6 +106,7 @@ export interface FinPartyLedgerRow {
 }
 
 export interface FinPartyBalanceRow {
+  subtotal?: Decimal;
   partyId: number;
   openDebit: Decimal;
   openCredit: Decimal;
@@ -181,6 +182,18 @@ export type FinPartyControl = 'RECEIVABLE' | 'PAYABLE';
 const owedSide = (control: FinPartyControl): 'DEBIT' | 'CREDIT' =>
   control === 'PAYABLE' ? 'CREDIT' : 'DEBIT';
 
+type PartyAccountFilter = { codes: readonly string[]; exclude: boolean };
+
+function onPartyAccounts(filter: PartyAccountFilter | undefined, code: SQL): SQL {
+  if (!filter) return sql``;
+  if (!filter.codes.length) return filter.exclude ? sql`` : sql`AND FALSE`;
+  const list = sql.join(
+    filter.codes.map((value) => sql`${value}`),
+    sql`, `,
+  );
+  return filter.exclude ? sql`AND ${code} NOT IN (${list})` : sql`AND ${code} IN (${list})`;
+}
+
 /** Narrows a read to the account a posting key's rule points to today; nothing without a key. */
 const onKeyAccount = (scope: CompanyScope, key: string | undefined, column: SQL): SQL =>
   key === undefined
@@ -235,6 +248,9 @@ export class FinReader {
       company: string;
       control?: FinPartyControl;
       partyIds?: readonly number[];
+      accounts?: PartyAccountFilter;
+      /** Net on a subset of the accounts in this same snapshot and page. */
+      subtotalAccounts?: PartyAccountFilter;
       /** Only the account this posting key's rule points to today (ADR-0408). */
       postingKey?: string;
       overdueOnly?: boolean;
@@ -250,17 +266,21 @@ export class FinReader {
       control === 'PAYABLE'
         ? sql`sum(pb.open_credit) - sum(pb.open_debit)`
         : sql`sum(pb.open_debit) - sum(pb.open_credit)`;
+    const subtotal = query.subtotalAccounts
+      ? sql`coalesce(sum(case when true ${onPartyAccounts(query.subtotalAccounts, sql`a.code`)}
+                     then ${control === 'PAYABLE' ? sql`pb.open_credit - pb.open_debit` : sql`pb.open_debit - pb.open_credit`} end),0)`
+      : sql`NULL`;
     const oldest =
       control === 'PAYABLE'
         ? sql`(SELECT min(coalesce(i.due_date, i.item_date)) FROM fin.open_items i
                   JOIN fin.accounts ia ON ia.company_id = i.company_id AND ia.id = i.account_id
                  WHERE i.company_id = ${scope.companyId} AND i.party_id = pb.party_id
-                   AND ia.control = 'PAYABLE' AND i.side = 'CREDIT' AND i.open_amount > 0)::text`
+                   AND ia.control = 'PAYABLE' AND i.side = 'CREDIT' AND i.open_amount > 0 ${onPartyAccounts(query.accounts, sql`ia.code`)})::text`
         : sql`min(pb.oldest_due_date)::text`;
     const latest = sql`(SELECT max(i.item_date) FROM fin.open_items i
                   JOIN fin.accounts ia ON ia.company_id = i.company_id AND ia.id = i.account_id
                  WHERE i.company_id = ${scope.companyId} AND i.party_id = pb.party_id
-                   AND ia.control = ${control} AND i.side = ${side})::text`;
+                   AND ia.control = ${control} AND i.side = ${side} ${onPartyAccounts(query.accounts, sql`ia.code`)})::text`;
     const filters: SQL[] = [sql`TRUE`];
     if (query.partyIds) {
       if (query.partyIds.length === 0) return [];
@@ -280,17 +300,19 @@ export class FinReader {
     const result = await this.db.execute<Row>(sql`
       WITH b AS (
         SELECT pb.party_id, sum(pb.open_debit) AS open_debit, sum(pb.open_credit) AS open_credit,
-               ${net} AS net, ${oldest} AS oldest, ${latest} AS latest,
+               ${net} AS net, ${subtotal} AS subtotal, ${oldest} AS oldest, ${latest} AS latest,
                max(pb.updated_at) AS updated_at,
                (SELECT coalesce(sum(i.open_amount), 0) FROM fin.open_items i
                   JOIN fin.accounts ia ON ia.company_id = i.company_id AND ia.id = i.account_id
                  WHERE i.company_id = ${scope.companyId} AND i.party_id = pb.party_id
                    AND ia.control = ${control} AND i.side = ${side} AND i.open_amount > 0
+                   ${onPartyAccounts(query.accounts, sql`ia.code`)}
                    ${onKeyAccount(scope, query.postingKey, sql`i.account_id`)}
                    AND i.due_date < ${today}::date) AS overdue
           FROM fin.party_balances pb
           JOIN fin.accounts a ON a.company_id = pb.company_id AND a.id = pb.account_id
          WHERE pb.company_id = ${scope.companyId} AND a.control = ${control}
+               ${onPartyAccounts(query.accounts, sql`a.code`)}
                ${onKeyAccount(scope, query.postingKey, sql`pb.account_id`)}
          GROUP BY pb.party_id)
       SELECT * FROM b WHERE ${sql.join(filters, sql` AND `)}
@@ -301,6 +323,7 @@ export class FinReader {
       openDebit: dec(row.open_debit),
       openCredit: dec(row.open_credit),
       net: dec(row.net),
+      ...(query.subtotalAccounts ? { subtotal: dec(row.subtotal) } : {}),
       overdue: dec(row.overdue),
       oldestDueDate: strOrNull(row.oldest),
       latestItemDate: strOrNull(row.latest),
@@ -311,11 +334,17 @@ export class FinReader {
   /** One party's balance on the receivable (or payable) accounts (zeros when it has none). */
   async partyBalance(
     ctx: FinCallContext,
-    query: { company: string; partyId: number; control?: FinPartyControl },
+    query: {
+      company: string;
+      partyId: number;
+      control?: FinPartyControl;
+      accounts?: PartyAccountFilter;
+    },
   ): Promise<FinPartyBalanceRow> {
     const [row] = await this.partyBalances(ctx, {
       company: query.company,
       ...(query.control ? { control: query.control } : {}),
+      ...(query.accounts ? { accounts: query.accounts } : {}),
       partyIds: [query.partyId],
       limit: 1,
     });
@@ -343,6 +372,7 @@ export class FinReader {
       company: string;
       partyId: number;
       control?: FinPartyControl;
+      accounts?: PartyAccountFilter;
       from?: string;
       to?: string;
       beforeLineId?: number;
@@ -356,10 +386,16 @@ export class FinReader {
     if (query.to) filters.push(sql`r.entry_date::date <= ${query.to}::date`);
     if (query.beforeLineId !== undefined) filters.push(sql`r.line_id < ${query.beforeLineId}`);
     const result = await this.db.execute<Row>(sql`
-      WITH r AS (${this.partyLinesSql(scope.companyId, query.partyId, sql`l.id`, control)})
+      WITH r AS (${this.partyLinesSql(scope.companyId, query.partyId, sql`l.id`, control, query.accounts)})
       SELECT * FROM r WHERE ${sql.join(filters, sql` AND `)} ORDER BY r.line_id DESC LIMIT ${query.limit + 1}`);
     const opening = query.from
-      ? await this.partyBalanceBefore(scope.companyId, query.partyId, query.from, control)
+      ? await this.partyBalanceBefore(
+          scope.companyId,
+          query.partyId,
+          query.from,
+          control,
+          query.accounts,
+        )
       : new Decimal(0);
     return { rows: result.rows.map(toLedgerRow), opening };
   }
@@ -800,6 +836,7 @@ export class FinReader {
     partyId: number,
     order: SQL,
     control: FinPartyControl,
+    accounts?: PartyAccountFilter,
   ): SQL {
     return sql`
       SELECT l.id AS line_id, e.id AS entry_id, e.entry_date::text AS entry_date, l.debit, l.credit,
@@ -821,6 +858,7 @@ export class FinReader {
         LEFT JOIN fin.document_types ot ON ot.company_id = o.company_id AND ot.id = o.document_type_id
         LEFT JOIN fin.source_systems os ON os.id = o.source_system_id
        WHERE l.company_id = ${companyId} AND l.party_id = ${partyId} AND a.control = ${control}
+         ${onPartyAccounts(accounts, sql`a.code`)}
          AND ${notCorrected(sql`e`)}`;
   }
 
@@ -829,6 +867,7 @@ export class FinReader {
     partyId: number,
     from: string,
     control: FinPartyControl,
+    accounts?: PartyAccountFilter,
   ): Promise<Decimal> {
     const result = await this.db.execute<Row>(sql`
       SELECT coalesce(sum(l.debit - l.credit), 0) AS balance
@@ -836,6 +875,7 @@ export class FinReader {
         JOIN fin.accounts a ON a.company_id = l.company_id AND a.id = l.account_id
         JOIN fin.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
        WHERE l.company_id = ${companyId} AND l.party_id = ${partyId} AND a.control = ${control}
+         ${onPartyAccounts(accounts, sql`a.code`)}
          AND e.entry_date < ${from}::date`);
     return dec(result.rows[0]?.balance ?? 0);
   }
