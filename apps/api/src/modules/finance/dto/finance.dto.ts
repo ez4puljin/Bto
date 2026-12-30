@@ -1524,6 +1524,8 @@ export class SupplierBalancesPageDto {
 
 @ApiSchema({ name: 'PayableEntry' })
 export class PayableEntryDto {
+  @ApiPropertyOptional() invoiceDiscount?: string;
+  @ApiPropertyOptional() contractDiscount?: string;
   @ApiProperty() id: number;
   @ApiProperty({ example: '2026-10-20' }) entryDate: string;
   @ApiProperty({ enum: PAYABLE_ENTRY_KINDS }) kind: PayableEntryKind;

@@ -35,6 +35,7 @@ import {
 import { AllocationsController } from './controllers/allocations.controller';
 import { BankStatementsController } from './controllers/bank-statements.controller';
 import { SupplierTermsController } from './controllers/supplier-terms.controller';
+import { SupplierBackfillService } from './services/supplier-backfill.service';
 import { SupplierTermsService } from './services/supplier-terms.service';
 import { SupplierBalancesController } from './controllers/payables.controller';
 import { PeriodsController } from './controllers/periods.controller';
@@ -109,6 +110,7 @@ const SERVICES = [
   ReceiptCounterAccountsService,
   ReceiptMoneyAccountsService,
   SupplierBillsService,
+  SupplierBackfillService,
   SupplierTermsService,
   StockBooksService,
   JournalRepostService,

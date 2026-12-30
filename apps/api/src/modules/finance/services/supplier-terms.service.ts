@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import { receiptLineVat } from '@tugeel/shared/inventory';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -68,6 +68,36 @@ export class SupplierTermsService {
     if (!(await this.accounts.isAdmin(executor, ctx))) throw new AppError('FORBIDDEN');
     await this.suppliers.get(supplierId, executor);
   }
+  private async lockRules(tx: Tx, supplierId: number) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('supplier_private.terms'), ${supplierId}::int)`,
+    );
+  }
+  async forBackfill(ctx: AuthContext, tx: Tx, supplierId: number, confirm: boolean) {
+    await this.authorize(ctx, supplierId, tx);
+    if (confirm) await this.lockRules(tx, supplierId);
+    const [current] = await tx
+      .select()
+      .from(terms)
+      .where(eq(terms.supplierId, supplierId))
+      .orderBy(desc(terms.revision))
+      .limit(1);
+    if (!current?.rules.enabled) throw new AppError('CONFLICT');
+    return current.rules;
+  }
+  /** A recorded zero also freezes the original agreement. Never expose the rate. */
+  async amounts(ids: readonly number[], executor: Db | Tx = this.db) {
+    if (!ids.length) return new Map<number, Decimal>();
+    const rows = await executor
+      .selectDistinctOn([calculations.receiptId], {
+        id: calculations.receiptId,
+        amount: calculations.discount,
+      })
+      .from(calculations)
+      .where(inArray(calculations.receiptId, [...new Set(ids)]))
+      .orderBy(calculations.receiptId, desc(calculations.version));
+    return new Map(rows.map((row) => [row.id, new Decimal(row.amount)]));
+  }
   async panel(ctx: AuthContext, supplierId: number): Promise<ContractPanelDto> {
     await this.authorize(ctx, supplierId, this.db);
     const pairs = await this.links.pairs(supplierId);
@@ -116,6 +146,7 @@ export class SupplierTermsService {
   ): Promise<SupplierTermsDto> {
     return inTransaction(this.db, async (tx) => {
       await this.authorize(ctx, supplierId, tx);
+      await this.lockRules(tx, supplierId);
       const linked = new Set((await this.links.pairs(supplierId, tx)).map((row) => row.productId));
       const groups = input.groups.map((row) => ({ ...row, name: row.name.trim() }));
       if (input.end && input.end < input.start) throw invalid('end', 'date', 'End before start');
@@ -144,7 +175,7 @@ export class SupplierTermsService {
   }
   /** Store only when a contract was in effect at first costing. A later correction
    * must use the original revision even if the supplier's settings changed. */
-  async apply(tx: Tx, facts: ReceiptBookFacts): Promise<Saving> {
+  async apply(tx: Tx, facts: ReceiptBookFacts, backfillRevision?: number): Promise<Saving> {
     // A stock-count variance received through the same form is not a supplier bill.
     if (facts.counterAccountCode === '313011') return none;
     const { supplierId, receiptId, number, date, version } = facts;
@@ -159,6 +190,7 @@ export class SupplierTermsService {
       (supplierId !== last.supplierId || last.version > version || last.version < version - 1)
     )
       throw new AppError('CONFLICT');
+    if (backfillRevision !== undefined && last) throw new AppError('CONFLICT');
     if (last?.version === version) {
       if (facts.previous) throw new AppError('CONFLICT');
       return {
@@ -167,7 +199,8 @@ export class SupplierTermsService {
         vatBase: new Decimal(last.vatBase),
       };
     }
-    if (!last && !(facts.firstCosting && version === 1)) return none;
+    if (!last && backfillRevision === undefined && !(facts.firstCosting && version === 1))
+      return none;
     const [contract] = await tx
       .select()
       .from(terms)
@@ -183,6 +216,8 @@ export class SupplierTermsService {
     const { rules, revision } = contract;
     if (!last && (!rules.enabled || date < rules.start || (rules.end && date > rules.end)))
       return none;
+    if (backfillRevision !== undefined && revision !== backfillRevision)
+      throw new AppError('CONFLICT');
     const byLine: Record<string, string> = {};
     // A date correction moves the document without renegotiating its terms (ADR-0419).
     const current = calculateTerms(rules, facts, byLine, !!last);

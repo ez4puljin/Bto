@@ -1262,6 +1262,112 @@ describe('finance payables', () => {
       '313011': '-2000.00',
     });
   });
+  it('previews prior bills privately and applies the approved set once without repricing stock', async () => {
+    const shop = await supplier('Prior AP', true);
+    const contract = `/api/v1/supplier-balances/${shop}/contract`;
+    const url = contract + '/backfill';
+    const rows = [
+      { productUnitId: unitOf(water, 'BOX').id, enteredQty: '2', docUnitPrice: '13200' },
+    ];
+    const posted = await billed(shop, rows);
+    const manual = await billed(shop, rows, { discounts: [{ kind: 'NOTE', pct: '10' }] });
+    const before = await balance(shop);
+    const rules = {
+      revision: 0,
+      enabled: true,
+      start: today,
+      end: '',
+      rate: '5',
+      groups: [],
+      products: [],
+    };
+    await http().put(contract).set(bearer(admin)).send(rules).expect(200);
+    await http().get(url).set(bearer(accountant)).expect(403);
+    const preview = async () =>
+      (await http().get(url).set(bearer(admin)).expect(200)).body as {
+        revision: number;
+        token: string;
+        total: string;
+        bills: unknown[];
+      };
+    const first = await preview();
+    expect(first.total).toBe('1320.00');
+    expect(await balance(shop)).toMatchObject({ balance: before.balance });
+    await http()
+      .put(contract)
+      .set(bearer(admin))
+      .send({ ...rules, revision: 1, rate: '10' })
+      .expect(200);
+    const confirm = (p: typeof first) =>
+      http().put(url).set(bearer(admin)).send({ revision: p.revision, token: p.token });
+    await confirm(first).expect(409);
+    const next = await preview();
+    expect(next.bills).toEqual([
+      expect.objectContaining({
+        number: posted.number,
+        gross: '26400.00',
+        discount: '2640.00',
+        net: '23760.00',
+      }),
+    ]);
+    await http()
+      .put(url)
+      .set(bearer(accountant))
+      .send({ revision: next.revision, token: next.token })
+      .expect(403);
+    await confirm({ ...next, token: '0'.repeat(64) }).expect(409);
+    const results = await Promise.all([confirm(next), confirm(next)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await preview()).toMatchObject({ total: '0.00', bills: [] });
+    expect(await balance(shop)).toMatchObject({ balance: '47520.00' });
+    expect(await linesOf('RECEIPT_RECOST', posted.id + ':0')).toEqual({
+      '130301': '-240.00',
+      '310101': '2640.00',
+      '520202': '-2400.00',
+    });
+    expect((await partyReport(shop)).lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          docId: String(posted.id),
+          credit: '23760.00',
+          discount: '2640.00',
+        }),
+        expect.objectContaining({
+          docId: String(manual.id),
+          credit: '23760.00',
+          discount: '2640.00',
+        }),
+      ]),
+    );
+    expect(await ledger(shop)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          docId: posted.id,
+          contractDiscount: '2640.00',
+          invoiceDiscount: '0.00',
+        }),
+        expect.objectContaining({
+          docId: manual.id,
+          invoiceDiscount: '2640.00',
+          contractDiscount: '0.00',
+        }),
+      ]),
+    );
+    await http()
+      .put(`/api/v1/receipts/${posted.id}/costs`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        costingVersion: 1,
+        discounts: [],
+        noteTotalAmount: '33000',
+        lines: [{ lineId: posted.lines[0]?.id, amount: '33000' }],
+      })
+      .expect(200);
+    expect(await balance(shop)).toMatchObject({ balance: '53460.00' });
+    expect((await preview()).bills).toEqual([]);
+  });
+
   it('keeps negotiated rates private, freezes them on costing and never stacks discounts', async () => {
     const shop = await supplier('Contract AP', true);
     const url = `/api/v1/supplier-balances/${shop}/contract`;

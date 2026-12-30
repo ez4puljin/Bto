@@ -203,6 +203,51 @@ export class SupplierBillsService implements PurchaseBooks {
     });
   }
 
+  /** Version zero is reserved for the one explicit discount adjustment. Normal costings
+   * start at one. A separate entry leaves the original bill and stock valuation intact. */
+  async backfillInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: ReceiptBookFacts,
+    revision: number,
+    expected: string,
+  ) {
+    const saving = await this.contracts.apply(tx, facts, revision);
+    if (!saving.discount.gt(0) || !saving.discount.eq(expected)) throw new AppError('CONFLICT');
+    const groupRef = receiptGroupRef(facts.receiptId);
+    const open = await this.reader.groupOpenInTx(tx, this.books.source(actor), {
+      company: await this.books.company(),
+      system: BTO_SOURCE,
+      groupRef,
+      side: 'CREDIT',
+    });
+    const posted = await this.post(tx, actor, facts.supplierId, {
+      docType: FIN_DOC_TYPES.RECEIPT_RECOST.docType,
+      docId: `${facts.receiptId}:0`,
+      docNo: facts.number,
+      documentType: FIN_DOC_TYPES.SUPPLIER_BILL_CREDIT.code,
+      date: facts.date,
+      bookDate: facts.bookDate,
+      warehouseIds: facts.warehouseIds,
+      lines: [
+        {
+          role: 'AP',
+          ...(facts.counterAccountCode ? { key: receiptCounterKey(facts.counterAccountCode) } : {}),
+          debit: saving.discount,
+          credit: ZERO,
+          extra: {
+            openItem: { groupRef },
+            description: mn.finance.stockBooks.purchaseDiscount,
+            ...(open.gt(0) ? { settles: [{ target: { groupRef } }] } : {}),
+          },
+        },
+        { ...signed('VAT_INPUT', saving.vat.negated()), taxBase: saving.vatBase },
+        signed('PURCHASE_DISCOUNT', saving.vat.minus(saving.discount)),
+      ],
+    });
+    if (!posted) throw new AppError('CONFLICT');
+  }
+
   /**
    * An edit of a posted receipt (ADR-0336): the replaced lines' book value less what their goods
    * took out of the stock again moves between the stock and the cost of goods, on the receipt's

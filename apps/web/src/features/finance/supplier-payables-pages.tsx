@@ -61,6 +61,8 @@ const LEDGER_COLUMNS: readonly ColumnSpec[] = [
   { key: 'kind', kind: 'text', weight: 1, min: 7 },
   { key: 'document', kind: 'number', width: 11 },
   { key: 'confirmedBy', kind: 'text', weight: 2, min: 9 },
+  { key: 'gross', kind: 'money', width: 9 },
+  { key: 'discount', kind: 'money', width: 8 },
   { key: 'debit', kind: 'money', width: 9 },
   { key: 'credit', kind: 'money', width: 9 },
   { key: 'owedAfter', kind: 'money', width: 10 },
@@ -221,9 +223,61 @@ function monthsOf(today: string): { current: Period; previous: Period } {
   };
 }
 
-/** One row of the report: a ledger line, or a receipt still waiting for its price check. */
+type BillRow = PayableEntry & { gross?: string; reduction?: string };
+
+/** Fold after loading every page: the credit, discount and corrections can span pages.
+ * Keep non-receipt postings and out-of-period adjustments in the running balance. */
+function netBills(entries: PayableEntry[], opening: string): BillRow[] {
+  const grouped = new Map<
+    number,
+    { bill: PayableEntry; net: Decimal; debit: Decimal; voided: boolean }
+  >();
+  for (const e of entries) {
+    if (e.docType !== 'RECEIPT' || e.erkhet) continue;
+    const group = grouped.get(e.docId) ?? {
+      bill: e,
+      net: new Decimal(0),
+      debit: new Decimal(0),
+      voided: false,
+    };
+    if (group.bill.kind !== 'BILL' && e.kind === 'BILL') group.bill = e;
+    group.voided ||= e.kind === 'VOID';
+    group.debit = group.debit.plus(e.debit);
+    group.net = group.net.plus(e.credit).minus(e.debit);
+    grouped.set(e.docId, group);
+  }
+  const rows: BillRow[] = [];
+  let balance = new Decimal(opening);
+  for (const entry of entries) {
+    const group =
+      entry.docType === 'RECEIPT' && !entry.erkhet ? grouped.get(entry.docId) : undefined;
+    if (!group || group.voided) {
+      balance = balance.plus(entry.credit).minus(entry.debit);
+      rows.push({ ...entry, balanceAfter: balance.toFixed(2) });
+      continue;
+    }
+    if (entry !== group.bill) continue;
+    const net = group.net;
+    balance = balance.plus(net);
+    // A closed month's bill can have its discount posted this month. Never add a
+    // current discount back into a prior period that does not contain its debit.
+    const current = new Decimal(entry.invoiceDiscount ?? 0).plus(entry.contractDiscount ?? 0);
+    const reduction = group.debit.gte(current) ? current : new Decimal(0);
+    rows.push({
+      ...entry,
+      ...(entry.kind === 'BILL' && net.gte(0)
+        ? { gross: net.plus(reduction).toFixed(2), reduction: reduction.toFixed(2) }
+        : {}),
+      debit: net.lt(0) ? net.negated().toFixed(2) : '0.00',
+      credit: net.gt(0) ? net.toFixed(2) : '0.00',
+      balanceAfter: balance.toFixed(2),
+    });
+  }
+  return rows;
+}
+
 type ReportRow =
-  | { kind: 'line'; date: string; entry: PayableEntry }
+  | { kind: 'line'; date: string; entry: BillRow }
   | { kind: 'pending'; date: string; receipt: ReceiptSummary };
 
 /**
@@ -289,9 +343,10 @@ export function SupplierLedgerPage() {
   useEffect(() => {
     if (morePending) void fetchMorePending();
   }, [morePending, fetchMorePending]);
+  const opening = ledger.data?.pages[0]?.opening ?? '0.00';
   const entries = useMemo(
-    () => (ledger.data?.pages.flatMap((page) => page.data) ?? []).slice().reverse(),
-    [ledger.data],
+    () => netBills((ledger.data?.pages.flatMap((page) => page.data) ?? []).reverse(), opening),
+    [ledger.data, opening],
   );
   const waiting = useMemo(
     () =>
@@ -318,15 +373,20 @@ export function SupplierLedgerPage() {
   }, [entries, waiting]);
   const erkhetLinks = useErkhetLinks(erkhetKeysOf(entries));
   const summary = balance.data;
-  const opening = ledger.data?.pages[0]?.opening ?? '0.00';
   const totals = useMemo(() => {
+    let gross = new Decimal(0);
+    let discount = new Decimal(0);
     let debit = new Decimal(0);
     let credit = new Decimal(0);
     for (const entry of entries) {
+      gross = gross.plus(entry.gross ?? 0);
+      discount = discount.plus(entry.reduction ?? 0);
       debit = debit.plus(entry.debit);
       credit = credit.plus(entry.credit);
     }
     return {
+      gross: gross.toFixed(2),
+      discount: discount.toFixed(2),
       debit: debit.toFixed(2),
       credit: credit.toFixed(2),
       closing: new Decimal(opening).plus(credit).minus(debit).toFixed(2),
@@ -454,18 +514,20 @@ export function SupplierLedgerPage() {
                 <TableHead>{t('finance.fields.kind')}</TableHead>
                 <TableHead>{t('finance.balances.document')}</TableHead>
                 <TableHead>{t('finance.payables.confirmedBy')}</TableHead>
+                <TableHead className="text-right">{t('finance.contract.billGross')}</TableHead>
+                <TableHead className="text-right">{t('finance.contract.reduction')}</TableHead>
                 <TableHead className="text-right">{t('finance.fields.debit')}</TableHead>
-                <TableHead className="text-right">{t('finance.fields.credit')}</TableHead>
+                <TableHead className="text-right">{t('finance.contract.netCredit')}</TableHead>
                 <TableHead className="text-right">{t('finance.payables.owedAfter')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow className="bg-muted/40 font-medium">
                 <TableCell className="font-mono">{from}</TableCell>
-                <TableCell colSpan={5}>{t('finance.payables.opening')}</TableCell>
+                <TableCell colSpan={7}>{t('finance.payables.opening')}</TableCell>
                 <TableCell className="text-right font-mono">{formatMnt(opening)}</TableCell>
               </TableRow>
-              {loading ? <SkeletonRows columns={7} /> : null}
+              {loading ? <SkeletonRows columns={9} /> : null}
               {loading
                 ? null
                 : rows.map((row) =>
@@ -483,7 +545,7 @@ export function SupplierLedgerPage() {
                   )}
               {!loading && rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="text-center text-muted-foreground">
                     {t('finance.payables.ledgerEmpty')}
                   </TableCell>
                 </TableRow>
@@ -491,6 +553,8 @@ export function SupplierLedgerPage() {
               <TableRow className="bg-muted/40 font-semibold">
                 <TableCell className="font-mono">{to}</TableCell>
                 <TableCell colSpan={3}>{t('finance.payables.closing')}</TableCell>
+                <TableCell className="text-right font-mono">{formatMnt(totals.gross)}</TableCell>
+                <TableCell className="text-right font-mono">{formatMnt(totals.discount)}</TableCell>
                 <TableCell className="text-right font-mono">{formatMnt(totals.debit)}</TableCell>
                 <TableCell className="text-right font-mono">{formatMnt(totals.credit)}</TableCell>
                 <TableCell className="text-right font-mono">{formatMnt(totals.closing)}</TableCell>
@@ -539,7 +603,7 @@ function Figure(props: { label: string; value: string; strong?: boolean }) {
 
 /** A ledger line; a receipt whose prices an accountant confirmed is green with that name. */
 function LineRow(props: {
-  entry: PayableEntry;
+  entry: BillRow;
   erkhetLink: Parameters<typeof ErkhetDocument>[0]['link'];
 }) {
   const { t } = useTranslation();
@@ -576,10 +640,25 @@ function LineRow(props: {
         )}
       </TruncateCell>
       <TableCell className="text-right font-mono">
+        {entry.gross && formatMnt(entry.gross)}
+      </TableCell>
+      <TableCell className="text-right">
+        {entry.reduction && entry.reduction !== '0.00' && (
+          <>
+            <span className="font-mono">{formatMnt(entry.reduction)}</span>
+            <span className="block text-xs text-muted-foreground">
+              {new Decimal(entry.contractDiscount ?? 0).gt(0)
+                ? t('finance.contract.byContract')
+                : t('finance.contract.byInvoice')}
+            </span>
+          </>
+        )}
+      </TableCell>
+      <TableCell className="text-right font-mono">
         {entry.debit === '0.00' ? '' : formatMnt(entry.debit)}
       </TableCell>
       <TableCell className="text-right font-mono">
-        {entry.credit === '0.00' ? '' : formatMnt(entry.credit)}
+        {entry.credit === '0.00' && !entry.gross ? '' : formatMnt(entry.credit)}
       </TableCell>
       <TableCell className="text-right font-mono">{formatMnt(entry.balanceAfter)}</TableCell>
     </TableRow>
@@ -604,6 +683,8 @@ function PendingRow({ receipt }: { receipt: ReceiptSummary }) {
         </Link>
       </TableCell>
       <TableCell className="text-warning">{t('finance.payables.notConfirmed')}</TableCell>
+      <TableCell />
+      <TableCell />
       <TableCell />
       <TableCell className="text-right font-mono italic">
         {receipt.netAmount ? formatMnt(receipt.netAmount) : ''}
