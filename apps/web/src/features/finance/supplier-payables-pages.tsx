@@ -1,5 +1,5 @@
 import { BookOpen, CircleCheck, ClipboardCheck, Plus, Truck } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Decimal } from '@tugeel/shared/money';
 import { addDays, addMonths, businessDate, businessMonthStart } from '@tugeel/shared/time';
 import { useTranslation } from 'react-i18next';
@@ -234,6 +234,33 @@ type ReportRow =
  * check is listed in its place, muted, outside the balance, until it is confirmed on the receipt.
  */
 export function SupplierLedgerPage() {
+  const strip = useRef<HTMLDivElement>(null);
+  // The table can pan sideways on small screens. Its overflow container would trap a sticky
+  // thead, so follow the pinned balance without cloning the headings or measuring column widths.
+  const pinColumns = useCallback((table: HTMLTableElement | null) => {
+    const bar = strip.current;
+    const head = table?.tHead;
+    if (!table || !bar || !head) return;
+    const align = () => {
+      const rect = table.getBoundingClientRect();
+      const offset = Math.min(
+        bar.getBoundingClientRect().bottom - rect.top,
+        rect.height - head.offsetHeight,
+      );
+      head.style.transform = offset > 0 ? `translateY(${offset}px)` : '';
+    };
+    align();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(align);
+    observer?.observe(table);
+    observer?.observe(bar);
+    window.addEventListener('scroll', align, { passive: true });
+    window.addEventListener('resize', align);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('scroll', align);
+      window.removeEventListener('resize', align);
+    };
+  }, []);
   const admin = useIsAdmin();
   const { t } = useTranslation();
   const supplierId = Number.parseInt(useParams().id ?? '', 10);
@@ -336,21 +363,12 @@ export function SupplierLedgerPage() {
         title={summary.name}
         crumbs={crumbs}
         meta={
-          <>
-            <span className="font-mono">{summary.code}</span>
-            <span>
-              {t('finance.payables.owedNow')}:{' '}
-              <span className="font-mono font-semibold text-foreground">
-                {formatTugrik(summary.balance)}
-              </span>
-            </span>
-            <Link
-              className="text-link underline-offset-2 hover:underline"
-              to={`/partners/suppliers/${supplierId}`}
-            >
-              {t('finance.payables.supplierInfo')}
-            </Link>
-          </>
+          <Link
+            className="text-link underline-offset-2 hover:underline"
+            to={`/partners/suppliers/${supplierId}`}
+          >
+            {t('finance.payables.supplierInfo')}
+          </Link>
         }
         actions={
           <>
@@ -370,7 +388,7 @@ export function SupplierLedgerPage() {
           </>
         }
       />
-      <FilterBar>
+      <FilterBar className="max-sm:[&>.group]:h-auto max-sm:[&>.group]:flex-wrap max-sm:[&>.group]:justify-center max-sm:[&>.group]:rounded-xl max-sm:[&>.group]:p-1 max-sm:[&>.group>span:first-child]:sr-only">
         <div role="group" aria-label={t('finance.payables.period')} className="flex gap-1.5">
           <Button
             size="sm"
@@ -411,9 +429,26 @@ export function SupplierLedgerPage() {
       </dl>
       <ProblemAlert problem={problemFromError(ledger.error)} onRetry={ledger.refetch} />
       <section aria-label={t('reports.ledger.titles.PARTY')} className="space-y-2">
-        <ListCard scroll>
-          <ListTable columns={LEDGER_COLUMNS}>
-            <TableHeader>
+        <ListCard className="overflow-clip">
+          <div
+            ref={strip}
+            className="sticky top-[calc(3.25rem+1px+var(--qa-banner-height,0px))] z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b bg-card px-5 py-2 text-sm print:static"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="font-mono text-muted-foreground">{summary.code}</span>
+              <span className="truncate font-semibold" title={summary.name}>
+                {summary.name}
+              </span>
+            </div>
+            <span className="text-muted-foreground">
+              {t('finance.payables.owedNow')}:{' '}
+              <span className="font-mono font-semibold text-foreground">
+                {formatTugrik(summary.balance)}
+              </span>
+            </span>
+          </div>
+          <ListTable ref={pinColumns} columns={LEDGER_COLUMNS}>
+            <TableHeader className="relative z-10 bg-card shadow-[inset_0_-1px_0_var(--color-border)] print:transform-none!">
               <TableRow>
                 <TableHead>{t('finance.fields.date')}</TableHead>
                 <TableHead>{t('finance.fields.kind')}</TableHead>

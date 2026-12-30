@@ -167,6 +167,17 @@ describe('supplier payables (F3, ADR-0091)', () => {
     expect(screen.getByText(mn.finance.payables.howToPayDirect)).toBeInTheDocument();
   });
 
+  it('keeps the supplier and current balance above a page-length ledger', async () => {
+    renderApp('/finance/suppliers/5', signedIn(ACCOUNTANT_ME, routes()));
+    const row = await screen.findByRole('row', { name: /GR-20261018-0001/ });
+    const card = row.closest<HTMLElement>('[data-slot="list-card"]')!;
+    expect(card).not.toHaveClass('overflow-auto');
+    const strip = within(card).getByText(SUPPLIER.name).closest('.sticky');
+    expect(strip).toHaveTextContent(mn.finance.payables.owedNow);
+    expect(strip).toHaveTextContent('26,400');
+    expect(within(card).getAllByRole('columnheader')).toHaveLength(7);
+  });
+
   it('filters by category and segment and shows the owner’s columns', async () => {
     const fetchMock = signedIn(ACCOUNTANT_ME, {
       ...routes(),
