@@ -1,0 +1,7 @@
+{
+  "kind": "adr",
+  "number": "0434",
+  "who": "cloud-receipt-delete",
+  "slug": "receipt-delete-used",
+  "at": "2026-12-31T03:28:43.845Z"
+}
