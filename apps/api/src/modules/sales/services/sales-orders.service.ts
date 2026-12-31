@@ -69,7 +69,7 @@ import {
   type SaleSink,
   type SaleSnapshot,
 } from '../hooks';
-import { diffOrder } from './order-changes';
+import { diffOrder, type OrderLineChange } from './order-changes';
 import {
   orderStatusEvents,
   salesBoards,
@@ -764,9 +764,12 @@ export class SalesOrdersService implements OnModuleInit {
             ];
       // A picking or packed order: the warehouses whose lines change are opened again (their goods
       // back on the shelves); the other warehouses keep their picked counts (ADR-0126 #4).
-      const lines =
-        order.channel === 'ADMIN' ? await this.saleLines(tx, order.pipelineId, given) : given;
       const picking = order.status === 'PICKING' || order.status === 'PACKED';
+      // A box whose count changed since the order was taken is the box of now (ADR-0433); goods
+      // already being picked keep the unit they are counted in.
+      const asked = picking ? given : await this.renewed(tx, given);
+      const lines =
+        order.channel === 'ADMIN' ? await this.saleLines(tx, order.pipelineId, asked) : asked;
       const kept: LineRow[] = [];
       if (picking) {
         const before = await this.linesOf(tx, id);
@@ -788,7 +791,12 @@ export class SalesOrdersService implements OnModuleInit {
       );
       await tx.delete(salesOrderLines).where(eq(salesOrderLines.orderId, id));
       // A draft's lines are its first order; after that the first quantities carry over (ADR-0178).
-      await this.writeLines(tx, id, lines, order.status === 'DRAFT' ? null : replaced);
+      await this.writeLines(
+        tx,
+        id,
+        lines,
+        order.status === 'DRAFT' ? null : picking ? replaced : await this.renewed(tx, replaced),
+      );
       if (kept.length > 0) await this.keepPicked(tx, id, kept);
       let repriced: { total: string; backordered: number } | null = null;
       if (order.status === 'CONFIRMED' || picking) {
@@ -1443,6 +1451,124 @@ export class SalesOrdersService implements OnModuleInit {
   }
 
   /**
+   * Lines asked in a unit superseded meanwhile, in the unit sold now (ADR-0433): as many boxes of
+   * today's count, or the same pieces when the unit is no longer sold. The others as they are.
+   */
+  private async renewed<
+    T extends { productUnitId: number; qty: Decimal; originalQty?: Decimal | null },
+  >(tx: Tx, lines: readonly T[]): Promise<T[]> {
+    const renewals = await this.units.renewals(
+      lines.map((line) => line.productUnitId),
+      tx,
+    );
+    return lines.map((line) => {
+      const renewal = renewals.get(line.productUnitId);
+      if (!renewal) return line;
+      return {
+        ...line,
+        productUnitId: renewal.unitId,
+        qty: line.qty.times(renewal.perOld).toDecimalPlaces(3),
+        ...(line.originalQty
+          ? { originalQty: line.originalQty.times(renewal.perOld).toDecimalPlaces(3) }
+          : {}),
+      };
+    });
+  }
+
+  /**
+   * The same for the lines of an order being priced (ADR-0433), written back in place: an order
+   * that waited while a box's count changed is confirmed in the box of now instead of refused. The
+   * pieces that changed with it are a version of the order's history, in base units.
+   */
+  private async renewStoredLines(
+    tx: Tx,
+    actor: Actor,
+    order: OrderRow,
+    lines: LineRow[],
+  ): Promise<void> {
+    const fresh = await this.renewed(tx, lines);
+    const moved = fresh.flatMap((line, index) => {
+      const old = lines[index];
+      return old && old.productUnitId !== line.productUnitId ? [{ index, old, line }] : [];
+    });
+    if (moved.length === 0) return;
+    const converted = await this.units.toBaseMany(
+      moved.map(({ line }) => ({ unitId: line.productUnitId, qty: line.qty })),
+      tx,
+    );
+    const products = new Map(
+      (
+        await this.catalog.getMany(
+          moved.map(({ old }) => old.productId),
+          tx,
+        )
+      ).map((product) => [product.id, product]),
+    );
+    const changes: OrderLineChange[] = [];
+    for (const [at, { index, old, line }] of moved.entries()) {
+      const base = converted[at];
+      if (!base) continue;
+      const next: LineRow = {
+        ...line,
+        factorSnapshot: base.factorSnapshot,
+        qtyBase: base.qtyBase,
+      };
+      await tx
+        .update(salesOrderLines)
+        .set({
+          productUnitId: next.productUnitId,
+          qty: next.qty,
+          originalQty: next.originalQty,
+          factorSnapshot: next.factorSnapshot,
+          qtyBase: next.qtyBase,
+        })
+        .where(eq(salesOrderLines.id, old.id));
+      lines[index] = next;
+      if (next.qtyBase.eq(old.qtyBase)) continue;
+      const product = products.get(old.productId);
+      changes.push({
+        kind: 'CHANGED',
+        productName: product?.name ?? '',
+        unitName: product?.baseUnit.uomName ?? '',
+        warehouseId: old.warehouseId,
+        qtyBefore: old.qtyBase.toString(),
+        qtyAfter: next.qtyBase.toString(),
+        totalBefore: null,
+        totalAfter: null,
+      });
+    }
+    await this.audit.record(tx, actor, {
+      action: 'UPDATE',
+      entity: 'sales_orders',
+      entityId: order.id,
+      after: {
+        renewedUnits: moved.map(({ index, old }) => ({
+          lineId: old.id,
+          fromUnitId: old.productUnitId,
+          toUnitId: lines[index]?.productUnitId,
+          qtyBaseBefore: old.qtyBase.toString(),
+          qtyBaseAfter: lines[index]?.qtyBase.toString(),
+        })),
+      },
+    });
+    if (changes.length === 0) return;
+    const [last] = await tx
+      .select({ version: sql<number>`coalesce(max(${salesOrderChanges.version}), 0)::int` })
+      .from(salesOrderChanges)
+      .where(eq(salesOrderChanges.orderId, order.id));
+    await tx.insert(salesOrderChanges).values({
+      orderId: order.id,
+      version: (last?.version ?? 0) + 1,
+      status: order.status,
+      fields: [],
+      lines: changes,
+      totalBefore: order.total,
+      totalAfter: order.total,
+      actorId: actorUserId(actor),
+    });
+  }
+
+  /**
    * Prices these lines and freezes the parts: a changed or restored line on the order's price date
    * (its old prices), an added one today; a line with no price that day answers PRICE_MISSING.
    */
@@ -1454,6 +1580,29 @@ export class SalesOrdersService implements OnModuleInit {
     today: string,
   ): Promise<void> {
     const sources = new Map((await this.linesOf(tx, order.id)).map((line) => [line.id, line]));
+    // A line in a unit superseded since keeps it, and its pieces; they are priced as pieces, whole
+    // packs of today's count found among them (ADR-0433).
+    const stale = await this.units.renewals(
+      lines.map((line) => line.productUnitId),
+      tx,
+    );
+    const bases = await this.units.baseUnits(
+      lines.flatMap((line) => {
+        const productId = sources.get(line.lineId)?.productId;
+        return stale.has(line.productUnitId) && productId !== undefined ? [productId] : [];
+      }),
+      tx,
+    );
+    const asPriced = (line: (typeof lines)[number]) => {
+      const source = sources.get(line.lineId);
+      const base = source && stale.has(line.productUnitId) ? bases.get(source.productId) : null;
+      return source && base
+        ? {
+            productUnitId: base.unitId,
+            qty: line.qty.times(source.factorSnapshot).toDecimalPlaces(3),
+          }
+        : { productUnitId: line.productUnitId, qty: line.qty };
+    };
     const groups: [string, typeof lines][] = [
       [priceDate, lines.filter((line) => !line.today)],
       [today, lines.filter((line) => line.today)],
@@ -1466,8 +1615,7 @@ export class SalesOrdersService implements OnModuleInit {
           date,
           pipelineId: order.pipelineId,
           lines: group.map((line) => ({
-            productUnitId: line.productUnitId,
-            qty: line.qty,
+            ...asPriced(line),
             expiryBarcode: sources.get(line.lineId)?.expiryBarcode,
             warehouseId: sources.get(line.lineId)?.warehouseId,
           })),
@@ -2032,6 +2180,7 @@ export class SalesOrdersService implements OnModuleInit {
         tx,
         lines.map((line) => line.productId),
       );
+      await this.renewStoredLines(tx, actor, order, lines);
       const quote = await this.quotes.quote(
         {
           list: 'WHOLESALE',
