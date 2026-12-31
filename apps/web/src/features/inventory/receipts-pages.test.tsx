@@ -1530,6 +1530,76 @@ describe('the delivery note header', () => {
       lines: [{ lineId: BOX_LINE.id, productUnitId: 901, enteredQty: '50', amount: '60000' }],
     });
   });
+  it('moves a priced receipt to another supplier (ADR-0430)', async () => {
+    const revision = mn.inventory.revision;
+    const seen: Request[] = [];
+    const other = { ...SUPPLIER, id: 4, code: '011', name: 'Милко ХХК' };
+    const priced: Detail = { ...POSTED, costingStatus: 'COSTED' };
+    const moved: Detail = {
+      ...priced,
+      supplierId: other.id,
+      supplierName: other.name,
+      revisions: [
+        {
+          revision: 1,
+          createdAt: '2026-12-31T03:00:00Z',
+          createdByName: 'Нягтлан Сараа',
+          reason: 'Нийлүүлэгч буруу',
+          changes: [
+            {
+              kind: 'SUPPLIER',
+              productSku: '',
+              productName: '',
+              unitName: '',
+              warehouseName: '',
+              warehouseNameBefore: null,
+              qtyBefore: null,
+              qtyAfter: null,
+              priceBefore: null,
+              priceAfter: null,
+              noteBefore: 'МСМ ХХК (010)',
+              noteAfter: 'Милко ХХК (011)',
+            },
+          ],
+        },
+      ],
+    };
+    let current = priced;
+    renderApp(
+      '/inventory/receipts/5',
+      signedIn(ADMIN_ME, {
+        ...editorRoutes,
+        'GET /api/v1/suppliers': () => list([SUPPLIER, other]),
+        'GET /api/v1/receipts/5': () => json(current),
+        'POST /api/v1/receipts/5/revise': (request) => {
+          seen.push(request.clone());
+          current = moved;
+          return json(moved);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: revision.edit }));
+    const editor = within(await screen.findByRole('region', { name: revision.title }));
+    const field = editor.getByLabelText(mn.inventory.receipts.supplier);
+    await user.clear(field);
+    await user.type(field, 'Милко');
+    await user.click(await screen.findByRole('option', { name: /Милко ХХК/ }));
+    // Whose debt it leaves and whose it becomes is said before the save.
+    expect(
+      editor.getByText(
+        revision.supplierMoves
+          .replace('{{before}}', priced.supplierName)
+          .replace('{{after}}', other.name),
+      ),
+    ).toBeInTheDocument();
+    await user.type(editor.getByLabelText(revision.reasonLabel), 'Нийлүүлэгч буруу');
+    await user.click(screen.getByRole('button', { name: revision.save }));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(await seen[0]?.json()).toMatchObject({ reason: 'Нийлүүлэгч буруу', supplierId: 4 });
+    const history = within(await screen.findByRole('region', { name: revision.historyTitle }));
+    expect(history.getByText(/МСМ ХХК \(010\) → Милко ХХК \(011\)/)).toBeInTheDocument();
+  });
   it('deletes a posted receipt by taking every line out, with a reason (ADR-0362)', async () => {
     const revision = mn.inventory.revision;
     const seen: Request[] = [];

@@ -174,17 +174,30 @@ export class SupplierTermsService {
     });
   }
   /** Store only when a contract was in effect at first costing. A later correction
-   * must use the original revision even if the supplier's settings changed. */
+   * must use the original revision even if the supplier's settings changed. A receipt that became
+   * another supplier's (ADR-0430) leaves the first one's agreement and takes the other's as at a
+   * first costing; the difference is returned. */
   async apply(tx: Tx, facts: ReceiptBookFacts, backfillRevision?: number): Promise<Saving> {
     // A stock-count variance received through the same form is not a supplier bill.
     if (facts.counterAccountCode === '313011') return none;
     const { supplierId, receiptId, number, date, version } = facts;
-    const [last] = await tx
+    const [recorded] = await tx
       .select()
       .from(calculations)
       .where(eq(calculations.receiptId, receiptId))
       .orderBy(desc(calculations.version))
       .limit(1);
+    const anew = facts.supplierChanged === true;
+    if (anew && recorded) await this.remove(tx, receiptId);
+    const last = anew ? undefined : recorded;
+    const left: Saving =
+      anew && recorded
+        ? {
+            discount: new Decimal(recorded.discount).negated(),
+            vat: new Decimal(recorded.vat).negated(),
+            vatBase: new Decimal(recorded.vatBase).negated(),
+          }
+        : none;
     if (
       last &&
       (supplierId !== last.supplierId || last.version > version || last.version < version - 1)
@@ -199,7 +212,7 @@ export class SupplierTermsService {
         vatBase: new Decimal(last.vatBase),
       };
     }
-    if (!last && backfillRevision === undefined && !(facts.firstCosting && version === 1))
+    if (!last && backfillRevision === undefined && !anew && !(facts.firstCosting && version === 1))
       return none;
     const [contract] = await tx
       .select()
@@ -211,11 +224,11 @@ export class SupplierTermsService {
       .limit(1);
     if (!contract) {
       if (last) throw new Error('Missing contract revision');
-      return none;
+      return left;
     }
     const { rules, revision } = contract;
     if (!last && (!rules.enabled || date < rules.start || (rules.end && date > rules.end)))
-      return none;
+      return left;
     if (backfillRevision !== undefined && revision !== backfillRevision)
       throw new AppError('CONFLICT');
     const byLine: Record<string, string> = {};
@@ -236,9 +249,9 @@ export class SupplierTermsService {
       vatBase: current.vatBase.toFixed(2),
     });
     return {
-      discount: current.discount.minus(last?.discount ?? 0),
-      vat: current.vat.minus(last?.vat ?? 0),
-      vatBase: current.vatBase.minus(last?.vatBase ?? 0),
+      discount: current.discount.minus(last?.discount ?? 0).plus(left.discount),
+      vat: current.vat.minus(last?.vat ?? 0).plus(left.vat),
+      vatBase: current.vatBase.minus(last?.vatBase ?? 0).plus(left.vatBase),
     };
   }
   async redate(tx: Tx, receiptId: number, date: string) {

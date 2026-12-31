@@ -82990,6 +82990,7 @@
               "UNIT",
               "NOTE",
               "DOC_DATE",
+              "SUPPLIER",
               "ARRIVED",
               "POSTPONED"
             ],
@@ -83043,7 +83044,7 @@
           "noteBefore": {
             "type": "string",
             "nullable": true,
-            "description": "NOTE: the receipt’s «Гүйлгээний утга» before the edit; DOC_DATE: its note date"
+            "description": "NOTE: the receipt’s «Гүйлгээний утга» before the edit; DOC_DATE: its note date; SUPPLIER: its supplier’s name and code"
           },
           "noteAfter": {
             "type": "string",
@@ -85966,6 +85967,11 @@
             "nullable": true,
             "description": "The delivery note's date; left out keeps it. A priced receipt's bill moves with it (ADR-0419).",
             "format": "date"
+          },
+          "supplierId": {
+            "type": "number",
+            "description": "The supplier the goods came from; left out keeps it. A priced receipt's bill moves to it (ADR-0430).",
+            "minimum": 1
           }
         },
         "required": [
@@ -161989,6 +161995,8 @@
           "RECEIPT_PAID",
           "RECEIPT_PERIOD_CLOSED",
           "RECEIPT_DATE_PERIOD_CLOSED",
+          "RECEIPT_SUPPLIER_PERIOD_CLOSED",
+          "RECEIPT_SUPPLIER_SETTLED",
           "POS_SALE_DELETE_RETURN",
           "POS_SALE_DELETE_RETURNED",
           "POS_SALE_DELETE_CREDIT",

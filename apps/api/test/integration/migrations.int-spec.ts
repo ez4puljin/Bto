@@ -53,6 +53,8 @@ describe('database bootstrap (ADR-0024)', () => {
       'purge_documents',
       // ADR-0419: a priced receipt's documents move to its corrected date.
       'redate_documents',
+      // ADR-0430: a posted receipt's documents move to its corrected supplier.
+      'reparty_documents',
     ]);
   });
 

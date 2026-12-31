@@ -67,6 +67,7 @@ import {
   goodsReceiptRevisions,
   goodsReceipts,
   RECEIPT_STATUSES,
+  storeReceivings,
   warehouseStock,
 } from '../schema';
 import { BinsService } from './bins.service';
@@ -2175,7 +2176,11 @@ export class ReceiptsService implements OnModuleInit {
     ctx: Actor,
     header: ReceiptRow,
     input: CostDiscountInput & CostNoteInput & { lines: readonly CostLineInput[] },
-    options: { noteFollows?: boolean; previous?: ReceiptBookTotals | null } = {},
+    options: {
+      noteFollows?: boolean;
+      previous?: ReceiptBookTotals | null;
+      supplierChanged?: boolean;
+    } = {},
   ): Promise<ReceiptCosting> {
     const id = header.id;
     await this.supplierPrices?.lockInTx(tx);
@@ -2323,6 +2328,7 @@ export class ReceiptsService implements OnModuleInit {
     await this.purchases.receiptCostedInTx(tx, ctx, {
       ...(await this.bookFacts(id, tx, previous)),
       firstCosting: version === 1,
+      ...(options.supplierChanged ? { supplierChanged: true } : {}),
     });
     // The first price check puts the receipt's prices to work (ADR-0384): the sale prices typed on
     // it, then the supplier's prices. A receipt posted before ADR-0384 did the first at its posting.
@@ -2453,6 +2459,10 @@ export class ReceiptsService implements OnModuleInit {
    * өртөг баталсан орлогоны огноо засах»): a line written in another unit for the same goods and
    * amount changes on its own row, so no stock and no books move; and a priced receipt's date
    * changes too, its documents in the books moving to the new day.
+   *
+   * ADR-0430 (owner 2026-12-31 «баталсан орлого нийлүүлэгч солих боломжтой болго»): the supplier
+   * changes too, priced or not. The goods stay; a priced receipt's documents in the books move to the
+   * other supplier and it is costed again with that supplier's VAT and contract.
    */
   revise(
     ctx: AuthContext,
@@ -2464,6 +2474,8 @@ export class ReceiptsService implements OnModuleInit {
       note?: string | null;
       /** The delivery note's date; undefined keeps it (owner 2026-12-18, priced too 2026-12-28). */
       supplierDocDate?: string | null;
+      /** The supplier the goods came from; undefined keeps it (ADR-0430). */
+      supplierId?: number;
     },
   ): Promise<ReceiptDetail> {
     return inTransaction(this.db, async (tx) => {
@@ -2670,20 +2682,69 @@ export class ReceiptsService implements OnModuleInit {
         throw invalid('supplierDocDate', 'future', 'the books take no date after today');
       }
     }
+    // The supplier (ADR-0430): the receipt was entered under a wrong one.
+    const supplierId = input.supplierId ?? header.supplierId;
+    let supplierChange: IssueRevisionChange | null = null;
+    if (supplierId !== header.supplierId) {
+      await this.suppliers.assertActive(tx, supplierId);
+      const names = new Map(
+        (await this.suppliers.getMany([header.supplierId, supplierId], tx)).map((supplier) => [
+          supplier.id,
+          `${supplier.name} (${supplier.code})`,
+        ]),
+      );
+      supplierChange = {
+        kind: 'SUPPLIER',
+        productSku: '',
+        productName: '',
+        unitName: '',
+        warehouseName: '',
+        warehouseNameBefore: null,
+        qtyBefore: null,
+        qtyAfter: null,
+        priceBefore: null,
+        priceAfter: null,
+        noteBefore: names.get(header.supplierId) ?? null,
+        noteAfter: names.get(supplierId) ?? null,
+      };
+    }
     // The supplier's VAT status is read on the note's date: a new date reads it again. A priced
-    // receipt keeps the rate it was priced at unless the company's own differs between the dates.
+    // receipt keeps the rate it was priced at unless the company's own differs between the dates;
+    // another supplier brings its own.
     let vatRatePct = header.vatRatePct;
-    if (docDateChange !== null) {
-      const rate = await this.vatRateOf(tx, header.supplierId, docDateAfter);
+    if (docDateChange !== null || supplierChange !== null) {
+      const rate = await this.vatRateOf(tx, supplierId, docDateAfter);
       if (
         !costed ||
+        supplierChange !== null ||
         !rate.eq(await this.vatRateOf(tx, header.supplierId, header.supplierDocDate))
       ) {
         vatRatePct = rate;
       }
     }
-    const recostForVat = costed && !vatRatePct.eq(header.vatRatePct);
+    // Another supplier's VAT and contract come in with a costing at the same prices.
+    const recosts = costed && (supplierChange !== null || !vatRatePct.eq(header.vatRatePct));
     const receivedOn = header.effectiveDate ?? businessDate();
+    /** What stands under the receipt's supplier elsewhere follows the new one (ADR-0430). */
+    const moveSupplier = async (lines: readonly LineRow[]) => {
+      if (supplierChange === null) return;
+      await tx
+        .update(storeReceivings)
+        .set({ supplierId, updatedAt: new Date() })
+        .where(eq(storeReceivings.receiptId, id));
+      await this.linkSupplierInTx(
+        tx,
+        ctx,
+        supplierId,
+        lines.filter((line) => line.qtyBase.gt(0)),
+      );
+      if (!costed) return;
+      await this.purchases.receiptSupplierChangedInTx(tx, ctx, {
+        receiptId: id,
+        fromSupplierId: header.supplierId,
+        toSupplierId: supplierId,
+      });
+    };
     /** The books of a priced receipt follow its new date. */
     const redateBooks = async () => {
       if (docDateChange === null || !costed) return;
@@ -2693,23 +2754,25 @@ export class ReceiptsService implements OnModuleInit {
         bookDate: receivedOn,
       });
     };
-    const headerChanges = [noteChange, docDateChange].filter(
+    const headerChanges = [supplierChange, noteChange, docDateChange].filter(
       (change): change is IssueRevisionChange => change !== null,
     );
     const rewrites = wanted.filter(rewritten);
     const unitChanges: IssueRevisionChange[] = [];
-    if (removed.length === 0 && changed.length === 0 && !recostForVat) {
+    if (removed.length === 0 && changed.length === 0 && !recosts) {
       if (headerChanges.length === 0 && rewrites.length === 0) return new Map();
       unitChanges.push(...(await this.rewriteUnitsInTx(tx, rewrites, inOtherUnit, amountOf)));
       await tx
         .update(goodsReceipts)
         .set({
+          supplierId,
           note: noteAfter,
           supplierDocDate: docDateAfter,
           vatRatePct,
           updatedAt: new Date(),
         })
         .where(eq(goodsReceipts.id, id));
+      await moveSupplier(live);
       await redateBooks();
       const revision = await this.saveRevision(
         tx,
@@ -2722,10 +2785,15 @@ export class ReceiptsService implements OnModuleInit {
         action: 'REVISE',
         entity: 'goods_receipts',
         entityId: id,
-        before: { note: header.note, supplierDocDate: header.supplierDocDate },
+        before: {
+          note: header.note,
+          supplierDocDate: header.supplierDocDate,
+          ...(supplierChange ? { supplierId: header.supplierId } : {}),
+        },
         after: {
           revision,
           note: noteAfter,
+          ...(supplierChange ? { supplierId } : {}),
           supplierDocDate: docDateAfter,
           ...(unitChanges.length > 0
             ? { units: unitChanges.map((change) => `${change.qtyBefore} = ${change.qtyAfter}`) }
@@ -3098,12 +3166,14 @@ export class ReceiptsService implements OnModuleInit {
       .set({
         noteTotalQty: onlyMoves ? header.noteTotalQty : noteTotalQty,
         noteTotalAmount,
+        supplierId,
         note: noteAfter,
         supplierDocDate: docDateAfter,
         vatRatePct,
         updatedAt: now,
       })
       .where(eq(goodsReceipts.id, id));
+    await moveSupplier(current);
     await redateBooks();
 
     changes.push(...headerChanges);
@@ -3113,7 +3183,7 @@ export class ReceiptsService implements OnModuleInit {
     await this.purchases.receiptRevisedInTx(tx, ctx, {
       receiptId: id,
       number: header.number,
-      supplierId: header.supplierId,
+      supplierId,
       date: docDateAfter ?? header.effectiveDate ?? businessDate(),
       bookDate: header.effectiveDate ?? businessDate(),
       revision,
@@ -3121,7 +3191,7 @@ export class ReceiptsService implements OnModuleInit {
       warehouseIds: [...new Set([...replaced, ...added].map(placeOf))],
     });
     const brought = arrived.filter((line) => !movedOnly.has(line.id));
-    if (brought.length > 0) await this.linkSupplierInTx(tx, ctx, header.supplierId, brought);
+    if (brought.length > 0) await this.linkSupplierInTx(tx, ctx, supplierId, brought);
     await this.audit.record(tx, ctx, {
       action: 'REVISE',
       entity: 'goods_receipts',
@@ -3129,6 +3199,7 @@ export class ReceiptsService implements OnModuleInit {
       before: {
         lines: replaced.map((line) => line.id),
         ...(docDateChange ? { supplierDocDate: header.supplierDocDate } : {}),
+        ...(supplierChange ? { supplierId: header.supplierId } : {}),
       },
       after: {
         revision,
@@ -3136,6 +3207,7 @@ export class ReceiptsService implements OnModuleInit {
         reason,
         gap: gap.toFixed(2),
         ...(docDateChange ? { supplierDocDate: docDateAfter } : {}),
+        ...(supplierChange ? { supplierId } : {}),
       },
     });
 
@@ -3186,7 +3258,7 @@ export class ReceiptsService implements OnModuleInit {
             };
           }),
         },
-        { noteFollows: true, previous },
+        { noteFollows: true, previous, supplierChanged: supplierChange !== null },
       );
       if (onlyMoves || split) {
         // Moving or splitting the goods is no price check: who confirmed the prices, and when, stays.
@@ -3224,7 +3296,7 @@ export class ReceiptsService implements OnModuleInit {
         await this.supplierPrices.applyInTx(tx, ctx, {
           receiptId: id,
           receiptNumber: header.number ?? '',
-          supplierId: header.supplierId,
+          supplierId,
           postedAt: cameAt(header.postedAt, standing),
           phase: 'REVISED',
           removedProductIds: [...touched].filter(

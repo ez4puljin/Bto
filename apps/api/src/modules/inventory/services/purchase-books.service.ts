@@ -88,6 +88,14 @@ export class PurchaseBooksService implements OnModuleInit {
     await this.books?.receiptRedatedInTx(tx, actor, facts);
   }
 
+  async receiptSupplierChangedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: { receiptId: number; fromSupplierId: number; toSupplierId: number },
+  ): Promise<void> {
+    await this.books?.receiptSupplierChangedInTx(tx, actor, facts);
+  }
+
   async receiptDeletedInTx(tx: Tx, receiptId: number): Promise<unknown[]> {
     return (await this.books?.receiptDeletedInTx(tx, receiptId)) ?? [];
   }
