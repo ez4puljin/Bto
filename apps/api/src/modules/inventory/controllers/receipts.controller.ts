@@ -43,6 +43,7 @@ import {
   ReviseReceiptDto,
   DeleteReceiptDto,
   ReceiptDeletedDto,
+  ReceiptDeletionDto,
   ReceiptCounterAccountDto,
   ReceiptPaymentAccountDto,
   UpdateReceiptDto,
@@ -388,7 +389,25 @@ export class ReceiptsController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: DeleteReceiptDto,
   ): Promise<ReceiptDeletedDto> {
-    return this.receipts.remove(ctx, id, body.reason);
+    return this.receipts.remove(ctx, id, body.reason, { goodsUsed: body.goodsUsed === true });
+  }
+
+  /** What deleting the receipt does to the stock, product by product (ADR-0434). */
+  @Get(':id/deletion')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: ReceiptDeletionDto })
+  async deletion(@Param('id', ParseIntPipe) id: number): Promise<ReceiptDeletionDto> {
+    const { goodsUsed, products } = await this.receipts.deletion(id);
+    return {
+      goodsUsed,
+      products: products.map((product) => ({
+        ...product,
+        qty: product.qty.toFixed(),
+        onHand: product.onHand.toFixed(),
+        onHandAfter: product.onHandAfter.toFixed(),
+        corrected: product.corrected.toFixed(),
+      })),
+    };
   }
 
   @Post(':id/cancel')

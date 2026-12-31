@@ -11,6 +11,7 @@ import {
   type PurchaseBooks,
   type ReceiptBookFacts,
   type ReceiptRevisionBookFacts,
+  type ReceiptTakenOutFacts,
   type SupplierReturnFacts,
 } from '../hooks';
 
@@ -96,8 +97,13 @@ export class PurchaseBooksService implements OnModuleInit {
     await this.books?.receiptSupplierChangedInTx(tx, actor, facts);
   }
 
-  async receiptDeletedInTx(tx: Tx, receiptId: number): Promise<unknown[]> {
-    return (await this.books?.receiptDeletedInTx(tx, receiptId)) ?? [];
+  async receiptDeletedInTx(
+    tx: Tx,
+    actor: Actor,
+    receiptId: number,
+    taken?: ReceiptTakenOutFacts,
+  ): Promise<unknown[]> {
+    return (await this.books?.receiptDeletedInTx(tx, actor, receiptId, taken)) ?? [];
   }
 
   async supplierReturnPostedInTx(

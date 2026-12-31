@@ -78,6 +78,17 @@ export class FinPurge {
     }));
   }
 
+  /** What these documents' entries put on one posting key: debits less credits. */
+  async keyBalanceInTx(tx: FinTx, ids: readonly number[], key: string): Promise<string> {
+    if (ids.length === 0) return '0';
+    const { rows } = await tx.execute<{ balance: string }>(sql`
+      SELECT coalesce(sum(l.debit) - sum(l.credit), 0)::text AS balance
+        FROM fin.journal_entries e
+        JOIN fin.journal_lines l ON l.company_id = e.company_id AND l.entry_id = e.id
+       WHERE e.document_id = ANY (${`{${ids.join(',')}}`}::bigint[]) AND l.posting_key = ${key}`);
+    return rows[0]?.balance ?? '0';
+  }
+
   /**
    * Every document ever paired with the items these documents opened for their own party (a payment,
    * a credit note, an advance settled later), also where the pairing was taken back: what

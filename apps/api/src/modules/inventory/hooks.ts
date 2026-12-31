@@ -224,6 +224,25 @@ export interface ReceiptRevisionBookFacts {
 }
 
 /**
+ * A deleted receipt whose goods were partly gone (ADR-0434): all it brought was taken out of the
+ * stock again. What its own entries leave the stock account and what its goods took out differ
+ * when they left at another cost: the difference stays between the stock and the cost of goods.
+ */
+export interface ReceiptTakenOutFacts {
+  number: string;
+  supplierId: number;
+  /** The delivery note's date, else the posting's business date. */
+  date: string;
+  /** The receipt's own date (as in `ReceiptRevisionBookFacts`). */
+  bookDate: string;
+  /** The value of its goods still waiting for their prices: in the stock, not yet in the books. */
+  unpriced: Decimal;
+  /** The value its goods took out of the stock. */
+  out: Decimal;
+  warehouseIds: number[];
+}
+
+/**
  * A goods issue to a supplier (a supplier return, ADR-0081) at the average cost, with its VAT. Since
  * ADR-0117 one part per confirmed warehouse: `docId` is the books' identity of the part
  * (`<issue>:<warehouse>`; the plain issue id for an issue posted before, in one step).
@@ -285,7 +304,12 @@ export interface PurchaseBooks {
    * A deleted receipt (ADR-0362): its bill, re-costings and stock entries leave the books with
    * their open items, and come back as a copy for the archive. Refused (RECEIPT_PAID, RECEIPT_PERIOD_CLOSED) while one is settled or closed.
    */
-  receiptDeletedInTx(tx: Tx, receiptId: number): Promise<unknown[]>;
+  receiptDeletedInTx(
+    tx: Tx,
+    actor: Actor,
+    receiptId: number,
+    taken?: ReceiptTakenOutFacts,
+  ): Promise<unknown[]>;
   /** True when a credit was booked (a part with nothing payable books none). */
   supplierReturnPostedInTx(tx: Tx, actor: Actor, facts: SupplierReturnFacts): Promise<boolean>;
   /**

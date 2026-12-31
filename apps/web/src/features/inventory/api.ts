@@ -37,6 +37,7 @@ export type AwaitedReceipt = Schemas['AwaitedReceipt'];
 export type ReceiptArrivalRequest = Schemas['ReceiptArrivalRequest'];
 export type ReceiptPostponeRequest = Schemas['ReceiptPostponeRequest'];
 export type ReceiptDetail = Schemas['ReceiptDetail'];
+export type ReceiptDeletion = Schemas['ReceiptDeletion'];
 export type ReceiptLine = Schemas['ReceiptLine'] & {
   printedUnitPrice?: string | null;
   printedPriceFactor?: string | null;
@@ -434,6 +435,19 @@ export function useReceipt(id: number, enabled = true) {
   });
 }
 
+/** What deleting a posted receipt would do to the stock (ADR-0434): read afresh each time it is asked. */
+export function useReceiptDeletion(id: number, enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.receipts, id, 'deletion'],
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/receipts/{id}/deletion', { params: { path: { id } }, signal })),
+  });
+}
+
 /**
  * The latest copy of a receipt in the cache, read when a queued scan runs (ADR-0047 #2): line
  * changes write the returned draft there before the next scan looks for its line. Takes the id
@@ -755,13 +769,8 @@ export function useInventoryMutations() {
     }),
     // ADR-0362: a posted receipt deleted into «Архив», with everything it wrote.
     deleteReceipt: useMutation({
-      mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
-        unwrap(
-          await api.POST('/api/v1/receipts/{id}/delete', {
-            params: { path: { id } },
-            body: { reason },
-          }),
-        ),
+      mutationFn: async ({ id, ...body }: { id: number; reason: string; goodsUsed?: boolean }) =>
+        unwrap(await api.POST('/api/v1/receipts/{id}/delete', { params: { path: { id } }, body })),
       onSuccess: () => {
         void invalidate(KEYS.archive);
         return receiptsChanged();

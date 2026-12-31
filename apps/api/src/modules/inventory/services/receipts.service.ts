@@ -56,6 +56,7 @@ import {
   type ReceiptBookTotals,
   type ReceiptProgress,
   type ReceiptSalePrices,
+  type ReceiptTakenOutFacts,
 } from '../hooks';
 import {
   bins,
@@ -411,6 +412,27 @@ export interface ReceiptRevisionLineInput {
    * a product found to belong to another warehouse after its receipt moves there with the receipt).
    */
   warehouseId?: number;
+}
+
+/** What deleting a posted receipt does to the stock (ADR-0434). */
+export interface ReceiptDeletion {
+  /** Some of its goods are gone: the delete has to be asked for with `goodsUsed`. */
+  goodsUsed: boolean;
+  products: {
+    productId: number;
+    productSku: string;
+    productName: string;
+    /** The product's base unit, which every quantity here counts. */
+    unitName: string;
+    warehouseId: number;
+    warehouseName: string;
+    qty: Decimal;
+    onHand: Decimal;
+    onHandAfter: Decimal;
+    used: boolean;
+    /** What counts and adjustments changed there since the receipt, signed. */
+    corrected: Decimal;
+  }[];
 }
 
 /** An awaited line of which a part arrived (ADR-0421), split inside its receipt's edit. */
@@ -2007,7 +2029,8 @@ export class ReceiptsService implements OnModuleInit {
    * history, every stock row it wrote and every entry it made in the books leave their tables,
    * nothing is reversed, a whole copy of those rows is kept in `archived_documents`, and one audit
    * line says who deleted what and why. Refused unless the goods it still
-   * holds are untouched (RECEIPT_GOODS_USED), nothing of its payable is settled (RECEIPT_PAID), its
+   * holds are untouched (RECEIPT_GOODS_USED; with `goodsUsed`, ADR-0434, all it brought is taken out
+   * of the stock instead, which may go below zero), nothing of its payable is settled (RECEIPT_PAID), its
    * month is open (RECEIPT_PERIOD_CLOSED), no expiry record names a line (RECEIPT_LINE_EXPIRY) and
    * it was typed by hand (RECEIPT_FROM_ORDER).
    */
@@ -2015,6 +2038,7 @@ export class ReceiptsService implements OnModuleInit {
     ctx: AuthContext,
     id: number,
     reason: string,
+    options: { goodsUsed?: boolean } = {},
   ): Promise<{ id: number; number: string; archiveId: number }> {
     return inTransaction(this.db, async (tx) => {
       const header = await this.lockHeader(tx, id);
@@ -2044,31 +2068,17 @@ export class ReceiptsService implements OnModuleInit {
           { lineId: int(named[0]?.line_id ?? '0') },
         );
       }
-      const { rows: used } = await tx.execute<{ product_id: string }>(sql`
-        SELECT coalesce(l.product_id, c.product_id)::text AS product_id
-          FROM (SELECT warehouse_id, product_id, lot_id, sum(qty_base) AS q FROM stock_ledger
-                 WHERE doc_type = 'GR' AND doc_id = ${id} GROUP BY 1, 2, 3) l
-          FULL JOIN (SELECT warehouse_id, product_id, lot_id, sum(qty_left) AS q FROM stock_cost_layers
-                      WHERE source_doc_type = 'GR' AND source_doc_id = ${id} GROUP BY 1, 2, 3) c
-            ON c.warehouse_id = l.warehouse_id AND c.product_id = l.product_id
-           AND c.lot_id IS NOT DISTINCT FROM l.lot_id
-         WHERE coalesce(l.q, 0) <> coalesce(c.q, 0)
-        UNION
-        SELECT l.product_id::text
-          FROM (SELECT warehouse_id, bin_id, product_id, lot_id, sum(qty_base) AS q FROM stock_ledger
-                 WHERE doc_type = 'GR' AND doc_id = ${id} GROUP BY 1, 2, 3, 4) l
-          LEFT JOIN bin_stock b ON b.warehouse_id = l.warehouse_id AND b.bin_id = l.bin_id
-                               AND b.product_id = l.product_id AND b.lot_id IS NOT DISTINCT FROM l.lot_id
-         WHERE l.q > coalesce(b.on_hand, 0)`);
-      if (used.length > 0) {
+      const used = await this.usedGoods(tx, id);
+      if (used.size > 0 && !options.goodsUsed) {
         throw new AppError('RECEIPT_GOODS_USED', `goods of receipt ${id} have moved on`, {
-          products: used.length,
+          products: used.size,
         });
       }
       const lines = await this.linesOf(tx, id);
       const [supplier] =
         header.supplierId === null ? [] : await this.suppliers.getMany([header.supplierId], tx);
-      const books = await this.purchases.receiptDeletedInTx(tx, id);
+      const taken = used.size > 0 ? await this.takeOutInTx(tx, ctx, header, lines) : undefined;
+      const books = await this.purchases.receiptDeletedInTx(tx, ctx, id, taken);
       const { rows: purged } = await tx.execute<{ copy: { stockValue?: string | number } | null }>(
         sql`SELECT purge_goods_receipt(${id}::bigint) AS copy`,
       );
@@ -2079,7 +2089,9 @@ export class ReceiptsService implements OnModuleInit {
         number: header.number,
         docDate: header.effectiveDate,
         party: supplier?.name ?? null,
-        amount: stock?.stockValue == null ? null : new Decimal(stock.stockValue).toDecimalPlaces(2),
+        amount:
+          taken?.out.toDecimalPlaces(2) ??
+          (stock?.stockValue == null ? null : new Decimal(stock.stockValue).toDecimalPlaces(2)),
         reason: why,
         payload: { stock, books },
       });
@@ -2098,11 +2110,165 @@ export class ReceiptsService implements OnModuleInit {
             enteredQty: line.enteredQty.toString(),
           })),
         },
-        after: { archived: true, archiveId, reason: why },
+        after: { archived: true, archiveId, reason: why, ...(taken ? { goodsUsed: true } : {}) },
       });
       await notifyStockResync(tx);
       return { id, number: header.number, archiveId };
     });
+  }
+
+  /**
+   * What deleting a posted receipt does to the stock (ADR-0434), before it is done: per product and
+   * place, what the receipt brought, what is there now and what stays after it, whether some of its
+   * goods are gone already, and what a count or an adjustment changed there since (a count that
+   * already took the doubled goods out makes the delete take them out twice).
+   */
+  async deletion(id: number, executor: Db | Tx = this.db): Promise<ReceiptDeletion> {
+    const [header] = await executor
+      .select({ status: goodsReceipts.status, effectiveDate: goodsReceipts.effectiveDate })
+      .from(goodsReceipts)
+      .where(eq(goodsReceipts.id, id));
+    if (!header) throw notFound('goods receipt', id);
+    if (header.status !== 'POSTED') {
+      throw new AppError('DOC_STATE_INVALID', `receipt ${id} is ${header.status}`, {
+        status: header.status,
+      });
+    }
+    const used = await this.usedGoods(executor, id);
+    const { rows } = await executor.execute<{
+      warehouse_id: string;
+      product_id: string;
+      qty: string;
+      on_hand: string;
+      corrected: string;
+    }>(sql`
+      SELECT g.warehouse_id::text, g.product_id::text, g.qty::text,
+             coalesce((SELECT sum(w.on_hand) FROM warehouse_stock w
+                        WHERE w.warehouse_id = g.warehouse_id AND w.product_id = g.product_id), 0)::text AS on_hand,
+             coalesce((SELECT sum(c.qty_base) FROM stock_ledger c
+                        WHERE c.warehouse_id = g.warehouse_id AND c.product_id = g.product_id
+                          AND c.doc_type IN ('ST', 'ADJ') AND c.id > g.first_id
+                          AND c.effective_date >= ${header.effectiveDate}::date), 0)::text AS corrected
+        FROM (SELECT warehouse_id, product_id, sum(qty_base) AS qty, min(id) AS first_id
+                FROM stock_ledger WHERE doc_type = 'GR' AND doc_id = ${id}
+               GROUP BY warehouse_id, product_id HAVING sum(qty_base) <> 0) g
+       ORDER BY g.first_id`);
+    const productIds = [...new Set(rows.map((row) => int(row.product_id)))];
+    const products = new Map(
+      (await this.catalog.getMany(productIds, executor)).map((product) => [product.id, product]),
+    );
+    const bases = await this.units.baseUnits(productIds, executor);
+    const warehouses = new Map<number, string>();
+    for (const warehouseId of new Set(rows.map((row) => int(row.warehouse_id)))) {
+      warehouses.set(warehouseId, (await this.org.getWarehouse(warehouseId, executor)).name);
+    }
+    return {
+      goodsUsed: used.size > 0,
+      products: rows.map((row) => {
+        const productId = int(row.product_id);
+        const warehouseId = int(row.warehouse_id);
+        const qty = new Decimal(row.qty);
+        const onHand = new Decimal(row.on_hand);
+        return {
+          productId,
+          productSku: products.get(productId)?.sku ?? '',
+          productName: products.get(productId)?.name ?? '',
+          unitName: bases.get(productId)?.uomName ?? '',
+          warehouseId,
+          warehouseName: warehouses.get(warehouseId) ?? '',
+          qty,
+          onHand,
+          onHandAfter: onHand.minus(qty),
+          used: used.has(`${warehouseId}:${productId}`),
+          corrected: new Decimal(row.corrected),
+        };
+      }),
+    };
+  }
+
+  /**
+   * The places and products (`warehouse:product`) of a posted receipt that do not hold all it
+   * brought any more: its cost layers were drawn on, or a shelf has fewer pieces than it put there.
+   */
+  private async usedGoods(executor: Db | Tx, id: number): Promise<Set<string>> {
+    const { rows } = await executor.execute<{ warehouse_id: string; product_id: string }>(sql`
+      SELECT coalesce(l.warehouse_id, c.warehouse_id)::text AS warehouse_id,
+             coalesce(l.product_id, c.product_id)::text AS product_id
+        FROM (SELECT warehouse_id, product_id, lot_id, sum(qty_base) AS q FROM stock_ledger
+               WHERE doc_type = 'GR' AND doc_id = ${id} GROUP BY 1, 2, 3) l
+        FULL JOIN (SELECT warehouse_id, product_id, lot_id, sum(qty_left) AS q FROM stock_cost_layers
+                    WHERE source_doc_type = 'GR' AND source_doc_id = ${id} GROUP BY 1, 2, 3) c
+          ON c.warehouse_id = l.warehouse_id AND c.product_id = l.product_id
+         AND c.lot_id IS NOT DISTINCT FROM l.lot_id
+       WHERE coalesce(l.q, 0) <> coalesce(c.q, 0)
+      UNION
+      SELECT l.warehouse_id::text, l.product_id::text
+        FROM (SELECT warehouse_id, bin_id, product_id, lot_id, sum(qty_base) AS q FROM stock_ledger
+               WHERE doc_type = 'GR' AND doc_id = ${id} GROUP BY 1, 2, 3, 4) l
+        LEFT JOIN bin_stock b ON b.warehouse_id = l.warehouse_id AND b.bin_id = l.bin_id
+                             AND b.product_id = l.product_id AND b.lot_id IS NOT DISTINCT FROM l.lot_id
+       WHERE l.q > coalesce(b.on_hand, 0)`);
+    return new Set(rows.map((row) => `${row.warehouse_id}:${row.product_id}`));
+  }
+
+  /**
+   * ADR-0434: all a posted receipt still brought goes out of the stock again, on the way to its
+   * deletion, each line's own cost layer first and then the oldest; what no layer covers leaves the
+   * balance below zero (ADR-0341). Every line leaves its own shelf: the receipt's rows are deleted
+   * next, so what the shelves hold is what the other documents put there. Returns what the books need.
+   */
+  private async takeOutInTx(
+    tx: Tx,
+    actor: Actor,
+    header: ReceiptRow,
+    lines: readonly LineRow[],
+  ): Promise<ReceiptTakenOutFacts> {
+    const outgoing = lines.filter((line) => line.qtyBase.gt(0));
+    const costs = header.costingVersion > 0 ? null : await this.posting.receiptCosts(header.id, tx);
+    const { unitCosts } = await this.posting.post(tx, actor, {
+      docs: [
+        {
+          docType: 'GR',
+          docId: header.id,
+          expectedStatus: 'POSTED',
+          nextStatus: 'POSTED',
+          partial: true,
+        },
+      ],
+      movements: outgoing.map((line) => ({
+        docType: 'GR',
+        docId: header.id,
+        docLineId: line.id,
+        movementType: 'RECEIPT_REVERSAL',
+        leg: 1,
+        warehouseId: line.warehouseId,
+        binId: line.binId,
+        productId: line.productId,
+        lotId: line.lotId,
+        qtyBase: line.qtyBase.negated(),
+        enteredQty: line.enteredQty,
+        productUnitId: line.productUnitId,
+        factorSnapshot: line.factorSnapshot,
+      })),
+    });
+    let out = new Decimal(0);
+    let unpriced = new Decimal(0);
+    for (const line of outgoing) {
+      const cost = unitCosts.get(`${line.id}:RECEIPT_REVERSAL:1`);
+      if (cost === undefined) throw new Error(`receipt line ${line.id} did not go out`);
+      out = out.plus(valueOf(line.qtyBase, cost));
+      if (costs) unpriced = unpriced.plus(valueOf(line.qtyBase, costs.get(line.id) ?? 0));
+    }
+    const bookDate = header.effectiveDate ?? businessDate();
+    return {
+      number: header.number ?? '',
+      supplierId: header.supplierId,
+      date: header.supplierDocDate ?? bookDate,
+      bookDate,
+      unpriced,
+      out,
+      warehouseIds: [...new Set(outgoing.map(placeOf))],
+    };
   }
 
   /**

@@ -11038,6 +11038,52 @@
         ]
       }
     },
+    "/api/v1/receipts/{id}/deletion": {
+      "get": {
+        "operationId": "Receipts_deletion",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDeletion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What deleting the receipt does to the stock, product by product (ADR-0434).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/receipts/{id}/cancel": {
       "post": {
         "operationId": "Receipts_cancel",
@@ -86222,6 +86268,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500
+          },
+          "goodsUsed": {
+            "type": "boolean",
+            "description": "ADR-0434: delete it though some of its goods were sold or moved on; the stock may go below zero"
           }
         },
         "required": [
@@ -86246,6 +86296,80 @@
           "id",
           "number",
           "archiveId"
+        ]
+      },
+      "ReceiptDeletionProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string",
+            "description": "The base unit every quantity counts"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "description": "What the receipt brought there"
+          },
+          "onHand": {
+            "type": "string"
+          },
+          "onHandAfter": {
+            "type": "string",
+            "description": "What stays once the receipt is deleted"
+          },
+          "used": {
+            "type": "boolean",
+            "description": "Some of it was sold or moved on"
+          },
+          "corrected": {
+            "type": "string",
+            "description": "What counts and adjustments changed since the receipt, signed"
+          }
+        },
+        "required": [
+          "productId",
+          "productSku",
+          "productName",
+          "unitName",
+          "warehouseId",
+          "warehouseName",
+          "qty",
+          "onHand",
+          "onHandAfter",
+          "used",
+          "corrected"
+        ]
+      },
+      "ReceiptDeletion": {
+        "type": "object",
+        "properties": {
+          "goodsUsed": {
+            "type": "boolean"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptDeletionProduct"
+            }
+          }
+        },
+        "required": [
+          "goodsUsed",
+          "products"
         ]
       },
       "ReceiptCostingLine": {
