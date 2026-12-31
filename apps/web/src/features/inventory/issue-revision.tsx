@@ -226,7 +226,7 @@ export function RevisionDialog(props: {
             </Button>
           )}
           {rows.length === 0 ? (
-            <p className="text-sm text-danger">{t('inventory.revision.noLines')}</p>
+            <p className="text-sm text-destructive">{t('inventory.revision.noLines')}</p>
           ) : null}
           <FormField label={t('inventory.revision.reason')} htmlFor="revision-reason">
             <Input

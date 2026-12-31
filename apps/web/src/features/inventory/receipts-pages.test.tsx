@@ -1682,7 +1682,7 @@ describe('the delivery note header', () => {
         'POST /api/v1/receipts/5/delete': (request) => {
           seen.push(request.clone());
           return seen.length === 1
-            ? problem(409, 'RECEIPT_PERIOD_CLOSED')
+            ? problem('RECEIPT_PERIOD_CLOSED', 409)
             : json({ id: 5, number: POSTED.number, archiveId: 1 });
         },
       }),
@@ -1700,7 +1700,7 @@ describe('the delivery note header', () => {
       );
     }
     const preview = within(await editor.findByRole('region', { name: revision.deletion.title }));
-    expect(preview.getByText(/^-18/)).toHaveClass('text-danger');
+    expect(preview.getByText(/^-18/)).toHaveClass('text-destructive');
     expect(
       preview.getByText(revision.deletion.corrected.replace('{{qty}}', '-12 ширхэг')),
     ).toBeInTheDocument();

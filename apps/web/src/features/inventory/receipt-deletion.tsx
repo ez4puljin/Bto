@@ -89,7 +89,7 @@ export function ReceiptDeletionPreview({
               <TableCell
                 className={cn(
                   'text-right font-medium tabular-nums',
-                  negative(row.onHandAfter) && 'text-danger',
+                  negative(row.onHandAfter) && 'text-destructive',
                 )}
               >
                 {formatQty(row.onHandAfter)} {row.unitName}

@@ -438,7 +438,9 @@ export function ReceiptRevisionEditor({
               </Table>
             </div>
             {withPrice && totals.discount === null ? (
-              <p className="text-sm text-danger">{t('inventory.receipt.discounts.tooLarge')}</p>
+              <p className="text-sm text-destructive">
+                {t('inventory.receipt.discounts.tooLarge')}
+              </p>
             ) : null}
             {adding ? (
               <ProductSearch
@@ -484,7 +486,7 @@ export function ReceiptRevisionEditor({
             )}
             {cancelling ? (
               <>
-                <p className="text-sm text-danger">{t('inventory.revision.cancelHint')}</p>
+                <p className="text-sm text-destructive">{t('inventory.revision.cancelHint')}</p>
                 <ReceiptDeletionPreview
                   deletion={deletion}
                   allowed={allowed}
@@ -494,7 +496,7 @@ export function ReceiptRevisionEditor({
               </>
             ) : null}
             {rows.some(missingPrice) ? (
-              <p className="text-sm text-danger">{t('inventory.revision.priceNeeded')}</p>
+              <p className="text-sm text-destructive">{t('inventory.revision.priceNeeded')}</p>
             ) : null}
             <FormField
               label={t('inventory.revision.reasonLabel')}
