@@ -312,6 +312,7 @@ export class ReceiptsController {
         reason: body.reason,
         ...(body.note === undefined ? {} : { note: body.note }),
         ...(body.supplierDocDate === undefined ? {} : { supplierDocDate: body.supplierDocDate }),
+        ...(body.supplierId == null ? {} : { supplierId: body.supplierId }),
       }),
     );
   }

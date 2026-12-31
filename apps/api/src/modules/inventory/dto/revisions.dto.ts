@@ -7,9 +7,28 @@ import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 @ApiSchema({ name: 'IssueRevisionChange' })
 export class IssueRevisionChangeDto {
   @ApiProperty({
-    enum: ['ADDED', 'REMOVED', 'CHANGED', 'UNIT', 'NOTE', 'DOC_DATE', 'ARRIVED', 'POSTPONED'],
+    enum: [
+      'ADDED',
+      'REMOVED',
+      'CHANGED',
+      'UNIT',
+      'NOTE',
+      'DOC_DATE',
+      'SUPPLIER',
+      'ARRIVED',
+      'POSTPONED',
+    ],
   })
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'UNIT' | 'NOTE' | 'DOC_DATE' | 'ARRIVED' | 'POSTPONED';
+  kind:
+    | 'ADDED'
+    | 'REMOVED'
+    | 'CHANGED'
+    | 'UNIT'
+    | 'NOTE'
+    | 'DOC_DATE'
+    | 'SUPPLIER'
+    | 'ARRIVED'
+    | 'POSTPONED';
   @ApiProperty() productSku: string;
   @ApiProperty() productName: string;
   @ApiProperty() unitName: string;
@@ -31,7 +50,8 @@ export class IssueRevisionChangeDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    description: 'NOTE: the receipt’s «Гүйлгээний утга» before the edit; DOC_DATE: its note date',
+    description:
+      'NOTE: the receipt’s «Гүйлгээний утга» before the edit; DOC_DATE: its note date; SUPPLIER: its supplier’s name and code',
   })
   noteBefore?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, description: 'NOTE: after the edit' })

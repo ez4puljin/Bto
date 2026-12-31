@@ -1765,6 +1765,13 @@
       "when": 1798507194711,
       "tag": "0266_supplier_contracts",
       "breakpoints": true
+    },
+    {
+      "idx": 262,
+      "version": "7",
+      "when": 1798682400000,
+      "tag": "0267_receipt_supplier_changed",
+      "breakpoints": true
     }
   ]
 }

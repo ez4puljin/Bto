@@ -319,6 +319,17 @@ function changeTexts(t: TFunction, change: IssueRevision['changes'][number], ind
       ),
     ];
   }
+  if (change.kind === 'SUPPLIER') {
+    return [
+      item(
+        'supplier',
+        t('inventory.revision.changedSupplier', {
+          before: change.noteBefore ?? t('common.none'),
+          after: change.noteAfter ?? t('common.none'),
+        }),
+      ),
+    ];
+  }
   if (change.kind === 'ARRIVED') {
     return [
       item(
