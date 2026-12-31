@@ -42,6 +42,7 @@ import {
   useSuppliers,
 } from './api';
 import { PartnerAvatar, PartnerMeta } from './partner-header';
+import { PartnerNameEdit } from './partner-name-edit';
 import { SupplierOrdererCard } from '@/features/procurement/supplier-orderer-card';
 import { segmentParam } from '@/features/segments/segment-definition';
 import { SegmentFilter } from '@/features/segments/segment-filter';
@@ -356,6 +357,16 @@ export function SupplierPage() {
     <div>
       <PageHeader
         title={detail.name}
+        titleAction={
+          canManage ? (
+            <PartnerNameEdit
+              of="supplier"
+              id={id}
+              name={detail.name}
+              both={detail.buyer !== null}
+            />
+          ) : null
+        }
         media={<PartnerAvatar kind="SUPPLIER" active={detail.status === 'ACTIVE'} />}
         meta={
           <PartnerMeta

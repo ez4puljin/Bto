@@ -1038,6 +1038,68 @@ describe('suppliers', () => {
   });
 });
 
+describe('renaming a partner (ADR-0431)', () => {
+  it('renames a supplier from the pencil beside its name and shows a taken name', async () => {
+    let current = MSM;
+    const bodies: unknown[] = [];
+    renderApp(
+      '/partners/suppliers/3',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/suppliers/3': () => json(current),
+        'GET /api/v1/suppliers/3/products': () => list([]),
+        'PATCH /api/v1/suppliers/3': async (request) => {
+          const body = (await request.json()) as { name: string };
+          bodies.push(body);
+          if (body.name === 'Газар шим')
+            return problem('DUPLICATE_VALUE', 409, { constraint: 'suppliers_name_key_key' });
+          current = { ...current, name: body.name };
+          return json(current);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: mn.partners.rename.supplier }));
+    const field = await screen.findByLabelText(mn.partners.supplier.name);
+    expect(field).toHaveValue('МСМ ХХК');
+    await user.clear(field);
+    await user.type(field, 'Газар шим');
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    expect(await screen.findByText(mn.validation.supplierNameTaken)).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'МСМ Групп ХХК');
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    expect(await screen.findByRole('heading', { name: 'МСМ Групп ХХК' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies).toEqual([{ name: 'Газар шим' }, { name: 'МСМ Групп ХХК' }]);
+  });
+
+  it("offers the office a customer's name", async () => {
+    renderApp(
+      '/partners/customers/9',
+      signedIn(OFFICE_ME, { 'GET /api/v1/customers/9': () => json(CUSTOMER) }),
+    );
+    expect(
+      await screen.findByRole('button', { name: mn.partners.rename.customer }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the name of a supplier's buyer card from the office", async () => {
+    renderApp(
+      '/partners/customers/9',
+      signedIn(OFFICE_ME, {
+        'GET /api/v1/customers/9': () => json({ ...CUSTOMER, supplierId: 3 }),
+      }),
+    );
+    const edit = await screen.findByRole('button', {
+      name: `${mn.common.edit}: ${mn.partners.customer.info}`,
+    });
+    expect(screen.queryByRole('button', { name: mn.partners.rename.customer })).toBeNull();
+    await userEvent.setup().click(edit);
+    expect(await screen.findByLabelText(mn.partners.customer.name)).toHaveAttribute('readonly');
+    expect(screen.getByText(mn.partners.rename.bySupplier)).toBeInTheDocument();
+  });
+});
+
 describe('product suppliers card', () => {
   const UOMS: Schemas['Uom'][] = [
     { id: 1, code: 'PCS', name: 'ш', fractional: false, measureUnit: null },

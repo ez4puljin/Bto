@@ -31,6 +31,7 @@ import { ContactsCard } from './contacts-card';
 import { CustomerFacts, CustomerForm } from './customer-form';
 import { CustomerHistoryCard } from './customer-history-card';
 import { PartnerAvatar, PartnerMeta } from './partner-header';
+import { PartnerNameEdit } from './partner-name-edit';
 import { CustomerSupplierAction } from './partner-link-cards';
 import { StatusSwitch } from './status-switch';
 import {
@@ -57,6 +58,7 @@ export function CustomerPage() {
   const id = Number.parseInt(useParams().id ?? '', 10);
   const canManage = useHasPermission('partners.customers.manage');
   const canCredit = useHasPermission('partners.credit.manage');
+  const canSuppliers = useHasPermission('partners.suppliers.manage');
   const customer = useCustomer(id);
   const mutations = usePartnersMutations();
   const categories = useCustomerCategories();
@@ -65,6 +67,9 @@ export function CustomerPage() {
   if (loadProblem) return <ProblemAlert problem={loadProblem} />;
   if (!customer.data) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
   const detail = customer.data;
+  // A supplier's buying side bears the supplier's name (ADR-0431): the supplier's right renames it.
+  const ofSupplier = detail.supplierId !== null;
+  const canRename = canManage && (!ofSupplier || canSuppliers);
   const category = categories.data?.find((entry) => entry.id === detail.categoryId);
 
   const save = async (values: CustomerFormValues, close: () => void) => {
@@ -82,6 +87,11 @@ export function CustomerPage() {
     <div>
       <PageHeader
         title={detail.name}
+        titleAction={
+          canRename ? (
+            <PartnerNameEdit of="customer" id={id} name={detail.name} both={ofSupplier} />
+          ) : null
+        }
         media={<PartnerAvatar kind={detail.kind} active={detail.status === 'ACTIVE'} />}
         actions={
           <CustomerSupplierAction
@@ -129,6 +139,7 @@ export function CustomerPage() {
               <CustomerForm
                 mode="edit"
                 customer={detail}
+                nameReadOnly={!canRename}
                 defaultValues={customerValues(detail)}
                 submitLabel={t('common.save')}
                 onCancel={close}

@@ -4,10 +4,14 @@ import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, notFound } from '../../../common/errors/app-error';
-import { type Actor, AuditService } from '../../identity';
+import { normalizeName } from '@tugeel/shared/text';
+import { type Actor, type AuthContext, AuditService } from '../../identity';
 import { customers, suppliers } from '../schema';
-import { CustomersService } from './customers.service';
+import { type CustomerDetail, type CustomerPatch, CustomersService } from './customers.service';
 import { SuppliersService } from './suppliers.service';
+
+/** Whoever may change a supplier. */
+const SUPPLIER_RIGHT = 'partners.suppliers.manage';
 
 /**
  * One partner is a customer or a supplier, never both (ADR-0306, owner 2026-12-09). A supplier that
@@ -73,6 +77,41 @@ export class PartnerLinksService {
       phone: supplier.phone,
       settlementGroup: 'DAY_20',
       supplierId,
+    });
+  }
+
+  /**
+   * Changes a customer. A supplier's buying side bears the supplier's name (ADR-0431): a new name on
+   * it is the supplier's new name, which the card then follows, and takes the right to change
+   * suppliers (403 FORBIDDEN without it).
+   */
+  updateCustomer(ctx: AuthContext, id: number, patch: CustomerPatch): Promise<CustomerDetail> {
+    return inTransaction(this.db, async (tx) => {
+      const [card] = await tx
+        .select({ name: customers.name, supplierId: customers.supplierId })
+        .from(customers)
+        .where(eq(customers.id, id));
+      if (
+        card &&
+        card.supplierId !== null &&
+        patch.name !== undefined &&
+        normalizeName(patch.name) !== card.name
+      ) {
+        if (!ctx.permissions.has(SUPPLIER_RIGHT)) {
+          throw new AppError('FORBIDDEN', "a supplier's buyer card is renamed with the supplier", {
+            permission: SUPPLIER_RIGHT,
+          });
+        }
+        // The supplier first, then its card: the order `setBuyer` locks them in.
+        await this.suppliers.updateInTx(tx, ctx, card.supplierId, { name: patch.name });
+        const { name: _renamed, ...rest } = patch;
+        if (Object.values(rest).some((value) => value !== undefined)) {
+          await this.customers.updateInTx(tx, ctx, id, rest);
+        }
+      } else {
+        await this.customers.updateInTx(tx, ctx, id, patch);
+      }
+      return this.customers.get(id, tx);
     });
   }
 

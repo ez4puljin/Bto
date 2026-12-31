@@ -18,7 +18,7 @@ import { SUPPLIER_CHANGED_HOOK, type SupplierChangedHook, type SupplierPartyFact
 import { customers, productSuppliers, supplierContacts, suppliers } from '../schema';
 import { type SupplierContact, SupplierContactsService } from './contacts.service';
 import { SupplierCategoriesService } from './supplier-categories.service';
-import type { ListContact, PartnerStatus } from './customers.service';
+import { CustomersService, type ListContact, type PartnerStatus } from './customers.service';
 import {
   advisoryLock,
   codeOnOtherSide,
@@ -135,7 +135,8 @@ export function supplierView(row: SupplierRow): Supplier {
  * Suppliers (SPEC §5.3): names are unique (by `nameKey`) so the product sheet's supplier column
  * can be matched by name in the Excel import; every signed-in user reads them (receiving). A new
  * supplier, or a change of its name, TIN or register number, reaches its Finance Core party through
- * SUPPLIER_CHANGED_HOOK in the same transaction (F3, ADR-0091).
+ * SUPPLIER_CHANGED_HOOK in the same transaction (F3, ADR-0091). A supplier's name is also its buyer
+ * card's name: renaming it renames the linked customer card (ADR-0431).
  */
 @Injectable()
 export class SuppliersService implements OnModuleInit {
@@ -147,6 +148,7 @@ export class SuppliersService implements OnModuleInit {
     private readonly contacts: SupplierContactsService,
     private readonly categories: SupplierCategoriesService,
     private readonly productFilters: ProductFiltersService,
+    private readonly customers: CustomersService,
     private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -278,6 +280,15 @@ export class SuppliersService implements OnModuleInit {
     });
     if (after.name !== before.name || after.tin !== before.tin || after.regNo !== before.regNo) {
       await this.changedHook?.onSupplierChanged(tx, actor, supplierPartyFacts(after));
+    }
+    if (after.name !== before.name) {
+      const [card] = await tx
+        .select({ id: customers.id, name: customers.name })
+        .from(customers)
+        .where(eq(customers.supplierId, id));
+      if (card && card.name !== after.name) {
+        await this.customers.updateInTx(tx, actor, card.id, { name: after.name });
+      }
     }
   }
 
