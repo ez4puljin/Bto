@@ -1,6 +1,6 @@
 import mn from '@tugeel/shared/i18n/mn.json';
 import type { Decimal } from '@tugeel/shared/money';
-import { movementByOrderer } from '@tugeel/shared/sales';
+import { movedQty, movementByOrderer } from '@tugeel/shared/sales';
 import { businessDateTime } from '@tugeel/shared/time';
 import type { BatchDetail, BatchWarehouse, OrderDetail } from '../../sales';
 import { BASE_PX, fill, numberOf, plain, quantity, urgentBand } from './pick-slip';
@@ -23,7 +23,7 @@ export function movementSlip(input: {
 }): SlipBlock[] | null {
   const { order, warehouse, hallName, at } = input;
   const lines = order.lines.filter(
-    (line) => line.warehouseId === warehouse.id && (line.qtyPicked?.gt(0) ?? false),
+    (line) => line.warehouseId === warehouse.id && movedQty(line).gt(0),
   );
   if (lines.length === 0) return null;
   const px = BASE_PX;
@@ -39,13 +39,7 @@ export function movementSlip(input: {
     { kind: 'text', text: fill(mn.sales.print.printedAt, { at: businessDateTime(at) }), px },
     { kind: 'rule', rule: 'thick' },
     ...lines.flatMap((line, index) =>
-      goods(
-        index,
-        line.productName,
-        line.qtyBase,
-        line.qtyPicked ?? line.qtyBase,
-        line.baseUnitName,
-      ),
+      goods(index, line.productName, line.qtyBase, movedQty(line), line.baseUnitName),
     ),
     ...signatures(),
   ];

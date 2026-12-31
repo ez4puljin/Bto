@@ -34604,6 +34604,62 @@
         ]
       }
     },
+    "/api/v1/sales-boards/transfers/documents": {
+      "get": {
+        "operationId": "SalesBoards_transferDocuments",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "The first Ulaanbaatar day, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "The last Ulaanbaatar day, YYYY-MM-DD; at most 31 days",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferDocuments"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The movement documents of past days: looked through, printed again, edited (ADR-0432).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-boards/transfers/dispatch": {
       "post": {
         "operationId": "SalesBoards_dispatchTransfers",
@@ -37587,6 +37643,115 @@
         ]
       }
     },
+    "/api/v1/sales-transfer-corrections/document": {
+      "get": {
+        "operationId": "SalesTransferCorrections_document",
+        "parameters": [
+          {
+            "name": "orderIds",
+            "required": true,
+            "in": "query",
+            "description": "The document’s orders, by comma",
+            "schema": {
+              "pattern": "^\\d{1,15}(,\\d{1,15}){0,49}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesTransferCorrectionDetail"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The orders of a movement document with what they hold now and their history (ADR-0432).",
+        "tags": [
+          "sales"
+        ]
+      },
+      "post": {
+        "operationId": "SalesTransferCorrections_postDocument",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesTransferDocumentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesTransferCorrectionDetail"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A movement document edited in place: every order's changed quantities, or none of them.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-transfer-corrections/{orderId}": {
       "post": {
         "operationId": "SalesTransferCorrections_post",
@@ -37646,7 +37811,7 @@
             "bearer": []
           }
         ],
-        "summary": "«Гүйлгээ хийх»: the changed quantities move as transfers of their own.",
+        "summary": "The changed quantities of one order's transfers, edited in place (ADR-0432).",
         "tags": [
           "sales"
         ]
@@ -110598,6 +110763,102 @@
           "doneToday"
         ]
       },
+      "TransferDocumentHall": {
+        "type": "object",
+        "properties": {
+          "pipelineId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pipelineId",
+          "name"
+        ]
+      },
+      "TransferDocument": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: an order that went alone"
+          },
+          "pipelineId": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "urgent": {
+            "type": "boolean"
+          },
+          "movedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferRowOrder"
+            }
+          },
+          "products": {
+            "type": "number",
+            "description": "The products on the paper, as edited since"
+          },
+          "editedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "batchId",
+          "pipelineId",
+          "warehouseId",
+          "urgent",
+          "movedAt",
+          "orders",
+          "products",
+          "editedAt"
+        ]
+      },
+      "TransferDocuments": {
+        "type": "object",
+        "properties": {
+          "halls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferDocumentHall"
+            }
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferBoardWarehouse"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferDocument"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than one answer holds: ask for fewer days"
+          }
+        },
+        "required": [
+          "halls",
+          "warehouses",
+          "documents",
+          "truncated"
+        ]
+      },
       "TransferDispatchRequest": {
         "type": "object",
         "properties": {
@@ -114244,18 +114505,21 @@
             "type": "string",
             "nullable": true
           },
+          "transferId": {
+            "type": "number"
+          },
           "transferNumber": {
             "type": "string"
           },
           "returnNumber": {
             "type": "string",
             "nullable": true,
-            "description": "The store back to the source"
+            "description": "Before ADR-0432: the push of the store back to the source"
           },
           "extraNumber": {
             "type": "string",
             "nullable": true,
-            "description": "The source to the store"
+            "description": "Before ADR-0432: the push of the source to the store"
           },
           "note": {
             "type": "string"
@@ -114279,6 +114543,7 @@
           "id",
           "orderId",
           "orderNumber",
+          "transferId",
           "transferNumber",
           "returnNumber",
           "extraNumber",
@@ -114303,6 +114568,10 @@
           "unitName": {
             "type": "string"
           },
+          "orderedQty": {
+            "type": "string",
+            "description": "What the order asked of the warehouse, base units"
+          },
           "movedQty": {
             "type": "string",
             "description": "What the transfer itself moved, base units"
@@ -114322,6 +114591,7 @@
           "sku",
           "name",
           "unitName",
+          "orderedQty",
           "movedQty",
           "qty",
           "usedBy"
@@ -114427,6 +114697,60 @@
         },
         "required": [
           "order"
+        ]
+      },
+      "SalesTransferDocumentLine": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "expectedQty": {
+            "type": "string",
+            "description": "The quantity the window showed, base units"
+          },
+          "qty": {
+            "type": "string",
+            "description": "The corrected quantity, base units"
+          },
+          "orderId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "transferId",
+          "productId",
+          "expectedQty",
+          "qty",
+          "orderId"
+        ]
+      },
+      "SalesTransferDocumentRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Why the document is edited"
+          },
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferDocumentLine"
+            }
+          }
+        },
+        "required": [
+          "note",
+          "lines"
         ]
       },
       "SalesTransferCorrectionRequestLine": {
@@ -115003,6 +115327,11 @@
           "qtyPicked": {
             "type": "string",
             "nullable": true
+          },
+          "qtyDelivered": {
+            "type": "string",
+            "nullable": true,
+            "description": "What went into the hall, as edited since (ADR-0432); null until then"
           },
           "qtyPickedBefore": {
             "type": "string",

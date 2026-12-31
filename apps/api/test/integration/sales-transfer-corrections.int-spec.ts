@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Client } from 'pg';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
@@ -42,6 +43,16 @@ interface DetailJson {
   }[];
 }
 
+interface DocumentsJson {
+  documents: {
+    batchId: number | null;
+    warehouseId: number;
+    products: number;
+    editedAt: string | null;
+    orders: { id: number }[];
+  }[];
+}
+
 const ROLES = { VIEW: [], EDIT: [], MOVE: [] };
 const NO_ROLES = { VIEW: [], MANAGE: [], ALL_ORDERS: [] };
 const stageBody = (name: string, action: string) => ({
@@ -54,7 +65,8 @@ const stageBody = (name: string, action: string) => ({
 
 /**
  * «Хөдөлгөөний засвар» (ADR-0314): a transfer order's moved quantities are corrected after the
- * goods reached the store; the original push stays and the difference moves as a push of its own.
+ * goods reached the store. The push itself is edited (ADR-0432): the difference alone moves, under
+ * its number. The past documents are listed by day and edited as a whole.
  * Synthetic data only.
  */
 describe('sales transfer corrections', () => {
@@ -117,7 +129,7 @@ describe('sales transfer corrections', () => {
         hallId,
         [
           { productUnitId: pcs(bag), qty: bags },
-          { productUnitId: pcs(juice), qty: juices },
+          { productUnitId: pcs(juice), qty: juices === '0' ? '4' : juices },
         ],
         { pipelineId: transferPipeline.id },
       ),
@@ -130,7 +142,11 @@ describe('sales transfer corrections', () => {
       .set(bearer(admin))
       .set(idempotency())
       .send({
-        lines: lines.map((line) => ({ lineId: line.id, qty: line.qtyBase, binId: shelf })),
+        lines: lines.map((line) => ({
+          lineId: line.id,
+          qty: line.productId === juice.id ? juices : line.qtyBase,
+          binId: shelf,
+        })),
       })
       .expect(200);
     await move(draft.id, stage(transferPipeline, 'Зааланд орсон').id).expect(200);
@@ -286,7 +302,7 @@ describe('sales transfer corrections', () => {
     expect(await find(waiting.number ?? '')).toBeNull();
   });
 
-  it('lowers and raises the moved quantities with pushes of their own and keeps the original', async () => {
+  it('lowers and raises the moved quantities inside the document, with its history', async () => {
     const order = await transferred();
     const detail = await find(order.number ?? '');
     if (!detail) throw new Error('the transferred order was not found');
@@ -343,8 +359,8 @@ describe('sales transfer corrections', () => {
     const correction = after.corrections[0];
     expect(correction).toMatchObject({
       transferNumber: original.number,
-      returnNumber: expect.stringMatching(/^TR-/),
-      extraNumber: expect.stringMatching(/^TR-/),
+      returnNumber: null,
+      extraNumber: null,
       note: 'Зааланд 5 уут, 6 жүүс ирсэн',
     });
 
@@ -355,51 +371,143 @@ describe('sales transfer corrections', () => {
     expect(await inWarehouse(bag.id)).toBe(plus(warehouseBag, 5));
     expect(await onHand(juice.id, wh.id, 'A-01-01')).toBe(plus(shelfJuice, -2));
 
-    // The original push is untouched; the two new ones are received pushes that name it.
-    const pushes = (
-      await sql.query<{
-        number: string;
-        source: number;
-        dest: number;
-        status: string;
-        note: string;
-      }>(
-        `SELECT number, source_warehouse_id::int AS source, dest_warehouse_id::int AS dest, status, note
-           FROM transfers WHERE number = ANY($1) ORDER BY id`,
-        [[original.number, correction?.returnNumber, correction?.extraNumber]],
-      )
-    ).rows;
-    expect(pushes).toHaveLength(3);
-    expect(pushes[0]).toMatchObject({ source: wh.id, dest: store.id, note: order.number });
-    const back = pushes.find((push) => push.number === correction?.returnNumber);
-    const more = pushes.find((push) => push.number === correction?.extraNumber);
-    expect(back).toMatchObject({ source: store.id, dest: wh.id, status: 'RECEIVED' });
-    expect(more).toMatchObject({ source: wh.id, dest: store.id, status: 'RECEIVED' });
-    expect(back?.note).toContain(original.number);
+    // One document still: its number and day stay, its lines say what it holds, and the ledger has
+    // only the difference, a pair of legs under its own line.
+    const pushes = await sql.query<{ number: string; status: string }>(
+      `SELECT number, status FROM transfers WHERE note LIKE '%' || $1 || '%'`,
+      [order.number],
+    );
+    expect(pushes.rows).toEqual([{ number: original.number, status: 'RECEIVED' }]);
     const originalLines = (
       await sql.query<{ received: string }>(
         `SELECT received_qty_base::text AS received FROM transfer_lines WHERE transfer_id = $1 ORDER BY id`,
         [original.transferId],
       )
     ).rows;
-    expect(originalLines.map((line) => line.received).sort()).toEqual(['10.000', '4.000']);
+    expect(originalLines.map((line) => line.received).sort()).toEqual(['5.000', '6.000']);
+    const edits = async () =>
+      (
+        await sql.query<{ product: number; type: string; leg: number; wh: number; qty: string }>(
+          `SELECT product_id::int AS product, movement_type AS type, leg::int, warehouse_id::int AS wh,
+                  qty_base::text AS qty
+             FROM stock_ledger WHERE doc_type = 'TR' AND doc_id = $1 AND leg > 6 ORDER BY id`,
+          [original.transferId],
+        )
+      ).rows;
+    const first = await edits();
+    expect(first).toHaveLength(4);
+    expect(first).toEqual(
+      expect.arrayContaining([
+        { product: bag.id, type: 'TRANSFER_OUT', leg: 7, wh: store.id, qty: '-5.000' },
+        { product: bag.id, type: 'TRANSFER_IN', leg: 8, wh: wh.id, qty: '5.000' },
+        { product: juice.id, type: 'TRANSFER_OUT', leg: 7, wh: wh.id, qty: '-2.000' },
+        { product: juice.id, type: 'TRANSFER_IN', leg: 8, wh: store.id, qty: '2.000' },
+      ]),
+    );
 
-    // The order's delivered quantities follow; the correction is found by its own transfers too.
+    // The order's delivered quantities follow.
     const changed = await salesApi(app, admin).get(order.id);
     expect(changed.lines.find((line) => line.productId === bag.id)?.qtyDelivered).toBe('5');
     expect(changed.lines.find((line) => line.productId === juice.id)?.qtyDelivered).toBe('6');
-    expect((await find(correction?.returnNumber ?? ''))?.orderId).toBe(order.id);
 
     // A second correction works from the corrected quantity.
     const again = (
       await post(order.id, { note: 'Дахин тоолов', lines: [lineOf(bag.id, '5', '7')] }).expect(200)
     ).body as DetailJson;
     expect(again.corrections).toHaveLength(2);
-    expect(again.transfers[0]?.lines.find((line) => line.productId === bag.id)?.qty).toBe('7');
+    expect(again.transfers[0]?.lines.find((line) => line.productId === bag.id)).toMatchObject({
+      movedQty: '10',
+      qty: '7',
+    });
+    expect((await edits()).slice(4).map((row) => [row.leg, row.wh, row.qty])).toEqual([
+      [9, wh.id, '-2.000'],
+      [10, store.id, '2.000'],
+    ]);
     const recent = (
       await http().get('/api/v1/sales-transfer-corrections').set(bearer(accountant)).expect(200)
     ).body as { orderNumber: string | null }[];
     expect(recent[0]?.orderNumber).toBe(order.number);
+  });
+
+  it('lists the documents of a day, and edits all the orders of one at once or not at all', async () => {
+    const [one, two] = [await transferred('10', '4'), await transferred('6', '0')];
+    const today = businessDate();
+    const documents = async (from: string, to: string, token = admin) =>
+      http().get('/api/v1/sales-boards/transfers/documents').query({ from, to }).set(bearer(token));
+    const listed = (await documents(today, today).then((res) => res.body as DocumentsJson))
+      .documents;
+    const docOf = (list: DocumentsJson['documents'], orderId: number) =>
+      list.find((doc) => doc.orders.some((entry) => entry.id === orderId));
+    expect(docOf(listed, one.id)).toMatchObject({
+      batchId: null,
+      warehouseId: wh.id,
+      products: 2,
+      editedAt: null,
+    });
+    // What was prepared as 0 is not on the paper.
+    expect(docOf(listed, two.id)).toMatchObject({ products: 1 });
+    const before = (await documents(addDays(today, -3), addDays(today, -1))).body as DocumentsJson;
+    expect(docOf(before.documents, one.id)).toBeUndefined();
+    expect((await documents(today, addDays(today, -1))).status).toBe(422);
+    expect((await documents(addDays(today, -40), today)).status).toBe(422);
+
+    const document = async () =>
+      (
+        await http()
+          .get('/api/v1/sales-transfer-corrections/document')
+          .query({ orderIds: `${one.id},${two.id}` })
+          .set(bearer(accountant))
+          .expect(200)
+      ).body as DetailJson[];
+    const [first, second] = await document();
+    const [pushOne, pushTwo] = [first?.transfers[0], second?.transfers[0]];
+    if (!pushOne || !pushTwo) throw new Error('an order has no transfer');
+    // The juice nobody sent stands at 0 and can be put in.
+    expect(pushTwo.lines.find((line) => line.productId === juice.id)).toMatchObject({
+      movedQty: '0',
+      qty: '0',
+    });
+    const save = (lines: Record<string, unknown>[], token = accountant) =>
+      http()
+        .post('/api/v1/sales-transfer-corrections/document')
+        .set(bearer(token))
+        .set(idempotency())
+        .send({ note: 'Тоог буруу бичсэн', lines });
+    const bagLine = {
+      orderId: one.id,
+      transferId: pushOne.transferId,
+      productId: bag.id,
+      expectedQty: '10',
+      qty: '8',
+    };
+    const juiceLine = {
+      orderId: two.id,
+      transferId: pushTwo.transferId,
+      productId: juice.id,
+      expectedQty: '0',
+      qty: '3',
+    };
+    await save([bagLine], cashier).expect(403);
+    // One stale quantity: nothing of the document is changed.
+    await save([bagLine, { ...juiceLine, expectedQty: '1' }]).expect(409);
+    expect((await find(one.number ?? ''))?.corrections).toHaveLength(0);
+    const floorJuice = await onHand(juice.id, store.id, 'SALESFLOOR');
+    await save([bagLine, juiceLine]).expect(200);
+    expect(await onHand(juice.id, store.id, 'SALESFLOOR')).toBe(
+      (Number.parseFloat(floorJuice) + 3).toFixed(3),
+    );
+    const [, changed] = await document();
+    expect(changed?.transfers[0]?.lines.find((line) => line.productId === juice.id)).toMatchObject({
+      movedQty: '0',
+      qty: '3',
+    });
+    expect(changed?.corrections[0]).toMatchObject({ note: 'Тоог буруу бичсэн' });
+    const after = (await documents(today, today).then((res) => res.body as DocumentsJson))
+      .documents;
+    expect(docOf(after, two.id)).toMatchObject({ products: 2, editedAt: expect.any(String) });
+    // The paper says what the document holds now.
+    const lines = (await salesApi(app, admin).get(two.id)).lines;
+    expect(lines.find((line) => line.productId === juice.id)?.qtyDelivered).toBe('3');
   });
 
   it('lowers below what the floor holds, and never lowers a good a posted conversion used', async () => {

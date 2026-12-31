@@ -6,8 +6,8 @@ import {
   type PickStatus,
   PREPARED_FOR_STATUSES,
 } from '@tugeel/shared/sales';
-import { businessDate } from '@tugeel/shared/time';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { addDays, businessDate, isIsoDate } from '@tugeel/shared/time';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -15,7 +15,13 @@ import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { AuditService, type AuthContext, OrgService, UserNamesService } from '../../identity';
 import type { TransferPaperTarget } from '../hooks';
-import { salesOrderLines, salesOrderPicks, salesOrders, salesPickBatches } from '../schema';
+import {
+  salesOrderLines,
+  salesOrderPicks,
+  salesOrders,
+  salesPickBatches,
+  salesTransferCorrections,
+} from '../schema';
 import {
   type Access,
   type PipelineView,
@@ -31,6 +37,9 @@ type OrderRow = typeof salesOrders.$inferSelect;
 /** How many unfinished movements, and how many of today's finished ones, one answer holds. */
 const OPEN_LIMIT = 1000;
 const DONE_LIMIT = 300;
+/** The documents of the past one answer holds, and the longest range asked at once. */
+const DOCUMENT_LIMIT = 1500;
+export const DOCUMENT_DAYS = 31;
 
 /** A hall's pipeline on the board. */
 export interface TransferHall {
@@ -107,6 +116,30 @@ export interface TransferBoard {
   waiting: TransferWaiting[];
   open: TransferRow[];
   doneToday: TransferRow[];
+}
+
+/** «Хөдөлгөөний баримт» of the past: a warehouse's goods for an order or a batch (ADR-0432). */
+export interface TransferDocument {
+  /** Null: an order that went alone. */
+  batchId: number | null;
+  pipelineId: number;
+  warehouseId: number;
+  urgent: boolean;
+  /** When its goods went into the hall. */
+  movedAt: Date;
+  orders: TransferRowOrder[];
+  /** The products on the paper, as edited since. */
+  products: number;
+  /** When it was last edited after the move; null: never. */
+  editedAt: Date | null;
+}
+
+export interface TransferDocuments {
+  halls: { pipelineId: number; name: string }[];
+  warehouses: { id: number; name: string }[];
+  documents: TransferDocument[];
+  /** There are more than one answer holds: a shorter range shows them. */
+  truncated: boolean;
 }
 
 export interface TransferDispatch {
@@ -308,6 +341,136 @@ export class SalesTransferBoardService {
       doneToday: result
         .filter((row) => row.closedAt !== null)
         .sort((a, b) => (b.closedAt?.getTime() ?? 0) - (a.closedAt?.getTime() ?? 0)),
+    };
+  }
+
+  /**
+   * The movement documents of these days (ADR-0432), newest first: one for every warehouse that sent
+   * goods into a hall for an order, or for a batch as a whole. A part's day is its own push's
+   * (ADR-0376), an older order's the day it was delivered. The halls no longer used are here too.
+   */
+  async documents(ctx: AuthContext, from: string, to: string): Promise<TransferDocuments> {
+    if (!isIsoDate(from)) throw invalid('from', 'date', 'a day as YYYY-MM-DD');
+    if (!isIsoDate(to) || to < from) throw invalid('to', 'date', 'a day not before the first one');
+    if (addDays(from, DOCUMENT_DAYS - 1) < to) {
+      throw invalid('to', 'range', `at most ${DOCUMENT_DAYS} days at once`);
+    }
+    const access = await this.access.load(ctx);
+    const pipelines = access.pipelines.filter(
+      (pipeline) => pipeline.kind === 'TRANSFER' && access.pipelineRights(pipeline).view,
+    );
+    const halls = pipelines.map(({ id, name }) => ({ pipelineId: id, name }));
+    if (pipelines.length === 0) return { halls, warehouses: [], documents: [], truncated: false };
+    const movedAt = sql`CASE WHEN ${salesOrderPicks.transferredAt} IS NOT NULL THEN ${salesOrderPicks.transferredAt}
+      WHEN ${salesOrders.status} = 'DELIVERED' THEN ${salesOrders.deliveredAt} END`;
+    const moved = sql`coalesce(${salesOrderLines.qtyDelivered}, ${salesOrderLines.qtyPicked}, 0) > 0`;
+    const alone = sql`CASE WHEN ${salesOrders.batchId} IS NULL THEN ${salesOrders.id} END`;
+    const found = await this.db
+      .select({
+        batchId: salesOrders.batchId,
+        pipelineId: salesOrders.pipelineId,
+        warehouseId: salesOrderPicks.warehouseId,
+        movedAt: sql<string>`max(${movedAt})`,
+        orderIds: sql<string[]>`array_agg(DISTINCT ${salesOrders.id})::text[]`,
+        products: sql<number>`(count(DISTINCT ${salesOrderLines.productId}) FILTER (WHERE ${moved}))::int`,
+      })
+      .from(salesOrderPicks)
+      .innerJoin(salesOrders, eq(salesOrders.id, salesOrderPicks.orderId))
+      .innerJoin(
+        salesOrderLines,
+        and(
+          eq(salesOrderLines.orderId, salesOrderPicks.orderId),
+          eq(salesOrderLines.warehouseId, salesOrderPicks.warehouseId),
+        ),
+      )
+      .where(
+        and(
+          idIn(
+            salesOrders.pipelineId,
+            pipelines.map((pipeline) => pipeline.id),
+          ),
+          access.visibleSql(),
+          access.goodsSql(sql`${salesOrderPicks.warehouseId}`),
+          sql`${movedAt} >= (${from}::date::timestamp AT TIME ZONE 'Asia/Ulaanbaatar')`,
+          sql`${movedAt} < (${addDays(to, 1)}::date::timestamp AT TIME ZONE 'Asia/Ulaanbaatar')`,
+          // Something left the warehouse, though an edit may have brought all of it back since.
+          sql`(${salesOrderLines.qtyPicked} > 0 OR ${salesOrderLines.qtyDelivered} > 0)`,
+        ),
+      )
+      .groupBy(salesOrders.batchId, alone, salesOrders.pipelineId, salesOrderPicks.warehouseId)
+      .orderBy(sql`max(${movedAt}) DESC`, desc(sql`max(${salesOrders.id})`))
+      .limit(DOCUMENT_LIMIT + 1);
+    const rows = found.slice(0, DOCUMENT_LIMIT).map((row) => ({
+      ...row,
+      orderIds: row.orderIds.map((id) => Number.parseInt(id, 10)).sort((a, b) => a - b),
+    }));
+    const ids = [...new Set(rows.flatMap((row) => row.orderIds))];
+    const [orders, edits, warehouseNames] = await Promise.all([
+      ids.length === 0
+        ? []
+        : this.db
+            .select({
+              id: salesOrders.id,
+              number: salesOrders.number,
+              status: salesOrders.status,
+              urgent: salesOrders.urgent,
+              createdBy: salesOrders.createdBy,
+            })
+            .from(salesOrders)
+            .where(idIn(salesOrders.id, ids)),
+      ids.length === 0
+        ? []
+        : this.db
+            .execute<{ order_id: string; warehouse_id: string; at: string | Date }>(
+              sql`SELECT c.order_id::text AS order_id, t.source_warehouse_id::text AS warehouse_id,
+                         max(c.created_at) AS at
+                    FROM ${salesTransferCorrections} c JOIN transfers t ON t.id = c.transfer_id
+                   WHERE ${idIn(sql`c.order_id`, ids)}
+                   GROUP BY 1, 2`,
+            )
+            .then((result) => result.rows),
+      this.org.warehouseNames([...new Set(rows.map((row) => row.warehouseId))]),
+    ]);
+    const people = await this.names.namesOf([
+      ...new Set(orders.flatMap((order) => order.createdBy ?? [])),
+    ]);
+    const byId = new Map(orders.map((order) => [order.id, order]));
+    const editedAt = new Map(
+      edits.map((edit) => [`${edit.order_id}:${edit.warehouse_id}`, edit.at]),
+    );
+    return {
+      halls,
+      warehouses: [...warehouseNames]
+        .map(([id, name]) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'mn')),
+      documents: rows.flatMap((row) => {
+        if (row.pipelineId === null) return [];
+        const members = row.orderIds.flatMap((id) => byId.get(id) ?? []);
+        const edited = row.orderIds.flatMap((id) => {
+          const at = editedAt.get(`${id}:${row.warehouseId}`);
+          return at === undefined ? [] : [new Date(at).getTime()];
+        });
+        return [
+          {
+            batchId: row.batchId,
+            pipelineId: row.pipelineId,
+            warehouseId: row.warehouseId,
+            urgent: members.some((order) => order.urgent),
+            movedAt: new Date(row.movedAt),
+            orders: members.map((order) => ({
+              id: order.id,
+              number: order.number,
+              status: order.status,
+              createdById: order.createdBy,
+              createdByName:
+                order.createdBy === null ? null : (people.get(order.createdBy) ?? null),
+            })),
+            products: row.products,
+            editedAt: edited.length === 0 ? null : new Date(Math.max(...edited)),
+          },
+        ];
+      }),
+      truncated: found.length > DOCUMENT_LIMIT,
     };
   }
 

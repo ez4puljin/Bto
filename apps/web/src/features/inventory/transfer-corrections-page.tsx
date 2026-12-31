@@ -1,6 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
 import { TRANSFER_CORRECTION_LIMITS } from '@tugeel/shared/sales';
-import { ArrowLeftRight, Minus, Plus, RotateCcw, Search } from 'lucide-react';
+import { ArrowLeftRight, RotateCcw, Search } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -28,25 +28,24 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
+import { useCorrectionDraft } from './correction-draft';
+import { CorrectionHistoryList } from './correction-history';
+import { CorrectionQty } from './correction-qty';
 import {
   type TransferCorrectionDetail,
-  type TransferCorrectionHistory,
   usePostTransferCorrection,
   useRecentTransferCorrections,
   useTransferCorrectionOrder,
 } from './transfer-corrections-api';
 
-const QTY = /^\d{1,11}(\.\d{1,3})?$/;
 const keyOf = (transferId: number, productId: number) => `${transferId}:${productId}`;
 const CARD = 'rounded-xl border border-border bg-card';
-/** A quantity as the field holds it: «10», «25.5». */
-const plain = (qty: string) => new Decimal(qty).toFixed();
 const signed = (diff: Decimal) =>
   `${diff.isNegative() ? '\u2212' : '+'}${formatQty(diff.abs().toFixed())}`;
 
 /**
  * «Хөдөлгөөний засвар» (ADR-0314): a transfer order is called by its document number, the moved
- * quantities are raised or lowered, and the difference is posted as a transfer of its own.
+ * quantities are raised or lowered, and its document is edited in place (ADR-0432).
  */
 export function TransferCorrectionsPage() {
   const { t } = useTranslation();
@@ -109,7 +108,7 @@ export function TransferCorrectionsPage() {
             {recent.data && recent.data.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t('transferCorrections.noRecent')}</p>
             ) : null}
-            <HistoryList rows={recent.data ?? []} onOpen={call} />
+            <CorrectionHistoryList rows={recent.data ?? []} onOpen={call} />
           </PanelSection>
         ) : null}
       </div>
@@ -122,24 +121,22 @@ function CorrectionBody({ order }: { order: TransferCorrectionDetail }) {
   const post = usePostTransferCorrection();
   const action = useAction();
   const noteId = useId();
-  const [draft, setDraft] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [asking, setAsking] = useState(false);
   const [postKey, setPostKey] = useState(randomUuid);
 
-  const rows = order.transfers.flatMap((transfer) =>
-    transfer.lines.map((line) => {
-      const key = keyOf(transfer.transferId, line.productId);
-      const typed = draft[key];
-      const text = (typed ?? '').trim().replace(',', '.');
-      const valid = typed === undefined || QTY.test(text);
-      const next = typed !== undefined && valid ? new Decimal(text) : null;
-      const diff = next === null ? null : next.minus(line.qty);
-      return { transfer, line, key, typed, valid, next, diff: diff?.isZero() ? null : diff };
-    }),
+  const {
+    lines,
+    setQty,
+    step: stepLine,
+  } = useCorrectionDraft(
+    order.transfers.flatMap((transfer) => transfer.lines.map((line) => ({ transfer, line }))),
+    (row) => keyOf(row.transfer.transferId, row.line.productId),
+    (row) => row.line.qty,
   );
+  const rows = lines.map((draft) => ({ ...draft, ...draft.row, draft }));
   type Row = (typeof rows)[number];
   const changed = rows.filter((row) => row.diff !== null);
   const invalid = rows.some((row) => !row.valid);
@@ -152,19 +149,6 @@ function CorrectionBody({ order }: { order: TransferCorrectionDetail }) {
       row.line.name.toLowerCase().includes(needle) ||
       row.line.sku.toLowerCase().includes(needle));
   const visible = rows.filter(shown);
-
-  const setQty = (key: string, value: string | undefined) =>
-    setDraft((current) => {
-      const next = { ...current };
-      if (value === undefined) delete next[key];
-      else next[key] = value;
-      return next;
-    });
-  const step = (row: Row, by: number) => {
-    const from = row.next ?? new Decimal(row.line.qty);
-    const to = Decimal.max(from.plus(by), 0);
-    setQty(row.key, to.equals(row.line.qty) ? undefined : to.toFixed());
-  };
 
   const confirm = async () => {
     const ok = await action.run(async () => {
@@ -344,48 +328,13 @@ function CorrectionBody({ order }: { order: TransferCorrectionDetail }) {
                             ) : null}
                           </TableCell>
                           <TableCell>
-                            <div className="flex items-center justify-center gap-1.5">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                className="touch:size-11"
-                                aria-label={t('transferCorrections.decrease', { name: line.name })}
-                                disabled={(row.next ?? new Decimal(line.qty)).isZero()}
-                                onClick={() => step(row, -1)}
-                              >
-                                <Minus />
-                              </Button>
-                              <Input
-                                className={cn(
-                                  'w-24 text-center font-mono',
-                                  row.diff ? 'border-primary font-semibold' : '',
-                                  row.valid ? '' : 'border-destructive',
-                                )}
-                                inputMode="decimal"
-                                aria-label={t('transferCorrections.fields.correctOf', {
-                                  name: line.name,
-                                })}
-                                aria-invalid={!row.valid}
-                                value={row.typed ?? plain(line.qty)}
-                                onFocus={(event) => event.target.select()}
-                                onChange={(event) => setQty(row.key, event.target.value)}
-                                onBlur={() => {
-                                  if (row.typed !== undefined && row.typed.trim() === '')
-                                    setQty(row.key, undefined);
-                                }}
-                              />
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                className="touch:size-11"
-                                aria-label={t('transferCorrections.increase', { name: line.name })}
-                                onClick={() => step(row, 1)}
-                              >
-                                <Plus />
-                              </Button>
-                            </div>
+                            <CorrectionQty
+                              line={row.draft}
+                              name={line.name}
+                              held={line.qty}
+                              onStep={(by) => stepLine(row.draft, by)}
+                              onType={(value) => setQty(row.key, value)}
+                            />
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap">
                             {row.diff ? (
@@ -494,7 +443,7 @@ function CorrectionBody({ order }: { order: TransferCorrectionDetail }) {
       {order.corrections.length > 0 ? (
         <div className="min-w-0 xl:col-start-1">
           <PanelSection title={t('transferCorrections.history')}>
-            <HistoryList rows={order.corrections} />
+            <CorrectionHistoryList rows={order.corrections} />
           </PanelSection>
         </div>
       ) : null}
@@ -523,62 +472,5 @@ function CorrectionBody({ order }: { order: TransferCorrectionDetail }) {
         </p>
       </ConfirmDialog>
     </div>
-  );
-}
-
-function HistoryList(props: {
-  rows: readonly TransferCorrectionHistory[];
-  /** Calls the correction's order into the window (the latest corrections' list). */
-  onOpen?: (number: string) => void;
-}) {
-  const { t } = useTranslation();
-  const { onOpen } = props;
-  return (
-    <ul className="flex flex-col gap-3">
-      {props.rows.map((row) => (
-        <li key={row.id} className={cn(CARD, 'flex flex-col gap-2 p-4')}>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <span className="font-mono font-semibold">{row.transferNumber}</span>
-            {row.returnNumber !== null ? (
-              <Badge variant="warning" className="font-mono">
-                {t('transferCorrections.returnDoc', { number: row.returnNumber })}
-              </Badge>
-            ) : null}
-            {row.extraNumber !== null ? (
-              <Badge variant="success" className="font-mono">
-                {t('transferCorrections.extraDoc', { number: row.extraNumber })}
-              </Badge>
-            ) : null}
-            <span className="grow" />
-            <span className="text-[0.8125rem] text-muted-foreground">
-              {[formatUbMinute(row.createdAt), row.createdByName].filter(Boolean).join(' · ')}
-            </span>
-            {onOpen && row.orderNumber !== null ? (
-              <Button variant="outline" size="sm" onClick={() => onOpen(row.orderNumber ?? '')}>
-                <Search />
-                {row.orderNumber}
-              </Button>
-            ) : null}
-          </div>
-          <p className="text-sm whitespace-pre-wrap text-muted-foreground">{row.note}</p>
-          <ul className="flex flex-col gap-1 text-sm">
-            {row.lines.map((line) => (
-              <li key={line.productId} className="flex flex-wrap items-baseline gap-x-2">
-                <span>{line.name}</span>
-                <span className="font-mono text-xs text-muted-foreground">{line.sku}</span>
-                <span className="grow" />
-                <span className="font-mono whitespace-nowrap">
-                  {t('transferCorrections.change', {
-                    before: formatQty(line.qtyBefore),
-                    after: formatQty(line.qtyAfter),
-                    unit: line.unitName,
-                  })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
-    </ul>
   );
 }

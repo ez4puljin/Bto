@@ -24,6 +24,8 @@ export class TransferCorrectionLineDto {
   @ApiProperty() sku: string;
   @ApiProperty() name: string;
   @ApiProperty() unitName: string;
+  @ApiProperty({ description: 'What the order asked of the warehouse, base units' })
+  orderedQty: string;
   @ApiProperty({ description: 'What the transfer itself moved, base units' }) movedQty: string;
   @ApiProperty({ description: 'What it holds now, with every correction' }) qty: string;
   @ApiProperty({
@@ -59,10 +61,19 @@ export class TransferCorrectionHistoryDto {
   @ApiProperty() id: number;
   @ApiProperty() orderId: number;
   @ApiProperty({ type: String, nullable: true }) orderNumber: string | null;
+  @ApiProperty() transferId: number;
   @ApiProperty() transferNumber: string;
-  @ApiProperty({ type: String, nullable: true, description: 'The store back to the source' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Before ADR-0432: the push of the store back to the source',
+  })
   returnNumber: string | null;
-  @ApiProperty({ type: String, nullable: true, description: 'The source to the store' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Before ADR-0432: the push of the source to the store',
+  })
   extraNumber: string | null;
   @ApiProperty() note: string;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
@@ -123,4 +134,34 @@ export class TransferCorrectionRequestDto {
   @ValidateNested({ each: true })
   @Type(() => TransferCorrectionRequestLineDto)
   lines: TransferCorrectionRequestLineDto[];
+}
+
+@ApiSchema({ name: 'SalesTransferDocumentLine' })
+export class TransferDocumentLineDto extends TransferCorrectionRequestLineDto {
+  @ApiProperty() @IsInt() @Min(1) orderId: number;
+}
+
+/** A movement document edited in place (ADR-0432): the lines of every order on it. */
+@ApiSchema({ name: 'SalesTransferDocumentRequest' })
+export class TransferDocumentRequestDto {
+  @ApiProperty({ description: 'Why the document is edited' })
+  @IsString()
+  @Length(1, TRANSFER_CORRECTION_LIMITS.maxNote)
+  note: string;
+
+  @ApiProperty({ type: [TransferDocumentLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(TRANSFER_CORRECTION_LIMITS.maxLines)
+  @ValidateNested({ each: true })
+  @Type(() => TransferDocumentLineDto)
+  lines: TransferDocumentLineDto[];
+}
+
+@ApiSchema({ name: 'SalesTransferDocumentQuery' })
+export class TransferDocumentQueryDto {
+  @ApiProperty({ description: 'The document’s orders, by comma' })
+  @IsString()
+  @Matches(/^\d{1,15}(,\d{1,15}){0,49}$/)
+  orderIds: string;
 }

@@ -1,6 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
-import { movementByOrderer } from '@tugeel/shared/sales';
-import { PencilLine, Printer } from 'lucide-react';
+import { movedQty, movementByOrderer } from '@tugeel/shared/sales';
+import { History, PencilLine, Printer } from 'lucide-react';
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
@@ -58,6 +58,8 @@ export function TransferCellDialog({
   hallName: string | null;
   papers: readonly TransferPaper[];
   onEdit: () => void;
+  /** What moved, who changed it and its counts put right (ADR-0432). */
+  onDocument: () => void;
   onClose: () => void;
 }) {
   return (
@@ -75,6 +77,7 @@ function Body({
   hallName,
   papers,
   onEdit,
+  onDocument,
 }: {
   row: TransferRow;
   cell: TransferCell;
@@ -83,9 +86,11 @@ function Body({
   hallName: string | null;
   papers: readonly TransferPaper[];
   onEdit: () => void;
+  onDocument: () => void;
 }) {
   const { t } = useTranslation();
   const picks = useHasPermission('sales.orders.pick');
+  const corrects = useHasPermission('sales.transfers.correct');
   const [format] = usePrintFormat();
   const print = usePrintPapers(format);
   const { warehouseId } = cell;
@@ -164,6 +169,16 @@ function Body({
             {t('sales.transferBoard.cell.edit')}
           </Button>
         ) : null}
+        {done && cell.sent ? (
+          <Button variant="outline" onClick={onDocument}>
+            {corrects ? <PencilLine /> : <History />}
+            {t(
+              corrects
+                ? 'sales.transferDocuments.editDocument'
+                : 'sales.transferDocuments.openDocument',
+            )}
+          </Button>
+        ) : null}
         {done && !cell.sent ? null : (
           <Button pending={print.isPending} onClick={printHere}>
             <Printer />
@@ -195,7 +210,7 @@ function useGoods(row: TransferRow, warehouseId: number, done: boolean) {
               name: line.productName,
               unit: line.baseUnitName,
               ordered: new Decimal(line.qtyBase),
-              picked: done ? new Decimal(line.qtyPicked ?? '0') : null,
+              picked: done ? movedQty(line) : null,
             })),
           },
         ]

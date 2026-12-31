@@ -19,7 +19,10 @@ export interface PrintPart {
 export type MovementDoc = Pick<
   TransferPaper,
   'orderId' | 'batchId' | 'warehouseId' | 'warehouseName' | 'hallName' | 'urgent' | 'orderedByName'
->;
+> & {
+  /** An earlier document printed again: when its goods moved, which the paper then says (ADR-0432). */
+  reprintOf?: string;
+};
 
 /** The paper a sales screen asked for: a document of some orders, or a batch's sheets (ADR-0280). */
 export type PrintJob =

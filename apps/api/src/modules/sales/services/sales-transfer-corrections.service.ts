@@ -2,7 +2,7 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { Decimal } from '@tugeel/shared/money';
 import { type OrderStatus, TRANSFER_CORRECTION_LIMITS } from '@tugeel/shared/sales';
-import { asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -10,11 +10,8 @@ import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { CatalogService } from '../../catalog';
 import { AuditService, type AuthContext, OrgService, UserNamesService } from '../../identity';
 import {
-  AdjustmentsService,
   BinsService,
   ProductLocationsService,
-  StockPostingService,
-  StockQueryService,
   type TransferDetail,
   TransfersService,
 } from '../../inventory';
@@ -24,6 +21,8 @@ import {
   salesOrders,
   salesTransferCorrectionLines,
   salesTransferCorrections,
+  salesTransferCheckLines,
+  salesTransferChecks,
 } from '../schema';
 import { SalesAccessService } from './sales-access.service';
 
@@ -38,6 +37,8 @@ export interface CorrectionLine {
   sku: string;
   name: string;
   unitName: string;
+  /** What the order asked of the warehouse. */
+  orderedQty: Decimal;
   /** What the transfer itself moved. */
   movedQty: Decimal;
   /** What it holds now: moved, with every correction since. */
@@ -65,11 +66,12 @@ export interface CorrectionHistoryLine {
   qtyAfter: Decimal;
 }
 
-/** A posted correction with the pushes it made. */
+/** A posted correction; one from before ADR-0432 with the pushes it made. */
 export interface CorrectionHistory {
   id: number;
   orderId: number;
   orderNumber: string | null;
+  transferId: number;
   transferNumber: string;
   /** The store back to the source: what was moved too much. */
   returnNumber: string | null;
@@ -103,6 +105,11 @@ export interface CorrectionInput {
   }[];
 }
 
+export interface DocumentCorrectionInput {
+  note: string;
+  lines: readonly (CorrectionInput['lines'][number] & { orderId: number })[];
+}
+
 interface Change {
   productId: number;
   name: string;
@@ -110,18 +117,19 @@ interface Change {
   after: Decimal;
 }
 
-/**
- * «Хөдөлгөөний засвар» (ADR-0314): the moved quantities of a transfer order are corrected after
- * the goods reached the store. The order's own pushes are never changed: what was moved too much
- * goes back from the store's sales floor to the source warehouse as a push of its own, what was
- * moved too little follows as another, each noted with the original's number. The order's
- * delivered quantities follow, so a conversion not yet posted uses the corrected ones. Only orders
- * of TRANSFER pipelines are found. Lock order: the order row FOR UPDATE, then the stock rows as
- * the picking takes them.
- */
-
 /** A transfer order's goods reach the hall when it is DELIVERED, or a part at a time (ADR-0376). */
 const PUSHED_STATUSES: readonly OrderStatus[] = ['PICKING', 'PACKED', 'DELIVERED'];
+
+/**
+ * «Хөдөлгөөний засвар» (ADR-0314, in place since ADR-0432): the moved quantities of a transfer order
+ * are corrected after the goods reached the store. The order's own push is edited: the difference
+ * alone moves, from the store's sales floor back to the source's shelf or from that shelf on to the
+ * floor, under the push's number, and the correction keeps who changed what and why. (Before
+ * ADR-0432 the difference was a push of its own: `return_transfer_id`, `extra_transfer_id`.) The
+ * order's delivered quantities follow, so a conversion not yet posted uses the corrected ones. Only
+ * orders of TRANSFER pipelines are found. Lock order: the order row FOR UPDATE, then the transfer,
+ * then the stock rows as the picking takes them.
+ */
 @Injectable()
 export class SalesTransferCorrectionsService implements OnModuleInit {
   private goodsUse: DeliveredGoodsUse | null = null;
@@ -135,9 +143,6 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
     private readonly names: UserNamesService,
     private readonly bins: BinsService,
     private readonly locations: ProductLocationsService,
-    private readonly posting: StockPostingService,
-    private readonly stock: StockQueryService,
-    private readonly adjustments: AdjustmentsService,
     private readonly transfers: TransfersService,
     private readonly moduleRef: ModuleRef,
   ) {}
@@ -210,6 +215,57 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
     });
   }
 
+  /**
+   * A movement document as it stands (ADR-0432): its orders the caller sees, each with what its
+   * transfers hold now and who changed what — a warehouse's keeper those of their own warehouses. An
+   * order that sent nothing is left out.
+   */
+  async documents(
+    ctx: AuthContext,
+    orderIds: readonly number[],
+  ): Promise<TransferCorrectionDetail[]> {
+    const orders = await this.db
+      .select()
+      .from(salesOrders)
+      .where(inArray(salesOrders.id, [...new Set(orderIds)]))
+      .orderBy(asc(salesOrders.id));
+    const access = await this.access.load(ctx);
+    const result: TransferCorrectionDetail[] = [];
+    for (const order of orders) {
+      if (!access.canSee(order)) continue;
+      const detail = await this.detailOf(ctx, this.db, order);
+      if (!detail) continue;
+      const own = access.warehousesOn(order);
+      const transfers = detail.transfers.filter((push) => own?.has(push.sourceWarehouseId) ?? true);
+      const shown = new Set(transfers.map((push) => push.transferId));
+      result.push({
+        ...detail,
+        transfers,
+        corrections: detail.corrections.filter((entry) => shown.has(entry.transferId)),
+      });
+    }
+    return result;
+  }
+
+  /** The edited quantities of a movement document, of all its orders in one transaction. */
+  postDocument(
+    ctx: AuthContext,
+    input: DocumentCorrectionInput,
+  ): Promise<TransferCorrectionDetail[]> {
+    const byOrder = Map.groupBy(input.lines, (line) => line.orderId);
+    return inTransaction(this.db, async (tx) => {
+      const result: TransferCorrectionDetail[] = [];
+      for (const orderId of [...byOrder.keys()].sort((a, b) => a - b)) {
+        const { postedIds: _ids, ...detail } = await this.postInTx(tx, ctx, orderId, {
+          note: input.note,
+          lines: byOrder.get(orderId) ?? [],
+        });
+        result.push(detail);
+      }
+      return result;
+    });
+  }
+
   /** The order's transfers as they hold now, inside a transaction (ADR-0375's check reads them). */
   async detailInTx(
     executor: Db | Tx,
@@ -278,19 +334,11 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
       }
       if (changes.size === 0) throw invalid('lines', 'unchanged', 'no quantity was changed');
 
-      const productIds = [...new Set([...changes.values()].flat().map((c) => c.productId))];
-      const products = new Map((await this.catalog.getMany(productIds, tx)).map((p) => [p.id, p]));
-      const baseOf = (productId: number): number => {
-        const base = products.get(productId)?.baseUnit;
-        if (!base) throw notFound('product', productId);
-        return base.id;
-      };
       const orderLines = await tx
         .select()
         .from(salesOrderLines)
         .where(eq(salesOrderLines.orderId, order.id))
         .orderBy(asc(salesOrderLines.id));
-      const floor = await this.bins.systemBin(detail.destWarehouseId, 'SALESFLOOR', tx);
       const posted: Record<string, unknown>[] = [];
       const postedIds: number[] = [];
 
@@ -298,74 +346,23 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
         const original = detail.transfers.find((entry) => entry.transferId === transferId);
         if (!original) throw new Error(`transfer ${transferId} vanished`);
         const own = changes.get(transferId) ?? [];
-        const text = `${original.number} · ${order.number ?? order.id} · ${note}`;
-        const downs = own.filter((change) => change.after.lt(change.before));
-        const ups = own.filter((change) => change.after.gt(change.before));
-
-        let returned: TransferDetail | null = null;
-        if (downs.length > 0) {
-          // The store's floor back to the source: what the books lack on the floor is adjusted in
-          // first as a SURPLUS, as a till's shortfall is (ADR-0063 #5).
-          const lines = downs.map((change) => ({
+        const shelves = await this.sourceShelves(tx, original.sourceWarehouseId, own, orderLines);
+        await this.transfers.revisePushInTx(
+          tx,
+          ctx,
+          transferId,
+          own.map((change) => ({
             productId: change.productId,
-            qty: change.before.minus(change.after),
-            binId: floor.id,
-          }));
-          returned = await this.transfers.pushInTx(tx, ctx, {
-            sourceWarehouseId: detail.destWarehouseId,
-            destWarehouseId: original.sourceWarehouseId,
-            note: text,
-            lines: lines.map((line) => ({
-              productUnitId: baseOf(line.productId),
-              qty: line.qty,
-              binId: line.binId,
-            })),
-          });
-        }
-
-        let extra: TransferDetail | null = null;
-        if (ups.length > 0) {
-          // The source to the store: from the shelf the order's goods were picked from, else the
-          // product's fixed shelf, else RECEIVING; a lack is adjusted in as the picking does
-          // (owner 2026-12-08).
-          const fixed = await this.locations.defaultBinOf(
-            original.sourceWarehouseId,
-            ups.map((change) => change.productId),
-            tx,
-          );
-          const receiving = await this.bins.systemBin(original.sourceWarehouseId, 'RECEIVING', tx);
-          const lines = ups.map((change) => ({
-            productId: change.productId,
-            qty: change.after.minus(change.before),
-            binId:
-              orderLines.find(
-                (line) =>
-                  line.warehouseId === original.sourceWarehouseId &&
-                  line.productId === change.productId &&
-                  line.pickBinId !== null,
-              )?.pickBinId ??
-              fixed.get(change.productId) ??
-              receiving.id,
-          }));
-          extra = await this.transfers.pushInTx(tx, ctx, {
-            sourceWarehouseId: original.sourceWarehouseId,
-            destWarehouseId: detail.destWarehouseId,
-            note: text,
-            lines: lines.map((line) => ({
-              productUnitId: baseOf(line.productId),
-              qty: line.qty,
-              binId: line.binId,
-            })),
-          });
-        }
+            delta: change.after.minus(change.before),
+            sourceBinId: shelves(change.productId),
+          })),
+        );
 
         const [correction] = await tx
           .insert(salesTransferCorrections)
           .values({
             orderId: order.id,
             transferId,
-            returnTransferId: returned?.id ?? null,
-            extraTransferId: extra?.id ?? null,
             note,
             createdBy: ctx.userId,
           })
@@ -405,12 +402,11 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
             throw new Error(`order ${order.id} holds no line for product ${change.productId}`);
           }
         }
+        await this.followInCheck(tx, order.id, original.sourceWarehouseId, own);
         postedIds.push(correction.id);
         posted.push({
           correctionId: correction.id,
           transfer: original.number,
-          returned: returned?.number ?? null,
-          extra: extra?.number ?? null,
           lines: own.map((change) => ({
             productId: change.productId,
             before: change.before.toFixed(),
@@ -465,12 +461,14 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
       .where(eq(salesTransferCorrections.orderId, order.id))
       .orderBy(desc(salesTransferCorrections.id));
     const corrections = await this.history(executor, rows);
-    const delta = new Map<string, Decimal>();
-    for (const row of rows) {
-      const lines = corrections.find((entry) => entry.id === row.id)?.lines ?? [];
-      for (const line of lines) {
+    // Newest first: what the last correction left is what the transfer holds, what the first one
+    // found is what the warehouse sent.
+    const edited = new Map<string, { sent: Decimal; now: Decimal }>();
+    for (const [index, row] of rows.entries()) {
+      for (const line of corrections[index]?.lines ?? []) {
         const key = `${row.transferId}:${line.productId}`;
-        delta.set(key, (delta.get(key) ?? ZERO).plus(line.qtyAfter.minus(line.qtyBefore)));
+        const last = edited.get(key);
+        edited.set(key, { sent: line.qtyBefore, now: last?.now ?? line.qtyAfter });
       }
     }
     const used =
@@ -480,6 +478,21 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
     const warehouses = new Map(
       (await this.org.listWarehouses({}, executor)).map((w) => [w.id, w.name]),
     );
+    const own = originals.filter((transfer) => transfer.destWarehouseId === first.destWarehouseId);
+    const asked = await executor
+      .select({
+        warehouseId: salesOrderLines.warehouseId,
+        productId: salesOrderLines.productId,
+        qtyBase: salesOrderLines.qtyBase,
+      })
+      .from(salesOrderLines)
+      .where(eq(salesOrderLines.orderId, order.id))
+      .orderBy(asc(salesOrderLines.lineNo), asc(salesOrderLines.id));
+    const orderedOf = (warehouseId: number, productId: number) =>
+      asked
+        .filter((line) => line.warehouseId === warehouseId && line.productId === productId)
+        .reduce((sum, line) => sum.plus(line.qtyBase), ZERO);
+    const unsent = await this.unsentProducts(executor, asked, own);
     return {
       orderId: order.id,
       orderNumber: order.number,
@@ -487,29 +500,147 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
       destWarehouseId: first.destWarehouseId,
       destWarehouseName: warehouses.get(first.destWarehouseId) ?? '',
       deliveredAt: order.deliveredAt,
-      transfers: originals
-        .filter((transfer) => transfer.destWarehouseId === first.destWarehouseId)
-        .map((transfer) => ({
-          transferId: transfer.id,
-          number: transfer.number ?? '',
-          sourceWarehouseId: transfer.sourceWarehouseId,
-          sourceWarehouseName: warehouses.get(transfer.sourceWarehouseId) ?? '',
-          receivedAt: transfer.receivedAt,
-          lines: transfer.lines.map((line) => {
-            const moved = line.receivedQtyBase ?? ZERO;
+      transfers: own.map((transfer) => ({
+        transferId: transfer.id,
+        number: transfer.number ?? '',
+        sourceWarehouseId: transfer.sourceWarehouseId,
+        sourceWarehouseName: warehouses.get(transfer.sourceWarehouseId) ?? '',
+        receivedAt: transfer.receivedAt,
+        lines: [
+          ...transfer.lines.map((line) => {
+            const held = line.receivedQtyBase ?? ZERO;
+            const change = edited.get(`${transfer.id}:${line.productId}`);
             return {
               productId: line.productId,
               sku: line.productSku,
               name: line.productName,
               unitName: line.baseUnitName,
-              movedQty: moved,
-              qty: moved.plus(delta.get(`${transfer.id}:${line.productId}`) ?? ZERO),
+              orderedQty: orderedOf(transfer.sourceWarehouseId, line.productId),
+              movedQty: change?.sent ?? held,
+              qty: change?.now ?? held,
               usedBy: used.get(line.productId) ?? null,
             };
           }),
-        })),
+          ...(unsent.get(transfer.id) ?? []).map((line) => ({
+            ...line,
+            orderedQty: orderedOf(transfer.sourceWarehouseId, line.productId),
+          })),
+        ],
+      })),
       corrections,
     };
+  }
+
+  /**
+   * The products the order asked of a warehouse that its transfer did not carry (prepared as 0), at 0:
+   * they can be edited in when the goods did come (ADR-0432). By transfer.
+   */
+  private async unsentProducts(
+    executor: Db | Tx,
+    lines: readonly { warehouseId: number; productId: number }[],
+    own: readonly TransferDetail[],
+  ): Promise<Map<number, Omit<CorrectionLine, 'orderedQty'>[]>> {
+    const missing = new Map<number, number[]>();
+    for (const line of lines) {
+      const pushes = own.filter((transfer) => transfer.sourceWarehouseId === line.warehouseId);
+      const last = pushes.at(-1);
+      if (!last) continue;
+      if (pushes.some((push) => push.lines.some((entry) => entry.productId === line.productId))) {
+        continue;
+      }
+      const list = missing.get(last.id) ?? [];
+      if (!list.includes(line.productId)) missing.set(last.id, [...list, line.productId]);
+    }
+    if (missing.size === 0) return new Map();
+    const products = new Map(
+      (await this.catalog.getMany([...new Set([...missing.values()].flat())], executor)).map(
+        (product) => [product.id, product],
+      ),
+    );
+    return new Map(
+      [...missing].map(([transferId, ids]) => [
+        transferId,
+        ids.flatMap((productId): Omit<CorrectionLine, 'orderedQty'>[] => {
+          const product = products.get(productId);
+          if (!product) return [];
+          return [
+            {
+              productId,
+              sku: product.sku,
+              name: product.name,
+              unitName: product.baseUnit.uomName,
+              movedQty: ZERO,
+              qty: ZERO,
+              usedBy: null,
+            },
+          ];
+        }),
+      ]),
+    );
+  }
+
+  /**
+   * The shelf of the source an edit moves each product from or back to: the one the order's goods
+   * were picked from, else the product's fixed shelf, else RECEIVING.
+   */
+  private async sourceShelves(
+    tx: Tx,
+    warehouseId: number,
+    changes: readonly Change[],
+    orderLines: readonly (typeof salesOrderLines.$inferSelect)[],
+  ): Promise<(productId: number) => number> {
+    const picked = new Map<number, number>();
+    for (const line of orderLines) {
+      if (line.warehouseId !== warehouseId || line.pickBinId === null) continue;
+      if (!picked.has(line.productId)) picked.set(line.productId, line.pickBinId);
+    }
+    const live = new Set(
+      (await this.bins.getMany([...new Set(picked.values())], tx))
+        .filter((bin) => bin.archivedAt === null && bin.warehouseId === warehouseId)
+        .map((bin) => bin.id),
+    );
+    const fixed = await this.locations.defaultBinOf(
+      warehouseId,
+      changes.map((change) => change.productId),
+      tx,
+    );
+    const receiving = await this.bins.systemBin(warehouseId, 'RECEIVING', tx);
+    return (productId) => {
+      const shelf = picked.get(productId);
+      return shelf !== undefined && live.has(shelf)
+        ? shelf
+        : (fixed.get(productId) ?? receiving.id);
+    };
+  }
+
+  /** A hall's check still being counted compares with what the transfer holds now (ADR-0375). */
+  private async followInCheck(
+    tx: Tx,
+    orderId: number,
+    warehouseId: number,
+    changes: readonly Change[],
+  ): Promise<void> {
+    const [open] = await tx
+      .select({ id: salesTransferChecks.id })
+      .from(salesTransferChecks)
+      .where(
+        and(
+          eq(salesTransferChecks.orderId, orderId),
+          eq(salesTransferChecks.warehouseId, warehouseId),
+          inArray(salesTransferChecks.status, ['COUNTING', 'RETURNED']),
+        ),
+      )
+      .for('update');
+    if (!open) return;
+    for (const change of changes) {
+      await tx
+        .insert(salesTransferCheckLines)
+        .values({ checkId: open.id, productId: change.productId, sentQty: change.after })
+        .onConflictDoUpdate({
+          target: [salesTransferCheckLines.checkId, salesTransferCheckLines.productId],
+          set: { sentQty: change.after },
+        });
+    }
   }
 
   private async history(
@@ -561,6 +692,7 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
       id: row.id,
       orderId: row.orderId,
       orderNumber: orders.get(row.orderId) ?? null,
+      transferId: row.transferId,
       transferNumber: numbers.get(row.transferId) ?? '',
       returnNumber:
         row.returnTransferId === null ? null : (numbers.get(row.returnTransferId) ?? ''),

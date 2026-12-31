@@ -196,10 +196,21 @@ export function binCodeRange(range: BinCodeRange): string[] {
 // Movements and documents (architecture §5.3, ADR-0034)
 
 /**
+ * The legs an edit of a received transfer posts under its own line (ADR-0432): pairs from 7 on, the
+ * goods out on the odd one and in on the even one; every edit of a line takes the next pair.
+ */
+export const TRANSFER_EDIT_LEGS = { first: 7, last: 206 } as const;
+const editLegs = (first: number): readonly number[] =>
+  Array.from(
+    { length: (TRANSFER_EDIT_LEGS.last + 1 - TRANSFER_EDIT_LEGS.first) / 2 },
+    (_, index) => first + index * 2,
+  );
+
+/**
  * Every movement type of the ledger with its sign (1 inbound, -1 outbound, 0 either) and allowed
  * legs. A pair posts leg 1 (out) and leg 2 (in) under one document line; a transfer's receive
  * posts legs 3 and 4, and its corrections legs 5 and 6 (ADR-0035), so that ship and receive never
- * share an idempotency key.
+ * share an idempotency key; an edit of a received one posts `TRANSFER_EDIT_LEGS` (ADR-0432).
  */
 export const MOVEMENT_TYPES = {
   RECEIPT: { sign: 1, legs: [1] },
@@ -225,8 +236,8 @@ export const MOVEMENT_TYPES = {
    * the cost they left at, in the same posting as the new content.
    */
   GOODS_ISSUE_REVERSAL: { sign: 1, legs: [1] },
-  TRANSFER_OUT: { sign: -1, legs: [1, 3, 5] },
-  TRANSFER_IN: { sign: 1, legs: [2, 4, 6] },
+  TRANSFER_OUT: { sign: -1, legs: [1, 3, 5, ...editLegs(TRANSFER_EDIT_LEGS.first)] },
+  TRANSFER_IN: { sign: 1, legs: [2, 4, 6, ...editLegs(TRANSFER_EDIT_LEGS.first + 1)] },
   RETURN_IN: { sign: 1, legs: [1] },
   ADJUSTMENT: { sign: 0, legs: [1] },
   COUNT_CORRECTION: { sign: 0, legs: [1] },

@@ -980,10 +980,9 @@ export const repVisits = pgTable(
 );
 
 /**
- * A correction of a transfer order's moved quantities (ADR-0314): the order's push from one source
- * warehouse (`transfer_id`) is never changed; what was moved too much goes back in a push of its
- * own (`return_transfer_id`, the store to the source) and what was moved too little follows in
- * another (`extra_transfer_id`). Written once, never changed or removed.
+ * A correction of a transfer order's moved quantities (ADR-0314): who changed what of the order's
+ * push from one source warehouse (`transfer_id`), and why. The push itself is edited (ADR-0432).
+ * Written once, never changed or removed.
  */
 export const salesTransferCorrections = pgTable(
   'sales_transfer_corrections',
@@ -995,6 +994,10 @@ export const salesTransferCorrections = pgTable(
     transferId: ref('transfer_id')
       .notNull()
       .references(() => transfers.id),
+    /**
+     * Before ADR-0432 a correction left the push as it was: what was moved too much went back in a
+     * push of its own (the store to the source), what was moved too little followed in another.
+     */
     returnTransferId: ref('return_transfer_id').references(() => transfers.id),
     extraTransferId: ref('extra_transfer_id').references(() => transfers.id),
     note: text('note').notNull(),
@@ -1005,10 +1008,6 @@ export const salesTransferCorrections = pgTable(
     index('sales_transfer_corrections_order_idx').on(t.orderId, t.id),
     index('sales_transfer_corrections_transfer_idx').on(t.transferId),
     check('sales_transfer_corrections_note', sql`char_length(${t.note}) BETWEEN 1 AND 300`),
-    check(
-      'sales_transfer_corrections_moves',
-      sql`${t.returnTransferId} IS NOT NULL OR ${t.extraTransferId} IS NOT NULL`,
-    ),
   ],
 );
 

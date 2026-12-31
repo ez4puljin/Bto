@@ -19,6 +19,7 @@ import {
   lineAmountOf,
   markupPct,
   MOVEMENT_TYPES,
+  TRANSFER_EDIT_LEGS,
   normalizeBinCode,
   ReceiptDiscountError,
   receiptDiscountOutsideCost,
@@ -114,8 +115,13 @@ describe('movements and documents', () => {
       if (type.endsWith('_OUT')) expect(rule.sign).toBe(-1);
       if (type.endsWith('_IN')) expect(rule.sign).toBe(1);
     }
-    expect(MOVEMENT_TYPES.TRANSFER_OUT.legs).toEqual([1, 3, 5]);
-    expect(MOVEMENT_TYPES.TRANSFER_IN.legs).toEqual([2, 4, 6]);
+    const { TRANSFER_OUT, TRANSFER_IN } = MOVEMENT_TYPES;
+    expect(TRANSFER_OUT.legs.slice(0, 3)).toEqual([1, 3, 5]);
+    expect(TRANSFER_IN.legs.slice(0, 3)).toEqual([2, 4, 6]);
+    // An edit of a received transfer (ADR-0432): out on an odd leg, in on the even one after it.
+    expect(TRANSFER_OUT.legs[3]).toBe(TRANSFER_EDIT_LEGS.first);
+    expect(TRANSFER_IN.legs.at(-1)).toBe(TRANSFER_EDIT_LEGS.last);
+    expect(TRANSFER_IN.legs).toEqual(TRANSFER_OUT.legs.map((leg) => leg + 1));
   });
 
   it('receives a transfer line exactly, short or over (ADR-0035)', () => {

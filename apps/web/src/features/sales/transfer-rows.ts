@@ -16,7 +16,12 @@ export interface TransferFilters {
 /** The table's two windows (owner 2026-12-28): the main load, and the urgent orders. */
 export const TRANSFER_WINDOWS = ['LOAD', 'URGENT'] as const;
 export type TransferWindow = (typeof TRANSFER_WINDOWS)[number];
-export const windowParam = (window: TransferWindow) => window.toLowerCase();
+/** Beside the two windows: the documents of the days gone by (ADR-0432), `?window=documents`. */
+export const DOCUMENTS_WINDOW = 'DOCUMENTS';
+/** What narrows them, in the address: the days, the warehouse. */
+export const DOCUMENT_PARAMS = ['docFrom', 'docTo', 'docWarehouse'] as const;
+export const windowParam = (window: TransferWindow | typeof DOCUMENTS_WINDOW) =>
+  window.toLowerCase();
 export const windowOf = (value: unknown): TransferWindow | undefined =>
   TRANSFER_WINDOWS.find((window) => window === value || windowParam(window) === value);
 

@@ -375,7 +375,8 @@ export class SupplierSalesService {
 
   /**
    * The supplier's products received into the halls by transfer in the period, one row per
-   * transfer and product: the received count (`TRANSFER_IN`) at the cost it moved at, or — when
+   * transfer and product: the received count (`TRANSFER_IN`, less what an edit of the transfer took
+   * back out of the hall, ADR-0432) at the cost it moved at, or — when
    * that cost is zero — the product's last Bto receipt price, then Erkhet's (ADR-0365's sources).
    */
   private async moves(
@@ -389,11 +390,13 @@ export class SupplierSalesService {
             SELECT l.doc_id, l.product_id, min(l.effective_date) AS day, min(l.warehouse_id) AS dest,
                    sum(l.qty_base) AS qty, sum(l.qty_base * l.unit_cost) AS cost
               FROM public.stock_ledger l
-             WHERE l.movement_type = 'TRANSFER_IN' AND l.doc_type = 'TR'
-               AND l.warehouse_id IN (SELECT id FROM public.warehouses WHERE kind = 'STORE')
+              JOIN public.transfers tr ON tr.id = l.doc_id AND tr.dest_warehouse_id = l.warehouse_id
+              JOIN public.warehouses hall ON hall.id = l.warehouse_id AND hall.kind = 'STORE'
+             WHERE l.movement_type IN ('TRANSFER_IN', 'TRANSFER_OUT') AND l.doc_type = 'TR'
                AND l.effective_date BETWEEN ${range.from}::date AND ${range.to}::date
                AND ${ofSupplier(sql`l.product_id`, supplierId)}
-             GROUP BY l.doc_id, l.product_id)
+             GROUP BY l.doc_id, l.product_id
+            HAVING sum(l.qty_base) <> 0)
           SELECT g.*, t.number, sw.name AS source_name, dw.name AS dest_name,
                  p.sku, p.name, u.name AS unit,
                  CASE WHEN g.cost > 0 THEN round(g.cost / nullif(g.qty, 0), 4)

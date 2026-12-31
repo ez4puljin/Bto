@@ -27,6 +27,8 @@ import {
   TransferBoardDto,
   TransferDispatchDto,
   TransferDispatchRequestDto,
+  TransferDocumentsDto,
+  TransferDocumentsQueryDto,
 } from '../dto/sales-transfer-board.dto';
 import { READ } from '../services/sales-access.service';
 import {
@@ -83,6 +85,17 @@ export class SalesBoardsController {
   @ApiOkResponse({ type: TransferBoardDto })
   transfers(@CurrentUser() ctx: AuthContext): Promise<TransferBoardDto> {
     return this.transferBoard.board(ctx);
+  }
+
+  /** The movement documents of past days: looked through, printed again, edited (ADR-0432). */
+  @Get('transfers/documents')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: TransferDocumentsDto })
+  transferDocuments(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: TransferDocumentsQueryDto,
+  ): Promise<TransferDocumentsDto> {
+    return this.transferBoard.documents(ctx, query.from, query.to);
   }
 
   /** «Ачилт болгож хэвлэх» (ADR-0413): waiting orders to the warehouses, a batch per hall. */

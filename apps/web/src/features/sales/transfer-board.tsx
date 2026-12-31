@@ -29,8 +29,14 @@ import type { PanelTab } from './order-panel-tabs';
 import { useCardMoves } from './pipelines-api';
 import { promiseText } from './priority';
 import { TransferBatchDialog } from './transfer-batch-dialog';
-import type { TransferBoardData, TransferCell, TransferRow } from './transfer-board-api';
+import type {
+  TransferBoardData,
+  TransferCell,
+  TransferDocument,
+  TransferRow,
+} from './transfer-board-api';
 import { TransferCellDialog } from './transfer-cell-dialog';
+import { TransferDocumentDialog } from './transfer-document-dialog';
 import {
   type CellState,
   cellView,
@@ -94,6 +100,7 @@ export function TransferBoard({
   const [showsDone, setShowsDone] = useState(false);
   const [cell, setCell] = useState<{ key: string; warehouseId: number } | null>(null);
   const [batch, setBatch] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ doc: TransferDocument; name: string } | null>(null);
   const [editing, setEditing] = useState<{ batchId: number; warehouseId: number } | null>(null);
   const { hall, author, q } = filters;
   const shown = useMemo(() => narrowBoard(board, { hall, author, q }), [board, hall, author, q]);
@@ -113,6 +120,7 @@ export function TransferBoard({
     ...rows.flatMap((row) => row.orders.map((order) => order.id)),
   ];
   const open = (id: number, section?: PanelTab) => onOpenOrder(id, around, section);
+  const titleOf = (row: TransferRow) => nameOf(row) ?? t('sales.batch.title', { id: row.batchId });
   const actions = useStableActions({
     open: (row: TransferRow) => {
       if (row.batchId !== null) setBatch(keyOf(row));
@@ -232,7 +240,7 @@ export function TransferBoard({
       </div>
       <TransferCellDialog
         target={chosen && chosenCell ? { row: chosen, cell: chosenCell } : null}
-        name={chosen ? (nameOf(chosen) ?? t('sales.batch.title', { id: chosen.batchId })) : ''}
+        name={chosen ? titleOf(chosen) : ''}
         warehouseName={board.warehouses.find((entry) => entry.id === cell?.warehouseId)?.name ?? ''}
         hallName={chosen ? (halls.get(chosen.pipelineId) ?? null) : null}
         papers={papers}
@@ -243,7 +251,18 @@ export function TransferBoard({
             setEditing({ batchId: chosen.batchId, warehouseId: cell.warehouseId });
           } else if (chosen.orders[0]) open(chosen.orders[0].id, 'products');
         }}
+        onDocument={() => {
+          if (!chosen || !chosenCell) return;
+          setCell(null);
+          setOpened({ doc: documentOf(chosen, chosenCell), name: titleOf(chosen) });
+        }}
         onClose={() => setCell(null)}
+      />
+      <TransferDocumentDialog
+        doc={opened?.doc ?? null}
+        name={opened?.name ?? ''}
+        names={board}
+        onClose={() => setOpened(null)}
       />
       <TransferBatchDialog
         row={chosenBatch ?? null}
@@ -270,6 +289,18 @@ const keyOf = (row: TransferRow) =>
 /** The order's number; null for a batch. */
 const nameOf = (row: TransferRow) =>
   row.batchId === null ? (row.orders[0]?.number ?? String(row.orders[0]?.id ?? '')) : null;
+
+/** A warehouse's part that has moved, as the document it is (ADR-0432). */
+const documentOf = (row: TransferRow, cell: TransferCell): TransferDocument => ({
+  batchId: row.batchId,
+  pipelineId: row.pipelineId,
+  warehouseId: cell.warehouseId,
+  urgent: row.urgent,
+  movedAt: cell.doneAt ?? row.closedAt ?? row.since,
+  orders: row.orders,
+  products: cell.products,
+  editedAt: null,
+});
 
 /** A warehouse, its printer, and at one press everything that printer did not print. */
 function WarehouseHead({

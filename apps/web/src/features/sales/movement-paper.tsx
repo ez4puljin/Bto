@@ -1,9 +1,9 @@
 import { Decimal } from '@tugeel/shared/money';
-import { movementByOrderer } from '@tugeel/shared/sales';
+import { movedQty, movementByOrderer } from '@tugeel/shared/sales';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DocumentBarcode } from '@/components/document-barcode';
-import { formatUbDateTime } from '@/lib/dayjs';
+import { formatUbDateTime, formatUbMinute } from '@/lib/dayjs';
 import { plainDecimal } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import type { SalesOrder } from './api';
@@ -11,7 +11,7 @@ import type { SalesBatch } from './batches-api';
 import type { MovementDoc } from './print-jobs';
 
 /**
- * «Хөдөлгөөний баримт» of one warehouse's part (ADR-0411): what it prepared, in base units, with the
+ * «Хөдөлгөөний баримт» of one warehouse's part (ADR-0411): what it sent, in base units, with the
  * order's number as the door lock's barcode (ADR-0381). The warehouses' printers draw the same paper
  * on the server (`movement-slip.ts`).
  */
@@ -28,7 +28,7 @@ export function MovementPaper({
 }) {
   const { t } = useTranslation();
   const lines = order.lines.filter(
-    (line) => line.warehouseId === paper.warehouseId && new Decimal(line.qtyPicked ?? '0').gt(0),
+    (line) => line.warehouseId === paper.warehouseId && movedQty(line).gt(0),
   );
   const number = order.number ?? t('sales.order.draftNo', { id: order.id });
   return (
@@ -53,7 +53,7 @@ export function MovementPaper({
           key: line.id,
           name: line.productName,
           ordered: line.qtyBase,
-          picked: line.qtyPicked ?? '0',
+          picked: movedQty(line).toFixed(),
           unit: line.baseUnitName,
         }))}
       />
@@ -155,6 +155,11 @@ function Document({
           ) : null}
         </div>
         {about}
+        {paper.reprintOf ? (
+          <p className="font-bold">
+            {t('sales.movementPaper.reprint', { at: formatUbMinute(paper.reprintOf) })}
+          </p>
+        ) : null}
         <p>{t('sales.print.printedAt', { at: formatUbDateTime(printedAt) })}</p>
       </header>
       {children}
