@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted |
+| Status | Accepted; #3, #4 and #8 amended by ADR-0432 (the document is edited in place) |
 | Date | 2026-12-09 |
 | Deciders | Owner (2026-12-09 «Буруу хийгдсэн нь илэрсэн бол Хөдөлгөөний засварын цонх гэж ороод хөдөлгөөний баримтын дугаараар дуудаж хөдөлгөөн хийсэн тоог нэмэх эсвэл хасаж засвар хийгээд тайлбар бичээд гүйлгээ хийх … агуулахаас 10ш хөдөлгөөн, түүний доор заалнаас - агуулах 5ш хөдөлгөөн орж ирсэн харагддаг байх … зөвхөн Хөдөлгөөний самбараас хайдаг байх»), Claude (a project thread) |
 | Related | ADR-0125, ADR-0126 (transfer pipelines), ADR-0035 (transfers), ADR-0063 #5 (a shortfall is adjusted in), ADR-0309 (conversions), ADR-0298 (additive migrations) |

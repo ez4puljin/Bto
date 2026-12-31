@@ -9,13 +9,14 @@ import {
   receiptDiscountOutsideCost,
   type StockDocType,
   takeFifo,
+  TRANSFER_EDIT_LEGS,
   unitCostOf,
   unitCostOfValue,
   valueOf,
 } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate, businessMonthStart, businessYear, isIsoDate } from '@tugeel/shared/time';
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -74,7 +75,8 @@ export interface PostingDoc {
   /**
    * A goods issue confirmed warehouse by warehouse (ADR-0117 #2): the posting writes this part's
    * rows, numbers the document on the first part only and keeps its status (`expectedStatus` =
-   * `nextStatus`, SENT); the owner moves it to POSTED once every warehouse confirmed.
+   * `nextStatus`, SENT); the owner moves it to POSTED once every warehouse confirmed. Also the edit
+   * of a posted document in place: a receipt's (ADR-0336), a received transfer's (ADR-0432).
    */
   partial?: boolean;
 }
@@ -423,6 +425,12 @@ const docNumberSql = sql`CASE g.doc_type
     WHEN 'CV' THEN (SELECT d.number FROM pos_conversions d WHERE d.id = g.doc_id)
     WHEN 'PR' THEN (SELECT d.number FROM pos_office_returns d WHERE d.id = g.doc_id)
   END AS number`;
+/**
+ * A ledger row `l` of a transfer that counts in what left its source: the shipment and an edit's
+ * goods, those an edit brought back taken off (ADR-0432).
+ */
+const leftForStore = sql`(l.movement_type = 'TRANSFER_OUT'
+  OR (l.movement_type = 'TRANSFER_IN' AND l.leg > ${sql.raw(String(TRANSFER_EDIT_LEGS.first))}))`;
 /** Rows per multi-row statement: far below the 65,535 bind parameters of one statement. */
 const CHUNK = 1_000;
 
@@ -1619,7 +1627,7 @@ export class StockPostingService implements OnModuleInit {
          AND (l.movement_type = 'DELIVERY_ISSUE'
               OR (l.movement_type = 'RETURN_IN' AND l.doc_type IN ('CN', 'POS'))
               OR l.movement_type = 'POS_SALE'
-              OR (l.movement_type = 'TRANSFER_OUT' AND l.warehouse_id = t.source_warehouse_id
+              OR (${leftForStore} AND l.warehouse_id = t.source_warehouse_id
                   AND d.kind = 'STORE'))
        GROUP BY l.product_id, l.warehouse_id`,
     );
@@ -1658,7 +1666,7 @@ export class StockPostingService implements OnModuleInit {
     }>(
       sql`
       SELECT l.product_id::text AS product_id, l.warehouse_id::text AS warehouse_id,
-             (CASE WHEN l.movement_type = 'TRANSFER_OUT' THEN d.id END)::text AS store_id,
+             (CASE WHEN ${leftForStore} THEN d.id END)::text AS store_id,
              sum(-l.qty_base)::text AS qty
         FROM stock_ledger l
         LEFT JOIN transfers t ON l.doc_type = 'TR' AND t.id = l.doc_id
@@ -1668,7 +1676,7 @@ export class StockPostingService implements OnModuleInit {
          AND (l.movement_type = 'DELIVERY_ISSUE'
               OR (l.movement_type = 'RETURN_IN' AND l.doc_type IN ('CN', 'POS'))
               OR l.movement_type = 'POS_SALE'
-              OR (l.movement_type = 'TRANSFER_OUT' AND l.warehouse_id = t.source_warehouse_id
+              OR (${leftForStore} AND l.warehouse_id = t.source_warehouse_id
                   AND d.kind = 'STORE'))
        GROUP BY 1, 2, 3`,
     );
@@ -1780,7 +1788,7 @@ export class StockPostingService implements OnModuleInit {
          AND l.effective_date BETWEEN ${from}::date AND ${to}::date
          AND (l.movement_type = 'DELIVERY_ISSUE'
               OR (l.movement_type = 'RETURN_IN' AND l.doc_type = 'CN')
-              OR (l.movement_type = 'TRANSFER_OUT' AND l.warehouse_id = t.source_warehouse_id
+              OR (${leftForStore} AND l.warehouse_id = t.source_warehouse_id
                   AND d.kind = 'STORE'))
        GROUP BY l.product_id, l.warehouse_id, to_char(l.effective_date, 'YYYY-MM')`,
     );
@@ -2451,6 +2459,29 @@ export class StockPostingService implements OnModuleInit {
     }
   }
 
+  /**
+   * The leg an edit of these transfer lines posts its goods out on (ADR-0432): the pair after the
+   * line's last edit; the goods come in on the leg after it. The caller holds the transfer's lock.
+   */
+  async nextTransferEditLegs(tx: Tx, lineIds: readonly number[]): Promise<Map<number, number>> {
+    const legs = new Map(lineIds.map((id) => [id, TRANSFER_EDIT_LEGS.first as number]));
+    for (const part of chunks([...legs.keys()])) {
+      const rows = await tx
+        .select({ lineId: stockLedger.docLineId, leg: sql<number>`max(${stockLedger.leg})::int` })
+        .from(stockLedger)
+        .where(
+          and(
+            eq(stockLedger.docType, 'TR'),
+            inArray(stockLedger.docLineId, part),
+            gt(stockLedger.leg, TRANSFER_EDIT_LEGS.first),
+          ),
+        )
+        .groupBy(stockLedger.docLineId);
+      for (const row of rows) legs.set(row.lineId, row.leg + 1);
+    }
+    return legs;
+  }
+
   /** The cost each transfer line entered TRANSIT at (its leg 2), for the lines leaving it here. */
   private async transitCosts(
     tx: Tx,
@@ -2563,6 +2594,13 @@ export class StockPostingService implements OnModuleInit {
         .where(eq(stocktakes.id, doc.docId));
       return row?.number ?? null;
     }
+    if (doc.docType === 'TR') {
+      const [row] = await tx
+        .select({ number: transfers.number })
+        .from(transfers)
+        .where(eq(transfers.id, doc.docId));
+      return row?.number ?? null;
+    }
     if (doc.docType !== 'GI') {
       throw new Error(`${doc.docType} ${doc.docId}: only a goods issue posts in parts`);
     }
@@ -2574,6 +2612,14 @@ export class StockPostingService implements OnModuleInit {
   }
 
   private async finishDoc(tx: Tx, doc: PostingDoc, values: DocStamp): Promise<void> {
+    if (doc.partial && doc.docType === 'TR') {
+      // An edit of a received transfer (ADR-0432): its number, dates and status stay.
+      await tx
+        .update(transfers)
+        .set({ updatedAt: values.postedAt })
+        .where(eq(transfers.id, doc.docId));
+      return;
+    }
     if (doc.docType === 'TR') {
       await this.finishTransfer(tx, doc, values);
       return;

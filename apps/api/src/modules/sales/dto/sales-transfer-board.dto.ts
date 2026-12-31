@@ -6,7 +6,7 @@ import {
   PICK_STATUSES,
   type PickStatus,
 } from '@tugeel/shared/sales';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsISO8601 } from 'class-validator';
 import type { TransferPaperTarget } from '../hooks';
 
 // The hall movements as one table (ADR-0413): `GET /sales-boards/transfers` and its one press,
@@ -99,6 +99,44 @@ export class TransferBoardDto {
   @ApiProperty({ type: [TransferWaitingDto] }) waiting: TransferWaitingDto[];
   @ApiProperty({ type: [TransferRowDto] }) open: TransferRowDto[];
   @ApiProperty({ type: [TransferRowDto] }) doneToday: TransferRowDto[];
+}
+
+@ApiSchema({ name: 'TransferDocumentsQuery' })
+export class TransferDocumentsQueryDto {
+  @ApiProperty({ description: 'The first Ulaanbaatar day, YYYY-MM-DD' })
+  @IsISO8601({ strict: true })
+  from: string;
+  @ApiProperty({ description: 'The last Ulaanbaatar day, YYYY-MM-DD; at most 31 days' })
+  @IsISO8601({ strict: true })
+  to: string;
+}
+
+@ApiSchema({ name: 'TransferDocumentHall' })
+export class TransferDocumentHallDto {
+  @ApiProperty() pipelineId: number;
+  @ApiProperty() name: string;
+}
+
+@ApiSchema({ name: 'TransferDocument' })
+export class TransferDocumentDto {
+  @ApiProperty({ type: Number, nullable: true, description: 'Null: an order that went alone' })
+  batchId: number | null;
+  @ApiProperty() pipelineId: number;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() urgent: boolean;
+  @ApiProperty({ format: 'date-time' }) movedAt: Date;
+  @ApiProperty({ type: [TransferRowOrderDto] }) orders: TransferRowOrderDto[];
+  @ApiProperty({ description: 'The products on the paper, as edited since' }) products: number;
+  @ApiProperty({ type: Date, format: 'date-time', nullable: true }) editedAt: Date | null;
+}
+
+@ApiSchema({ name: 'TransferDocuments' })
+export class TransferDocumentsDto {
+  @ApiProperty({ type: [TransferDocumentHallDto] }) halls: TransferDocumentHallDto[];
+  @ApiProperty({ type: [TransferBoardWarehouseDto] }) warehouses: TransferBoardWarehouseDto[];
+  @ApiProperty({ type: [TransferDocumentDto] }) documents: TransferDocumentDto[];
+  @ApiProperty({ description: 'More than one answer holds: ask for fewer days' })
+  truncated: boolean;
 }
 
 @ApiSchema({ name: 'TransferDispatchRequest' })

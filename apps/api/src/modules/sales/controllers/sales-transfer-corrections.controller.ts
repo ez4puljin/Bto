@@ -7,7 +7,11 @@ import {
   TransferCorrectionFoundDto,
   TransferCorrectionHistoryDto,
   TransferCorrectionRequestDto,
+  TransferCorrectionRequestLineDto,
+  TransferDocumentQueryDto,
+  TransferDocumentRequestDto,
 } from '../dto/sales-transfer-corrections.dto';
+import { READ } from '../services/sales-access.service';
 import {
   type CorrectionHistory,
   SalesTransferCorrectionsService,
@@ -34,11 +38,19 @@ const detailDto = (detail: TransferCorrectionDetail): TransferCorrectionDetailDt
     receivedAt: transfer.receivedAt?.toISOString() ?? null,
     lines: transfer.lines.map((line) => ({
       ...line,
+      orderedQty: line.orderedQty.toFixed(),
       movedQty: line.movedQty.toFixed(),
       qty: line.qty.toFixed(),
     })),
   })),
   corrections: detail.corrections.map(historyDto),
+});
+
+const lineOf = (line: TransferCorrectionRequestLineDto) => ({
+  transferId: line.transferId,
+  productId: line.productId,
+  expectedQty: new Decimal(line.expectedQty),
+  qty: new Decimal(line.qty),
 });
 
 /** «Хөдөлгөөний засвар» (ADR-0314): a transfer order's moved quantities, corrected afterwards. */
@@ -67,7 +79,36 @@ export class SalesTransferCorrectionsController {
     return { order: found ? detailDto(found) : null };
   }
 
-  /** «Гүйлгээ хийх»: the changed quantities move as transfers of their own. */
+  /** The orders of a movement document with what they hold now and their history (ADR-0432). */
+  @Get('document')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: [TransferCorrectionDetailDto] })
+  async document(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: TransferDocumentQueryDto,
+  ): Promise<TransferCorrectionDetailDto[]> {
+    const ids = query.orderIds.split(',').map((id) => Number.parseInt(id, 10));
+    return (await this.corrections.documents(ctx, ids)).map(detailDto);
+  }
+
+  /** A movement document edited in place: every order's changed quantities, or none of them. */
+  @Post('document')
+  @HttpCode(200)
+  @RequirePermission(CORRECT)
+  @Idempotent()
+  @ApiOkResponse({ type: [TransferCorrectionDetailDto] })
+  async postDocument(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: TransferDocumentRequestDto,
+  ): Promise<TransferCorrectionDetailDto[]> {
+    const edited = await this.corrections.postDocument(ctx, {
+      note: body.note,
+      lines: body.lines.map((line) => ({ orderId: line.orderId, ...lineOf(line) })),
+    });
+    return edited.map(detailDto);
+  }
+
+  /** The changed quantities of one order's transfers, edited in place (ADR-0432). */
   @Post(':orderId')
   @HttpCode(200)
   @RequirePermission(CORRECT)
@@ -81,12 +122,7 @@ export class SalesTransferCorrectionsController {
     return detailDto(
       await this.corrections.post(ctx, orderId, {
         note: body.note,
-        lines: body.lines.map((line) => ({
-          transferId: line.transferId,
-          productId: line.productId,
-          expectedQty: new Decimal(line.expectedQty),
-          qty: new Decimal(line.qty),
-        })),
+        lines: body.lines.map(lineOf),
       }),
     );
   }

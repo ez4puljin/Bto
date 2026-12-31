@@ -1,4 +1,4 @@
-import { ExternalLink, Printer } from 'lucide-react';
+import { ExternalLink, History, Printer } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -10,6 +10,8 @@ import type { TransferBoardData } from './transfer-board-api';
 import { useTransferPapers } from './transfer-papers-api';
 import {
   cellView,
+  DOCUMENT_PARAMS,
+  DOCUMENTS_WINDOW,
   inWindow,
   narrowBoard,
   ordersOn,
@@ -19,10 +21,16 @@ import {
   windowParam,
 } from './transfer-rows';
 
+const TAB =
+  'flex min-h-10 min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-xl border px-3 py-1 text-center text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11';
+const CHOSEN = 'border-primary bg-secondary text-secondary-foreground';
+const OTHER = 'border-border bg-card text-foreground hover:bg-accent';
+
 /**
  * «Ачилт» and «Яаралтай» (owner 2026-12-28): the main load and the urgent orders are run in windows
  * of their own. Each has its address, so both may stand open side by side, on two screens too. A tab
  * tells what waits in the window that is not looked at: its orders, and its papers no printer took.
+ * Beside them the documents of the days gone by (ADR-0432).
  */
 export function TransferWindows({
   board,
@@ -32,7 +40,7 @@ export function TransferWindows({
 }: {
   board: TransferBoardData | undefined;
   filters: TransferFilters;
-  current: TransferWindow;
+  current: TransferWindow | typeof DOCUMENTS_WINDOW;
   onChoose: (window: TransferWindow) => void;
 }) {
   const { t } = useTranslation();
@@ -63,9 +71,9 @@ export function TransferWindows({
     [board, hall, author, q, papers],
   );
   /** The other window beside this one; the open order stays where it is. */
-  const addressOf = (window: TransferWindow) => {
+  const addressOf = (window: TransferWindow | typeof DOCUMENTS_WINDOW) => {
     const next = new URLSearchParams(params);
-    for (const key of ['order', 'tab', 'new', 'stage']) next.delete(key);
+    for (const key of ['order', 'tab', 'new', 'stage', ...DOCUMENT_PARAMS]) next.delete(key);
     next.set('view', 'board');
     next.set('window', windowParam(window));
     return `/sales/boards?${next.toString()}`;
@@ -76,7 +84,7 @@ export function TransferWindows({
     <div className="mb-2 flex items-center gap-2">
       <nav
         aria-label={t('sales.transferBoard.windows.label')}
-        className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:max-w-xl"
+        className="grid min-w-0 flex-1 grid-cols-3 gap-2 sm:max-w-2xl"
       >
         {windows.map(({ window, orders, unprinted }) => {
           const chosen = window === current;
@@ -86,12 +94,7 @@ export function TransferWindows({
               to={addressOf(window)}
               replace
               aria-current={chosen ? 'page' : undefined}
-              className={cn(
-                'flex min-h-10 min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-xl border px-3 py-1 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11',
-                chosen
-                  ? 'border-primary bg-secondary text-secondary-foreground'
-                  : 'border-border bg-card text-foreground hover:bg-accent',
-              )}
+              className={cn(TAB, chosen ? CHOSEN : OTHER)}
               onClick={(event) => {
                 // Ctrl or the wheel opens the other one in a window of its own: this one stays.
                 if (event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -111,6 +114,15 @@ export function TransferWindows({
             </Link>
           );
         })}
+        <Link
+          to={addressOf(DOCUMENTS_WINDOW)}
+          replace
+          aria-current={current === DOCUMENTS_WINDOW ? 'page' : undefined}
+          className={cn(TAB, current === DOCUMENTS_WINDOW ? CHOSEN : OTHER)}
+        >
+          <History className="size-4 max-sm:hidden" aria-hidden />
+          {t('sales.transferDocuments.window')}
+        </Link>
       </nav>
       <Button asChild variant="outline" size="sm">
         <Link

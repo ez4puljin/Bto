@@ -12,6 +12,8 @@ export type TransferHall = Schemas['TransferHall'];
 export type TransferWaiting = Schemas['TransferWaiting'];
 export type TransferRow = Schemas['TransferRow'];
 export type TransferCell = Schemas['TransferCell'];
+export type TransferDocuments = Schemas['TransferDocuments'];
+export type TransferDocument = Schemas['TransferDocument'];
 export type TransferTarget = Schemas['TransferDispatchRequest']['target'];
 
 /** Every hall the user sees, followed while the table stands on the screen. */
@@ -24,6 +26,21 @@ export function useTransferBoard(enabled: boolean) {
     refetchOnWindowFocus: true,
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/sales-boards/transfers', { signal })),
+  });
+}
+
+/** The movement documents of these days, both included (ADR-0432). */
+export function useTransferDocuments(from: string, to: string) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...SALES_KEYS.all, 'transfer-documents', from, to],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/sales-boards/transfers/documents', {
+          params: { query: { from, to } },
+          signal,
+        }),
+      ),
   });
 }
 

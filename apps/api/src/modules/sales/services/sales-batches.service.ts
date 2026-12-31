@@ -52,6 +52,8 @@ export interface BatchShare {
   /** Reserved (base units): what is picked unless the shelf is short. */
   qtyApproved: Decimal;
   qtyPicked: Decimal | null;
+  /** What went into the hall or was sold, as edited since; null until then. */
+  qtyDelivered: Decimal | null;
   /** The count confirmed before the part was opened again; null when never confirmed. */
   qtyPickedBefore: Decimal | null;
   /** The ordered quantity in the ordered unit, e.g. «2 хайрцаг». */
@@ -758,6 +760,7 @@ export function warehousesOf(details: readonly OrderDetail[]): BatchWarehouse[] 
         qtyBase: line.qtyBase,
         qtyApproved: line.qtyApproved,
         qtyPicked: line.qtyPicked,
+        qtyDelivered: line.qtyDelivered,
         qtyPickedBefore: line.qtyPickedBefore,
         qty: line.qty,
         unitName: line.unitName,

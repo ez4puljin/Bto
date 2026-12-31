@@ -63,13 +63,16 @@ import type { SalesOrder } from './api';
 import { SheetFor } from './settings-page';
 import { TransferBoard } from './transfer-board';
 import { useTransferBoard } from './transfer-board-api';
+import { TransferDocuments } from './transfer-documents';
 import {
   authorsOf,
+  DOCUMENTS_WINDOW,
   inWindow,
   narrowBoard,
   ordersOn,
   type TransferFilters,
   windowOf,
+  windowParam,
 } from './transfer-rows';
 import { TransferWindows } from './transfer-windows';
 import { WaitingPapersStrip } from './transfer-papers';
@@ -100,7 +103,8 @@ const withoutAuthor = (params: URLSearchParams) =>
  * `sales.boards.overview` lands on «Бэлтгэлийн хяналт» (ADR-0388) when the address names nothing
  * to show; `?view=overview` opens it from a board. A transfer pipeline has no stages to move cards
  * over: its board is the table of the hall movements (ADR-0413), of one hall or of all of them, in
- * two windows (`?window=load|urgent`): the main load and the urgent orders.
+ * two windows (`?window=load|urgent`): the main load and the urgent orders. A third one
+ * (`?window=documents`) has the movement documents of the days gone by (ADR-0432).
  */
 export function SalesWorkPage() {
   const { t } = useTranslation();
@@ -148,6 +152,7 @@ export function SalesWorkPage() {
   );
   const table = useTransferBoard(tabled);
   const transferWindow = windowOf(params.get('window')) ?? prefs.transferWindow;
+  const past = tabled && params.get('window') === windowParam(DOCUMENTS_WINDOW);
   const windowed = useMemo(
     () => table.data && inWindow(table.data, transferWindow),
     [table.data, transferWindow],
@@ -376,6 +381,27 @@ export function SalesWorkPage() {
     </NativeSelect>
   );
 
+  const searchFor = (text: string) => {
+    setSearch(text);
+    setMany({ q: text.trim() || null });
+  };
+  const chooseAuthor = (author: number | undefined) => setFilters({ ...asked, author });
+  const hallControl =
+    tabled && table.data && table.data.halls.length > 1 ? (
+      <SegmentedControl
+        name={t('sales.transferBoard.halls')}
+        options={['', ...table.data.halls.map((hall) => String(hall.pipelineId))]}
+        value={allHalls ? '' : String(current.id)}
+        label={(value) =>
+          table.data?.halls.find((hall) => String(hall.pipelineId) === value)?.name ??
+          t('sales.transferBoard.allHalls')
+        }
+        onChange={(value) =>
+          value === '' ? update({ allHalls: true }) : choose(Number.parseInt(value, 10))
+        }
+      />
+    ) : null;
+
   return (
     <div className="space-y-2">
       <PageHeader
@@ -513,140 +539,135 @@ export function SalesWorkPage() {
                 <TransferWindows
                   board={table.data}
                   filters={tableFilters}
-                  current={transferWindow}
+                  current={past ? DOCUMENTS_WINDOW : transferWindow}
                   onChoose={(next) => update({ transferWindow: next })}
                 />
               ) : (
                 <WaitingPapersStrip />
               )}
-              <FilterBar
-                end={
-                  <>
-                    {count !== null ? (
-                      <span
-                        className={cn(
-                          'text-[0.8125rem] whitespace-nowrap text-muted-foreground',
-                          crowded && 'max-xl:hidden',
-                        )}
+              {past ? (
+                <TransferDocuments
+                  filters={tableFilters}
+                  halls={hallControl}
+                  search={search}
+                  onSearch={searchFor}
+                  onAuthor={chooseAuthor}
+                  onClear={narrowed ? clearFilters : undefined}
+                />
+              ) : (
+                <FilterBar
+                  end={
+                    <>
+                      {count !== null ? (
+                        <span
+                          className={cn(
+                            'text-[0.8125rem] whitespace-nowrap text-muted-foreground',
+                            crowded && 'max-xl:hidden',
+                          )}
+                        >
+                          {t('sales.work.count', { count })}
+                        </span>
+                      ) : null}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={exportOrders.isPending}
+                        title={t('sales.work.export')}
+                        onClick={downloadExcel}
                       >
-                        {t('sales.work.count', { count })}
-                      </span>
-                    ) : null}
+                        <Download />
+                        <span className={crowded ? 'max-xl:sr-only' : undefined}>
+                          {t('sales.work.export')}
+                        </span>
+                      </Button>
+                      {view === 'LIST' ? (
+                        <ListColumnChooser
+                          columns={columns}
+                          kind={listKind(listFilters, pipeline.data ?? null)}
+                        />
+                      ) : null}
+                      <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="outline" size="sm">
+                            {view === 'BOARD' ? <Kanban /> : <List />}
+                            {t('sales.work.display')}
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>{t('sales.work.display')}</DropdownMenuLabel>
+                          <DropdownMenuRadioGroup
+                            value={view}
+                            onValueChange={(value) => {
+                              const next = WORK_VIEWS.find((entry) => entry === value);
+                              if (next) showView(next);
+                            }}
+                          >
+                            {WORK_VIEWS.map((entry) => (
+                              <DropdownMenuRadioItem key={entry} value={entry}>
+                                {t(`sales.work.views.${entry}`)}
+                              </DropdownMenuRadioItem>
+                            ))}
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
+                  }
+                >
+                  {!prefs.panelOpen ? (
                     <Button
                       variant="outline"
-                      size="sm"
-                      disabled={exportOrders.isPending}
-                      title={t('sales.work.export')}
-                      onClick={downloadExcel}
+                      size="icon-sm"
+                      className="hidden lg:inline-flex"
+                      aria-label={t('sales.work.showPanel')}
+                      title={t('sales.work.showPanel')}
+                      onClick={() => update({ panelOpen: true })}
                     >
-                      <Download />
-                      <span className={crowded ? 'max-xl:sr-only' : undefined}>
-                        {t('sales.work.export')}
-                      </span>
+                      <PanelLeftOpen />
                     </Button>
-                    {view === 'LIST' ? (
-                      <ListColumnChooser
-                        columns={columns}
-                        kind={listKind(listFilters, pipeline.data ?? null)}
-                      />
-                    ) : null}
-                    <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="outline" size="sm">
-                          {view === 'BOARD' ? <Kanban /> : <List />}
-                          {t('sales.work.display')}
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>{t('sales.work.display')}</DropdownMenuLabel>
-                        <DropdownMenuRadioGroup
-                          value={view}
-                          onValueChange={(value) => {
-                            const next = WORK_VIEWS.find((entry) => entry === value);
-                            if (next) showView(next);
-                          }}
-                        >
-                          {WORK_VIEWS.map((entry) => (
-                            <DropdownMenuRadioItem key={entry} value={entry}>
-                              {t(`sales.work.views.${entry}`)}
-                            </DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </>
-                }
-              >
-                {!prefs.panelOpen ? (
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    className="hidden lg:inline-flex"
-                    aria-label={t('sales.work.showPanel')}
-                    title={t('sales.work.showPanel')}
-                    onClick={() => update({ panelOpen: true })}
-                  >
-                    <PanelLeftOpen />
-                  </Button>
-                ) : null}
-                {tabled && table.data && table.data.halls.length > 1 ? (
-                  <SegmentedControl
-                    name={t('sales.transferBoard.halls')}
-                    options={['', ...table.data.halls.map((hall) => String(hall.pipelineId))]}
-                    value={allHalls ? '' : String(current.id)}
-                    label={(value) =>
-                      table.data?.halls.find((hall) => String(hall.pipelineId) === value)?.name ??
-                      t('sales.transferBoard.allHalls')
-                    }
-                    onChange={(value) =>
-                      value === '' ? update({ allHalls: true }) : choose(Number.parseInt(value, 10))
-                    }
-                  />
-                ) : null}
-                <WorkSearch
-                  key={current.id}
-                  // A till PC's window keeps the bar on one row.
-                  className={tabled ? 'sm:w-52' : 'sm:w-60 xl:w-72'}
-                  label={t(searchLabel)}
-                  value={search}
-                  onSearch={(text) => {
-                    setSearch(text);
-                    setMany({ q: text.trim() || null });
-                  }}
-                />
-                <OrderFinder onOpen={(id) => openAlone(id)} />
-                {tabled ? (
-                  <AuthorSelect
-                    authors={windowed ? authorsOf(windowed, tableFilters.hall) : []}
-                    value={filters.author}
-                    onChange={(next) => setFilters({ ...asked, author: next })}
-                  />
-                ) : transfers ? (
-                  <AuthorFilter
+                  ) : null}
+                  {hallControl}
+                  <WorkSearch
                     key={current.id}
-                    pipelineId={current.id}
-                    value={filters.author}
-                    everyone={view === 'LIST'}
-                    onChange={(next) => setFilters({ ...filters, author: next })}
+                    // A till PC's window keeps the bar on one row.
+                    className={tabled ? 'sm:w-52' : 'sm:w-60 xl:w-72'}
+                    label={t(searchLabel)}
+                    value={search}
+                    onSearch={searchFor}
                   />
-                ) : null}
-                {tabled ? null : (
-                  <OrderFilterMenu kind={current.kind} filters={filters} onChange={setFilters} />
-                )}
-                {view === 'LIST' ? (
-                  <ListFilterPills
-                    pipeline={pipeline.data ?? null}
-                    own={listFilters}
-                    onChange={setListFilters}
-                  />
-                ) : null}
-              </FilterBar>
+                  <OrderFinder onOpen={(id) => openAlone(id)} />
+                  {tabled ? (
+                    <AuthorSelect
+                      authors={windowed ? authorsOf(windowed, tableFilters.hall) : []}
+                      value={filters.author}
+                      onChange={chooseAuthor}
+                    />
+                  ) : transfers ? (
+                    <AuthorFilter
+                      key={current.id}
+                      pipelineId={current.id}
+                      value={filters.author}
+                      everyone={view === 'LIST'}
+                      onChange={(next) => setFilters({ ...filters, author: next })}
+                    />
+                  ) : null}
+                  {tabled ? null : (
+                    <OrderFilterMenu kind={current.kind} filters={filters} onChange={setFilters} />
+                  )}
+                  {view === 'LIST' ? (
+                    <ListFilterPills
+                      pipeline={pipeline.data ?? null}
+                      own={listFilters}
+                      onChange={setListFilters}
+                    />
+                  ) : null}
+                </FilterBar>
+              )}
               {mover.failures.length > 0 ? (
                 <div className="mb-3">
                   <MoveFailures mover={mover} />
                 </div>
               ) : null}
-              {tabled ? (
+              {tabled && !past ? (
                 windowed ? (
                   <TransferBoard
                     window={transferWindow}

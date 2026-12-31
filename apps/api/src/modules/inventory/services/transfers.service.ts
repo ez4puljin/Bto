@@ -3,6 +3,7 @@ import {
   formatDocNumber,
   lowestTransferStatus,
   SELLABLE_BIN_TYPES,
+  TRANSFER_EDIT_LEGS,
   type TransferOrigin,
   transferReceiveLegs,
   type TransferStatus,
@@ -80,6 +81,15 @@ export interface PushInput {
    * sent although the product lives elsewhere.
    */
   returning?: boolean;
+}
+
+/** A product of a received push whose moved quantity is edited (ADR-0432), in base units. */
+export interface PushRevisionLine {
+  productId: number;
+  /** What more goes to the destination; negative: what comes back from it. Never zero. */
+  delta: Decimal;
+  /** The shelf of the source the goods leave, or come back to. */
+  sourceBinId: number;
 }
 
 /** A product the destination found that was not asked for (ADR-0116 #5). */
@@ -325,6 +335,121 @@ export class TransfersService {
           toBinId,
         };
       }),
+    });
+  }
+
+  /**
+   * A received push edited in place (ADR-0432): only the difference moves, under the push's own
+   * number — from the destination back to the source's shelf, or from that shelf on to the
+   * destination — and its lines say what it holds now. A product it did not carry gets a line of its
+   * own. The ledger dates the difference by today; the document keeps its days. No scope check here:
+   * the caller's document is the authorisation, and holds the history of who changed what.
+   */
+  async revisePushInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    changes: readonly PushRevisionLine[],
+  ): Promise<void> {
+    const header = await this.lockHeader(tx, id);
+    if (header.origin !== 'PUSH' || header.status !== 'RECEIVED') {
+      throw new AppError('DOC_STATE_INVALID', `transfer ${id} is not a received push`, {
+        status: header.status,
+      });
+    }
+    const productIds = changes.map((change) => change.productId);
+    if (changes.length === 0 || new Set(productIds).size !== changes.length) {
+      throw new Error(`transfer ${id}: an edit names each changed product once`);
+    }
+    await this.assertBinsIn(
+      tx,
+      header.sourceWarehouseId,
+      changes.map((change) => change.sourceBinId),
+    );
+    const baseUnits = await this.baseUnitsOf(tx, productIds);
+    const dest = await this.org.getWarehouse(header.destWarehouseId, tx);
+    const known = new Set((await this.linesOf(tx, id)).map((line) => line.productId));
+    const added = changes.filter((change) => !known.has(change.productId));
+    if (added.length > 0) {
+      // What it first sent of them is nothing; the edit below brings the quantity.
+      await tx.insert(transferLines).values(
+        added.map((change) => {
+          const unit = baseUnitOf(baseUnits, change.productId);
+          return {
+            transferId: id,
+            productId: change.productId,
+            requestUnitId: unit.unitId,
+            requestFactor: unit.factorToBase,
+            requestedQty: ZERO,
+            shippedQtyBase: ZERO,
+            receivedQtyBase: ZERO,
+            unrequested: true,
+          };
+        }),
+      );
+    }
+    const lines = await this.linesOf(tx, id);
+    const lineOfProduct = new Map(lines.map((line) => [line.productId, line]));
+    const arrivals = await this.destinationBins(tx, dest, lines);
+    const legs = await this.posting.nextTransferEditLegs(
+      tx,
+      changes.flatMap((change) => lineOfProduct.get(change.productId)?.id ?? []),
+    );
+    const movements: Movement[] = [];
+    const after: { id: number; productId: number; before: string; after: string }[] = [];
+    for (const change of changes) {
+      const line = lineOfProduct.get(change.productId);
+      const leg = line && legs.get(line.id);
+      if (!line || leg === undefined) throw new Error(`transfer ${id} lost a line`);
+      if (leg >= TRANSFER_EDIT_LEGS.last) {
+        throw invalid('lines', 'edits', `line ${line.id} was edited too many times`);
+      }
+      const held = line.receivedQtyBase ?? ZERO;
+      // A push corrected before ADR-0432 by pushes of their own may hold less than comes back.
+      const next = Decimal.max(held.plus(change.delta), ZERO);
+      const unit = baseUnitOf(baseUnits, change.productId);
+      const floor = arrivals.get(change.productId) ?? null;
+      const source = [header.sourceWarehouseId, change.sourceBinId] as const;
+      const hall = [dest.id, line.toBinId ?? floor] as const;
+      const [from, to] = change.delta.isNegative() ? [hall, source] : [source, hall];
+      const qty = change.delta.abs();
+      movements.push(
+        legOf(header, line, unit, 'TRANSFER_OUT', leg, from[0], from[1], qty.negated()),
+        legOf(header, line, unit, 'TRANSFER_IN', leg + 1, to[0], to[1], qty),
+      );
+      await tx
+        .update(transferLines)
+        .set({
+          receivedQtyBase: next,
+          toBinId: hall[1],
+          fromBinId: line.fromBinId ?? change.sourceBinId,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(transferLines.id, line.id));
+      after.push({
+        id: line.id,
+        productId: line.productId,
+        before: held.toFixed(),
+        after: next.toFixed(),
+      });
+    }
+    await this.posting.post(tx, ctx, {
+      docs: [
+        {
+          docType: 'TR',
+          docId: id,
+          expectedStatus: 'RECEIVED',
+          nextStatus: 'RECEIVED',
+          partial: true,
+        },
+      ],
+      movements,
+    });
+    await this.audit.record(tx, ctx, {
+      action: 'REVISE',
+      entity: 'transfers',
+      entityId: id,
+      after: { number: header.number, lines: after },
     });
   }
 

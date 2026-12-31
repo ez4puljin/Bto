@@ -68,6 +68,13 @@ export class SalesBatchShareDto {
     required: false,
     type: String,
     nullable: true,
+    description: 'What went into the hall, as edited since (ADR-0432); null until then',
+  })
+  qtyDelivered?: string | null;
+  @ApiProperty({
+    required: false,
+    type: String,
+    nullable: true,
     description: 'Confirmed before the part was opened again; the next pick starts from it',
   })
   qtyPickedBefore?: string | null;

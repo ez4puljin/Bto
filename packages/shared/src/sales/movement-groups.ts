@@ -17,10 +17,22 @@ export interface MovementProduct {
     orderId: number;
     qtyBase: DecimalInput;
     qtyPicked: DecimalInput | null;
+    qtyDelivered?: DecimalInput | null;
   }[];
 }
 
-/** What one person ordered and the warehouse prepared for them. */
+/**
+ * What a movement document says of a line: what went into the hall, as edited since (ADR-0432); until
+ * the goods moved, what the warehouse prepared.
+ */
+export function movedQty(line: {
+  qtyPicked: DecimalInput | null;
+  qtyDelivered?: DecimalInput | null;
+}): Decimal {
+  return new Decimal(line.qtyDelivered ?? line.qtyPicked ?? 0);
+}
+
+/** What one person ordered and the warehouse sent for them. */
 export interface MovementGroup {
   /** The person; null when nobody is named on the order (the system made it). */
   name: string | null;
@@ -57,10 +69,10 @@ export function movementByOrderer(
     const sent = new Set<number>();
     for (const product of products) {
       const shares = product.shares.filter((share) => orderIds.has(share.orderId));
-      const picked = shares.reduce((sum, share) => sum.plus(share.qtyPicked ?? 0), new Decimal(0));
+      const picked = shares.reduce((sum, share) => sum.plus(movedQty(share)), new Decimal(0));
       if (!picked.gt(0)) continue;
       for (const share of shares) {
-        if (new Decimal(share.qtyPicked ?? 0).gt(0)) sent.add(share.orderId);
+        if (movedQty(share).gt(0)) sent.add(share.orderId);
       }
       group.products.push({
         productId: product.productId,

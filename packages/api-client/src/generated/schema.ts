@@ -8924,6 +8924,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-boards/transfers/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The movement documents of past days: looked through, printed again, edited (ADR-0432). */
+        get: operations["SalesBoards_transferDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-boards/transfers/dispatch": {
         parameters: {
             query?: never;
@@ -9703,6 +9720,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-transfer-corrections/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The orders of a movement document with what they hold now and their history (ADR-0432). */
+        get: operations["SalesTransferCorrections_document"];
+        put?: never;
+        /** A movement document edited in place: every order's changed quantities, or none of them. */
+        post: operations["SalesTransferCorrections_postDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-transfer-corrections/{orderId}": {
         parameters: {
             query?: never;
@@ -9712,7 +9747,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** «Гүйлгээ хийх»: the changed quantities move as transfers of their own. */
+        /** The changed quantities of one order's transfers, edited in place (ADR-0432). */
         post: operations["SalesTransferCorrections_post"];
         delete?: never;
         options?: never;
@@ -29837,6 +29872,31 @@ export interface components {
             open: components["schemas"]["TransferRow"][];
             doneToday: components["schemas"]["TransferRow"][];
         };
+        TransferDocumentHall: {
+            pipelineId: number;
+            name: string;
+        };
+        TransferDocument: {
+            /** @description Null: an order that went alone */
+            batchId: number | null;
+            pipelineId: number;
+            warehouseId: number;
+            urgent: boolean;
+            /** Format: date-time */
+            movedAt: string;
+            orders: components["schemas"]["TransferRowOrder"][];
+            /** @description The products on the paper, as edited since */
+            products: number;
+            /** Format: date-time */
+            editedAt: string | null;
+        };
+        TransferDocuments: {
+            halls: components["schemas"]["TransferDocumentHall"][];
+            warehouses: components["schemas"]["TransferBoardWarehouse"][];
+            documents: components["schemas"]["TransferDocument"][];
+            /** @description More than one answer holds: ask for fewer days */
+            truncated: boolean;
+        };
         TransferDispatchRequest: {
             orderIds: number[];
             /**
@@ -30879,10 +30939,11 @@ export interface components {
             id: number;
             orderId: number;
             orderNumber: string | null;
+            transferId: number;
             transferNumber: string;
-            /** @description The store back to the source */
+            /** @description Before ADR-0432: the push of the store back to the source */
             returnNumber: string | null;
-            /** @description The source to the store */
+            /** @description Before ADR-0432: the push of the source to the store */
             extraNumber: string | null;
             note: string;
             createdByName: string | null;
@@ -30895,6 +30956,8 @@ export interface components {
             sku: string;
             name: string;
             unitName: string;
+            /** @description What the order asked of the warehouse, base units */
+            orderedQty: string;
             /** @description What the transfer itself moved, base units */
             movedQty: string;
             /** @description What it holds now, with every correction */
@@ -30925,6 +30988,20 @@ export interface components {
         SalesTransferCorrectionFound: {
             /** @description Null: no transferred order of a transfer pipeline carries the number */
             order: components["schemas"]["SalesTransferCorrectionDetail"] | null;
+        };
+        SalesTransferDocumentLine: {
+            transferId: number;
+            productId: number;
+            /** @description The quantity the window showed, base units */
+            expectedQty: string;
+            /** @description The corrected quantity, base units */
+            qty: string;
+            orderId: number;
+        };
+        SalesTransferDocumentRequest: {
+            /** @description Why the document is edited */
+            note: string;
+            lines: components["schemas"]["SalesTransferDocumentLine"][];
         };
         SalesTransferCorrectionRequestLine: {
             transferId: number;
@@ -31080,6 +31157,8 @@ export interface components {
             /** @description Reserved, base units */
             qtyApproved: string;
             qtyPicked: string | null;
+            /** @description What went into the hall, as edited since (ADR-0432); null until then */
+            qtyDelivered?: string | null;
             /** @description Confirmed before the part was opened again; the next pick starts from it */
             qtyPickedBefore?: string | null;
             /** @description Ordered, in the ordered unit */
@@ -65614,6 +65693,39 @@ export interface operations {
             };
         };
     };
+    SalesBoards_transferDocuments: {
+        parameters: {
+            query: {
+                /** @description The first Ulaanbaatar day, YYYY-MM-DD */
+                from: string;
+                /** @description The last Ulaanbaatar day, YYYY-MM-DD; at most 31 days */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferDocuments"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     SalesBoards_dispatchTransfers: {
         parameters: {
             query?: never;
@@ -67425,6 +67537,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalesTransferCorrectionFound"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesTransferCorrections_document: {
+        parameters: {
+            query: {
+                /** @description The document’s orders, by comma */
+                orderIds: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTransferCorrectionDetail"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesTransferCorrections_postDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesTransferDocumentRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTransferCorrectionDetail"][];
                 };
             };
             /** @description RFC 9457 problem details */
