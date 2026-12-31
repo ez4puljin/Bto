@@ -23,6 +23,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { SupplierSelect } from '@/features/partners/party-select';
+import type { PickedSupplier } from '@/features/partners/supplier-picker';
 import { formatMnt, formatQty } from '@/lib/money';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
@@ -81,7 +83,8 @@ const COLUMNS_FROM = 68;
 
 /**
  * The posted receipt's lines, editable where they stand: quantities, their unit, prices or amounts
- * (cost holders), the warehouse of a wholesale line, lines taken out or added, the date, the note
+ * (cost holders), the warehouse of a wholesale line, lines taken out or added, the supplier
+ * (ADR-0430), the date, the note
  * and the reason (always asked, owner 2026-12-28), saved at once under the same number; the edit
  * goes into the receipt's «Засварын түүх». The totals at the foot follow the typing. A line that
  * did not arrive stays as it is. Its own sticky bar holds «Болих» and «Засвар хадгалах».
@@ -114,6 +117,11 @@ export function ReceiptRevisionEditor({
   const reasonInput = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState(detail.note ?? '');
   const [docDate, setDocDate] = useState(detail.supplierDocDate ?? '');
+  const [supplier, setSupplier] = useState<PickedSupplier | null>({
+    id: detail.supplierId,
+    code: detail.supplierCode,
+    name: detail.supplierName,
+  });
   const [adding, setAdding] = useState(false);
   const priced = detail.costingStatus === 'COSTED';
   const change = (rowKey: string, patch: (row: RevisionRow) => RevisionRow) =>
@@ -124,11 +132,13 @@ export function ReceiptRevisionEditor({
   const cancelling = rows.length === 0;
   const noReason = reason.trim() === '';
   const dateChanged = docDate !== (detail.supplierDocDate ?? '');
+  const newSupplier = supplier !== null && supplier.id !== detail.supplierId ? supplier : null;
   // The bill of a priced receipt is in the books: they take no date after today (ADR-0419).
   const futureDate = priced && dateChanged && docDate > businessDate();
   const valid =
     (!cancelling || !noReason) &&
     !futureDate &&
+    supplier !== null &&
     rows.every((row) => qtyOf(row) !== null && moneyValid(row) && !missingPrice(row));
   const pending = reviseReceipt.isPending || deleteReceipt.isPending;
   const save = (event: FormEvent) => {
@@ -144,6 +154,7 @@ export function ReceiptRevisionEditor({
       ...(note.trim() === (detail.note ?? '')
         ? {}
         : { note: note.trim() === '' ? null : note.trim() }),
+      ...(newSupplier ? { supplierId: newSupplier.id } : {}),
       ...(dateChanged ? { supplierDocDate: docDate === '' ? null : docDate } : {}),
       lines: [
         ...rows.map((row) => ({
@@ -214,7 +225,29 @@ export function ReceiptRevisionEditor({
           <form id={FORM_ID} onSubmit={save} className="@container flex min-w-0 flex-col gap-4">
             {/* The header's text where it is looked for first (owner 2026-12-18 «Засах дарахад
                 гүйлгээний утга засах боломжтой болго»); the date of a priced receipt too (ADR-0419). */}
-            <div className="grid gap-3 @3xl:grid-cols-[14rem_minmax(0,1fr)]">
+            <div className="grid gap-3 @3xl:grid-cols-[minmax(0,1fr)_14rem] @6xl:grid-cols-[minmax(0,1fr)_14rem_minmax(0,1fr)]">
+              <FormField
+                label={t('inventory.receipts.supplier')}
+                htmlFor="receipt-revision-supplier"
+                error={supplier === null ? 'validation.required' : undefined}
+              >
+                <SupplierSelect
+                  id="receipt-revision-supplier"
+                  value={supplier}
+                  invalid={supplier === null}
+                  onChange={setSupplier}
+                />
+                {newSupplier ? (
+                  <span role="status" className="text-xs text-muted-foreground">
+                    {t(
+                      priced
+                        ? 'inventory.revision.supplierMoves'
+                        : 'inventory.revision.supplierChanges',
+                      { before: detail.supplierName, after: newSupplier.name },
+                    )}
+                  </span>
+                ) : null}
+              </FormField>
               <FormField
                 label={t('inventory.receipt.form.date')}
                 htmlFor="receipt-revision-date"
@@ -233,14 +266,16 @@ export function ReceiptRevisionEditor({
                   </span>
                 ) : null}
               </FormField>
-              <FormField label={t('inventory.receipt.form.note')} htmlFor="receipt-revision-note">
-                <Input
-                  id="receipt-revision-note"
-                  value={note}
-                  maxLength={500}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </FormField>
+              <div className="@3xl:col-span-2 @6xl:col-span-1">
+                <FormField label={t('inventory.receipt.form.note')} htmlFor="receipt-revision-note">
+                  <Input
+                    id="receipt-revision-note"
+                    value={note}
+                    maxLength={500}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                </FormField>
+              </div>
             </div>
             <div ref={setLinesBox} className="min-w-0 overflow-x-auto">
               <Table>

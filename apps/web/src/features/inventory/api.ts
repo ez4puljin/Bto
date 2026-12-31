@@ -632,7 +632,15 @@ export function useInventoryMutations() {
     Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   const binsChanged = () => invalidate(KEYS.bins, KEYS.locations);
   const receiptsChanged = () =>
-    invalidate(KEYS.receipts, KEYS.stock, ATTENTION_KEY, ['notifications', 'mine'], ['pricing']);
+    invalidate(
+      KEYS.receipts,
+      KEYS.stock,
+      ATTENTION_KEY,
+      ['notifications', 'mine'],
+      ['pricing'],
+      // A priced receipt's edit moves its supplier's balance (ADR-0430).
+      ['finance', 'supplier-balances'],
+    );
   /** A draft's new copy goes into the cache at once; lists and stock refresh behind it. */
   const receiptLinesChanged = async (receipt: ReceiptDetail) => {
     const key = [...KEYS.receipts, receipt.id];

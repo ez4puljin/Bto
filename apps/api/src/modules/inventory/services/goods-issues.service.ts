@@ -162,7 +162,16 @@ export interface IssueRevisionChange {
    * came (`qtyAfter`; what is still awaited of the line in `qtyBefore`, until `noteAfter`);
    * `POSTPONED`: they are awaited on another day (`noteBefore` → `noteAfter`, ADR-0421).
    */
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'UNIT' | 'NOTE' | 'DOC_DATE' | 'ARRIVED' | 'POSTPONED';
+  kind:
+    | 'ADDED'
+    | 'REMOVED'
+    | 'CHANGED'
+    | 'UNIT'
+    | 'NOTE'
+    | 'DOC_DATE'
+    | 'SUPPLIER'
+    | 'ARRIVED'
+    | 'POSTPONED';
   productSku: string;
   productName: string;
   unitName: string;

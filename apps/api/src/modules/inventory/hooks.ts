@@ -184,6 +184,8 @@ export interface ReceiptBookFacts {
   purchaseLines: { lineId: number; productId: number; gross: Decimal; vatRate: Decimal }[];
   manualDiscount: boolean;
   firstCosting?: boolean;
+  /** The first costing under another supplier (ADR-0430): that supplier's contract is chosen anew. */
+  supplierChanged?: boolean;
   receiptId: number;
   number: string;
   supplierId: number;
@@ -268,6 +270,16 @@ export interface PurchaseBooks {
     tx: Tx,
     actor: Actor,
     facts: { receiptId: number; date: string; bookDate: string },
+  ): Promise<void>;
+  /**
+   * A costed receipt that was another supplier's (ADR-0430): its documents in the books move to
+   * `toSupplierId`, nothing reversed. Refused while they lie in a closed month
+   * (RECEIPT_SUPPLIER_PERIOD_CLOSED) or were paired with a payment (RECEIPT_SUPPLIER_SETTLED).
+   */
+  receiptSupplierChangedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: { receiptId: number; fromSupplierId: number; toSupplierId: number },
   ): Promise<void>;
   /**
    * A deleted receipt (ADR-0362): its bill, re-costings and stock entries leave the books with

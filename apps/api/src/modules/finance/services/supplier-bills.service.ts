@@ -11,6 +11,7 @@ import {
   finPurgeRefusal,
   FinReader,
   FinRedate,
+  FinReparty,
 } from '../../../finance-core';
 import { BTO_SOURCE, FIN_DOC_TYPES, FinPartiesBridge, POSTING_KEY_OF_ROLE } from '../../fin-bridge';
 import { type Actor, OrgService } from '../../identity';
@@ -70,6 +71,7 @@ export class SupplierBillsService implements PurchaseBooks {
     private readonly stock: StockPostingService,
     private readonly purge: FinPurge,
     private readonly redate: FinRedate,
+    private readonly reparty: FinReparty,
     private readonly chart: FinChartService,
     private readonly contracts: SupplierTermsService,
   ) {}
@@ -344,6 +346,47 @@ export class SupplierBillsService implements PurchaseBooks {
         `receipt ${facts.receiptId} is booked in a closed month`,
         {},
       );
+    }
+  }
+
+  /**
+   * A costed receipt whose supplier was corrected (ADR-0430): its bill, re-costings and edits move
+   * to the other supplier's party with nothing reversed. RECEIPT_SUPPLIER_SETTLED when a payment or
+   * a return was paired with its payable (the pairing stands on the old supplier),
+   * RECEIPT_SUPPLIER_PERIOD_CLOSED when they lie in a closed month. The costing the edit makes then
+   * books what the other supplier's VAT and contract change.
+   */
+  async receiptSupplierChangedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: { receiptId: number; fromSupplierId: number; toSupplierId: number },
+  ): Promise<void> {
+    const documents = await this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
+      { docType: FIN_DOC_TYPES.SUPPLIER_BILL.docType, docId: String(facts.receiptId) },
+      { docType: FIN_DOC_TYPES.RECEIPT_RECOST.docType, docIdLike: `${facts.receiptId}:%` },
+    ]);
+    if (documents.length === 0) return;
+    const from = await this.parties.supplierPartyInTx(tx, actor, facts.fromSupplierId);
+    const to = await this.parties.supplierPartyInTx(tx, actor, facts.toSupplierId);
+    try {
+      await this.reparty.repartyInTx(tx, documents, { from, to });
+    } catch (error) {
+      const refusal = finPurgeRefusal(error);
+      if (refusal === 'SETTLED') {
+        throw new AppError(
+          'RECEIPT_SUPPLIER_SETTLED',
+          `receipt ${facts.receiptId} is settled in the books`,
+          {},
+        );
+      }
+      if (refusal === 'PERIOD_CLOSED') {
+        throw new AppError(
+          'RECEIPT_SUPPLIER_PERIOD_CLOSED',
+          `receipt ${facts.receiptId} is booked in a closed month`,
+          {},
+        );
+      }
+      throw error;
     }
   }
 

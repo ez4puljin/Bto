@@ -917,6 +917,12 @@ export class ReviseReceiptDto {
   @IsOptional()
   @Matches(ISO_DATE)
   supplierDocDate?: string | null;
+  /** The supplier the goods came from; left out keeps it. A priced receipt's bill moves to it (ADR-0430). */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  supplierId?: number;
 }
 
 /** One line of an arrival (ADR-0421): all of it, or the part that came. */
