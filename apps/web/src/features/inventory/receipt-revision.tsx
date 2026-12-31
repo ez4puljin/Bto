@@ -31,10 +31,16 @@ import { useAction } from '@/lib/use-action';
 import { useNarrowerThan } from '@/lib/use-narrower-than';
 import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
-import { type ReceiptDetail, type ReceiptRevise, useInventoryMutations } from './api';
+import {
+  type ReceiptDetail,
+  type ReceiptRevise,
+  useInventoryMutations,
+  useReceiptDeletion,
+} from './api';
 import { useWarehouseOptions } from './helpers';
 import { BoxCount } from './receipt-boxes';
 import { ReceiptDateHint } from './receipt-date-hint';
+import { ReceiptDeletionPreview } from './receipt-deletion';
 import {
   baseOf,
   cleanNumber,
@@ -130,13 +136,18 @@ export function ReceiptRevisionEditor({
     priced && row.source === null && !row.free && cleanNumber(row.text) === '';
   // ADR-0362: every line taken out deletes the receipt for good; it needs to say why.
   const cancelling = rows.length === 0;
+  // ADR-0434: goods sold or moved on since are shown first, and the deleting allowed by a tick.
+  const deletion = useReceiptDeletion(detail.id, cancelling);
+  const [allowed, setAllowed] = useState(false);
+  const goodsUsed = deletion.data?.goodsUsed === true;
+  const deletionReady = deletion.data !== undefined && !deletion.isError && (!goodsUsed || allowed);
   const noReason = reason.trim() === '';
   const dateChanged = docDate !== (detail.supplierDocDate ?? '');
   const newSupplier = supplier !== null && supplier.id !== detail.supplierId ? supplier : null;
   // The bill of a priced receipt is in the books: they take no date after today (ADR-0419).
   const futureDate = priced && dateChanged && docDate > businessDate();
   const valid =
-    (!cancelling || !noReason) &&
+    (!cancelling || (!noReason && deletionReady)) &&
     !futureDate &&
     supplier !== null &&
     rows.every((row) => qtyOf(row) !== null && moneyValid(row) && !missingPrice(row));
@@ -176,7 +187,18 @@ export function ReceiptRevisionEditor({
     };
     void action.run(async () => {
       if (cancelling) {
-        await deleteReceipt.mutateAsync({ id: detail.id, reason: reason.trim() });
+        try {
+          await deleteReceipt.mutateAsync({
+            id: detail.id,
+            reason: reason.trim(),
+            ...(goodsUsed ? { goodsUsed: true } : {}),
+          });
+        } catch (error) {
+          // Something may have left the shelf since: the numbers to agree to are the new ones.
+          setAllowed(false);
+          void deletion.refetch();
+          throw error;
+        }
         toast.success(t('inventory.revision.cancelled'));
         onClose();
         await navigate('/inventory/receipts');
@@ -416,7 +438,9 @@ export function ReceiptRevisionEditor({
               </Table>
             </div>
             {withPrice && totals.discount === null ? (
-              <p className="text-sm text-danger">{t('inventory.receipt.discounts.tooLarge')}</p>
+              <p className="text-sm text-destructive">
+                {t('inventory.receipt.discounts.tooLarge')}
+              </p>
             ) : null}
             {adding ? (
               <ProductSearch
@@ -461,10 +485,18 @@ export function ReceiptRevisionEditor({
               </Button>
             )}
             {cancelling ? (
-              <p className="text-sm text-danger">{t('inventory.revision.cancelHint')}</p>
+              <>
+                <p className="text-sm text-destructive">{t('inventory.revision.cancelHint')}</p>
+                <ReceiptDeletionPreview
+                  deletion={deletion}
+                  allowed={allowed}
+                  onAllow={setAllowed}
+                  disabled={pending}
+                />
+              </>
             ) : null}
             {rows.some(missingPrice) ? (
-              <p className="text-sm text-danger">{t('inventory.revision.priceNeeded')}</p>
+              <p className="text-sm text-destructive">{t('inventory.revision.priceNeeded')}</p>
             ) : null}
             <FormField
               label={t('inventory.revision.reasonLabel')}

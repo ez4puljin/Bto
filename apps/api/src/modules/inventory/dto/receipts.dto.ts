@@ -879,6 +879,37 @@ export class DeleteReceiptDto {
   @MinLength(1)
   @MaxLength(500)
   reason: string;
+
+  @ApiPropertyOptional({
+    description:
+      'ADR-0434: delete it though some of its goods were sold or moved on; the stock may go below zero',
+  })
+  @IsOptional()
+  @IsBoolean()
+  goodsUsed?: boolean;
+}
+
+@ApiSchema({ name: 'ReceiptDeletionProduct' })
+export class ReceiptDeletionProductDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() productSku: string;
+  @ApiProperty() productName: string;
+  @ApiProperty({ description: 'The base unit every quantity counts' }) unitName: string;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty({ description: 'What the receipt brought there' }) qty: string;
+  @ApiProperty() onHand: string;
+  @ApiProperty({ description: 'What stays once the receipt is deleted' }) onHandAfter: string;
+  @ApiProperty({ description: 'Some of it was sold or moved on' }) used: boolean;
+  @ApiProperty({ description: 'What counts and adjustments changed since the receipt, signed' })
+  corrected: string;
+}
+
+/** What deleting a posted receipt does to the stock, before it is done (ADR-0434). */
+@ApiSchema({ name: 'ReceiptDeletion' })
+export class ReceiptDeletionDto {
+  @ApiProperty() goodsUsed: boolean;
+  @ApiProperty({ type: [ReceiptDeletionProductDto] }) products: ReceiptDeletionProductDto[];
 }
 
 @ApiSchema({ name: 'ReceiptDeleted' })

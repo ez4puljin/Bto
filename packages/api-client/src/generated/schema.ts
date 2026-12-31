@@ -2887,6 +2887,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/receipts/{id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting the receipt does to the stock, product by product (ADR-0434). */
+        get: operations["Receipts_deletion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/receipts/{id}/cancel": {
         parameters: {
             query?: never;
@@ -22593,12 +22610,36 @@ export interface components {
         };
         ReceiptDeleteRequest: {
             reason: string;
+            /** @description ADR-0434: delete it though some of its goods were sold or moved on; the stock may go below zero */
+            goodsUsed?: boolean;
         };
         ReceiptDeleted: {
             id: number;
             number: string;
             /** @description Its row in «Архив» */
             archiveId: number;
+        };
+        ReceiptDeletionProduct: {
+            productId: number;
+            productSku: string;
+            productName: string;
+            /** @description The base unit every quantity counts */
+            unitName: string;
+            warehouseId: number;
+            warehouseName: string;
+            /** @description What the receipt brought there */
+            qty: string;
+            onHand: string;
+            /** @description What stays once the receipt is deleted */
+            onHandAfter: string;
+            /** @description Some of it was sold or moved on */
+            used: boolean;
+            /** @description What counts and adjustments changed since the receipt, signed */
+            corrected: string;
+        };
+        ReceiptDeletion: {
+            goodsUsed: boolean;
+            products: components["schemas"]["ReceiptDeletionProduct"][];
         };
         ReceiptCostingLine: {
             lineId: number;
@@ -51409,6 +51450,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceiptDeleted"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Receipts_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDeletion"];
                 };
             };
             /** @description RFC 9457 problem details */

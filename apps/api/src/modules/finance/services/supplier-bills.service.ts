@@ -19,6 +19,7 @@ import {
   type PurchaseBooks,
   type ReceiptBookFacts,
   type ReceiptRevisionBookFacts,
+  type ReceiptTakenOutFacts,
   type ReceiptBookTotals,
   StockPostingService,
   type SupplierReturnFacts,
@@ -274,19 +275,43 @@ export class SupplierBillsService implements PurchaseBooks {
    * `RECEIPT_RECOST/<id>:…`, `STOCK/GR:<id>:…`) leaves the books with its entries, open items and
    * the allocations among them. Nothing is reversed. `fin.purge_documents` refuses a document that
    * is settled against one outside the set, or whose month is not open.
+   *
+   * `taken` (ADR-0434): some of its goods had already left, so all of them were taken out of the
+   * stock again. When they went out at another cost than its entries put on the stock account, the
+   * difference is booked between the stock and the cost of goods, `RECEIPT_RECOST/deleted:<id>`.
    */
-  async receiptDeletedInTx(tx: Tx, receiptId: number): Promise<unknown[]> {
+  async receiptDeletedInTx(
+    tx: Tx,
+    actor: Actor,
+    receiptId: number,
+    taken?: ReceiptTakenOutFacts,
+  ): Promise<unknown[]> {
     const documents = await this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
       { docType: FIN_DOC_TYPES.SUPPLIER_BILL.docType, docId: String(receiptId) },
       { docType: FIN_DOC_TYPES.RECEIPT_RECOST.docType, docIdLike: `${receiptId}:%` },
       { docType: FIN_DOC_TYPES.STOCK_VALUE.docType, docIdLike: `GR:${receiptId}:%` },
     ]);
+    const ids = documents.map((document) => document.id);
+    const booked = taken
+      ? new Decimal(await this.purge.keyBalanceInTx(tx, ids, POSTING_KEY_OF_ROLE.INVENTORY.code))
+      : ZERO;
     try {
-      const purged = await this.purge.purgeInTx(
-        tx,
-        documents.map((document) => document.id),
-      );
+      const purged = await this.purge.purgeInTx(tx, ids);
       await this.contracts.remove(tx, receiptId);
+      if (taken) {
+        const gap = booked.plus(taken.unpriced).minus(taken.out).toDecimalPlaces(2);
+        await this.post(tx, actor, taken.supplierId, {
+          docType: FIN_DOC_TYPES.RECEIPT_RECOST.docType,
+          docId: `deleted:${receiptId}`,
+          docNo: `${taken.number}/x`,
+          documentType: FIN_DOC_TYPES.RECEIPT_RECOST.code,
+          date: taken.date,
+          bookDate: taken.bookDate,
+          description: `${mn.finance.stockBooks.receiptDeleted} ${taken.number}`,
+          warehouseIds: taken.warehouseIds,
+          lines: [signed('INVENTORY', gap), signed('COGS', gap.negated())],
+        });
+      }
       return purged.map((own) => own.copy);
     } catch (error) {
       const refusal = finPurgeRefusal(error);
@@ -503,6 +528,8 @@ export class SupplierBillsService implements PurchaseBooks {
        */
       bookDate?: string;
       revision?: number;
+      /** Said instead of the document's number and the supplier's name. */
+      description?: string;
       warehouseIds: readonly number[];
       lines: RoleLine[];
     },
@@ -543,7 +570,7 @@ export class SupplierBillsService implements PurchaseBooks {
       currency: 'MNT',
       party,
       dueDate: doc.date,
-      description: `${doc.docNo} — ${party.name}`.slice(0, 300),
+      description: (doc.description ?? `${doc.docNo} — ${party.name}`).slice(0, 300),
       controlTotal: controlTotal(lines),
       lines: intakeLines(lines),
     };

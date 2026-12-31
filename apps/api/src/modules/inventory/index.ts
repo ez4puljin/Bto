@@ -7,6 +7,7 @@ export {
   type ReceiptBookFacts,
   type ReceiptBookTotals,
   type ReceiptRevisionBookFacts,
+  type ReceiptTakenOutFacts,
   SALE_PRICE_READER,
   type SalePriceReader,
   type StockBookParty,

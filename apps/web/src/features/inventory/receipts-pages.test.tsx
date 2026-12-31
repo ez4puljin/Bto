@@ -1608,6 +1608,7 @@ describe('the delivery note header', () => {
       signedIn(WAREHOUSE_ME, {
         ...editorRoutes,
         'GET /api/v1/receipts/5': () => json(POSTED),
+        'GET /api/v1/receipts/5/deletion': () => json({ goodsUsed: false, products: [] }),
         'POST /api/v1/receipts/5/delete': (request) => {
           seen.push(request.clone());
           return json({ id: 5, number: POSTED.number });
@@ -1627,6 +1628,7 @@ describe('the delivery note header', () => {
       );
     }
     expect(dialog.getByText(revision.cancelHint)).toBeInTheDocument();
+    expect(await dialog.findByText(revision.deletion.safe)).toBeInTheDocument();
     // No reason, no deleting.
     const cancel = screen.getByRole('button', { name: revision.cancelSave });
     expect(cancel).toBeDisabled();
@@ -1634,6 +1636,93 @@ describe('the delivery note header', () => {
     await user.click(cancel);
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(await seen[0]?.json()).toEqual({ reason: 'Давхар орсон' });
+  });
+
+  it('shows what is sold from the receipt and deletes it only once allowed (ADR-0434)', async () => {
+    const revision = mn.inventory.revision;
+    const seen: Request[] = [];
+    let asked = 0;
+    const row = {
+      productId: 1,
+      productSku: '000100',
+      productName: 'Кола 0.5л',
+      unitName: 'ширхэг',
+      warehouseId: 1,
+      warehouseName: 'Хуурай агуулах',
+      qty: '48',
+      onHand: '30',
+      onHandAfter: '-18',
+      used: true,
+      corrected: '-12',
+    };
+    renderApp(
+      '/inventory/receipts/5',
+      signedIn(WAREHOUSE_ME, {
+        ...editorRoutes,
+        'GET /api/v1/receipts/5': () => json(POSTED),
+        'GET /api/v1/receipts/5/deletion': () => {
+          asked += 1;
+          return json({
+            goodsUsed: true,
+            products: [
+              row,
+              {
+                ...row,
+                productId: 2,
+                productSku: '000200',
+                productName: 'Сүү 1л',
+                onHand: '90',
+                onHandAfter: '42',
+                used: false,
+                corrected: '0',
+              },
+            ],
+          });
+        },
+        'POST /api/v1/receipts/5/delete': (request) => {
+          seen.push(request.clone());
+          return seen.length === 1
+            ? problem('RECEIPT_PERIOD_CLOSED', 409)
+            : json({ id: 5, number: POSTED.number, archiveId: 1 });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: revision.edit }));
+    const editor = within(await screen.findByRole('region', { name: revision.title }));
+    // Nothing is asked while lines stay.
+    expect(asked).toBe(0);
+    for (const line of POSTED.lines) {
+      await user.click(
+        editor.getByRole('button', {
+          name: revision.remove.replace('{{product}}', line.productName),
+        }),
+      );
+    }
+    const preview = within(await editor.findByRole('region', { name: revision.deletion.title }));
+    expect(preview.getByText(/^-18/)).toHaveClass('text-destructive');
+    expect(
+      preview.getByText(revision.deletion.corrected.replace('{{qty}}', '-12 ширхэг')),
+    ).toBeInTheDocument();
+    // The product untouched since is only counted.
+    expect(preview.queryByText('Сүү 1л')).toBeNull();
+    expect(
+      preview.getByText(revision.deletion.others.replace('{{count}}', '1')),
+    ).toBeInTheDocument();
+    await user.type(editor.getByLabelText(revision.reasonLabel), 'Давхар орсон');
+    const save = screen.getByRole('button', { name: revision.cancelSave });
+    expect(save).toBeDisabled();
+    const allow = preview.getByRole('checkbox', { name: revision.deletion.allow });
+    await user.click(allow);
+    await user.click(save);
+    await waitFor(() => expect(seen).toHaveLength(1));
+    // Refused: the numbers are read again and allowed again.
+    await waitFor(() => expect(asked).toBe(2));
+    await waitFor(() => expect(allow).not.toBeChecked());
+    await user.click(allow);
+    await user.click(save);
+    await waitFor(() => expect(seen).toHaveLength(2));
+    expect(await seen[1]?.json()).toEqual({ reason: 'Давхар орсон', goodsUsed: true });
   });
 });
 
