@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0269",
+  "who": "cloud-receipt-delete",
+  "slug": "receipt-delete-used",
+  "at": "2026-12-31T03:28:41.768Z"
+}
