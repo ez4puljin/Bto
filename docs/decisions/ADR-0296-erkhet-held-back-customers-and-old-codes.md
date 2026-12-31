@@ -15,7 +15,7 @@ After the go-live check of 2026-12-07 the page listed 261 customers «Авахг
 ## Decision
 
 1. **Held-back customers.** A customer whose Erkhet group has no active Bto category comes in under the category «Bto-д оруулахгүй харилцагчид» (`ERKHET_HELD_BACK_CATEGORY`) when an active category of that name exists; without it such customers stay out as before (`GROUP_NOT_TAKEN`).
-2. **Erkhet's name wins.** `CUSTOMER / NAME_DIFFERS` is in `ERKHET_AUTO_ISSUES`: the night's full sync and «Бүгдийг тааруулах» give the customer Erkhet's name.
+2. **Erkhet's name wins** (until ADR-0431, 2026-12-31). `CUSTOMER / NAME_DIFFERS` is in `ERKHET_AUTO_ISSUES`: the night's full sync and «Бүгдийг тааруулах» give the customer Erkhet's name.
 3. **Old codes as barcodes.** An Erkhet code with letters is looked up among Bto's barcodes before the code itself: the one Bto product holding it is the item's pair. The details' fill (ADR-0291 #2) adds such a code as a barcode of a product paired otherwise (by name), when no Bto product holds it and no other Erkhet item repeats it. All-digit codes are never treated as barcodes (they collide with Bto's own codes).
 4. **Customers Erkhet lacks are not removed by the sync.** Bto creates customers of its own (the customer app, sales reps); the three the owner named on 2026-12-07 were switched off (`INACTIVE`) by hand. Bto has no hard delete of a customer, since documents point at it.
 

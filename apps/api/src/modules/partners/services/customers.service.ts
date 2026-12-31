@@ -388,13 +388,7 @@ export class CustomersService implements OnModuleInit {
     return row.id;
   }
 
-  update(actor: Actor, id: number, patch: CustomerPatch): Promise<CustomerDetail> {
-    return inTransaction(this.db, async (tx) => {
-      await this.updateInTx(tx, actor, id, patch);
-      return this.get(id, tx);
-    });
-  }
-
+  /** A person's change goes through `PartnerLinksService.updateCustomer` (ADR-0431). */
   async updateInTx(tx: Tx, actor: Actor, id: number, patch: CustomerPatch): Promise<void> {
     const before = await this.lockRow(tx, id);
     if (patch.categoryId && patch.categoryId !== before.categoryId) {
