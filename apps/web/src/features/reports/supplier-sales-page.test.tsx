@@ -156,6 +156,39 @@ describe('supplier sales rows', () => {
     ).toEqual(['Нийт 2 баримт', '', '', '', '3', '1,499', '108,900', '']);
   });
 
+  it('ends the moves with the count and the amount, and names what has no price', async () => {
+    const move = {
+      transferId: 4,
+      number: 'TR-4',
+      date: '2026-12-20',
+      sourceWarehouse: 'Агуулах',
+      destWarehouse: 'Үндсэн заал',
+      productId: 11,
+      sku: '210097',
+      name: 'Хаан Чипс',
+      unit: 'ш',
+      qty: '6.000',
+      unitPrice: '1600.00',
+      amount: '9600.00',
+    };
+    open('moves', {
+      ...REPORT,
+      moves: [
+        move,
+        { ...move, productId: 12, name: 'Тараг', qty: '4.000', unitPrice: null, amount: null },
+      ],
+      movesTotals: { qty: '10.000', sales: '9600.00' },
+    });
+    const total = (await screen.findByText('Нийт 2 мөр')).closest('tr');
+    expect(
+      within(total ?? document.body)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+        .slice(-4),
+    ).toEqual(['10', '', '9,600', '']);
+    expect(screen.getByText(/^1 барааны агуулахын үнэ тавигдаагүй/)).toBeInTheDocument();
+  });
+
   it('shows who downloaded a PDF with which conditions, and opens the report with them', async () => {
     open('repProducts');
     await userEvent.click(

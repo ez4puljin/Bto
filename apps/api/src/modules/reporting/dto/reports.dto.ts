@@ -527,10 +527,10 @@ export class SupplierSalesMoveDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Per base unit: the moved cost, else the last receipt price (Bto, then Erkhet)',
+    description: 'The warehouse price of one base unit on the day it moved, VAT included',
   })
   unitPrice: string | null;
-  @ApiProperty({ type: String, nullable: true, description: 'Null without margins' })
+  @ApiProperty({ type: String, nullable: true, description: 'Null without a price' })
   amount: string | null;
 }
 

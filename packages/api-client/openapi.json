@@ -57743,7 +57743,7 @@
             "bearer": []
           }
         ],
-        "summary": "«Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the\nsupplier's products sold by others, and its transfers into the halls (their unit prices are\ncosts, so only with `reports.margins.view`).",
+        "summary": "«Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the\nsupplier's products sold by others, and its transfers into the halls at the warehouse\nprice. No costs.",
         "tags": [
           "reports"
         ]
@@ -139724,12 +139724,12 @@
           "unitPrice": {
             "type": "string",
             "nullable": true,
-            "description": "Per base unit: the moved cost, else the last receipt price (Bto, then Erkhet)"
+            "description": "The warehouse price of one base unit on the day it moved, VAT included"
           },
           "amount": {
             "type": "string",
             "nullable": true,
-            "description": "Null without margins"
+            "description": "Null without a price"
           }
         },
         "required": [

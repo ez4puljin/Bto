@@ -318,17 +318,14 @@ export class ReportsController {
 
   /**
    * «Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the
-   * supplier's products sold by others, and its transfers into the halls (their unit prices are
-   * costs, so only with `reports.margins.view`).
+   * supplier's products sold by others, and its transfers into the halls at the warehouse
+   * price. No costs.
    */
   @Get('supplier-sales')
   @RequirePermission('reports.view')
   @ApiOkResponse({ type: SupplierSalesReportDto })
-  supplierSalesReport(
-    @CurrentUser() ctx: AuthContext,
-    @Query() query: SupplierSalesQueryDto,
-  ): Promise<SupplierSalesReportDto> {
-    return this.supplierSales.report(query, ctx.permissions.has('reports.margins.view'));
+  supplierSalesReport(@Query() query: SupplierSalesQueryDto): Promise<SupplierSalesReportDto> {
+    return this.supplierSales.report(query);
   }
 
   /** Who downloaded the page's PDFs, when and with which conditions (owner 2026-12-22). */
