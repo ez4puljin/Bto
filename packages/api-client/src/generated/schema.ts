@@ -14790,8 +14790,8 @@ export interface paths {
         };
         /**
          * «Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the
-         *     supplier's products sold by others, and its transfers into the halls (their unit prices are
-         *     costs, so only with `reports.margins.view`).
+         *     supplier's products sold by others, and its transfers into the halls at the warehouse
+         *     price. No costs.
          */
         get: operations["Reports_supplierSalesReport"];
         put?: never;
@@ -38138,9 +38138,9 @@ export interface components {
             unit: string | null;
             /** @description Received in base units */
             qty: string;
-            /** @description Per base unit: the moved cost, else the last receipt price (Bto, then Erkhet) */
+            /** @description The warehouse price of one base unit on the day it moved, VAT included */
             unitPrice: string | null;
-            /** @description Null without margins */
+            /** @description Null without a price */
             amount: string | null;
         };
         SupplierSalesReport: {

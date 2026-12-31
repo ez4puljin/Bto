@@ -1,11 +1,13 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { businessYear } from '@tugeel/shared/time';
+import { addDays, businessDate, businessYear } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
-import { bearer, login, seedUser } from '../harness/identity';
+import { bearer, customRoleUser, login, seedUser } from '../harness/identity';
 import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
+import { partnersApi } from '../harness/partners';
+import { pricingApi } from '../harness/pricing';
 
 interface TransferLineJson {
   id: number;
@@ -907,5 +909,73 @@ describe('transfers', () => {
       .set(bearer(wh1Worker))
       .expect(200);
     expect((attention.body as { transfersToConfirm: number }).transfersToConfirm).toBe(0);
+  });
+
+  it("prices a supplier's goods moved into a hall at the warehouse price, never a cost", async () => {
+    const supplier = await partnersApi(app, admin).supplier({ name: 'Нийлүүлэгч ШХ' });
+    for (const item of [cola, water]) {
+      await sql.query(
+        'INSERT INTO product_suppliers (product_id, supplier_id, is_main) VALUES ($1, $2, true)',
+        [item.id, supplier.id],
+      );
+    }
+    const pricing = pricingApi(app, admin);
+    const profile = await pricing.profile('Үнэ ШХ');
+    const boxUom = await catalogApi(app, admin).uomId('BOX');
+    const today = businessDate();
+    await pricing.terms(cola.id, '1500', profile, boxUom);
+    // Tomorrow's price is not the price it moved at.
+    await pricing.terms(cola.id, '1900', profile, boxUom, addDays(today, 1));
+
+    const sent = await requested(clerk, {
+      sourceWarehouseId: wh1.id,
+      destWarehouseId: store.id,
+      lines: [
+        { productUnitId: pcs(cola), qty: '3' },
+        { productUnitId: pcs(water), qty: '2' },
+      ],
+    });
+    await step(worker, sent.id, 'ship').expect(200);
+    await receive(clerk, worker, sent.id);
+
+    const viewer = await customRoleUser(app, admin, ['reports.view']);
+    const report = async () =>
+      (
+        await http()
+          .get('/api/v1/reports/supplier-sales')
+          .query({ from: today, to: today, supplierId: supplier.id })
+          .set(bearer(viewer))
+          .expect(200)
+      ).body as {
+        moves: {
+          transferId: number;
+          productId: number;
+          qty: string;
+          unitPrice: string | null;
+          amount: string | null;
+        }[];
+        movesTotals: { qty: string; sales: string };
+      };
+    const moveOf = (body: Awaited<ReturnType<typeof report>>, productId: number) =>
+      body.moves.find((move) => move.transferId === sent.id && move.productId === productId);
+    const first = await report();
+    expect(moveOf(first, cola.id)).toMatchObject({
+      qty: '3.000',
+      unitPrice: '1500.00',
+      amount: '4500.00',
+    });
+    // No warehouse price: no amount, and the total is the rest's.
+    expect(moveOf(first, water.id)).toMatchObject({ qty: '2.000', unitPrice: null, amount: null });
+    const colaQty = first.moves
+      .filter((move) => move.productId === cola.id)
+      .reduce((sum, move) => sum + parseInt(move.qty, 10), 0);
+    expect(first.movesTotals.sales).toBe(`${colaQty * 1500}.00`);
+
+    // Priced only after it moved: the first price it got.
+    await pricing.terms(water.id, '800', profile, boxUom, addDays(today, 1));
+    expect(moveOf(await report(), water.id)).toMatchObject({
+      unitPrice: '800.00',
+      amount: '1600.00',
+    });
   });
 });

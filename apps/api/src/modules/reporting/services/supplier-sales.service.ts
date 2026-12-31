@@ -79,9 +79,8 @@ export interface SupplierSalesMove {
   unit: string | null;
   /** Received (confirmed) in base units. */
   qty: string;
-  /** Per base unit: the cost it moved at, else the last receipt price (Bto, then Erkhet). */
+  /** The warehouse price of one base unit on the day it moved; null when none was ever set. */
   unitPrice: string | null;
-  /** Null without `reports.margins.view`. */
   amount: string | null;
 }
 
@@ -164,7 +163,7 @@ const PRODUCT_JOIN = sql`JOIN public.products p ON p.id = g.product_id
  * «Тайлан → Милко нийлүүлэгч» (owner 2026-12-21): one supplier and its rep on one page, for a day
  * or a period — what the rep sold, by document and by product; the supplier's products sold by
  * anyone else, by product and order author; and the supplier's products moved into the
- * supermarket's halls (warehouses of kind STORE) by transfer, at their unit price. Wholesale only:
+ * supermarket's halls (warehouses of kind STORE) by transfer, at the warehouse price. Wholesale only:
  * the tills are left out altogether (owner «Касс борлуулалтын холбоотой бүх мэдээллийг хасна»),
  * and so are receipts. The same lines as «Борлуулалт /Бараагаар/», but with VAT (`WHOLESALE_LINES`);
  * `reports.view` reads it.
@@ -228,7 +227,7 @@ export class SupplierSalesService {
     };
   }
 
-  async report(filter: SupplierSalesFilter, margins: boolean): Promise<SupplierSalesReport> {
+  async report(filter: SupplierSalesFilter): Promise<SupplierSalesReport> {
     const range = checkedRange(filter.from, filter.to);
     const supplier = await this.supplier(filter.supplierId);
     const reps = supplier ? await this.reps(supplier, filter.repUserId) : [];
@@ -247,7 +246,7 @@ export class SupplierSalesService {
             true,
           )
         : [],
-      supplier ? this.moves(range, supplier.id, margins) : [],
+      supplier ? this.moves(range, supplier.id) : [],
     ]);
     const truncated = [documents, repProducts, otherProducts, moves].some(
       (rows) => rows.length > MAX_ROWS,
@@ -376,19 +375,16 @@ export class SupplierSalesService {
   /**
    * The supplier's products received into the halls by transfer in the period, one row per
    * transfer and product: the received count (`TRANSFER_IN`, less what an edit of the transfer took
-   * back out of the hall, ADR-0432) at the cost it moved at, or — when
-   * that cost is zero — the product's last Bto receipt price, then Erkhet's (ADR-0365's sources).
+   * back out of the hall, ADR-0432) at the product's warehouse price of that day (owner 2026-12-31
+   * «нэгж үнэ дээр агуулахын үнэ байна»), or at its first price when it moved before any was set.
+   * No cost leaves the server here.
    */
-  private async moves(
-    range: DateRange,
-    supplierId: number,
-    margins: boolean,
-  ): Promise<SupplierSalesMove[]> {
+  private async moves(range: DateRange, supplierId: number): Promise<SupplierSalesMove[]> {
     const rows = await rowsOf(
       this.db,
       sql`WITH g AS (
             SELECT l.doc_id, l.product_id, min(l.effective_date) AS day, min(l.warehouse_id) AS dest,
-                   sum(l.qty_base) AS qty, sum(l.qty_base * l.unit_cost) AS cost
+                   sum(l.qty_base) AS qty
               FROM public.stock_ledger l
               JOIN public.transfers tr ON tr.id = l.doc_id AND tr.dest_warehouse_id = l.warehouse_id
               JOIN public.warehouses hall ON hall.id = l.warehouse_id AND hall.kind = 'STORE'
@@ -398,29 +394,24 @@ export class SupplierSalesService {
              GROUP BY l.doc_id, l.product_id
             HAVING sum(l.qty_base) <> 0)
           SELECT g.*, t.number, sw.name AS source_name, dw.name AS dest_name,
-                 p.sku, p.name, u.name AS unit,
-                 CASE WHEN g.cost > 0 THEN round(g.cost / nullif(g.qty, 0), 4)
-                      ELSE coalesce(r.unit_cost, e.unit_price) END AS unit_price
+                 p.sku, p.name, u.name AS unit, wp.warehouse_price AS unit_price
             FROM g ${PRODUCT_JOIN}
             LEFT JOIN public.transfers t ON t.id = g.doc_id
             LEFT JOIN public.warehouses sw ON sw.id = t.source_warehouse_id
             LEFT JOIN public.warehouses dw ON dw.id = g.dest
             LEFT JOIN LATERAL (
-              SELECT r.unit_cost FROM public.stock_ledger r
-               WHERE r.product_id = g.product_id AND r.movement_type = 'RECEIPT' AND r.unit_cost > 0
-               ORDER BY r.effective_date DESC, r.id DESC LIMIT 1) r ON true
-            LEFT JOIN public.erkhet_last_receipt_prices e ON e.product_id = g.product_id
+              SELECT pp.warehouse_price FROM public.product_prices pp
+               WHERE pp.product_id = g.product_id
+               ORDER BY pp.valid_from <= g.day DESC,
+                        CASE WHEN pp.valid_from <= g.day THEN pp.valid_from END DESC NULLS LAST,
+                        pp.valid_from, pp.id DESC
+               LIMIT 1) wp ON true
            ORDER BY g.day, t.number, p.sku
            LIMIT ${MAX_ROWS + 1}`,
     );
     return rows.map((row) => {
       const qty = dec(row.qty);
-      // The unit price is a cost: none without `reports.margins.view`.
-      const price =
-        !margins || row.unit_price === null || row.unit_price === undefined
-          ? null
-          : // Whole möngö, as shown: the count times the printed price is the printed amount.
-            dec(money(dec(row.unit_price)));
+      const price = textOrNull(row.unit_price);
       return {
         transferId: int(row.doc_id),
         number: textOrNull(row.number),
@@ -432,8 +423,8 @@ export class SupplierSalesService {
         name: textOrNull(row.name) ?? '',
         unit: textOrNull(row.unit),
         qty: qty.toFixed(3),
-        unitPrice: price ? money(price) : null,
-        amount: price ? money(qty.times(price)) : null,
+        unitPrice: price === null ? null : money(dec(price)),
+        amount: price === null ? null : money(qty.times(price)),
       };
     });
   }

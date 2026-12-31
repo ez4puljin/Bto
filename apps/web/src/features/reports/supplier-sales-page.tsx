@@ -47,7 +47,6 @@ import {
 import { useBookOptions } from './books/book-api';
 import { PeekLink, type RecordPeek } from './books/record-peek';
 import { usePeek } from './books/use-peek';
-import { addMoney } from './books/book-format';
 import { idParam, useRange } from './report-helpers';
 import { RefreshControl, ROW_NAME } from './report-kit';
 import { type PdfColumn, reportPdf } from './report-pdf';
@@ -125,12 +124,12 @@ const COLUMNS: Record<View, readonly Column[]> = {
     { key: 'sales', kind: 'money', mm: 26 },
   ],
   moves: [
-    { key: 'date', kind: 'date', mm: 18 },
+    { key: 'date', kind: 'date', mm: 22 },
     { key: 'number', kind: 'number', mm: 26 },
     { key: 'from', kind: 'text', mm: 24, drop: 2 },
     { key: 'to', kind: 'text', mm: 20, drop: 1 },
     { key: 'code', kind: 'code', mm: 18 },
-    { key: 'name', kind: 'text', mm: 48, weight: 3 },
+    { key: 'name', kind: 'text', mm: 44, weight: 3 },
     { key: 'unit', kind: 'status', mm: 11, drop: 1 },
     { key: 'confirmedQty', kind: 'qty', mm: 16 },
     { key: 'unitPrice', kind: 'money', mm: 20 },
@@ -168,9 +167,9 @@ interface RowTexts {
 const otherSums = (report: SupplierSalesReport): ProductSum[] =>
   sumByProduct(report.otherProducts.map((row) => ({ ...row, amount: row.sales })));
 
-/** A total stays empty when a row has no amount: the rest would read as the whole. */
-const sumOf = (amounts: readonly (string | null)[]): string | null =>
-  amounts.reduce<string | null>((sum, amount) => addMoney(sum, amount), '0');
+/** The moved products without a warehouse price: left out of the amounts, so the page says so. */
+const unpricedOf = (report: SupplierSalesReport): number =>
+  new Set(report.moves.filter((move) => move.amount === null).map((move) => move.productId)).size;
 
 /**
  * A view's rows as plain text cells, the same on screen and on paper; the total's cells under the
@@ -242,11 +241,7 @@ function tableOf(
           moneyText(move.unitPrice),
           moneyText(move.amount),
         ]),
-        total: [
-          formatQty(report.movesTotals.qty),
-          '',
-          moneyText(sumOf(report.moves.map((move) => move.amount))),
-        ],
+        total: [formatQty(report.movesTotals.qty), '', formatMnt(report.movesTotals.sales)],
         count: texts.rows(report.moves.length),
       };
     }
@@ -276,11 +271,7 @@ function tableOf(
           moneyText(row.avgPrice),
           moneyText(row.amount),
         ]),
-        total: [
-          formatQty(report.movesTotals.qty),
-          '',
-          moneyText(sumOf(sums.map((row) => row.amount))),
-        ],
+        total: [formatQty(report.movesTotals.qty), '', formatMnt(report.movesTotals.sales)],
         count: texts.products(sums.length),
       };
     }
@@ -498,7 +489,7 @@ function ReportTable(props: { view: View; report: SupplierSalesReport }) {
 /**
  * «Тайлан → Милко нийлүүлэгч» (owner 2026-12-21): the supplier's rep's sales by document and by
  * product, the supplier's products sold through anyone else's orders (by who wrote the order),
- * and its transfers into the supermarket's halls at their unit price — for one day or a period,
+ * and its transfers into the supermarket's halls at the warehouse price — for one day or a period,
  * each tab also as a PDF with the organisation, the conditions and who made it. No till sales.
  * The last two can be summed by product, and every downloaded PDF is kept in a history (2026-12-22).
  */
@@ -529,8 +520,7 @@ export function SupplierSalesPage() {
   const shownSupplier = supplierId ?? data?.supplier?.id;
   const repNames = data?.reps.map((rep) => rep.name).join(', ') ?? '';
   const needsRep = tab === 'repDocuments' || tab === 'repProducts';
-  const noPrices =
-    tab === 'moves' && data !== undefined && data.moves.some((move) => move.amount === null);
+  const unpriced = tab === 'moves' && data ? unpricedOf(data) : 0;
 
   const downloadPdf = async (value: SupplierSalesReport) => {
     setBusy(true);
@@ -563,7 +553,11 @@ export function SupplierSalesPage() {
       if (value.reps.length) facts.push([t(`${L}.rep`), repNames]);
       const section = `${t(`${L}.tabs.${tab}`)}${byProduct ? ` (${t(`${L}.history.summed`)})` : ''}`;
       facts.push([t(`${L}.pdf.section`), section]);
-      if (tab !== 'moves') facts.push([t(`${L}.pdf.amounts`), t(`${L}.pdf.withVat`)]);
+      facts.push([
+        t(`${L}.pdf.amounts`),
+        tab === 'moves' ? t(`${L}.pdf.warehousePrice`) : t(`${L}.pdf.withVat`),
+      ]);
+      if (unpriced) facts.push([t(`${L}.pdf.warning`), t(`${L}.noPrices`, { n: unpriced })]);
       if (value.truncated) facts.push([t(`${L}.pdf.warning`), t(`${L}.truncated`)]);
       const name = auth.status === 'authenticated' ? auth.me.fullName : '';
       const pdfColumns: PdfColumn[] = COLUMNS[view].map((column) => ({
@@ -688,8 +682,8 @@ export function SupplierSalesPage() {
       {data?.truncated ? (
         <p className="mb-2 text-[0.8125rem] text-warning">{t(`${L}.truncated`)}</p>
       ) : null}
-      {noPrices ? (
-        <p className="mb-2 text-[0.8125rem] text-muted-foreground">{t(`${L}.noPrices`)}</p>
+      {unpriced ? (
+        <p className="mb-2 text-[0.8125rem] text-warning">{t(`${L}.noPrices`, { n: unpriced })}</p>
       ) : null}
       <ListCard scroll>
         {report.isPending && range.valid ? (
