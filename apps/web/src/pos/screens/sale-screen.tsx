@@ -285,7 +285,10 @@ export function SaleScreen(props: {
   // disk. It is named, and corrected or removed like any line; nothing is paid or parked with it.
   const oversized = cart.lines.find((line) => isOversizedQty(line.qty));
   const oversizedText = oversized
-    ? t('posKiosk.sale.qtyOversized', { name: oversized.name, max: formatQty(POS_LIMITS.maxQty) })
+    ? t('posKiosk.sale.qtyOversized', {
+        name: oversized.name,
+        max: formatQty(String(POS_LIMITS.maxQty)),
+      })
     : null;
   const canPay = fresh && !unpriced && !oversized && new Decimal(quote.data.total).gt(0);
   const totals = cart.lines.length > 0 ? quote.data : undefined;
@@ -376,7 +379,7 @@ export function SaleScreen(props: {
   const onScan = useCallback((code: string) => void scan(code), [scan]);
   // Digits too many for a quantity (owner 2026-12-31): a product's barcode adds that product; any
   // other number is refused in the words of a quantity.
-  const qtyTooLarge = t('posKiosk.sale.qtyTooLarge', { max: formatQty(POS_LIMITS.maxQty) });
+  const qtyTooLarge = t('posKiosk.sale.qtyTooLarge', { max: formatQty(String(POS_LIMITS.maxQty)) });
   const onQtyBarcode = useCallback(
     (code: string) => void scan(code, qtyTooLarge),
     [scan, qtyTooLarge],
