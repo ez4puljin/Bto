@@ -21,6 +21,7 @@ import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
+import { UnitConversionService } from '../../catalog';
 import { type AuthContext, OrgService, UserNamesService } from '../../identity';
 import { type CustomerOverdue, CustomersService } from '../../partners';
 import { PriceQuoteService, type Quote } from '../../pricing';
@@ -107,7 +108,7 @@ export interface RepOrderPage {
  * `POST /pricing/quote` and the submit price them. The submit still freezes its own prices.
  */
 export interface DraftEstimate {
-  /** Null when a line cannot be priced (no terms, a superseded unit, an inexact quantity). */
+  /** Null when a line cannot be priced (no terms, an unknown unit, an inexact quantity). */
   total: Decimal | null;
   /** By line id; null for a line that cannot be priced. */
   lines: Map<number, Decimal | null>;
@@ -216,6 +217,7 @@ export class SalesRepOrdersService {
     private readonly shop: SalesRepShopService,
     private readonly advance: SalesCardAdvanceService,
     private readonly papers: TransferPapersService,
+    private readonly units: UnitConversionService,
   ) {}
 
   async context(ctx: AuthContext): Promise<RepContext> {
@@ -675,7 +677,7 @@ export class SalesRepOrdersService {
 
   /**
    * One draft's lines quoted as one cart on the WHOLESALE list on `date`, the quote the submit
-   * and `POST /pricing/quote` run. A refusal of the whole quote (a superseded or unknown unit, an
+   * and `POST /pricing/quote` run. A refusal of the whole quote (an unknown unit, an
    * inexact quantity) leaves every line without an estimate; any other error is thrown.
    */
   private async estimate(
@@ -689,18 +691,23 @@ export class SalesRepOrdersService {
     date: string,
     pipelineId: number | null,
   ): Promise<DraftEstimate> {
+    // As the submit will price them: a box whose count changed is the box of now (ADR-0433).
+    const renewals = await this.units.renewals(lines.map((line) => line.productUnitId));
     let quote: Quote;
     try {
       quote = await this.quotes.quote({
         list: 'WHOLESALE',
         date,
         pipelineId,
-        lines: lines.map((line) => ({
-          productUnitId: line.productUnitId,
-          qty: line.qty,
-          expiryBarcode: line.expiryBarcode,
-          warehouseId: line.warehouseId,
-        })),
+        lines: lines.map((line) => {
+          const renewal = renewals.get(line.productUnitId);
+          return {
+            productUnitId: renewal?.unitId ?? line.productUnitId,
+            qty: renewal ? line.qty.times(renewal.perOld).toDecimalPlaces(3) : line.qty,
+            expiryBarcode: line.expiryBarcode,
+            warehouseId: line.warehouseId,
+          };
+        }),
       });
     } catch (error) {
       if (!(error instanceof AppError)) throw error;

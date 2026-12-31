@@ -224,6 +224,7 @@ ADR-0179 (`SalesLoadingService`, the staff app's «Ачилт»): `GET /sales-lo
   - At creation, last in the transaction: the pattern rendered with today's Ulaanbaatar date gives the prefix; `NumberingService.next(tx, 'SO_NO', prefix)` gives the counter. One counter for every pipeline, gap-free per prefix.
   - The pattern ends with a non-digit and never starts with `SO-`; a collision answers 409 `ORDER_NUMBER_TAKEN`.
   - A draft created before ADR-0057 takes its number at the submit.
+  - A line whose unit was superseded since takes the product's current unit of the same unit of measure at the same quantity, or the base unit in as many pieces when it is no longer sold; changed pieces are a version of the history (ADR-0433). Tests: `sales-renewed-units.int-spec.ts`.
 - **Placement and locks (ADR-0057 #4).**
   - A new order lands in the chosen pipeline or the channel default.
   - With `stageId` (from «+»), it lands in that live, action-less stage open to the caller's MOVE; else in the pipeline's channel stage, else its first live stage.

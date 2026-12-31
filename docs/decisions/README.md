@@ -409,6 +409,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0430](ADR-0430-posted-receipt-supplier.md) | «Засах» on a posted receipt changes its supplier, priced or not, with a reason: the bill and its re-costings move to the new supplier's balance with nothing reversed (`fin.reparty_documents`, migration 0267), then the receipt is costed again with that supplier's VAT and contract; refused once the payable was paired with a payment or a return, or in a closed month | Accepted | 2026-12-31 |
 | [ADR-0431](ADR-0431-partner-names-are-btos.md) | A customer's name is Bto's: the Erkhet sync no longer overwrites it; a pencil beside the title renames a customer or a supplier, and a supplier and its buyer card change name together | Accepted | 2026-12-31 |
 | [ADR-0432](ADR-0432-movement-documents.md) | The hall movements' documents by day on the transfer board («Өмнөх баримтууд»), printed again with their present counts, and edited in place: the difference is posted under the same `TR-` number on further ledger legs, with a reason and a history (migration 0268); amends ADR-0314 and ADR-0413 | Accepted | 2026-12-31 |
+| [ADR-0433](ADR-0433-orders-in-a-superseded-unit.md) | An order that waits while its box changes count is confirmed in the box of now: as many boxes of the new count, pieces when the unit is no longer sold, the change in the order's history; confirmed lines keep their unit and are priced as pieces when edited | Accepted | 2026-12-31 |
 
 ## Template
 

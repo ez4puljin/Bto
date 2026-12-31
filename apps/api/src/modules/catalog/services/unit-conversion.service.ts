@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Decimal } from '@tugeel/shared/money';
+import { Decimal } from '@tugeel/shared/money';
 import { isValidEnteredQty, toBase } from '@tugeel/shared/units';
-import { and, asc, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -28,6 +28,14 @@ export interface UnitInfo {
   factorToBase: Decimal;
   isBase: boolean;
   current: boolean;
+}
+
+/** What an order line still waiting in a superseded unit is ordered in now (ADR-0433). */
+export interface RenewedUnit {
+  unitId: number;
+  factorToBase: Decimal;
+  /** How many of the new unit one of the old unit is: 1 for a pack whose count changed. */
+  perOld: Decimal;
 }
 
 /** Entered quantities to base units for document lines (inventory, sales, procurement). */
@@ -92,6 +100,58 @@ export class UnitConversionService {
         qtyBase: toBase(qty, unit.factorToBase),
       };
     });
+  }
+
+  /**
+   * The units among these that are no longer current, each with what takes its place (ADR-0433):
+   * the product's current unit of the same unit of measure (a box that holds 12 now is still the
+   * box that was asked for), else, for a unit no longer sold, the base unit in as many pieces.
+   */
+  async renewals(
+    unitIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, RenewedUnit>> {
+    if (unitIds.length === 0) return new Map();
+    const stale = await executor
+      .select({
+        id: productUnits.id,
+        productId: productUnits.productId,
+        uomId: productUnits.uomId,
+        factorToBase: productUnits.factorToBase,
+      })
+      .from(productUnits)
+      .where(
+        and(idIn(productUnits.id, [...new Set(unitIds)]), isNotNull(productUnits.supersededAt)),
+      );
+    if (stale.length === 0) return new Map();
+    const current = await executor
+      .select({
+        id: productUnits.id,
+        productId: productUnits.productId,
+        uomId: productUnits.uomId,
+        factorToBase: productUnits.factorToBase,
+        isBase: productUnits.isBase,
+      })
+      .from(productUnits)
+      .where(
+        and(
+          idIn(productUnits.productId, [...new Set(stale.map((unit) => unit.productId))]),
+          isNull(productUnits.supersededAt),
+        ),
+      );
+    const renewed = new Map<number, RenewedUnit>();
+    for (const old of stale) {
+      const own = current.filter((unit) => unit.productId === old.productId);
+      const same = own.find((unit) => unit.uomId === old.uomId);
+      const next = same ?? own.find((unit) => unit.isBase);
+      if (!next) continue;
+      renewed.set(old.id, {
+        unitId: next.id,
+        factorToBase: next.factorToBase,
+        perOld: same ? new Decimal(1) : old.factorToBase,
+      });
+    }
+    return renewed;
   }
 
   /** Names and factors of units by id, superseded ones included (lines keep their unit). */
