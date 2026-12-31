@@ -81,6 +81,34 @@ describe('kiosk: the sale kept on the till PC (owner 2026-12-14)', () => {
     expect(vault.kept.get(OWNER)?.lines).toHaveLength(1);
   });
 
+  it('names a line of billions brought back, pays and parks nothing, and lets it be corrected (owner 2026-12-31)', async () => {
+    const vault = memoryVault();
+    await vault.save(OWNER, {
+      day: SESSION.businessDate,
+      lines: [{ ...MILK_LINE, qty: '4712192013' }],
+      codes: [],
+      member: null,
+      pending: null,
+    });
+    const { edge } = await openSale(vault, {
+      'GET /session': () => json({ ...SESSION, approvalRequired: false }),
+    });
+    const text = k.sale.qtyOversized.replace('{{name}}', MILK.name).replace('{{max}}', '9,999');
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: k.sale.pay })).toBeDisabled();
+    const user = userEvent.setup();
+    await user.keyboard('{F9}');
+    expect(await screen.findAllByText(text)).toHaveLength(2);
+    expect(edge.callsTo('POST /parked')).toHaveLength(0);
+
+    await user.click(qtyField('Сүү 1л (ш)'));
+    await user.keyboard('2{Enter}');
+    await waitFor(() => expect(qtyField('Сүү 1л (ш)')).toHaveValue('2'));
+    expect(edge.callsTo('POST /voids')).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText(text)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: k.sale.pay })).toBeEnabled());
+  });
+
   it('never shows one cashier’s kept sale to another cashier or another day', async () => {
     const vault = memoryVault();
     const other = vaultOwner(TILL.code, CASHIER.userId + 1);

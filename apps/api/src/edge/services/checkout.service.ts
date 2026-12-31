@@ -16,6 +16,7 @@ import {
   type EdgeReceipt,
   type EdgeReceiptLine,
   type EdgeSaleRequest,
+  isOversizedQty,
   lineVat,
   loyaltyEarnBase,
   maskPhone,
@@ -86,6 +87,15 @@ import {
 import { refused, VoucherStore, viewOf } from './voucher.store';
 
 const SEARCH_LIMIT = 30;
+
+/** A sale or a parked basket holds no quantity past `POS_LIMITS.maxQty` (a scanned barcode). */
+export function assertCartQuantities(lines: readonly EdgeCartLine[]): void {
+  lines.forEach((line, index) => {
+    if (isOversizedQty(line.qty)) {
+      throw invalid(`lines[${index}].qty`, 'max', `at most ${POS_LIMITS.maxQty} of a unit`);
+    }
+  });
+}
 
 /**
  * Selling at a till (ADR-0063 #3–#5, ADR-0067): products found by name, SKU or barcode in the
@@ -326,6 +336,7 @@ export class CheckoutService {
       .from(edgeSales)
       .where(eq(edgeSales.clientId, request.clientId));
     if (existing) return existing.receipt;
+    assertCartQuantities(request.lines);
     const loaded = this.store.get();
     // ADR-0124: nothing outside the till's categories is sold here.
     const sold = this.soldAt(tillCode);

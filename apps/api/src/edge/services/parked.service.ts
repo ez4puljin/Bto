@@ -12,7 +12,7 @@ import { and, asc, count, eq } from 'drizzle-orm';
 import { AppError } from '../../common/errors/app-error';
 import { EDGE_DB, type EdgeDb, inEdgeTransaction } from '../db/edge-db';
 import { edgeParked } from '../db/schema';
-import { CheckoutService } from './checkout.service';
+import { assertCartQuantities, CheckoutService } from './checkout.service';
 import { KioskAuthService } from './kiosk-auth.service';
 import { EdgeVoidsService } from './voids.service';
 
@@ -48,6 +48,7 @@ export class EdgeParkedService {
     cashier: EdgeCashier,
     request: EdgeParkRequest,
   ): Promise<EdgeParkedBasket> {
+    assertCartQuantities(request.lines);
     const quoted = await this.checkout.quoteWithCodes(request.lines, [], tillCode);
     return inEdgeTransaction(this.db, async (tx) => {
       const [existing] = await tx

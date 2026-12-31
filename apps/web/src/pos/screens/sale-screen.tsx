@@ -12,8 +12,10 @@ import {
   type EdgeQuoteResponse,
   type EdgeSession,
   formatVoucherCode,
+  isOversizedQty,
   parsePosReceiptBarcode,
   parseVoucherCode,
+  POS_LIMITS,
   type VoidReason,
 } from '@tugeel/shared/pos';
 import { cn } from 'cn';
@@ -55,7 +57,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { formatMnt, formatTugrik } from '@/lib/money';
+import { formatMnt, formatQty, formatTugrik } from '@/lib/money';
 import { scanChar } from '@/lib/barcode-keys';
 import { isTextField, useWedgeScanner } from '@/lib/scan/use-wedge-scanner';
 import { WEDGE_DEFAULTS } from '@/lib/scan/wedge-detector';
@@ -279,7 +281,16 @@ export function SaleScreen(props: {
   const fresh =
     cart.lines.length > 0 && quote.isSuccess && !quote.isPlaceholderData && !quote.isFetching;
   const unpriced = fresh && quote.data.lines.some((line) => !line.priced);
-  const canPay = fresh && !unpriced && new Decimal(quote.data.total).gt(0);
+  // A line no till sells: a barcode that became the quantity before 2026-12-31, still on this PC's
+  // disk. It is named, and corrected or removed like any line; nothing is paid or parked with it.
+  const oversized = cart.lines.find((line) => isOversizedQty(line.qty));
+  const oversizedText = oversized
+    ? t('posKiosk.sale.qtyOversized', {
+        name: oversized.name,
+        max: formatQty(String(POS_LIMITS.maxQty)),
+      })
+    : null;
+  const canPay = fresh && !unpriced && !oversized && new Decimal(quote.data.total).gt(0);
   const totals = cart.lines.length > 0 ? quote.data : undefined;
   // What the bulk prices take off the supermarket prices (owner 2026-11-05).
   const bulkSaving = (totals?.lines ?? []).reduce(
@@ -328,7 +339,7 @@ export function SaleScreen(props: {
   );
 
   const scan = useCallback(
-    async (text: string) => {
+    async (text: string, unknown?: string) => {
       // A coupon or a partner voucher scanned at the till opens its dialog with the code taken.
       const voucher = parseVoucherCode(text);
       if (voucher) {
@@ -357,13 +368,22 @@ export function SaleScreen(props: {
       } catch (error) {
         const problem = edgeProblemOf(error);
         setScanError(
-          problem.code === 'NOT_FOUND' ? t('scan.notFound', { code }) : problemText(error),
+          problem.code === 'NOT_FOUND'
+            ? (unknown ?? t('scan.notFound', { code }))
+            : problemText(error),
         );
       }
     },
     [client, addProduct, t, problemText, addCode, cart.lines.length, cart.wire, codes],
   );
   const onScan = useCallback((code: string) => void scan(code), [scan]);
+  // Digits too many for a quantity (owner 2026-12-31): a product's barcode adds that product; any
+  // other number is refused in the words of a quantity.
+  const qtyTooLarge = t('posKiosk.sale.qtyTooLarge', { max: formatQty(String(POS_LIMITS.maxQty)) });
+  const onQtyBarcode = useCallback(
+    (code: string) => void scan(code, qtyTooLarge),
+    [scan, qtyTooLarge],
+  );
 
   // A scan while focus is outside the scan box (a button, the page) still reaches the cart.
   useWedgeScanner(onScan, dialog === null, { root, letters: true });
@@ -529,12 +549,16 @@ export function SaleScreen(props: {
       const line = lineOf(unitId);
       if (!line) return;
       const qty = heldQty(typed, paidEntryOf(quoted.get(unitId)));
+      if (isOversizedQty(qty)) {
+        setScanError(qtyTooLarge);
+        return;
+      }
       const less = new Decimal(line.qty).minus(qty);
       if (typedQtyIsVoid(line.qty, qty)) {
         voidLines('QTY_REDUCED', [{ line, qty: less.toFixed() }], () => cart.setQty(unitId, qty));
       } else cart.setQty(unitId, qty);
     },
-    [lineOf, voidLines, cart, quoted],
+    [lineOf, voidLines, cart, quoted, qtyTooLarge],
   );
 
   const clearSale = useCallback(() => {
@@ -563,6 +587,10 @@ export function SaleScreen(props: {
 
   const park = useCallback(async () => {
     if (cart.lines.length === 0) return;
+    if (oversizedText) {
+      setScanError(oversizedText);
+      return;
+    }
     try {
       await client.park({ clientId: randomUuid(), lines: [...cart.wire] });
       clearSale();
@@ -575,6 +603,7 @@ export function SaleScreen(props: {
   }, [
     cart.lines.length,
     cart.wire,
+    oversizedText,
     client,
     clearSale,
     t,
@@ -884,6 +913,7 @@ export function SaleScreen(props: {
             onSetQty={setLineQty}
             onRemove={removeLine}
             onScan={onScan}
+            onQtyBarcode={onQtyBarcode}
             onDone={focusScan}
           />
         </section>
@@ -959,7 +989,9 @@ export function SaleScreen(props: {
           {/* The alerts and the tools scroll on a short window, so «Төлбөр (F12)» stays in view
               (ADR-0113). */}
           <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 [scrollbar-width:thin]">
-            {quote.isError && cart.lines.length > 0 ? (
+            {oversizedText ? (
+              <KioskAlert>{oversizedText}</KioskAlert>
+            ) : quote.isError && cart.lines.length > 0 ? (
               <KioskAlert>{problemText(quote.error)}</KioskAlert>
             ) : unpriced ? (
               <KioskAlert tone="warning">{t('posKiosk.sale.unpricedBlock')}</KioskAlert>
