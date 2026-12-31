@@ -98,6 +98,58 @@ describe('partner links', () => {
     expect(on.body).toMatchObject({ buyer: { customerId: twin, active: true } });
   });
 
+  it('keeps one name on a supplier and its buyer card (ADR-0431)', async () => {
+    const supplier = await api.supplier({ code: '7735001', name: 'Хуучин нэр ХХК' });
+    const on = await api
+      .http()
+      .put(`/api/v1/suppliers/${supplier.id}/buyer`)
+      .set(bearer(accountant))
+      .send({ on: true })
+      .expect(200);
+    const cardId = (on.body as { buyer: { customerId: number } }).buyer.customerId;
+    const rename = (path: string, headers: Record<string, string>, body: object) =>
+      api.http().patch(`/api/v1/${path}`).set(headers).send(body);
+    const names = async () =>
+      (
+        await sql.query<{ supplier: string; card: string }>(
+          `SELECT s.name AS supplier, c.name AS card
+           FROM suppliers s JOIN customers c ON c.supplier_id = s.id WHERE s.id = $1`,
+          [supplier.id],
+        )
+      ).rows[0];
+
+    await rename(`suppliers/${supplier.id}`, api.auth, { name: 'Шинэ нэр ХХК' }).expect(200);
+    expect(await names()).toEqual({ supplier: 'Шинэ нэр ХХК', card: 'Шинэ нэр ХХК' });
+
+    // From the card's side too, with the card's other fields in the same save.
+    const both = await rename(`customers/${cardId}`, api.auth, {
+      name: 'Дахин нэр ХХК',
+      note: 'Тэмдэглэл',
+    }).expect(200);
+    expect(both.body).toMatchObject({ name: 'Дахин нэр ХХК', note: 'Тэмдэглэл' });
+    expect(await names()).toEqual({ supplier: 'Дахин нэр ХХК', card: 'Дахин нэр ХХК' });
+
+    // Without the suppliers' right the name stays, the card's own fields change.
+    const refused = await rename(`customers/${cardId}`, bearer(accountant), { name: 'Өөр' });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'FORBIDDEN' });
+    await rename(`customers/${cardId}`, bearer(accountant), {
+      name: 'Дахин нэр ХХК',
+      note: 'Нягтлан',
+    }).expect(200);
+    expect(await names()).toEqual({ supplier: 'Дахин нэр ХХК', card: 'Дахин нэр ХХК' });
+
+    // Another supplier's name is refused on either side and changes neither.
+    await api.supplier({ code: '7735002', name: 'Эзэнтэй нэр' });
+    const taken = await rename(`customers/${cardId}`, api.auth, { name: 'Эзэнтэй нэр' });
+    expect(taken.status).toBe(409);
+    expect(taken.body).toMatchObject({
+      code: 'DUPLICATE_VALUE',
+      params: { constraint: 'suppliers_name_key_key' },
+    });
+    expect(await names()).toEqual({ supplier: 'Дахин нэр ХХК', card: 'Дахин нэр ХХК' });
+  });
+
   it('makes a customer a supplier that keeps the customer card as its buying side', async () => {
     const customer = await api.customer({ code: '7740001', name: 'Нийлүүлэгч болох' });
     const made = await api

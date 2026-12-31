@@ -433,7 +433,8 @@ export function usePartnersMutations() {
     updateCustomer: useMutation({
       mutationFn: async ({ id, body }: { id: number; body: CustomerUpdate }) =>
         unwrap(await api.PATCH('/api/v1/customers/{id}', { params: { path: { id } }, body })),
-      onSuccess: customersChanged,
+      // A supplier and its buyer card bear one name (ADR-0431).
+      onSuccess: () => Promise.all([customersChanged(), suppliersChanged()]),
     }),
     // One partner is on one list (ADR-0306): both lists change with a move.
     setSupplierBuyer: useMutation({
@@ -523,7 +524,7 @@ export function usePartnersMutations() {
     updateSupplier: useMutation({
       mutationFn: async ({ id, body }: { id: number; body: SupplierUpdate }) =>
         unwrap(await api.PATCH('/api/v1/suppliers/{id}', { params: { path: { id } }, body })),
-      onSuccess: suppliersChanged,
+      onSuccess: () => Promise.all([customersChanged(), suppliersChanged()]),
     }),
     addSupplierContact: useMutation({
       mutationFn: async ({ ownerId, body }: { ownerId: number; body: ContactRequest }) =>

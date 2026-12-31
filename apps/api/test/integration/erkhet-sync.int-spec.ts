@@ -1195,12 +1195,14 @@ describe('Erkhet sync check', () => {
       `SELECT category_id FROM customers WHERE code = '83039'`,
     );
     expect(held.rows.map((row) => Number(row.category_id))).toEqual([heldBack.id]);
-    // Since ADR-0296 a customer takes Erkhet's name.
+    // Since ADR-0431 a customer keeps its Bto name; the difference waits for a person.
     expect(named.rows[0]?.name).not.toBe('Эрхэтийн нэр');
     expect(
       (await sql.query<{ name: string }>('SELECT name FROM customers WHERE id = $1', [renamed.id]))
         .rows[0]?.name,
-    ).toBe('Эрхэтийн нэр');
+    ).toBe(named.rows[0]?.name);
+    const names = (await items({ kind: 'CUSTOMER', issue: 'NAME_DIFFERS', open: 'true' })).data;
+    expect(names.map((one) => one.erkhetCode)).toContain('50002');
     // Changes are the person's: audited, and the rows marked as theirs.
     const marks = await sql.query<{ resolved_by: string | null }>(
       `SELECT DISTINCT resolved_by FROM erkhet_sync_items

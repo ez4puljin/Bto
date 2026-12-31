@@ -156,7 +156,7 @@ export class CustomersController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateCustomerDto,
   ): Promise<CustomerDetailDto> {
-    return toCustomerDetailDto(await this.customers.update(ctx, id, body));
+    return toCustomerDetailDto(await this.partnerLinks.updateCustomer(ctx, id, body));
   }
 
   /**

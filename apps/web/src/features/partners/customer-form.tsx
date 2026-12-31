@@ -33,6 +33,8 @@ export function CustomerForm(props: {
   /** Edit only: how the TIN and the payer flags were last set. */
   customer?: CustomerDetail;
   readOnly?: boolean;
+  /** Edit only: a supplier's buying side, whose name this person may not change (ADR-0431). */
+  nameReadOnly?: boolean;
   submitLabel: string;
   /** Resolves to the API problem, or null when saved. */
   onSubmit: (values: CustomerFormValues) => Promise<ProblemDetails | null>;
@@ -74,11 +76,14 @@ export function CustomerForm(props: {
     const result = await props.onSubmit(values);
     const field =
       result?.code === 'DUPLICATE_VALUE' ? fieldOfDuplicate(result.params?.constraint) : null;
-    if (field === 'code') {
+    if (field !== null) {
       setProblem(null);
       form.setError(
-        'code',
-        { type: 'server', message: 'validation.codeTaken' },
+        field,
+        {
+          type: 'server',
+          message: field === 'code' ? 'validation.codeTaken' : 'validation.supplierNameTaken',
+        },
         { shouldFocus: true },
       );
       return;
@@ -129,9 +134,21 @@ export function CustomerForm(props: {
         <FormRow
           label={t('partners.customer.name')}
           htmlFor="customer-name"
+          hint={
+            props.nameReadOnly
+              ? t('partners.rename.bySupplier')
+              : customer && customer.supplierId !== null
+                ? t('partners.rename.both')
+                : undefined
+          }
           error={errors.name?.message}
         >
-          <Input id="customer-name" autoComplete="off" {...form.register('name')} />
+          <Input
+            id="customer-name"
+            autoComplete="off"
+            readOnly={props.nameReadOnly}
+            {...form.register('name')}
+          />
         </FormRow>
         <FormRow label={t('partners.customer.kind')} htmlFor="customer-kind">
           <NativeSelect id="customer-kind" className="sm:w-56" {...form.register('kind')}>
