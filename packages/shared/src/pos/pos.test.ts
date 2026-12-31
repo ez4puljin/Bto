@@ -4,6 +4,7 @@ import {
   creditPart,
   expectedCash,
   handoverAmount,
+  isOversizedQty,
   isPin,
   pinWeakness,
   isTillCode,
@@ -18,8 +19,18 @@ import {
   refundSplit,
   saleTotals,
   tendersTotal,
+  voidLogQty,
   withinReturnWindow,
 } from './index';
+
+describe('a quantity no till sells (owner 2026-12-31)', () => {
+  it('is one past 9,999, and a void logs it as one unit', () => {
+    expect(isOversizedQty('9999')).toBe(false);
+    expect(isOversizedQty('9999.001')).toBe(true);
+    expect(voidLogQty('2.5')).toBe('2.5');
+    expect(voidLogQty('4712192013')).toBe('1');
+  });
+});
 
 describe('POS numbers (ADR-0063 #3)', () => {
   it('prints the till, the day and a four-digit counter', () => {

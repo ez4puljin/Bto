@@ -339,6 +339,25 @@ describe('pos till tools', () => {
     await voidOf(lines, { code: await codeOf(organizer.accessToken) }).expect(200);
   });
 
+  it('never locks a till on a barcode that became a quantity (owner 2026-12-31)', async () => {
+    for (const qty of ['4712192013', '122090113456789']) {
+      const lines = [
+        { productUnitId: colaUnit(), qty },
+        { productUnitId: waterUnit(), qty: '2' },
+      ];
+      // Still priced, so the rest of the cart reads on; neither parked nor sold.
+      await kiosk.post('/quote', { lines }).expect(200);
+      const park = await kiosk.post('/parked', { clientId: randomUUID(), lines }).expect(422);
+      expect(park.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+      // Taken off like any line, and logged as the one piece it was.
+      await voidOf(lines, null, 'CART_CANCELLED').expect(403);
+      await voidOf(lines, supervisor(), 'CART_CANCELLED').expect(200);
+    }
+    expect(await sync.pushOnce()).toMatchObject({ state: 'sent', rejected: 0 });
+    const log = await store.pos.voids({ reason: 'CART_CANCELLED' });
+    expect(log.data.map((row) => row.total)).toEqual(['2600.00', '2600.00']);
+  });
+
   it('parks baskets on their till, resumes one and cancels the other as a void', async () => {
     const first = (
       await kiosk

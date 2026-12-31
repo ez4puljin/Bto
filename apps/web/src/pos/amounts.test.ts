@@ -1,8 +1,28 @@
 import { Decimal } from '@tugeel/shared/money';
 import { describe, expect, it } from 'vitest';
-import { groupedMoney, moneyOrZero, parseMoney, parseQty, quickCash } from './amounts';
+import {
+  barcodeInQty,
+  groupedMoney,
+  moneyOrZero,
+  parseMoney,
+  parseQty,
+  quickCash,
+} from './amounts';
 
 describe('kiosk amounts', () => {
+  it('tells a barcode left in a quantity box from a quantity (owner 2026-12-31)', () => {
+    expect(barcodeInQty('4006381333931', '1')).toBe('4006381333931');
+    // Typed beside the quantity the box held, before or after it.
+    expect(barcodeInQty('14006381333931', '1')).toBe('4006381333931');
+    expect(barcodeInQty('400638133393112', '12')).toBe('4006381333931');
+    // A short internal code, and an EAN-8 whose zeros would read as a small number.
+    expect(barcodeInQty('102600', '1')).toBe('102600');
+    expect(barcodeInQty('00000017', '1')).toBe('00000017');
+    for (const qty of ['1', '24', '9999', '0.532', '1200,5', '']) {
+      expect(barcodeInQty(qty, '1'), qty).toBeNull();
+    }
+  });
+
   it('reads typed tugrik without floats', () => {
     expect(parseMoney('12,500')?.toFixed(2)).toBe('12500.00');
     expect(parseMoney(' 1250.5 ')?.toFixed(2)).toBe('1250.50');

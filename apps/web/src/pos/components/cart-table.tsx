@@ -1,14 +1,14 @@
 import { Decimal } from '@tugeel/shared/money';
-import type { EdgeQuotedLine } from '@tugeel/shared/pos';
+import { type EdgeQuotedLine, isOversizedQty } from '@tugeel/shared/pos';
 import { bonusLabel } from '@tugeel/shared/pricing';
 import { cn } from 'cn';
 import { Minus, Plus, ScanBarcode, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { formatMnt, formatQty, formatTugrik } from '@/lib/money';
 import { useScanGuard } from '@/lib/scan/use-wedge-scanner';
-import { parseQty } from '../amounts';
+import { barcodeInQty, parseQty } from '../amounts';
 import {
   type CartLine,
   type CartKey,
@@ -31,6 +31,8 @@ interface CartTableProps {
   onRemove: (unitId: CartKey) => void;
   /** A scan that lands in a quantity field. */
   onScan: (code: string) => void;
+  /** A barcode the quantity field took as typed digits; the line keeps its quantity. */
+  onQtyBarcode: (code: string) => void;
   /** Gives the focus back to the scan box after a quantity was typed. */
   onDone: () => void;
 }
@@ -109,6 +111,7 @@ export function CartTable(props: CartTableProps) {
                   onSelect={props.onSelect}
                   onSetQty={props.onSetQty}
                   onScan={props.onScan}
+                  onQtyBarcode={props.onQtyBarcode}
                   onDone={props.onDone}
                   index={index}
                   line={line}
@@ -200,7 +203,7 @@ function labelOf(line: CartLine, variant: string): string {
 }
 
 function CartRow(
-  props: Pick<CartTableProps, 'onSelect' | 'onSetQty' | 'onScan' | 'onDone'> & {
+  props: Pick<CartTableProps, 'onSelect' | 'onSetQty' | 'onScan' | 'onQtyBarcode' | 'onDone'> & {
     index: number;
     line: CartLine;
     quoted: EdgeQuotedLine | undefined;
@@ -211,6 +214,9 @@ function CartRow(
   const { line, quoted } = props;
   const [draft, setDraft] = useState<string | null>(null);
   const row = useRef<HTMLTableRowElement>(null);
+  const taken = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
+  const selectAll = useRef(false);
   const guard = useScanGuard(props.onScan, { letters: true });
   const label = labelOf(line, t('expiry.commerce.variant'));
   // An answer for another quantity (the cart changed since) shows dimmed until the next one.
@@ -245,8 +251,24 @@ function CartRow(
     if (props.selected) row.current?.scrollIntoView?.({ block: 'nearest' });
   }, [props.selected]);
 
+  // The box shows «1,200» and edits «1200»: the changed text drops the browser's selection, and the
+  // new quantity would be typed after the old one.
+  useLayoutEffect(() => {
+    if (draft === null || !selectAll.current) return;
+    selectAll.current = false;
+    field.current?.select();
+  }, [draft]);
+
   const commit = () => {
-    if (draft === null) return;
+    // Enter moves the focus away, whose blur would take the same text a second time.
+    if (draft === null || taken.current) return;
+    taken.current = true;
+    const barcode = draft === shown ? null : barcodeInQty(draft, shown);
+    if (barcode !== null) {
+      setDraft(null);
+      props.onQtyBarcode(barcode);
+      return;
+    }
     const qty = parseQty(draft);
     if (qty !== null && qty !== shown) props.onSetQty(cartKey(line), qty);
     setDraft(null);
@@ -313,12 +335,16 @@ function CartRow(
       </td>
       <td className="px-2">
         <input
+          ref={field}
           aria-label={t('posKiosk.sale.qtyFor', { name: label })}
           inputMode="decimal"
           autoComplete="off"
-          className="mx-auto block h-7 w-full max-w-20 rounded-md border border-input bg-background px-1 text-center font-mono text-sm font-semibold outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
+          className="mx-auto block h-7 w-full max-w-20 rounded-md border border-input bg-background px-1 text-center font-mono text-sm font-semibold outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:text-destructive"
+          aria-invalid={isOversizedQty(line.qty) || undefined}
           value={draft ?? formatQty(shown)}
           onFocus={(event) => {
+            taken.current = false;
+            selectAll.current = true;
             setDraft(shown);
             props.onSelect(cartKey(line));
             event.currentTarget.select();
