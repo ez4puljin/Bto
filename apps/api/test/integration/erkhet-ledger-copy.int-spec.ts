@@ -478,7 +478,8 @@ describe('Erkhet ledger copy', () => {
     const unmatched = (
       await http()
         .get('/api/v1/erkhet/ledger/parties')
-        .query({ unmatched: true })
+        // A day of its own: the default is the opening's fixed day, before these rows from January on.
+        .query({ unmatched: true, asOf: today })
         .set(bearer(reader))
         .expect(200)
     ).body as { data: Record<string, unknown>[] };
