@@ -159,11 +159,11 @@ Bto's books on the opening day (`erkhet_settings.opening_date`, default `2026-12
 
 - **Table** `erkhet_opening_runs` (migration `0160_erkhet_opening_tieout`): one run, `correct` or only looking, its summary (counts by state, the correction's document numbers and amount, Erkhet's own imbalance, the first 1,000 differences). One waits or runs at a time; the night's is once a day. `erkhet_settings` gains `opening_date`, `opening_correct`, `opening_poster`.
 - **The integration**: `ErkhetClient.balanceReport('trialBalance' | 'debt', date)` POSTs the read-only «Тайлан авах» forms; `erkhet.reports.ts` reads the tables (`readTrialBalance`, `readDebtReport`, `partySums`).
-- **The rules**: `services/erkhet-opening-plan.ts` (pure). 150101, 390101, the clearing account and another company's accounts (`OTHER_COMPANY_ACCOUNT_CODES`: 310104, ADR-0423) are not compared; customer and supplier accounts per party; an account Bto lacks is `NO_ACCOUNT`, a party Bto lacks `NO_PARTY`, neither posted.
-- **Books**: `FinanceImportsService.tieOutFacts` (balances by account × party code) and `postTieOutInTx` (FIN.OPENING documents, source FIN, key `erkhet-tieout:<run>:<n>`, offset 390101, as the run's staff member).
+- **The rules**: `services/erkhet-opening-plan.ts` (pure). 150101, 390101, the clearing account and another company's accounts (`OTHER_COMPANY_ACCOUNT_CODES`: 310104, ADR-0423) are not compared; customer and supplier accounts per party; an account Bto lacks is `NO_ACCOUNT`, a party Bto lacks `NO_PARTY`, neither posted. The ids are looked up for Erkhet's parties and for those only Bto holds (`tieOutPartyCodes`): a party Erkhet settled to zero is not in its report and is corrected all the same (ADR-0435).
+- **Books**: `FinanceImportsService.tieOutFacts` (balances by account × party code; with `openingOnly` only what OPENING documents hold, so a document of Bto's own dated on or before the day is never cancelled, ADR-0435) and `postTieOutInTx` (FIN.OPENING documents, source FIN, key `erkhet-tieout:<run>:<n>`, offset 390101, as the run's staff member).
 - **Jobs**: `erkhet.opening` (one run, no retry) and `erkhet.openingNightly` at 05:20 (after the 04:40 check), only once `opening_date` is set and the night's switch is on.
 - **API** `/api/v1/erkhet/opening`: `GET` (`erkhet.sync.read`), `PATCH settings` `{ correct?, openingDate? }` and `POST runs` `{ correct }` (`erkhet.settings.manage`; a correcting start names the person as the night's poster).
-- **Tests**: `integrations/erkhet/erkhet.reports.spec.ts`, `services/erkhet-opening-plan.spec.ts`.
+- **Tests**: `integrations/erkhet/erkhet.reports.spec.ts`, `services/erkhet-opening-plan.spec.ts`, `test/integration/erkhet-opening-tieout.int-spec.ts` (a party settled to zero, a late document of Bto's own, a repeat posts nothing).
 
 ---
 

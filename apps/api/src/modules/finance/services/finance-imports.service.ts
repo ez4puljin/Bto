@@ -438,13 +438,19 @@ export class FinanceImportsService {
    * The books of `date` as the opening tie-out holds them against Erkhet's (ADR-0297): the chart,
    * the money accounts, the inventory and opening offset accounts, and every account × party
    * balance of the lines dated up to that day, the party by its customer or supplier code.
+   * `openingOnly`: only what OPENING documents put there (ADR-0435) — Bto's own documents dated on
+   * or before that day (a receipt entered later with its padaan's date) are not Erkhet's.
    */
-  async tieOutFacts(date: string, executor: Db | Tx = this.db): Promise<TieOutFacts> {
+  async tieOutFacts(
+    date: string,
+    executor: Db | Tx = this.db,
+    options: { openingOnly?: boolean } = {},
+  ): Promise<TieOutFacts> {
     const facts = await this.openingFacts(executor);
     const company = await this.books.company();
     const rows = await this.reports.accountPartyBalances(
       this.books.source(),
-      { company, date },
+      { company, date, ...(options.openingOnly ? { docTypes: [OPENING_DOC_TYPE] } : {}) },
       this.books.executor(executor),
     );
     const partyIds = [

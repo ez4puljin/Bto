@@ -13,6 +13,8 @@ import type { ErkhetOpeningDiff } from '../schema';
  * The opening tie-out's plan (ADR-0297), a pure function: Erkhet's closing balances of the day
  * against Bto's books of the same day.
  *
+ * - Bto's side is what its OPENING documents hold (ADR-0435): a document of Bto's own dated on or
+ *   before the day is Bto's, not Erkhet's, and is never cancelled here.
  * - An account of Erkhet's that Bto's chart lacks is counted (`NO_ACCOUNT`) and never posted: the
  *   owner «Bto-д байхгүй дансны үлдэгдэл оруулах шаардлагагүй».
  * - The inventory account follows Bto's stock (owner «150101 хамаагүй ээ»), the opening offset
@@ -250,6 +252,30 @@ export function planOpeningTieOut(input: OpeningPlanInput): OpeningPlan {
     return left === right ? 0 : left > right ? -1 : 1;
   });
   return { compared, agreed, diffs, lines, erkhetImbalance: text(imbalance) };
+}
+
+/**
+ * The codes the plan needs a customer or supplier id for: Erkhet's parties and the ones only Bto
+ * holds. A party Erkhet has settled to zero is not in its report at all (ADR-0435), and without its
+ * id the plan would call it `NO_PARTY` and leave its balance standing.
+ */
+export function tieOutPartyCodes(
+  parties: readonly Pick<ErkhetPartyBalance, 'account' | 'partyCode'>[],
+  facts: Pick<TieOutFacts, 'accounts' | 'balances'>,
+): { customers: string[]; suppliers: string[] } {
+  const customers = new Set<string>();
+  const suppliers = new Set<string>();
+  const add = (account: string, code: string): void => {
+    const control = facts.accounts.get(account)?.control;
+    if (control === undefined) return;
+    if (CUSTOMER_CONTROLS.has(control)) customers.add(code);
+    else if (SUPPLIER_CONTROLS.has(control)) suppliers.add(code);
+  };
+  for (const party of parties) add(party.account, party.partyCode);
+  for (const row of facts.balances) {
+    if (row.partyCode !== null) add(row.accountCode, row.partyCode);
+  }
+  return { customers: [...customers], suppliers: [...suppliers] };
 }
 
 /** The diffs a run keeps for the page: the largest first, at most the limit. */

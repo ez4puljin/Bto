@@ -411,6 +411,7 @@ This folder holds the decisions that shape Tugeel (Түгээл). Every ADR reco
 | [ADR-0432](ADR-0432-movement-documents.md) | The hall movements' documents by day on the transfer board («Өмнөх баримтууд»), printed again with their present counts, and edited in place: the difference is posted under the same `TR-` number on further ledger legs, with a reason and a history (migration 0268); amends ADR-0314 and ADR-0413 | Accepted | 2026-12-31 |
 | [ADR-0433](ADR-0433-orders-in-a-superseded-unit.md) | An order that waits while its box changes count is confirmed in the box of now: as many boxes of the new count, pieces when the unit is no longer sold, the change in the order's history; confirmed lines keep their unit and are priced as pieces when edited | Accepted | 2026-12-31 |
 | [ADR-0434](ADR-0434-delete-a-used-receipt.md) | A posted receipt whose goods were partly sold or moved on is deleted too, after a look at the stock before and after and a tick: all its pieces leave (own layers, then the oldest, then negative), only a real cost difference stays in the books | Accepted | 2026-12-31 |
+| [ADR-0435](ADR-0435-opening-tie-out-own-documents.md) | The opening tie-out with Erkhet corrects a party Erkhet settled to zero (its report leaves it out), and compares only what Bto's opening holds: a receipt of Bto's own dated on or before 2026-12-06 is never cancelled | Accepted | 2026-12-31 |
 
 ## Template
 

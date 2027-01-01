@@ -21,23 +21,17 @@ import {
   readDebtReport,
   readTrialBalance,
 } from '../../../integrations/erkhet';
-import { CUSTOMER_CONTROLS, FinanceImportsService, SUPPLIER_CONTROLS } from '../../finance';
-import type { FinAccountControl } from '../../../finance-core';
+import { FinanceImportsService } from '../../finance';
 import type { Actor } from '../../identity';
 import { CustomersService, SuppliersService } from '../../partners';
 import { type ErkhetOpeningSummary, erkhetOpeningRuns } from '../schema';
-import { listedDiffs, planOpeningTieOut } from './erkhet-opening-plan';
+import { listedDiffs, planOpeningTieOut, tieOutPartyCodes } from './erkhet-opening-plan';
 import { ErkhetSettingsFlowService } from './erkhet-settings-flow.service';
 
 type RunRow = typeof erkhetOpeningRuns.$inferSelect;
 
 /** Erkhet's parties may miss its own account by rounding; more than this is a report misread. */
 const PARTY_SUM_TOLERANCE = new Decimal('1.00');
-
-const isControl = (
-  set: ReadonlySet<FinAccountControl>,
-  control: FinAccountControl | undefined,
-): boolean => control !== undefined && set.has(control);
 
 class OpeningStop extends Error {
   constructor(
@@ -137,20 +131,11 @@ export class ErkhetOpeningFlowService {
     accounts: readonly ErkhetAccountBalance[],
     parties: readonly ErkhetPartyBalance[],
   ): Promise<void> {
-    const codes = (account: (code: string) => boolean) => [
-      ...new Set(parties.filter((row) => account(row.account)).map((row) => row.partyCode)),
-    ];
     await inTransaction(this.db, async (tx) => {
-      const facts = await this.imports.tieOutFacts(run.openingDate, tx);
-      const controlOf = (code: string) => facts.accounts.get(code)?.control;
-      const customers = await this.customers.findByCodes(
-        codes((code) => isControl(CUSTOMER_CONTROLS, controlOf(code))),
-        tx,
-      );
-      const suppliers = await this.suppliers.findByCodes(
-        codes((code) => isControl(SUPPLIER_CONTROLS, controlOf(code))),
-        tx,
-      );
+      const facts = await this.imports.tieOutFacts(run.openingDate, tx, { openingOnly: true });
+      const codes = tieOutPartyCodes(parties, facts);
+      const customers = await this.customers.findByCodes(codes.customers, tx);
+      const suppliers = await this.suppliers.findByCodes(codes.suppliers, tx);
       const plan = planOpeningTieOut({
         accounts,
         parties,

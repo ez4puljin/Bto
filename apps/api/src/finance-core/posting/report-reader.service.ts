@@ -364,15 +364,19 @@ export class FinReports {
 
   /**
    * Every non-zero balance per account × party at `date` (lines dated up to it): the opening's
-   * sign-off against Erkhet's closing trial balance (ADR-0106 #5, questionnaire 2.7).
+   * sign-off against Erkhet's closing trial balance (ADR-0106 #5, questionnaire 2.7). `docTypes`:
+   * only what documents of these source types posted (a reversal keeps its document's type).
    */
   async accountPartyBalances(
     ctx: FinCallContext,
-    query: { company: string; date: string },
+    query: { company: string; date: string; docTypes?: readonly string[] },
     executor: FinExecutor = this.db,
   ): Promise<FinAccountPartyBalance[]> {
     if (!isIsoDate(query.date)) throw invalid('date');
     const scope = await this.scope(executor, ctx, query.company);
+    const ofTypes = query.docTypes
+      ? sql` AND e.source_doc_type = ANY(${sql.param([...query.docTypes])}::text[])`
+      : sql``;
     const result = await executor.execute<Row>(sql`
       SELECT a.id, a.code, a.name, a.kind, l.party_id, p.name AS party_name,
              sum(l.debit - l.credit)::text AS balance
@@ -380,7 +384,7 @@ export class FinReports {
         JOIN fin.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
         JOIN fin.accounts a ON a.company_id = l.company_id AND a.id = l.account_id
         LEFT JOIN fin.parties p ON p.id = l.party_id
-       WHERE l.company_id = ${scope.companyId} AND e.entry_date <= ${query.date}::date
+       WHERE l.company_id = ${scope.companyId} AND e.entry_date <= ${query.date}::date${ofTypes}
        GROUP BY a.id, l.party_id, p.name
       HAVING sum(l.debit - l.credit) <> 0
        ORDER BY a.code, p.name NULLS FIRST, l.party_id`);

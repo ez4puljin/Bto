@@ -1,6 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
 import type { TieOutBalance, TieOutFacts } from '../../finance';
-import { planOpeningTieOut } from './erkhet-opening-plan';
+import { planOpeningTieOut, tieOutPartyCodes } from './erkhet-opening-plan';
 
 // Synthetic rows only.
 
@@ -178,5 +178,23 @@ describe('planOpeningTieOut', () => {
       expect.objectContaining({ account: '777777', state: 'NO_ACCOUNT' }),
     ]);
     expect(result.erkhetImbalance).toBe('1013.00');
+  });
+});
+
+describe('tieOutPartyCodes', () => {
+  it("names Erkhet's parties and the ones only Bto holds, by the account's control", () => {
+    const codes = tieOutPartyCodes(
+      [
+        { account: '120101', partyCode: '11' },
+        { account: '310101', partyCode: '21' },
+      ],
+      facts([
+        // Settled to zero in Erkhet since: no longer in its report.
+        { accountCode: '120101', partyKind: 'CUSTOMER', partyCode: '20316' },
+        { accountCode: '310101', partyKind: 'SUPPLIER', partyCode: '21' },
+        { accountCode: '510101' },
+      ]),
+    );
+    expect(codes).toEqual({ customers: ['11', '20316'], suppliers: ['21'] });
   });
 });
