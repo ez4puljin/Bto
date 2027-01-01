@@ -9,6 +9,7 @@ import {
   lineMoney,
   type VoidDocWire,
   type VoidReason,
+  voidLogQty,
 } from '@tugeel/shared/pos';
 import { eq } from 'drizzle-orm';
 import { EDGE_DB, type EdgeDb, type EdgeTx, inEdgeTransaction } from '../db/edge-db';
@@ -50,7 +51,11 @@ export class EdgeVoidsService {
     return { clientId: request.clientId, approvedByName: approver?.fullName ?? null };
   }
 
-  /** The void's rows and its outbox entry, inside the caller's transaction. */
+  /**
+   * The void's rows and its outbox entry, inside the caller's transaction. A quantity no till sells
+   * (a barcode scanned into the quantity box) is logged as one unit: its amount fits no document,
+   * and refusing it once left the cashier with a cart nothing could be done with (2026-12-31).
+   */
   async write(
     tx: EdgeTx,
     tillCode: string,
@@ -60,7 +65,11 @@ export class EdgeVoidsService {
     reason: VoidReason,
     lines: readonly EdgeCartLine[],
   ): Promise<void> {
-    const quoted = await this.checkout.quoteWithCodes(lines, [], tillCode);
+    const quoted = await this.checkout.quoteWithCodes(
+      lines.map((line) => ({ ...line, qty: voidLogQty(line.qty) })),
+      [],
+      tillCode,
+    );
     const docLines = quoted.lines.map((line) => {
       const unitPrice = new Decimal(line.unitPrice ?? '0');
       return {

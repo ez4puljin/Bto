@@ -194,6 +194,11 @@ export type PosStatus = (typeof POS_STATUSES)[number];
 
 export const POS_LIMITS = {
   maxLines: 200,
+  /**
+   * The most of one unit a cart line sells (owner 2026-12-31): a barcode scanned into the quantity
+   * box once made a line of billions, whose amount no till document could hold.
+   */
+  maxQty: 9_999,
   /** Cash, card and credit, plus a sale's partner vouchers (ADR-0110: up to 20). */
   maxTenders: 24,
   maxEventsPerBatch: 50,
@@ -229,6 +234,19 @@ export const POS_LIMITS = {
   /** ADR-0290: one QPay payment check per invoice at most this often (the cashier's button). */
   qpayCheckThrottleMs: 5_000,
 } as const;
+
+/** A cart line's quantity no till sells: more than `POS_LIMITS.maxQty` of its unit. */
+export function isOversizedQty(qty: Decimal | string): boolean {
+  return new Decimal(qty).gt(POS_LIMITS.maxQty);
+}
+
+/**
+ * The quantity a void logs: an oversized one was never goods on the counter but a barcode read as a
+ * number, so one unit is logged and the line can always be taken off or corrected.
+ */
+export function voidLogQty(qty: string): string {
+  return isOversizedQty(qty) ? '1' : qty;
+}
 
 /** A till's code as it is printed: capitals (Latin or Cyrillic), digits and dashes, 1–8 long. */
 export const TILL_CODE_PATTERN = /^[A-Z0-9А-ЯҮӨ][A-Z0-9А-ЯҮӨ-]{0,7}$/u;

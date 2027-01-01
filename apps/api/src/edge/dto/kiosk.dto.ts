@@ -32,6 +32,11 @@ import {
 /** Money with at most two decimals, quantities with at most three (strings, never floats). */
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
 const QTY = /^\d{1,11}(\.\d{1,3})?$/;
+/**
+ * A cart line's quantity is read far past `POS_LIMITS.maxQty`: a sale or a parked basket of it is
+ * refused, but a till that holds such a line must still price it and take it off.
+ */
+const CART_QTY = /^\d{1,15}(\.\d{1,3})?$/;
 
 /** ADR-0136: the centre's address, the node's code and the admin's one-time code. */
 export class LinkDto {
@@ -74,7 +79,7 @@ export class ShiftCloseDto {
 export class CartLineDto {
   @IsOptional() @IsString() @Matches(/^BTOEXP-[1-9]\d{0,15}$/) expiryBarcode?: string | null;
   @IsInt() @Min(1) productUnitId: number;
-  @Matches(QTY) qty: string;
+  @Matches(CART_QTY) qty: string;
 }
 
 export class QuoteDto {

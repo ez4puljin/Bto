@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
@@ -318,6 +318,38 @@ describe('kiosk: the sale screen', () => {
     expect(options).toHaveLength(1);
     expect(options[0]).toHaveTextContent('3,500');
     expect(within(options[0] as HTMLElement).getByText('12 ш-ээс 3,200₮')).toBeInTheDocument();
+  });
+
+  it('adds the product when its barcode lands in the quantity box, however slow the scanner (owner 2026-12-31)', async () => {
+    const edge = await openSale();
+    await wedgeScan(MILK_BARCODE);
+    const qty = await waitFor(() => qtyField('Сүү 1л (ш)'));
+
+    // Typed keys, as a slow scanner's: the detector reads them as a person's.
+    const user = userEvent.setup();
+    const typed = async (text: string) => {
+      await user.click(qty);
+      fireEvent.change(qty, { target: { value: text } });
+      await user.keyboard('{Enter}');
+    };
+    await typed(BREAD_BARCODE);
+    await waitFor(() =>
+      expect(lastQuote(edge)).toEqual({
+        lines: [
+          { productUnitId: 11, qty: '1' },
+          { productUnitId: 21, qty: '1' },
+        ],
+      }),
+    );
+    expect(edge.callsTo(`GET /products/barcode/${BREAD_BARCODE}`)).toHaveLength(1);
+    expect(qty).toHaveValue('1');
+
+    // A number that is no product's barcode is refused and changes nothing.
+    await typed('123456');
+    expect(await screen.findByText(k.sale.qtyTooLarge.replace('{{max}}', '9,999'))).toBeVisible();
+    expect(qty).toHaveValue('1');
+    await typed('9999');
+    await waitFor(() => expect(qty).toHaveValue('9,999'));
   });
 
   it('changes the selected line with + / − and removes it with Delete', async () => {

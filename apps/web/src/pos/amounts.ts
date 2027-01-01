@@ -1,3 +1,4 @@
+import { toGtin14 } from '@tugeel/shared/gtin';
 import { Decimal } from '@tugeel/shared/money';
 
 /** Tugrik typed at the till: whole or with up to 2 decimals; spaces and thousands commas ignored. */
@@ -22,6 +23,23 @@ export function parseQty(text: string): string | null {
   if (!QTY.test(clean)) return null;
   const qty = new Decimal(clean);
   return qty.gt(0) ? qty.toFixed() : null;
+}
+
+/** Digits no quantity has (`POS_LIMITS.maxQty` is four): a barcode, whole or a short internal one. */
+const SCANNED = /^\d{5,}$/;
+
+/**
+ * The barcode a quantity box was left with, null when it holds a quantity (owner 2026-12-31). The
+ * scan guard catches a scanner's burst; a slow scanner's keys look like typing and used to become
+ * the quantity. `shown` is what the box held before: a scan typed beside it is taken apart.
+ */
+export function barcodeInQty(text: string, shown: string): string | null {
+  const clean = text.replace(/\s/g, '');
+  const parts = [clean];
+  if (clean.startsWith(shown)) parts.push(clean.slice(shown.length));
+  if (clean.endsWith(shown)) parts.push(clean.slice(0, -shown.length));
+  const gtin = parts.find((part) => toGtin14(part) !== null);
+  return gtin ?? (SCANNED.test(clean) ? clean : null);
 }
 
 /** `amount` rounded up to a whole number of `step` (the next 1,000 / 5,000 … note). */
